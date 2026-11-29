@@ -107,7 +107,7 @@ def eligible_parents(rows: list[RegistryRow], disabled: set[str], *, deduplicate
         if (not row.enabled or source.id in disabled or row.category not in MEDICAL_CATEGORIES
                 or source.platform_produced or source.lane in {"ai", "mixed"}
                 or source.source_type not in {"journal", "regulator", "evidence-body", "preprint"}
-                or source.egress not in {"direct", "relay"} or source.owner_entity in excluded_owners
+                or source.egress != "direct" or source.owner_entity in excluded_owners
                 or not origin(source.homepage or "") or origin(source.homepage or "") in excluded_origins):
             continue
         publisher = (source.owner_entity, canonical_feed_url(source.homepage))

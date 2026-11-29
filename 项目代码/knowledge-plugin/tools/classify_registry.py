@@ -38,7 +38,9 @@ CATEGORY_NAME = {
 }
 ACCESS_NAME = {"crossref-issn": "Crossref + PubMed", "json-api": "开放接口", "rss": "订阅源", "atom": "订阅源", "html-list": "列表页",
                "wechat": "公众号", "login": "需登录", "email-only": "仅邮件", "paid-api": "付费接口", "x": "X"}
-EGRESS_NAME = {"direct": "直连", "browser": "无头浏览器", "relay": "海外中继", "bridge": "公众号桥接", "none": "暂无"}
+# "relay" is this classification's word for "read only from abroad": tools/build_registry.py loads such a row on direct and
+# off (probe_beijing_unreachable), since no exit of the plugin leaves mainland China (the overseas relay was retired 2026-11-29).
+EGRESS_NAME = {"direct": "直连", "browser": "无头浏览器", "relay": "仅境外可读", "bridge": "公众号桥接", "none": "暂无"}
 
 
 def load(path):

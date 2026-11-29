@@ -20,7 +20,7 @@ Order of work (plan 10.3.4), by entry kind:
     (``openalex.py``: an abstract none of the others has, the PMC id, the open copy's licence) when there is still no
     abstract, or the work may be open and its PMC id is unknown. Then the publisher: the journal's own feeds
     (``feeds.py``, ``config.abstract_feed``) while there is no abstract, and its landing page (``landing.py``: the
-    source's exit, then the relay, then the browser, a challenge being an answer) — on the first attempt and every
+    source's exit, then the browser, a challenge being an answer) — on the first attempt and every
     ``LANDING_EVERY``-th after while there is no abstract, and once for an open, Creative-Commons-licensed work's
     whole text. The whole text of an open work comes from Europe PMC's ``fullTextXML`` when it has a PMC id
     (``fulltext.py``), else from a CC-licensed landing page; else the PDF stays ``enrichment.oa_pdf_url`` for the

@@ -10,10 +10,9 @@ answers a JSON preference with Crossref's metadata record: on 2026-10-22 all 83 
 page" from Beijing came back as Crossref JSON (status 200, no abstract), which had read as consent or app shells. With
 ``text/html`` the same Nature, Springer, BMC, BMJ and Frontiers pages give their abstracts through the direct exit.
 
-**Which exit.** The source's own exit first, then the Tokyo ``relay``, then the ``browser``, each only when this
-deployment has it, moving on only when the page answered with a challenge (``challenge``), a refusal (401/403) or a shell
-that names no article, or when the exit itself failed (the relay or the browser unreachable: this deployment's failure,
-not the page's). A challenge that remains is the answer (``landing_challenge``) — nothing here tries to get round
+**Which exit.** The source's own exit first, then the ``browser`` when this deployment has it, moving on only when the
+page answered with a challenge (``challenge``), a refusal (401/403) or a shell that names no article, or when the exit
+itself failed (the browser unreachable: this deployment's failure, not the page's). A challenge that remains is the answer (``landing_challenge``) — nothing here tries to get round
 one: no other identity, no fingerprint games, no solving. robots.txt refusing the page ends the read
 (``landing_robots``); so does a 404. A timeout or a 5xx is noted and not retried here (the entry is asked again on its
 own schedule). An exit that met a challenge or a refusal at a host is not tried at that host again for
@@ -42,7 +41,7 @@ from .article_html import ArticlePage, read_article_page
 from .common import Attempt, Endpoints, Trace, get
 
 ACCEPT_HTML = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5"
-LADDER = ("direct", "relay", "browser")
+LADDER = ("direct", "browser")
 VERDICT_TTL_S = 24 * 3600
 BROWSER_MIN_LEFT_S = 70.0       # a render may take a minute; one that cannot finish in time is not started
 MIN_ARTICLE_CHARS = 1_500       # an HTML answer with less visible text and no article metadata is a shell
@@ -196,7 +195,7 @@ async def read_landing(fetcher: Any, endpoints: Endpoints, doi: str, *, egress: 
             if error.outcome == "robots-denied":
                 trace.notes.append("landing_robots")
                 return LandingRead("robots", egress=exit_)
-            if error.detail in NEUTRAL_DETAILS or error.detail == "relay_upstream_unreachable":
+            if error.detail in NEUTRAL_DETAILS:
                 trace.notes.append(f"landing_exit_failed:{exit_}:{error.detail}"[:120])
                 break                               # this deployment's exit failed, not the page: the next exit
             if error.outcome == "challenge" or (error.outcome == "blocked" and error.status in (401, 403)):

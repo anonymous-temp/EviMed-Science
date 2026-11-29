@@ -32,7 +32,7 @@ test('signed native frames reach real isolated pages and logout physically joins
   const uiOrigin='http://127.0.0.1:18443',config={dataDir:path.join(root,'data'),port:0,host:'127.0.0.1',
    devAuth:false,authMode:'local',selfRegistrationEnabled:true,runtimeMode:'mock',runtimeUiProxyEnabled:true,
    runtimeUiPublicOrigin:uiOrigin,publicUrl:'http://127.0.0.1:18787',managedBrowserEnabled:true,
-   managedBrowserCdpUrl:`http://127.0.0.1:${cdpPort}`,edgeProxyUrl:'https://93.184.216.34',edgeProxyCredentials:'controlled:fixture',
+   managedBrowserCdpUrl:`http://127.0.0.1:${cdpPort}`,
    modelGatewaySigningSecret:'synthetic-disposable-http-frame-signing-key',learningEnabled:false,autopilotEnabled:false};
   service=createManagedBrowserService(config,{resolveImpl:async()=>[{address:'93.184.216.34',family:4}],
    openEgress:options=>openRenderEgress({...options,connectImpl:({host,port})=>{

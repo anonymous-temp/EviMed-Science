@@ -163,8 +163,6 @@ class _Catalogue:
 @pytest.fixture
 def catalogue(monkeypatch):
     monkeypatch.delenv("EVIMED_MR_LD_BFILE", raising=False)
-    # Direct, whatever the shell says: the proxied way is test_open_sumstats_egress.
-    monkeypatch.delenv("EVIMED_MR_OPEN_PROXY_URL", raising=False)
     return _Catalogue()
 
 
@@ -195,6 +193,10 @@ def test_a_pair_is_read_from_the_catalogue_by_accession_and_pubmed_id(catalogue)
         "instrumentsFound": 3, "instrumentsUnavailableInOutcome": 1, "unavailableVariants": ["rs5"],
         "proxies": "none — a variant absent from the outcome file is dropped, not replaced",
     }
+    # Every request is counted (EBI is read direct; no route is recorded).
+    assert set(record["http"]) == {"requests", "bytes", "seconds"}
+    assert record["http"]["requests"] == len(catalogue.requests)
+    assert "egress" not in record["exposure"]["read"] and "egress" not in record["outcome"]["read"]
     # The 1.3 GB-style outcome file was never downloaded: only index and ranges.
     outcome_reads = [ranged for url, ranged in catalogue.requests if url.endswith("GCST000002.h.tsv.gz")]
     assert outcome_reads and all(ranged for ranged in outcome_reads)

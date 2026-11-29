@@ -18,7 +18,7 @@ Semantics (RFC 9309):
   crawler keep a cached copy past 24 hours while the file is unreachable) for up to 30 days, and the
   file is asked for again after the same 10 minutes. Production, 14 days to 2026-10-22: 2,000 of the
   2,002 polls refused "by robots" were a robots.txt that could not be read at that moment (most
-  during a ten-day relay outage, the rest timeouts), on sources that read fine before and after;
+  during a ten-day outage of an exit, the rest timeouts), on sources that read fine before and after;
   2 were an actual ``Disallow``.
 - ``Crawl-delay`` (non-standard, widely used) feeds the host's minimum interval in the budget.
 """

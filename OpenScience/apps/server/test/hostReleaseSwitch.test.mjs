@@ -261,7 +261,6 @@ function runSwitch(root, flags = []) {
   delete env.OPEN_SCIENCE_PUBLIC_HEALTH_URL;
   delete env.OPEN_SCIENCE_GEO_PROBE_URL;
   delete env.OPEN_SCIENCE_GEO_SOCIAL_URL;
-  delete env.OPEN_SCIENCE_EDGE_PROXY_URL;
   delete env.OPEN_SCIENCE_MANAGED_BROWSER_ENABLED;
   return new Promise((resolve) => {
     execFile("bash", [path.join(repoRoot, "scripts/ops/host-release-switch.sh"), NEW, ...flags], {

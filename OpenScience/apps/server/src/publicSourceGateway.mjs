@@ -661,7 +661,7 @@ function validatedWebReadRequest(value) {
  */
 const SMALL_DOWNLOAD_BYTES = 64 * 1024;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** @type {Map<string, { params: Record<string, (value: unknown) => boolean>, url: (params: Record<string, any>) => URL, types: Map<string, string>, limit?: (config: any) => number, denial?: { retries: number, backoffMs: number, edge: boolean } }>} */
+/** @type {Map<string, { params: Record<string, (value: unknown) => boolean>, url: (params: Record<string, any>) => URL, types: Map<string, string>, limit?: (config: any) => number, denial?: { retries: number, backoffMs: number } }>} */
 const downloadKinds = new Map([
   ["epmc-supplements", {
     params: { pmcid: (/** @type {unknown} */ value) => typeof value === "string" && /^PMC\d{3,12}$/.test(value) },
@@ -695,11 +695,10 @@ const downloadKinds = new Map([
 // NCBI's file server answers some requests for a public file with 403 text/html and the next request for the same URL with the
 // file (measured 2026-10-05: 7 of 16 identical requests for GSE5583's matrix from one machine, whatever the User-Agent; the
 // production host saw it the same day). A refusal that comes and goes is not a statement about the item, so these kinds are
-// asked again before it is believed: twice more from here, then once through the Tokyo node (a different address) where the
-// deployment has one. `www.ncbi.nlm.nih.gov/geo/download/?acc=…&format=file&file=…_series_matrix.txt.gz` is not a second route
+// asked again before it is believed: twice more. `www.ncbi.nlm.nih.gov/geo/download/?acc=…&format=file&file=…_series_matrix.txt.gz` is not a second route
 // to the same bytes: it redirects to the same host's suppl/ directory (which holds no matrix) or answers a reCAPTCHA page.
 // The route that served the bytes is told to the runtime (`x-evimed-download-route`), which records it with the capture.
-const NCBI_FILE_SERVER_DENIAL = Object.freeze({ retries: 2, backoffMs: 500, edge: true });
+const NCBI_FILE_SERVER_DENIAL = Object.freeze({ retries: 2, backoffMs: 500 });
 const geneExpressionSeries = /^GSE[1-9][0-9]{0,8}$/;
 const geneExpressionPlatform = /^GPL[1-9][0-9]{0,8}$/;
 const geneExpressionAcc = (/** @type {string} */ accession, /** @type {string} */ view) => {
@@ -1326,19 +1325,17 @@ async function relayChunk(res, chunk) {
  * as a body cut short.
  *
  * A kind with a `denial` policy asks again when the source answers 403 (NCBI's file
- * server refuses some requests for a public file and serves the next): twice more
- * through `fetchImpl`, then once through `fallbackFetch` — the Tokyo node, another
- * address — where the deployment has one. Nothing is relayed until a request
- * is answered 2xx, so the bytes are exactly what that request served and every check
- * the runtime makes on them is unchanged; the route that served them is told in
- * `x-evimed-download-route` (`direct`, `direct-retry`, `edge`).
- * @param {{ kind: string, types: Map<string, string>, url: URL, denial?: { retries: number, backoffMs: number, edge: boolean } | null }} request
+ * server refuses some requests for a public file and serves the next): twice more.
+ * Nothing is relayed until a request is answered 2xx, so the bytes are exactly what
+ * that request served and every check the runtime makes on them is unchanged; the
+ * route that served them is told in `x-evimed-download-route` (`direct`, `direct-retry`).
+ * @param {{ kind: string, types: Map<string, string>, url: URL, denial?: { retries: number, backoffMs: number } | null }} request
  * @param {{ res: import("node:http").ServerResponse, fetchImpl: typeof fetch, signal: AbortSignal, maxBytes: number,
- *   fallbackFetch?: typeof fetch | null, pause?: (ms: number, signal: AbortSignal) => Promise<void> }} context
+ *   pause?: (ms: number, signal: AbortSignal) => Promise<void> }} context
  */
-async function serveDownload(request, { res, fetchImpl, signal, maxBytes, fallbackFetch = null, pause = abortablePause }) {
+async function serveDownload(request, { res, fetchImpl, signal, maxBytes, pause = abortablePause }) {
   /** The gene-expression kinds count what they serve and what they cut at their byte limit (geneExpressionMetrics.mjs). */
-  const counted = (/** @type {"served" | "over_limit" | "served_after_retry" | "served_via_edge" | "denied"} */ outcome) => recordGeneExpressionDownload(request.kind, outcome);
+  const counted = (/** @type {"served" | "over_limit" | "served_after_retry" | "denied"} */ outcome) => recordGeneExpressionDownload(request.kind, outcome);
   const tooLarge = () => {
     counted("over_limit");
     if (request.kind === "ncbi-gene-expression-series-matrix") recordGeneExpressionLimit("matrix_bytes");
@@ -1360,7 +1357,7 @@ async function serveDownload(request, { res, fetchImpl, signal, maxBytes, fallba
     }
   };
   let upstream = await send(fetchImpl);
-  /** @type {"direct" | "direct-retry" | "edge"} */
+  /** @type {"direct" | "direct-retry"} */
   let route = "direct";
   const denial = request.denial ?? null;
   if (denial && upstream.status === 403) {
@@ -1374,18 +1371,6 @@ async function serveDownload(request, { res, fetchImpl, signal, maxBytes, fallba
       }
       upstream = await send(fetchImpl);
       route = "direct-retry";
-    }
-    if (upstream.status === 403 && denial.edge && fallbackFetch) {
-      await upstream.body?.cancel().catch(() => {});
-      try {
-        upstream = await send(fallbackFetch);
-        route = "edge";
-      } catch (error) {
-        // The node itself failing is no better an answer than the 403 it was tried for: the source's refusal stands.
-        if (signal.aborted) throw error;
-        upstream = await send(fetchImpl);
-        route = "direct-retry";
-      }
     }
   }
   if (!upstream.ok) {
@@ -1454,7 +1439,7 @@ async function serveDownload(request, { res, fetchImpl, signal, maxBytes, fallba
   } finally {
     reader.releaseLock();
   }
-  counted(route === "edge" ? "served_via_edge" : route === "direct-retry" ? "served_after_retry" : "served");
+  counted(route === "direct-retry" ? "served_after_retry" : "served");
   res.end();
 }
 
@@ -1521,16 +1506,15 @@ async function readWebPage(url, { webReader, secondReader, identity, signal, bud
  *   webReader?: { read: (url: string, options: { signal?: AbortSignal, runtime?: { userId: string, projectId: string } }) => Promise<any> } | null,
  *   documentParser?: any, pdfTransport?: import("./webReadNetwork.mjs").WebTransport | null, capturePdf?: any, preparePdfCapture?: any,
  *   sourceIntake?: ((request: { identity: any, group: string, files: string[] }) => Promise<any>) | null,
- *   fallbackFetch?: typeof fetch | null, pause?: (ms: number, signal: AbortSignal) => Promise<void>,
+ *   pause?: (ms: number, signal: AbortSignal) => Promise<void>,
  *   deepseekTools?: ReturnType<typeof import("./deepseekTools.mjs").createDeepSeekTools> | null }} [options]
- * `fallbackFetch` is the other address a refused download may be asked through (the Tokyo node, `edgeFetch`); `pause` is the
- * wait between asks, replaceable by a test. `deepseekTools` is the process's DeepSeek tools client, whose Fetch is
+ * `pause` is the wait between a refused download's asks, replaceable by a test. `deepseekTools` is the process's DeepSeek tools client, whose Fetch is
  * `web_read`'s second reader when its lever is on (`readWebPage`).
  */
 export function createPublicSourceGatewayHandler(config, runtimeManager, {
   fetchImpl = fetch, resolveImpl = dnsLookup, connectorCredentials = null, webReader = null, documentParser = null,
   pdfTransport = null, capturePdf = null, preparePdfCapture = null, sourceIntake = null,
-  fallbackFetch = null, pause = abortablePause, deepseekTools = null,
+  pause = abortablePause, deepseekTools = null,
 } = {}) {
   const openAccessTransport = pdfTransport ?? nodeWebTransport({ resolveImpl });
   // What one project's runtime may ask of this gateway: a minute's ceiling over every request, and a cap on the buffered ones in
@@ -1624,11 +1608,11 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         // difference between a slow source answering and a timeout every time.
         clearTimeout(timeout);
         timeout = arm(Math.max(1_000, Number(config.publicSourceDownloadTimeoutMs) || 150_000));
-        const downloadRequest = /** @type {{ kind: string, types: Map<string, string>, url: URL, limit: ((config: any) => number) | null, denial: { retries: number, backoffMs: number, edge: boolean } | null }} */ (request);
+        const downloadRequest = /** @type {{ kind: string, types: Map<string, string>, url: URL, limit: ((config: any) => number) | null, denial: { retries: number, backoffMs: number } | null }} */ (request);
         // A kind with a limit of its own (the NCBI Gene Expression Omnibus files) streams up to that, and counts it.
         const ownLimit = downloadRequest.limit ? downloadRequest.limit(config) : 0;
         await serveDownload(downloadRequest, {
-          res, fetchImpl, signal: controller.signal, fallbackFetch, pause,
+          res, fetchImpl, signal: controller.signal, pause,
           maxBytes: Math.max(1024, ownLimit || Number(config.publicSourceGatewayMaxResponseBytes) || 16 * 1024 * 1024),
         });
         return;

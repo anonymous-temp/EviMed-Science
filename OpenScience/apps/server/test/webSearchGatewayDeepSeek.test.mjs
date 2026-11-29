@@ -262,8 +262,6 @@ test("a runtime is offered web_search whenever the gateway has an engine, the pa
     [{ deepseekApiKey: KEY, webSearchDeepseekEnabled: false }, false],
     [{ dashscopeApiKey: "sk-dashscope-not-real", webSearchBailianEnabled: true }, true],
     [{ dashscopeApiKey: "sk-dashscope-not-real" }, false, "Bailian is off unless switched on"],
-    [{ webSearchEdgeUrl: "http://127.0.0.1:8888/search", edgeProxyUrl: "https://edge.example.org/" }, true],
-    [{ webSearchEdgeUrl: "http://127.0.0.1:8888/search" }, false, "the node's SearXNG needs the node"],
   ];
   for (const [config, expected, why] of cases) {
     assert.equal(webSearchHasEngine(config), expected, why ?? JSON.stringify(config));

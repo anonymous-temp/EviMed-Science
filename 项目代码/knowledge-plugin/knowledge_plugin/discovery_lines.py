@@ -79,7 +79,7 @@ async def outbound(conn, fetcher, now: datetime, *, pages: int, cap: int, known:
         """SELECT e.url, e.summary, e.source_id, s.egress, s.homepage FROM evimed_knowledge.entries e
              JOIN evimed_knowledge.sources s ON s.id = e.source_id
             WHERE e.first_seen_at > %s AND NOT e.backfill AND s.enabled AND s.retired_at IS NULL AND s.lane <> 'ai'
-              AND s.source_type = ANY(%s) AND s.egress IN ('direct', 'relay')
+              AND s.source_type = ANY(%s) AND s.egress = 'direct'
             ORDER BY md5(e.entry_id || %s) LIMIT %s""",
         (now - timedelta(days=2), list(OUTBOUND_TYPES), now.date().isoformat(), pages * 4),
     )).fetchall()

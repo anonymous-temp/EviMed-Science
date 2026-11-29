@@ -1,6 +1,6 @@
 # Interactive SaaS pages use a dedicated browser, not the frontier crawler.
 # Its only network is internal: all public traffic crosses the authenticated
-# control plane's per-context, DNS-pinned proxy and then the Tokyo TLS proxy.
+# control plane's per-context, DNS-pinned proxy.
 # No host port, workspace, credentials, persistent profile or Docker socket.
 services:
   open-science-web:

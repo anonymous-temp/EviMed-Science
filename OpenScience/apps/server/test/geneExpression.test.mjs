@@ -133,51 +133,26 @@ test("a file served at the first ask says it came direct and waits for nothing",
   assert.equal(counts()["open_science_gene_expression_downloads_total{kind=ncbi-gene-expression-series-matrix,outcome=served}"], 1);
 });
 
-test("when every ask from here is refused the file is asked for through the edge node, which is another address", async (t) => {
-  resetGeneExpressionMetrics();
-  waits.length = 0;
-  const direct = [];
-  const edge = [];
-  const { base } = await serve(t, { publicSourceGatewayTimeoutMs: 1_000, publicSourceDownloadTimeoutMs: 2_000, geneExpressionMaxMatrixBytes: 4096 }, {
-    pause,
-    fetchImpl: async (url) => { direct.push(String(url)); return forbidden(); },
-    fallbackFetch: async (url) => { edge.push(String(url)); return gzipBody(); },
-  });
-  const result = await rawPost(base, matrixAsk);
-  assert.equal(result.status, 200);
-  assert.equal(result.headers["x-evimed-download-route"], "edge");
-  assert.equal(direct.length, 3);
-  assert.deepEqual(edge, ["https://ftp.ncbi.nlm.nih.gov/geo/series/GSE5nnn/GSE5583/matrix/GSE5583_series_matrix.txt.gz"], "the same address the file layout names, never another");
-  assert.equal(counts()["open_science_gene_expression_downloads_total{kind=ncbi-gene-expression-series-matrix,outcome=served_via_edge}"], 1);
-});
-
-test("refused on every route it is the source's refusal, said with the status the source answered, and counted", async (t) => {
+test("refused on every ask it is the source's refusal, said with the status the source answered, and counted", async (t) => {
   resetGeneExpressionMetrics();
   let fetches = 0;
   const { base, failures } = await serve(t, { publicSourceGatewayTimeoutMs: 1_000, publicSourceDownloadTimeoutMs: 2_000 }, {
     pause, fetchImpl: async () => { fetches += 1; return forbidden(); },
-    // A node that is itself down is no better an answer than the refusal it was tried for.
-    fallbackFetch: async () => { throw new Error("edge node unreachable"); },
   });
   const refused = await post(base, matrixAsk);
   assert.equal(refused.status, 400, "the gateway's status for a source's 4xx other than 404 and 429");
   const body = (await refused.json()).error;
   assert.equal(body.code, "public_source_gateway_upstream_denied");
   assert.equal(body.upstreamStatus, 403, "what the source answered, which is what the runtime reports");
-  assert.equal(fetches, 4, "three asks from here, then the last again after the node failed");
+  assert.equal(fetches, 3, "the first ask and two more");
   assert.equal(failures.at(-1).upstream.status, 403);
   assert.equal(counts()["open_science_gene_expression_downloads_total{kind=ncbi-gene-expression-series-matrix,outcome=denied}"], 1);
-  // No node configured: three asks and the refusal.
-  fetches = 0;
-  const alone = await serve(t, { publicSourceGatewayTimeoutMs: 1_000, publicSourceDownloadTimeoutMs: 2_000 }, { pause, fetchImpl: async () => { fetches += 1; return forbidden(); } });
-  assert.equal((await post(alone.base, matrixAsk)).status, 400);
-  assert.equal(fetches, 3);
 });
 
 test("only the GEO kinds are asked again after a 403; another source's refusal is believed at once", async (t) => {
   waits.length = 0;
   let fetches = 0;
-  const { base } = await serve(t, { publicSourceGatewayTimeoutMs: 1_000 }, { pause, fetchImpl: async () => { fetches += 1; return forbidden(); }, fallbackFetch: async () => { fetches += 100; return gzipBody(); } });
+  const { base } = await serve(t, { publicSourceGatewayTimeoutMs: 1_000 }, { pause, fetchImpl: async () => { fetches += 1; return forbidden(); } });
   const refused = await post(base, { download: { kind: "dailymed-spl-zip", setid: "5e81b4a7-b971-45e1-9c31-29cea8c87ce7", version: 36 } });
   assert.equal(refused.status, 400);
   assert.equal(fetches, 1);

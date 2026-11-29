@@ -288,6 +288,7 @@ async def test_credentials_are_injected_on_the_wire_and_never_returned(plain_set
 
 async def test_egress_and_host_policy(plain_settings, upstream):
     fetcher = make_fetcher(plain_settings, upstream)
+    # browser and bridge: not configured here; relay: retired (2026-11-29), refused by name like any exit this build lacks
     for egress in ("relay", "browser", "bridge"):
         with pytest.raises(FetchError) as refused:
             await fetcher.fetch(RequestSpec(url="https://www.example.org/", api=True), egress=egress)
@@ -404,12 +405,12 @@ async def test_a_rendered_page_that_passed_ruishu_is_not_a_challenge(plain_setti
 
 
 async def test_robots_txt_through_a_failing_exit_is_not_a_refusal(plain_settings, upstream):
-    """A robots.txt request the relay or the budget could not send ends the page's poll under that name (neutral),
-    never as "robots-denied" (fr-sources, 2026-10-22: a ten-day relay outage read as 1,6xx refusals); a timeout of the
-    site itself stays "unreachable"."""
+    """A robots.txt request the exit or the budget could not send ends the page's poll under that name (neutral),
+    never as "robots-denied" (fr-sources, 2026-10-22: a ten-day outage of an exit read as 1,6xx refusals); a timeout of
+    the site itself stays "unreachable"."""
     fetcher = make_fetcher(plain_settings, upstream)
     try:
-        for raised, propagates in ((FetchError("blocked", "edge_proxy_unreachable"), True),
+        for raised, propagates in ((FetchError("blocked", "browser_unreachable"), True),
                                    (FetchError("host-budget", "host_busy", retry_after_s=30), True),
                                    (FetchError("timeout", "timeout"), False)):
             async def failing(*_args, error=raised, **_kwargs):
@@ -417,9 +418,9 @@ async def test_robots_txt_through_a_failing_exit_is_not_a_refusal(plain_settings
             fetcher._fetch = failing
             if propagates:
                 with pytest.raises(FetchError) as declined:
-                    await fetcher._fetch_robots("https://www.example.org", "relay")
+                    await fetcher._fetch_robots("https://www.example.org", "browser")
                 assert declined.value is raised
             else:
-                assert await fetcher._fetch_robots("https://www.example.org", "relay") == (None, None)
+                assert await fetcher._fetch_robots("https://www.example.org", "browser") == (None, None)
     finally:
         await fetcher.aclose()

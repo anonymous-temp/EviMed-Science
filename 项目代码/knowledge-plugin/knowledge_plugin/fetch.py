@@ -2,9 +2,8 @@
 
 One request, in order:
 
-1. **Egress.** ``direct``/``api`` (pinned connections from this host), ``relay`` (the Tokyo TLS
-   forward proxy, for sites that refuse Beijing) and ``browser`` (a headless Chromium over CDP, for
-   lists drawn in script behind Ruishu). An exit this deployment has not configured, and ``bridge``
+1. **Egress.** ``direct``/``api`` (pinned connections from this host) and ``browser`` (a headless
+   Chromium over CDP, for lists drawn in script behind Ruishu). An exit this deployment has not configured, and ``bridge``
    (WeChat, not built), raise ``FetchError('blocked', 'egress_unavailable')`` — a source can be
    enabled before its exit exists, and must fail by name (the scheduler counts that as the
    deployment's gap, not the source's failure).
@@ -54,7 +53,6 @@ import ipaddress
 import logging
 import re
 import socket
-import ssl
 from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -67,7 +65,7 @@ from .budget import HostBudget
 from .browser import RENDER_HEADER, RENDER_NO_SELECTOR, RENDER_SELECTOR_FOUND, BrowserFetcher
 from .model import IMPLEMENTED_EGRESSES, NEUTRAL_DETAILS, FetchError, FetchResult, RequestSpec
 from .robots import RobotsCache
-from .settings import EdgeProxy, Settings
+from .settings import Settings
 
 log = logging.getLogger("knowledge_plugin.fetch")
 
@@ -299,7 +297,7 @@ HEADERS_NEVER_FROM_ADAPTERS = frozenset({"host", "user-agent", "authorization", 
 # Outcomes that say the EXIT failed (the request never reached, or never came back from, the
 # upstream) — what the per-egress health in /v1/health counts.
 TRANSPORT_FAILURES = frozenset({"connect_failed", "dns_failed", "tls_failed", "timeout", "navigation_timeout",
-                                "edge_proxy_unreachable", "edge_proxy_refused", "browser_unreachable"})
+                                "browser_unreachable"})
 
 
 @dataclass
@@ -322,13 +320,6 @@ class EgressStats:
         return "down"
 
 
-def _ip_literal(host: str) -> str | None:
-    try:
-        return str(ipaddress.ip_address(host.strip("[]")))
-    except ValueError:
-        return None
-
-
 _EVIMED_CODE = re.compile(rb'"code"\s*:\s*(\d{3})')
 
 
@@ -341,25 +332,19 @@ def _evimed_envelope_code(status: int, content: bytes) -> int:
     return int(match.group(1)) if match else status
 
 
-def _proxy_error_status(error: Exception) -> int | None:
-    match = re.search(r"\b([1-5]\d\d)\b", str(error))
-    return int(match.group(1)) if match else None
-
-
 class ProtectedFetcher:
     """``fetch(spec, source_id=, egress=, allowed_hosts=, wait_for=) -> FetchResult`` (module docstring).
 
-    Exits: ``direct``/``api`` connect to the vetted, pinned address; ``relay`` goes through the Tokyo
-    TLS forward proxy (TLS to the proxy, then a CONNECT tunnel and TLS from here to the target, so the
-    node sees a host name and nothing else and cannot alter what the target signs); ``browser`` renders
-    the page in the shared headless Chromium (``browser.py``). robots.txt for a page is read through
-    the same exit as the page — a site that refuses Beijing refuses Beijing's robots.txt request too.
+    Exits: ``direct``/``api`` connect to the vetted, pinned address; ``browser`` renders the page in
+    the shared headless Chromium (``browser.py``). robots.txt for a page is read through the same exit
+    as the page — a site that answers the browser and refuses the plain client refuses that client's
+    robots.txt request too.
     """
 
     def __init__(self, settings: Settings, budget: HostBudget, *, resolver: Resolver = system_resolver,
                  transport_factory: Callable[[], httpx.AsyncBaseTransport] | None = None,
                  clock: Callable[[], datetime] = _utcnow, robots: RobotsCache | None = None,
-                 relay_ssl_context: ssl.SSLContext | None = None, browser: BrowserFetcher | None = None) -> None:
+                 browser: BrowserFetcher | None = None) -> None:
         self._settings = settings
         self._budget = budget
         self._resolver = resolver
@@ -367,11 +352,6 @@ class ProtectedFetcher:
         self._clock = clock
         self._clients: OrderedDict[str, httpx.AsyncClient] = OrderedDict()
         self._closing: set[asyncio.Task] = set()
-        self._relay_ssl_context = relay_ssl_context
-        self._relay_client: httpx.AsyncClient | None = None
-        self._relay_key: tuple | None = None
-        self._relay_inflight: dict[httpx.AsyncClient, int] = {}
-        self._retired_relays: set[httpx.AsyncClient] = set()
         if browser is None and settings.browser_cdp_url:
             browser = BrowserFetcher(settings.browser_cdp_url, timeout_s=settings.browser_timeout_s,
                                      user_agent_suffix=user_agent(settings.contact_email()))
@@ -379,7 +359,6 @@ class ProtectedFetcher:
         self.robots = robots or RobotsCache(lambda origin: self._fetch_robots(origin, "direct"))
         self._robots_by_egress = {
             "direct": self.robots, "api": self.robots,
-            "relay": RobotsCache(lambda origin: self._fetch_robots(origin, "relay")),
             "browser": RobotsCache(lambda origin: self._fetch_robots(origin, "browser")),
         }
         self.egress_stats: dict[str, EgressStats] = {}
@@ -392,12 +371,6 @@ class ProtectedFetcher:
         self._clients.clear()
         for client in clients:
             await client.aclose()
-        if self._relay_client is not None:
-            await self._relay_client.aclose()
-            self._relay_client = None
-        for client in tuple(self._retired_relays):
-            await client.aclose()
-        self._retired_relays.clear()
         if self._closing:
             await asyncio.gather(*tuple(self._closing))
         if self._browser is not None:
@@ -406,8 +379,6 @@ class ProtectedFetcher:
     def egress_configured(self, egress: str) -> bool:
         if egress in ("direct", "api"):
             return True
-        if egress == "relay":
-            return self._settings.edge_proxy() is not None
         if egress == "browser":
             return self._browser is not None
         return False
@@ -415,7 +386,7 @@ class ProtectedFetcher:
     def egress_status(self, now: datetime) -> dict[str, str | None]:
         """Per exit: ``unconfigured``, else what this process has seen (``None`` = nothing yet)."""
         out: dict[str, str | None] = {}
-        for egress in ("direct", "api", "relay", "browser", "bridge"):
+        for egress in ("direct", "api", "browser", "bridge"):
             if not self.egress_configured(egress):
                 out[egress] = "unconfigured"
             else:
@@ -464,36 +435,6 @@ class ProtectedFetcher:
             task.add_done_callback(self._closing.discard)
         return client
 
-    def _relay_client_for(self, proxy: EdgeProxy) -> httpx.AsyncClient:
-        """One client for the relay, rebuilt when the proxy or its credentials change (rotation)."""
-        key = (proxy.url, proxy.username, proxy.password)
-        if self._relay_client is not None and self._relay_key == key:
-            return self._relay_client
-        if self._relay_client is not None:
-            self._retire_relay(self._relay_client)
-        context = self._relay_ssl_context
-        proxy_spec = (httpx.Proxy(proxy.url, auth=(proxy.username, proxy.password), ssl_context=context) if context
-                      else httpx.Proxy(proxy.url, auth=(proxy.username, proxy.password)))
-        self._relay_client = httpx.AsyncClient(
-            proxy=proxy_spec, verify=context if context else True, trust_env=False, follow_redirects=False,
-            timeout=httpx.Timeout(self._settings.request_timeout_s, connect=proxy.connect_timeout_s),
-            limits=httpx.Limits(max_connections=8, max_keepalive_connections=4, keepalive_expiry=30.0),
-        )
-        self._relay_key = key
-        return self._relay_client
-
-    def _retire_relay(self, client: httpx.AsyncClient) -> None:
-        """Future reads replace a failed pool; existing peer responses finish first."""
-        if self._relay_client is client:
-            self._relay_client = None
-            self._relay_key = None
-        self._retired_relays.add(client)
-        if self._relay_inflight.get(client, 0) == 0:
-            self._retired_relays.discard(client)
-            task = asyncio.get_running_loop().create_task(client.aclose())
-            self._closing.add(task)
-            task.add_done_callback(self._closing.discard)
-
     # ---------------------------------------------------------------- public API
 
     async def fetch(self, spec: RequestSpec, *, source_id: str | None = None, egress: str = "direct",
@@ -516,7 +457,6 @@ class ProtectedFetcher:
             return await self._fetch_browser(spec, first, allowed_hosts, robots_file, wait_for)
         url, body = spec.url, spec.body
         headers = {k: v for k, v in (spec.headers or {}).items() if k.lower() not in HEADERS_NEVER_FROM_ADAPTERS}
-        exchange = self._exchange_relay if egress == "relay" else self._exchange
         for hop in range(self._settings.max_redirects + 1):
             parts = _check_url(url)
             host = (parts.hostname or "").lower()
@@ -532,7 +472,7 @@ class ProtectedFetcher:
                     raise FetchError("robots-denied", "robots_unreachable" if unreachable else "robots_disallow")
             async with self._budget.slot(host, robots=robots_file, priority=spec.priority):
                 response_status, response_headers, content, final_url = await self._counted(
-                    egress, exchange(method, url, headers, body, host, api=spec.api))
+                    egress, self._exchange(method, url, headers, body, host, api=spec.api))
             if host == EVIMED_API_HOST and (parts.path or "").startswith(EVIMED_API_PREFIX):
                 self.evimed_last_status = (_evimed_envelope_code(response_status, content), self._clock())
             if response_status in (301, 302, 303, 307, 308) and "location" in response_headers:
@@ -646,91 +586,6 @@ class ProtectedFetcher:
                 raise FetchError("http-error", "transport_" + type(error).__name__.lower()) from None
         raise last_error or FetchError("http-error", "connect_failed")
 
-    # ---------------------------------------------------------------- one hop, through the Tokyo node
-
-    async def _exchange_relay(self, method: str, url: str, headers: dict, body: bytes | None, host: str, *,
-                              api: bool) -> tuple[int, dict, bytes, str]:
-        """A request through the TLS forward proxy. The node resolves the name (a Beijing answer
-        would say nothing about Tokyo's) and refuses private destinations itself; what can be
-        refused here is refused here: an IP-literal private target never reaches the proxy."""
-        proxy = self._settings.edge_proxy()
-        if proxy is None:
-            raise FetchError("blocked", "egress_unavailable")
-        literal = _ip_literal(host)
-        if (literal is not None and not is_public_address(literal)) or host == "localhost" or host.endswith(".localhost"):
-            raise FetchError("blocked", "private_address")
-        parts = urlsplit(url)
-        credentials = self._credential_headers(parts)
-        wire_url = with_credentials(url, self._settings)
-        request_headers = {
-            "User-Agent": user_agent(self._settings.contact_email()),
-            "Accept": ACCEPT,
-            "Accept-Language": ACCEPT_LANGUAGE,
-            **headers,
-            **credentials,
-        }
-        client = self._relay_client_for(proxy)
-        self._relay_inflight[client] = self._relay_inflight.get(client, 0) + 1
-        # every new tunnel pays two extra TLS handshakes, 1-2 s (edgeProxy.mjs, measured 2026-09-22)
-        deadline = self._budget.timeout_s(host, self._settings.request_timeout_s) + proxy.connect_timeout_s
-        try:
-            async with asyncio.timeout(deadline):
-                request = client.build_request(method, wire_url, headers=request_headers, content=body)
-                response = await client.send(request, stream=True)
-                try:
-                    content = await self._read_capped(response)
-                finally:
-                    await response.aclose()
-            client.cookies.clear()
-            return response.status_code, {k.lower(): v for k, v in response.headers.items()}, content, url
-        except asyncio.CancelledError:
-            self._retire_relay(client)
-            raise
-        except (TimeoutError, httpx.TimeoutException):
-            self._retire_relay(client)
-            raise FetchError("timeout", "timeout") from None
-        except httpx.ProxyError as error:
-            self._retire_relay(client)
-            status = _proxy_error_status(error)
-            if status == 403:
-                # the node's policy refuses this destination: the source is unreachable this way
-                raise FetchError("blocked", "edge_proxy_destination_refused", status=403) from None
-            if status in (502, 503, 504):
-                raise FetchError("http-error", "relay_upstream_unreachable", status=status) from None
-            raise FetchError("blocked", "edge_proxy_refused", status=status) from None
-        except httpx.ConnectError:
-            self._retire_relay(client)
-            if await self._proxy_reachable(proxy):
-                raise FetchError("http-error", "relay_upstream_unreachable") from None
-            raise FetchError("blocked", "edge_proxy_unreachable") from None
-        except httpx.HTTPError as error:
-            self._retire_relay(client)
-            raise FetchError("http-error", "transport_" + type(error).__name__.lower()) from None
-        finally:
-            active = self._relay_inflight[client] - 1
-            if active:
-                self._relay_inflight[client] = active
-            else:
-                self._relay_inflight.pop(client)
-                if client in self._retired_relays:
-                    self._retire_relay(client)
-
-    async def _proxy_reachable(self, proxy: EdgeProxy) -> bool:
-        """Tell a dead node from a dead upstream behind it: can we complete TLS to the node itself?"""
-        parts = urlsplit(proxy.url)
-        port = parts.port or (443 if parts.scheme == "https" else 80)
-        context = None
-        if parts.scheme == "https":
-            context = self._relay_ssl_context or ssl.create_default_context()
-        try:
-            async with asyncio.timeout(proxy.connect_timeout_s):
-                _, writer = await asyncio.open_connection(parts.hostname, port, ssl=context,
-                                                          server_hostname=parts.hostname if context else None)
-            writer.close()
-            return True
-        except (OSError, TimeoutError, ssl.SSLError):
-            return False
-
     # ---------------------------------------------------------------- one page, through the browser
 
     async def _fetch_browser(self, spec: RequestSpec, first, allowed_hosts: Sequence[str] | None, robots_file: bool,
@@ -802,7 +657,7 @@ class ProtectedFetcher:
         except FetchError as error:
             # The plugin's own refusal to send (the host's budget) or this deployment's missing or failing exit says
             # nothing about the site: the page's poll ends with that same name (no failure counted), never as a
-            # refusal by robots — 1,6xx relay sources were "robots-denied" through a relay outage (2026-10-09..19).
+            # refusal by robots — 1,6xx sources were "robots-denied" through an outage of an exit (2026-10-09..19).
             if error.outcome == "host-budget" or error.detail in NEUTRAL_DETAILS:
                 raise
             if error.status is not None and 400 <= error.status < 500 and error.outcome in ("http-error", "blocked"):

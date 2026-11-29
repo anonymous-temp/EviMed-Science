@@ -1119,9 +1119,9 @@ test("the thinking effort is a closed vocabulary, refused at load rather than up
 });
 
 test("a key shared with the knowledge plugin may be group-readable; every other secret stays owner-only", async () => {
-  // 2026-09-22 made evimed.api-key and edge-proxy.credentials root:10002 0440 so
-  // the plugin reads them through its group; the owner-only rule then refused
-  // both here, and every EviMed evidence call answered `credential_missing`.
+  // 2026-09-22 made evimed.api-key root:10002 0440 so the plugin reads it
+  // through its group; the owner-only rule then refused it here, and every
+  // EviMed evidence call answered `credential_missing`.
   const root = await mkdtemp(path.join(os.tmpdir(), "os-shared-keys-"));
   try {
     const shared = path.join(root, "evimed.api-key");
@@ -1136,10 +1136,6 @@ test("a key shared with the knowledge plugin may be group-readable; every other 
     await writeFile(world, "evimed-test-key\n", { mode: 0o444 });
     assert.equal(loadConfig({ rootDir: repoRoot, evimedApiKeyFile: world }).publicSourceCredentialErrors.evimedEvidence,
       "public_source_evimed_evidence_file_permissions", "readable by others is refused");
-
-    const edge = path.join(root, "edge-proxy.credentials");
-    await writeFile(edge, "user:secret\n", { mode: 0o440 });
-    assert.notEqual(loadConfig({ rootDir: repoRoot, edgeProxyCredentialsFile: edge }).edgeProxyCredentialsError, "edge_proxy_credentials_file_permissions");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

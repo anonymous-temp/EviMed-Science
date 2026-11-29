@@ -128,7 +128,7 @@ flowchart LR
   end
   subgraph KP["知识信源插件（独立服务，自有数据库）"]
     REG["信源登记表"] --> SCH["调度器"]
-    SCH --> FET["受保护采集：direct / api / relay / browser"]
+    SCH --> FET["受保护采集：direct / api / browser"]
     FET --> ADP["适配器与归一化"]
     ADP --> STR[("条目流 seq")]
     ENR["按需补全 /text"]
@@ -209,14 +209,12 @@ flowchart TB
     PG[("PostgreSQL：平台库 与 插件库，互不连接")]
     RT["研究运行时容器（不持有任何供应商密钥）"]
   end
-  RELAY["中继出口：前置代理（TLS 到代理，再 CONNECT）"]
   NET["公共互联网"]
   WEB --> PG
   KP --> PG
   WEB -- "令牌文件（只读挂载）" --> KP
   KP -- "CDP，请求只放行 allowed_hosts" --> BR
   KP -- "direct / api（本机解析并钉住）" --> NET
-  KP -- "relay" --> RELAY --> NET
   BR --> NET
   RT -- "/internal/frontier/v1/search" --> WEB
 ```
@@ -289,7 +287,7 @@ flowchart TB
 
 机密只通过**文件路径**传入并在使用时读取（缓存键为 inode、mtime、大小），轮换密钥不用重启；文件缺失、为空都等同于"未配置"。联系邮箱可以是文件或直接的值，文件优先，不出现在日志与 `repr` 里。
 
-命令行：`serve`（默认）、`migrate`（只应用表结构）、`check-registry [path]`（不连数据库，校验登记表以及每个启用行的适配器配置，有问题则退出码 1）；独立入口 `python -m knowledge_plugin.probe --egress {direct,api,relay,browser,all}`（对启用信源按各自出口读一次，什么也不写，每个信源输出一行 JSON，用于生产环境验证那些只能从特定网络位置工作的出口）。
+命令行：`serve`（默认）、`migrate`（只应用表结构）、`check-registry [path]`（不连数据库，校验登记表以及每个启用行的适配器配置，有问题则退出码 1）；独立入口 `python -m knowledge_plugin.probe --egress {direct,api,browser,all}` 或 `--source <id>`（对启用信源按各自出口读一次；`--source` 不论是否启用，什么也不写，每个信源输出一行 JSON，用于在生产主机上验证哪些信源从这里读得通，包括停用行重新启用之前的复测）。
 
 镜像：`python:3.12-slim`，用户与组 `10002:10002`，字节码在构建时编译（运行期不写磁盘），仅复制运行需要的登记表文件，`HEALTHCHECK` 请求 `/v1/health` 且状态为 `ok` 或 `degraded` 才算通过；Playwright 只是 CDP 客户端，镜像里不含浏览器。
 
@@ -318,7 +316,7 @@ flowchart TB
 | `registry/probe-sources.json` | 研究与探测用的原始清单（753 行），记录每个端点的读法、出口、梯队和周产量，其中 155 行带实测记录 |
 | `registry/overrides.json` | 手工维护的覆盖（355 个信源，另有一条 `_about` 注释）：字段覆盖生成值，`config` 逐键合并，下划线开头的键是注释；未知 id 使构建失败 |
 | `registry/extra-sources.json` | 不在探测清单里的额外行（目前 2 行，都走资料检索接口） |
-| `registry/research/` | 启用决定的证据：中继验收探测、信源扩展的取样记录 |
+| `registry/research/` | 启用决定的证据：各次探测与信源扩展的取样记录（带日期的历史记录，不参与构建） |
 
 构建器 `tools/build_registry.py` 是**确定性**的：同样的输入产出逐字节相同的文件，`--check` 在已提交文件与生成结果不一致时失败（一项测试跑它）。它做的事：词表映射（如 `news`→`mixed`）；跳过无出口、需登录/付费、邮件订阅类的行；由类别推出 `source_type`、`authority`（媒体上限 3、企业上限 2、预印本上限 2）、`safety_feed`、`owner_entity` 与 `allowed_hosts`；按下表算出节奏；把 URL 改写成日期模板；决定是否启用；最后让适配器自己的 `validate_config` 再过一遍，不通过就禁用并写下原因（显式写了 `enabled` 的覆盖行在构建时跳过这一遍，但 `check-registry` 会校验它们）。
 
@@ -361,24 +359,25 @@ flowchart TB
 
 #### 3.3.5 启用规则
 
-构建器的 `decide_enabled`：走中继的信源**仅当通过了中继验收探测**才启用；其余行里 P0 全部启用，P1 只启用有选择器的列表页和资料检索接口扫描，P2 不启用。这条规则的目的是：宁可少，不可让没验证过的出口进入生产。**但它不是当前登记表启用情况的全部原因**：`overrides.json` 里显式写了 `enabled` 的行会绕过它（当前启用的 492 行中，256 行是 P0 按规则启用，22 行是 P1 按规则启用，25 行是通过中继验收探测的 P2，其余 189 行是手工覆盖启用的，多为 2026-09-29/30 信源扩展中逐个实测可读的 P1/P2 行）。
+构建器的 `decide_enabled`：P0 全部启用，P1 只启用有选择器的列表页和资料检索接口扫描，P2 不启用；探测清单里标为"只能从境外读到"（`probe-sources.json` 的 `egress: relay`）的行按 `direct` 载入并**停用**（`probe_beijing_unreachable`），除非 `overrides.json` 写明北京主机复测读通它的出口。出口名不在本版词表里的行使构建失败。这条规则的目的是：宁可少，不可让没验证过的出口进入生产。**但它不是当前登记表启用情况的全部原因**：`overrides.json` 里显式写了 `enabled` 的行会绕过它（2026-10-03 启用的 492 行中，256 行是 P0 按规则启用，22 行是 P1 按规则启用，25 行是当时经中继读通的 P2，其余 189 行是手工覆盖启用的，多为 2026-09-29/30 信源扩展中逐个实测可读的 P1/P2 行）。2026-11-29 中继出口随境外节点撤除，北京主机复测了当时走中继的启用信源：20 个改为直连、Google 健康博客改走无头浏览器，其余停用并写明原因（`probe_beijing_refused`：两个出口都遇质询或 403；`probe_beijing_unreachable`：两个出口都读不到），逐行记录在覆盖文件的 `_why_exit_20261129` / `_why_disabled_20261129`。
 
 ### 3.4 受保护的采集
 
 插件所有对外请求都走 `ProtectedFetcher`（`fetch.py`）。它的设计目标是：**一个坏的登记行、一个被劫持的重定向、一个恶意站点，都不能让插件去访问内网地址，也不能让它泄露凭据。**
 
-#### 3.4.1 四个出口
+#### 3.4.1 三个出口
 
 | 出口 | 机制 | 用于 |
 |:--|:--|:--|
 | `direct`、`api` | 同一条代码路径。**本机解析域名**，要求**全部答案**都是公网地址（`ip.is_global` 且非组播；IPv4 映射的 IPv6 先解开；6to4 与 Teredo 拒绝），然后连到**已验证的那个 IP**，`Host` 与 TLS 的 SNI 仍用域名，证书照常按域名校验。每个主机一个 httpx 客户端（最多 2 连接，保活 30 秒，LRU 64 个），`trust_env=False`、不自动跟随重定向，每次响应后清 cookie | 绝大多数期刊、API、RSS |
-| `relay` | 与一个前置代理建立 TLS（Basic 认证），再 CONNECT，再与目标建立 TLS。代理 URL 应为 `https:`（代码也接受 `http:`，注释说明供测试使用）、不含用户信息/路径/查询，凭据文件为 `user:password` 且无空白。DNS 由代理一侧解析；本地只拒绝 IP 字面量的私有目标与 `localhost`。整体期限 = 主机超时 + 10 秒连接 | 部署位置直连不通、但经另一网络位置可读的站点 |
 | `browser` | Playwright 通过 CDP 连到旁路的无头 Chromium。**每次渲染一个新的上下文**（禁用 service worker、拒绝下载、语言 zh-CN），渲染完即关闭，并发为 1。**页面发出的每一个请求**都过 `request_allowed`：data/blob/about 放行；网络 URL 必须是 http(s)/ws(s)、主机不能是私有 IP 字面量或 `localhost`、且必须匹配该信源的 `allowed_hosts`（含子域名）；其余一律以 `blockedbyclient` 中止。等待目标为 `config.wait_for` 或 `selectors.item`；整体期限默认 60 秒（10–300），导航 45 秒，选择器 25 秒，空闲 8 秒；遇到脚本质询页会自己重载时最多重新抓取 3 次 | 需要渲染或要过脚本质询的页面，以及对某些 HTTP 客户端特征返回 403、却对真实浏览器放行的开放 API 与订阅源（此时浏览器出口原样返回该 API 或订阅源自己的字节） |
 | `bridge` | 公众号桥，**本版未构建** | — |
 
-出口未配置、缺密钥，或节点/浏览器暂时不可达，都是**部署的缺口，不是信源的故障**：这些信源被延后（对应错误细节 `egress_unavailable`、`edge_proxy_unreachable`、`browser_unreachable`、`evimed_api_key_unconfigured` 等），**不计失败、不改变健康**。`/v1/health` 对未配置的出口给 `unconfigured`，对配置了但不可达的给 `degraded` 或 `down`。
+没有离开部署主机所在网络的出口：两个出口都读不到的信源停用并写明原因（见 3.3.5）。契约的出口枚举里仍有 `relay`，本插件不再使用：登记表、数据库约束与 `probe` 都拒绝它，`/v1/health` 也不报告它。
 
-#### 3.4.2 请求策略（direct / api / relay 出口；浏览器出口的差异见末条）
+出口未配置、缺密钥，或浏览器暂时不可达，都是**部署的缺口，不是信源的故障**：这些信源被延后（对应错误细节 `egress_unavailable`、`browser_unreachable`、`evimed_api_key_unconfigured` 等），**不计失败、不改变健康**。`/v1/health` 对未配置的出口给 `unconfigured`，对配置了但不可达的给 `degraded` 或 `down`。
+
+#### 3.4.2 请求策略（direct / api 出口；浏览器出口的差异见末条）
 
 - 只允许 `http`/`https`，不含用户信息，方法只有 `GET`、`POST`、`HEAD`；
 - 信源的 `allowed_hosts` **只约束第一跳**；重定向由插件手工跟随，**最多 5 跳**，每一跳都重新做 URL 检查、DNS 检查、robots 检查与预算占位；301/302/303 变成无 body 的 GET；跨主机时丢弃凭据类查询参数与条件头；
@@ -614,12 +613,11 @@ flowchart TB
 | `CONTACT_EMAIL_FILE` / `CONTACT_EMAIL` | 未设 | 写进 UA 与 NCBI/Unpaywall/OpenAlex 查询参数 |
 | `NCBI_KEY_FILE`、`OPENFDA_KEY_FILE` | 未设 | 可选密钥，影响限速与日上限 |
 | `EVIMED_API_KEY_FILE` | 未设 | 资料检索接口的密钥；未设则相关信源被延后（每小时重试，不计失败），补全时不附加影响因子、核心期刊标记与说明书节选 |
-| `EDGE_PROXY_URL`、`EDGE_PROXY_CREDENTIALS_FILE` | 未设 | 中继出口，两个都要才算配置好 |
 | `BROWSER_CDP_URL`、`BROWSER_TIMEOUT_S` | 未设 / 60 | 浏览器出口 |
 | `CRAWL` | 1 | `0` 只服务已存储的流 |
 | `CONCURRENCY`、`TEXT_CONCURRENCY`、`TICK_S`、`LEASE_S`、`DB_POOL_MAX`、`REQUEST_TIMEOUT_S` | 4、2、5、600、8、35 | 并发与节拍（`TEXT_CONCURRENCY` 本版只有开/关的意义，见附录 B.2） |
 
-**测试。** 约 300 个测试函数（参数化展开后 900 多项）：契约测试用 jsonschema 对着 YAML 校验进程内的真实应答，并含"非空洞"检查；抓取层用模拟传输与假解析器验证钉扎、SNI、重定向、上限、质询、凭据；中继用本地 TLS CONNECT 代理装置；浏览器测试起真实 Chromium（没有则跳过）；调度器与存储测试需要一个真实 PostgreSQL（没有则跳过）；每个适配器各有重放测试；补全有按提供者的测试。**夹具由 `tests/fixtures/record.py` 从真实上游录制**，请求间隔 ≥1.5 秒（arXiv 3 秒、medRxiv 2 秒），用诚实标识，每个用例目录带 `provenance.json`（URL、状态、头、哈希、所用登记行与录制时间）；含联系人的字段（如 PREPARE）在夹具里被替换并记录原哈希。夹具的第三方内容问题，以及 2026-09-29/30 信源扩展页面捕获没有逐例 provenance、也没有脱敏这一例外，见第 13 章。
+**测试。** 约 300 个测试函数（参数化展开后 900 多项）：契约测试用 jsonschema 对着 YAML 校验进程内的真实应答，并含"非空洞"检查；抓取层用模拟传输与假解析器验证钉扎、SNI、重定向、上限、质询、凭据；浏览器测试起真实 Chromium（没有则跳过）；调度器与存储测试需要一个真实 PostgreSQL（没有则跳过）；每个适配器各有重放测试；补全有按提供者的测试。**夹具由 `tests/fixtures/record.py` 从真实上游录制**，请求间隔 ≥1.5 秒（arXiv 3 秒、medRxiv 2 秒），用诚实标识，每个用例目录带 `provenance.json`（URL、状态、头、哈希、所用登记行与录制时间）；含联系人的字段（如 PREPARE）在夹具里被替换并记录原哈希。夹具的第三方内容问题，以及 2026-09-29/30 信源扩展页面捕获没有逐例 provenance、也没有脱敏这一例外，见第 13 章。
 
 ### 3.12 如何新增一个信源或适配器
 
@@ -1294,7 +1292,7 @@ composer 的节拍：聚类 30 秒、热榜 10 分钟、综述 2 分钟、日报
 - **容器加固**：只读根文件系统、`cap_drop: ALL`、`no-new-privileges`、内存与进程数上限、`/tmp` 用 tmpfs、不发布端口；浏览器容器同样只读、独立网络、独立用户，内存上限 1 GiB。部署审计脚本要求"模块默认关闭、插件不发布端口"。
 - **数据库**：插件库与平台库是同一实例里的两个库、两个角色；插件角色是 `NOSUPERUSER`、`NOCREATEDB`、`NOCREATEROLE`，并且**撤销 PUBLIC 对三个库（插件库、平台库、`postgres`）的连接权限，只给插件角色授予插件库的连接权限**（`template1` 未处理）。
 
-**抓取侧的 SSRF 防线**（3.4 节）：本机解析并钉住 IP、拒绝非公网地址、钉住后的 SNI、手工重定向并逐跳复检、禁用环境代理、丢弃适配器给的敏感请求头、跨主机重定向时丢弃凭据与条件头、浏览器出口对页面发出的**每个请求**做主机白名单。已知局限：中继出口的 DNS 由代理一侧解析，本地没有 DNS 钉住；浏览器出口只按名字和 IP 字面量检查，没有 DNS 答案检查；`allowed_hosts` 只约束第一跳（后续每跳按公网地址规则复检）。`tools/verify_feed.py` 与 `probe_registry.py` 绕过抓取器的 SSRF 防线，只能由受信任的运营者使用。
+**抓取侧的 SSRF 防线**（3.4 节）：本机解析并钉住 IP、拒绝非公网地址、钉住后的 SNI、手工重定向并逐跳复检、禁用环境代理、丢弃适配器给的敏感请求头、跨主机重定向时丢弃凭据与条件头、浏览器出口对页面发出的**每个请求**做主机白名单。已知局限：浏览器出口只按名字和 IP 字面量检查，没有 DNS 答案检查；`allowed_hosts` 只约束第一跳（后续每跳按公网地址规则复检）。`tools/verify_feed.py` 与 `probe_registry.py` 绕过抓取器的 SSRF 防线，只能由受信任的运营者使用。
 
 **不可信文本。** 来源的标题和正文都是不可信输入。编辑和裁决的调用**不带任何工具**，模型的输出只能是 JSON，并且在被采用之前要过代码校验（词表、长度、链接、数字）；来源文本也会进入同事件裁决和事件综述，所以一段恶意的来源文本能影响的是它自己以及与它被比较的条目的措辞和归并判断；它不能触发动作，也不能让链接进入页面（含链接的输出校验不过）。对话工具的描述和每次返回都声明这些是"线索"，并要求引用原文。证据专区的"研究草稿"把卡片内容当作不可信文本引用。
 
@@ -1347,7 +1345,7 @@ composer 的节拍：聚类 30 秒、热榜 10 分钟、综述 2 分钟、日报
 
 模块关闭时只有一行 `open_science_frontier_enabled 0`。
 
-### 8.3 告警（Prometheus 组 `evimed-frontier`，16 条，均为 `warning`）
+### 8.3 告警（Prometheus 组 `evimed-frontier`，15 条，均为 `warning`）
 
 | # | 告警 | 度量 | 阈值 / 持续 |
 |:--|:--|:--|:--|
@@ -1361,12 +1359,11 @@ composer 的节拍：聚类 30 秒、热榜 10 分钟、综述 2 分钟、日报
 | 8 | `FrontierTitleOnlyHigh` | 当天降级为 `title-only` 的 item 占比（校验不过或补编辑无应答） | >5% 且样本>20；1 小时 |
 | 9 | `FrontierBudgetNearLimit` | 当日模型预算已用比例 | ≥0.8（限额>0）；5 分钟 |
 | 10 | `FrontierFewSelectedByNoon` | UTC 4–16 时（即 UTC+8 的 12–24 时）当天已选入数 | <5；10 分钟（含义：UTC+8 的 12 点之后当天选入仍少于 5 条就报警，到午夜前一直成立） |
-| 11 | `FrontierEdgeRelayDown` | 插件报告中继出口 `down` | 30 分钟 |
-| 12 | `FrontierEdgeProxyCertificateExpiring` | 中继代理证书剩余有效期（经 blackbox 探测） | <1 天；30 分钟 |
-| 13 | `FrontierPluginPullStale` | 距最近一次成功拉取 | >1800 秒；30 分钟 |
-| 14 | `FrontierPluginLagHigh` | 插件最新 seq − 平台游标 | >2000 条；15 分钟 |
-| 15 | `FrontierDailyMissing` | 07:45 仍没有当天日报 | 5 分钟 |
-| 16 | `FrontierApiSlow` | `/api/frontier/*` 的 p95 | >0.3 秒；15 分钟 |
+| 11 | `FrontierExitDown` | 插件报告 `browser` 或 `evimed-api` 出口 `down` | 30 分钟 |
+| 12 | `FrontierPluginPullStale` | 距最近一次成功拉取 | >1800 秒；30 分钟 |
+| 13 | `FrontierPluginLagHigh` | 插件最新 seq − 平台游标 | >2000 条；15 分钟 |
+| 14 | `FrontierDailyMissing` | 07:45 仍没有当天日报 | 5 分钟 |
+| 15 | `FrontierApiSlow` | `/api/frontier/*` 的 p95 | >0.3 秒；15 分钟 |
 
 告警投递到控制面的运营收件箱接口。
 
@@ -1508,7 +1505,8 @@ composer 的节拍：聚类 30 秒、热榜 10 分钟、综述 2 分钟、日报
 - **选择器自愈未实现**：契约里写着插件唯一的模型用途是"页面漂移时提议新选择器"，但实现里没有任何模型客户端；`model_calls_24h` 恒为 0，对应的告警 #4 目前保护的是一个尚不存在的特性。恢复靠预先审核过的 `selector_fallbacks`（目前只有 5 行声明了备选）。
 - **不解析 PDF**，不取付费全文。
 - **漂移检测**对 RSS、Atom、列表页与浏览器列表有效，对五种 API 类读法（JSON API、Crossref、PubMed 检索、Europe PMC、资料检索接口）无效。
-- **中继出口无本地 DNS 钉住**，浏览器出口无 DNS 答案检查；`allowed_hosts` 在 direct 与 relay 出口只约束第一跳（浏览器出口约束页面发出的每个请求）。
+- 浏览器出口无 DNS 答案检查；`allowed_hosts` 在 direct 出口只约束第一跳（浏览器出口约束页面发出的每个请求）。
+- **没有境外出口**：部署主机读不到的站点（被质询、403，或网络不通）只能停用，登记表里写明原因。
 - `rate_limited_1h` 是进程内的，重启清零。
 - 夹具录制自真实站点（第 13 章）。
 
@@ -1581,7 +1579,7 @@ curl -s -H "Authorization: Bearer $(cat /tmp/kp.token)" 'localhost:18080/v1/entr
 要点：
 
 - **联系邮箱请务必配置**：它会写进 User-Agent 和 NCBI、Unpaywall、OpenAlex 的查询参数，是"诚实采集"的一部分；没配时启动日志会警告。
-- 随仓库带的登记表启用了 492 个信源；其中走 `relay`（需要一个前置代理）与 `browser`（需要一个无头 Chromium，通过 `KNOWLEDGE_PLUGIN_BROWSER_CDP_URL` 提供）的信源在你没配这些出口时会**等待**，`/v1/health` 把该出口标为 `unconfigured`，不会报错也不会计为信源故障。`direct` 的信源开箱即用；两个 `api` 信源（资料检索接口的注册库与指南扫描）需要 `KNOWLEDGE_PLUGIN_EVIMED_API_KEY_FILE`，未配置时同样等待。
+- 随仓库带的登记表启用了 492 个信源；其中走 `browser`（需要一个无头 Chromium，通过 `KNOWLEDGE_PLUGIN_BROWSER_CDP_URL` 提供）的信源在你没配这个出口时会**等待**，`/v1/health` 把该出口标为 `unconfigured`，不会报错也不会计为信源故障。`direct` 的信源开箱即用；两个 `api` 信源（资料检索接口的注册库与指南扫描）需要 `KNOWLEDGE_PLUGIN_EVIMED_API_KEY_FILE`，未配置时同样等待。
 - 先只想看一眼、不想对外发请求：`KNOWLEDGE_PLUGIN_CRAWL=0` 只服务库里已有的流。
 - 想先试一个信源：`python -m knowledge_plugin.probe --source <id>`（读一次，什么也不写）。
 - 校验自己改的登记表：`python -m knowledge_plugin check-registry`（不连数据库）。
@@ -1690,7 +1688,6 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 | 范围 | 动态的采集只读公开页面、开放 API 和团队自有的资料检索接口；不登录、不取付费内容、不解析 PDF | 读者"存入知识库"会取开放获取的 PDF，存进读者自己的项目；证据专区核对来源时会读取来源链接并解析 PDF（见 13.2 节） |
 | 凭据 | 只用提供方发放给本部署的密钥（NCBI、openFDA 等公开发放的，以及团队自有资料检索接口的密钥，只加在其 API 路径上）；不放进日志或 URL 记录 | — |
 | 署名 | 读者面向的页面显示来源机构名，标题链接指向原文 | — |
-| 中继出口 | 经另一网络位置的前置代理访问在部署所在地无法直连的站点 | 它改变的是请求的出发地。部署者应自行评估所在地区关于跨境访问和数据出境的法规，再决定是否启用 |
 
 **运营者的责任。** 启用哪些信源、是否符合这些信源的服务条款与当地法律，由部署者负责；登记表是一个起点，不是授权。公共基础设施（PubMed/NCBI E-utilities、Europe PMC、Crossref、Unpaywall、ClinicalTrials.gov、openFDA 等）各有使用规则，请配置真实的联系邮箱与密钥并遵守其限额。
 
@@ -1719,7 +1716,7 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 
 **标记（12）**：`preprint` 未经同行评议 · `press-release` 企业新闻稿·数据未发表 · `no-abstract` 无摘要 · `date-inferred` 日期为推断 · `retracted` 已撤稿 · `corrected` 已更正 · `expression-of-concern` 关注声明 · `published-version` 已正式发表 · `china` 涉华 · `registry-unpublished` 注册，未发表结果 · `data-updated` 数据已更新 · `digest` 多事汇总。其中 `press-release` 可由编辑模型建议，`digest` 来自初筛模型的判断，其余全是代码决定。
 
-**信源读法（插件，11 个枚举，9 个已实现）**：`crossref-issn`、`eutils-query`、`europepmc`、`json-api`、`rss`、`atom`、`html-list`、`browser-list`、`evimed-api` 已实现；`relay`（枚举保留）与 `wechat-bridge` 未实现为读法。**出口（5）**：`direct`、`api`、`browser`、`relay` 已实现，`bridge` 未构建。
+**信源读法（插件，11 个枚举，9 个已实现）**：`crossref-issn`、`eutils-query`、`europepmc`、`json-api`、`rss`、`atom`、`html-list`、`browser-list`、`evimed-api` 已实现；`wechat-bridge` 未实现为读法；契约枚举里的 `relay` 本插件不用。**出口（4）**：`direct`、`api`、`browser` 已实现，`bridge` 未构建；契约枚举里的 `relay` 本插件不再使用（见 3.4.1），登记表与数据库约束都拒绝它。
 
 **信源健康（6）**：`new`、`healthy`、`degraded`、`unreadable`、`drifted`、`disabled`。**插件健康应答状态**：`ok`、`degraded`、`down`。**平台看到的插件状态**：`ok`、`degraded`、`unreachable`、`incompatible`、`unconfigured`。
 
@@ -1772,7 +1769,6 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 | `CONTACT_EMAIL_FILE` / `CONTACT_EMAIL` | 未设 | 写入 UA 与上游查询参数；文件优先 |
 | `NCBI_KEY_FILE`、`OPENFDA_KEY_FILE` | 未设 | 可选密钥，影响节奏与日上限 |
 | `EVIMED_API_KEY_FILE` | 未设 | 资料检索接口密钥；未设则相关信源等待 |
-| `EDGE_PROXY_URL`、`EDGE_PROXY_CREDENTIALS_FILE` | 未设 | 中继出口，两个都要才算配置好 |
 | `BROWSER_CDP_URL` | 未设 | 浏览器出口；未设则该出口 `unconfigured` |
 | `BROWSER_TIMEOUT_S` | 60（10–300） | 整次渲染的期限 |
 | `CRAWL` | 1 | `0` 只服务已存储的流 |
@@ -1786,7 +1782,7 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 | `REQUEST_TIMEOUT_S` | 35.0（5–120） | 单个请求期限 |
 | `BUILD`、`LOG_LEVEL`、`WORKER_ID` | `dev`、INFO、`<主机名>:<pid>` | 构建标识、日志级别、租约持有者 |
 
-不通过环境变量设置的常量：最大重定向 5 跳、响应体上限 16 MiB、连接超时 10 秒、中继连接超时 10 秒。
+不通过环境变量设置的常量：最大重定向 5 跳、响应体上限 16 MiB、连接超时 10 秒。
 
 ---
 
@@ -1812,7 +1808,7 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 
 | 表 | 主要列 |
 |:--|:--|
-| `sources` | `id`（PK，1–120）；登记表列 `name, homepage, lane, source_type, access, egress(direct/browser/relay/bridge/api), authority(1–5), safety_feed, owner_entity, launch_tier(P0/P1/P2), language, region, config(jsonb), registry_sha256`；运行状态 `enabled, retired_at, poll_interval_s(300–604800), poll_floor_s, poll_ceiling_s, next_poll_at, lease_owner, lease_until, etag, last_modified, last_content_sha256, last_ok_at, last_new_entry_at, last_error_code, consecutive_failures, failing_since, health(new/healthy/degraded/unreadable/drifted/disabled), entries_7d, first_contact_at, registry_enabled, operator_enabled, disabled_reason, category, priority, cursor, last_url, zero_streak, undated_streak, ever_dated, host…` |
+| `sources` | `id`（PK，1–120）；登记表列 `name, homepage, lane, source_type, access, egress(direct/browser/bridge/api), authority(1–5), safety_feed, owner_entity, launch_tier(P0/P1/P2), language, region, config(jsonb), registry_sha256`；运行状态 `enabled, retired_at, poll_interval_s(300–604800), poll_floor_s, poll_ceiling_s, next_poll_at, lease_owner, lease_until, etag, last_modified, last_content_sha256, last_ok_at, last_new_entry_at, last_error_code, consecutive_failures, failing_since, health(new/healthy/degraded/unreadable/drifted/disabled), entries_7d, first_contact_at, registry_enabled, operator_enabled, disabled_reason, category, priority, cursor, last_url, zero_streak, undated_streak, ever_dated, host…` |
 | `fetches` | `id`、`source_id`（级联）、`fetched_at, egress, http_status, outcome(ok / not-modified / empty / challenge / blocked / timeout / http-error / parse-error / robots-denied / host-budget / too-large), bytes, duration_ms, content_sha256, entries_seen, entries_new, error_detail(≤500), host, requests` |
 | `entries` | `seq`（IDENTITY 主键）、`entry_id`（唯一）、`source_id`、`external_key`、`identity_key`、`url, canonical_url, doi, pmid, registry_ids[]`、`title, summary, lang, lane_hint, published_at, date_precision, first_seen_at, content_sha256, revision, backfill, defects[], facts(jsonb), text_status(none/pending/available/unavailable), text_requested_at, delivered_at`；`UNIQUE(source_id, external_key)` |
 | `entry_texts` | `entry_id`（PK，级联）、`revision, text_kind, abstract, body_excerpt, fetched_from, fetched_at, attempts, next_attempt_at, enrichment(jsonb), last_error` |
@@ -1853,7 +1849,7 @@ node evals/frontier-editing/run_eval.mjs --runs 3 --key-file <你的模型密钥
 | 术语 | 含义 |
 |:--|:--|
 | 信源（source） | 登记表里的一行：一个可以被定时读取的来源，有读法、出口、梯队、权威 |
-| 出口（egress） | 一次请求从哪里发出：`direct`/`api`（本机）、`relay`（前置代理）、`browser`（无头浏览器） |
+| 出口（egress） | 一次请求从哪里发出：`direct`/`api`（本机）、`browser`（无头浏览器） |
 | 读法（access） | 解析一个信源用的适配器：RSS、列表页、JSON API 等 |
 | 条目（entry） | 插件送来的一条规范化记录，每个 `(entry_id, revision)` 一行 |
 | 动态（item） | 平台里读者看到的一条内容，对应一个作品 |

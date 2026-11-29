@@ -63,7 +63,8 @@ export const FRONTIER_TOPIC_DOMAIN_LABELS_ZH = /** @type {Readonly<Record<Fronti
 
 /**
  * The public hot lists a topic can be first seen on, read by the knowledge-source plugin (contract 1.7.0 `GET /v1/hot-lists`):
- * three Chinese boards that together cover every field, and two international ones read through the relay egress.
+ * three Chinese boards that together cover every field, read by default, and two international ones a deployment that reaches
+ * them names (mainland China does not reach Wikipedia or Google Trends).
  */
 export const FRONTIER_HOT_BOARDS = Object.freeze(['baidu', 'toutiao', 'weibo', 'wikipedia-en', 'google-trends'])
 

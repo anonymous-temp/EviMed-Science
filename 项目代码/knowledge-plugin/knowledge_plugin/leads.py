@@ -11,7 +11,7 @@ its own rules, exactly as it reads any source:
   record shows it cannot read (``refused``, reason ``host_blocked``: ``blocked_hosts``). Nothing is fetched while the
   platform waits: an accepted address is queued.
 - **Read** (``LeadReader.tick``, a loop of the crawler): a few a minute, through the protected fetch — robots, the
-  per-host pacing and budgets, the address policy, the relay when Beijing is refused — with the readers the plugin
+  per-host pacing and budgets, the address policy — with the readers the plugin
   already has: a page's main text (``enrich.page``) and its metadata (trafilatura), a WeChat article's text bought through
   Dajiala within the shared daily cap (the social collector's client and ``social.wechat.build_entry``: never read as a
   page), a DOI through Crossref, a PMID through PubMed's summary, a trial number through ClinicalTrials.gov's API. A page
@@ -570,16 +570,10 @@ class LeadReader:
         return None
 
     async def _fetch(self, url: str, *, egress: str = "direct", api: bool = False):
-        """A request through the protected fetch, the relay when Beijing is refused (as discovery's ``fetch_page``)."""
+        """A request through the protected fetch (as discovery's ``fetch_page``)."""
         host = (urlsplit(url).hostname or "").lower()
         spec = RequestSpec(url=url, conditional=False, api=api)
-        try:
-            return await self._fetcher.fetch(spec, source_id="leads", egress=egress, allowed_hosts=[host])
-        except FetchError as error:
-            relay = bool(getattr(self._fetcher, "egress_configured", lambda _e: False)("relay"))
-            if egress != "direct" or not relay or error.outcome not in ("blocked", "challenge", "timeout", "http-error"):
-                raise
-            return await self._fetcher.fetch(spec, source_id="leads", egress="relay", allowed_hosts=[host])
+        return await self._fetcher.fetch(spec, source_id="leads", egress=egress, allowed_hosts=[host])
 
     # ---------------------------------------------------------------- a page
 
@@ -593,8 +587,7 @@ class LeadReader:
 
         url = row["url"]
         registered = self.registered_site(url, sources)
-        egress = registered["egress"] if registered and registered["egress"] in ("direct", "relay") else "direct"
-        result = await self._fetch(url, egress=egress)
+        result = await self._fetch(url)
         if result.status != 200:
             return Read("failed", f"http_{result.status}")
         html = decode_body(result)
@@ -628,7 +621,7 @@ class LeadReader:
         site = canonical_site(url) or url
         named = site_name != family            # the host itself is no name to propose
         lead_row = lead_source_row(f"site:{family}", name=site_name, homepage=site, url=site, source_type="media",
-                                   owner=family, egress=egress, language=language)
+                                   owner=family, language=language)
         candidate = Candidate("lead", "site", site, name=site_name if named else None,
                               hint={"homepage": site, **({"name": site_name} if named else {}), "language": language},
                               evidence={"lead_url": url, "trigger": row["trigger"]})

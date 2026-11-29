@@ -56,7 +56,7 @@ TRANSIENT_RETRY_CAP_S = 20.0
 # hiccuped, nothing about the request is wrong (timeouts are their own outcome, always transient).
 # PubMed answers a backend error as HTTP 200 with ``esearchresult.ERROR`` (``eutils_search_error``,
 # 19 of the 36 PubMed failures of 2026-09-27).
-TRANSIENT_DETAILS = frozenset({"connect_failed", "relay_upstream_unreachable", "transport_readerror",
+TRANSIENT_DETAILS = frozenset({"connect_failed", "transport_readerror",
                                "transport_writeerror", "transport_remoteprotocolerror", "transport_networkerror",
                                "navigation_failed", "navigation_interrupted", "eutils_search_error"})
 BACKOFF_CAP_S = 6 * 3600

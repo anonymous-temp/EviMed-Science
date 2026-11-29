@@ -202,7 +202,7 @@ test("monitoring configuration rejects weak secrets and local alert webhooks", a
   }
 });
 
-const noProbeUrls = { OPEN_SCIENCE_PUBLIC_HEALTH_URL: "", OPEN_SCIENCE_EDGE_PROXY_URL: "", OPEN_SCIENCE_GEO_PROBE_URL: "",
+const noProbeUrls = { OPEN_SCIENCE_PUBLIC_HEALTH_URL: "", OPEN_SCIENCE_GEO_PROBE_URL: "",
   OPEN_SCIENCE_GEO_SOCIAL_URL: "" };
 
 test("the probe-target list is written from the environment alone, without the monitoring secrets", async () => {
@@ -216,16 +216,14 @@ test("the probe-target list is written from the environment alone, without the m
     const written = await runMonitoring(outputDir, ["--targets", "--json"], {
       ...noProbeUrls,
       OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health",
-      OPEN_SCIENCE_EDGE_PROXY_URL: "https://203.0.113.7",
       OPEN_SCIENCE_OPERATOR_METRICS_TOKEN: "", OPEN_SCIENCE_GRAFANA_ADMIN_PASSWORD: "", OPEN_SCIENCE_ALERT_WEBHOOK_URL: "",
     });
     const result = JSON.parse(written.stdout);
     assert.equal(result.mode, "targets");
-    assert.deepEqual([result.publicTls, result.edgeTls], [1, 1]);
+    assert.equal(result.publicTls, 1);
     const list = JSON.parse(await readFile(path.join(tmp, "targets", "tls.json"), "utf8"));
     assert.deepEqual(list, [
       { targets: ["https://evimed.example.org/api/health"], labels: { probe: "public-tls" } },
-      { targets: ["203.0.113.7:443"], labels: { probe: "edge-proxy-tls" } },
     ]);
     // A deployment without the GEO module's two services watches neither.
     assert.deepEqual([result.geoProbe, result.geoSocial], [0, 0]);
@@ -301,10 +299,6 @@ test("the monitoring check fails when the probe list does not probe what the env
     await assert.rejects(
       () => runMonitoring(outputDir, ["--check"], { ...noProbeUrls, OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health" }),
       (err) => { assert.match(err.stderr, /tls_targets_stale.*OPEN_SCIENCE_PUBLIC_HEALTH_URL.*--targets/); return true; },
-    );
-    await assert.rejects(
-      () => runMonitoring(outputDir, ["--check"], { ...noProbeUrls, OPEN_SCIENCE_EDGE_PROXY_URL: "https://203.0.113.7" }),
-      (err) => { assert.match(err.stderr, /tls_targets_stale.*OPEN_SCIENCE_EDGE_PROXY_URL/); return true; },
     );
     await runMonitoring(outputDir, ["--targets"], { ...noProbeUrls, OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health" });
     await runMonitoring(outputDir, ["--check"], { ...noProbeUrls, OPEN_SCIENCE_PUBLIC_HEALTH_URL: "https://evimed.example.org/api/health" });

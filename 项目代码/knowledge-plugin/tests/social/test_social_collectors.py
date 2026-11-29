@@ -105,8 +105,7 @@ async def test_x_shard_reads_each_accounts_posts_moves_its_own_watermark_and_sto
         {"type": "unstyled", "text": "First paragraph."}, {"type": "atomic", "text": " "}, {"type": "header-two", "text": "Second."}]}}}
     fetcher = FakeFetcher({("GET", "https://api.socialdata.tools/twitter/search"): search,
                            ("GET", "https://api.socialdata.tools/twitter/article/1000"): lambda spec: (200, article),
-                           ("GET", "https://pbs.twimg.com/"): lambda spec: (200, photo, {"content-type": "image/png"})},
-                          relay=True)
+                           ("GET", "https://pbs.twimg.com/"): lambda spec: (200, photo, {"content-type": "image/png"})})
     collector = SocialCollector(social_settings, pool, fetcher, clock=lambda: NOW)
     report = await collector.tick()
     assert report["x"] == {"ok": 1}, "two accounts, one shard, one search"
@@ -121,7 +120,7 @@ async def test_x_shard_reads_each_accounts_posts_moves_its_own_watermark_and_sto
     assert post["media"][0]["alt"] == "Approval letter" and post["media"][0]["kind"] == "image"
     assert post["quoted"]["author"]["handle"] == "FDA_Drug_Info" and len(post["quoted"]["media"]) == 1
     assert post["metrics"]["likes"] == 10 and post["metrics"]["views"] == 500
-    assert all(call["egress"] == "relay" for call in fetcher.calls if "twimg" in call["url"])
+    assert all(call["egress"] == "direct" for call in fetcher.calls if "twimg" in call["url"])
     nejm = await entries(pool, "x-nejm")
     article_post = next(row for row in nejm if row["external_key"] == "1000")
     assert article_post["body_text"] == "Our editors on drug B\n\nFirst paragraph.\n\nSecond.", "the X Article is the body"

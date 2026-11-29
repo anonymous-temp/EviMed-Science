@@ -13,7 +13,7 @@ a model output: every line is a counter, a name or a bounded code.
   stack.py ready                            print the readiness checks that are not ok (codes only)
   stack.py health                           exit 0 when the stack is fit to take the next item; restart what died
   stack.py verify                           the lab's own checks: dataset hosts unreachable, runtime keyless, sandbox level, the context
-                                            engine and the document parser answering, the Tokyo edge's reachability (counters only)
+                                            engine and the document parser answering (counters only)
   stack.py facts                            print the stack facts the lane records in every result bundle (`stack` of lane.json)
   stack.py selfcheck                        register and delete one throwaway account through the product's own helper
   stack.py diagnose [--logs]                container state (and redacted log tails)
@@ -53,10 +53,9 @@ PROFILES = ["backup", "web-search"]
 SERVICES = ["evimed-postgres", "evimed-openviking", "open-science-web-search", "open-science-runtime-controller", "evimed-drug-evidence-adapter",
             "result-replay", "open-science-backup", "open-science-web"]
 FACTS_FILE = WORK / "stack-facts.json"
-# Optional bundle files (make-bundle.sh): production's document parsing service address and the Tokyo edge's host. Both are infrastructure
-# addresses of the operator's, kept out of this public repository; a bundle without one leaves that piece out and says so.
+# Optional bundle file (make-bundle.sh): production's document parsing service address, an infrastructure address of the operator's
+# kept out of this public repository; a bundle without it leaves that piece out and says so.
 PARSER_URL_FILE = "document-parser.url"
-EDGE_HOST_FILE = "edge-proxy.host"
 
 
 # Levers copied from production's .env as read on 2026-11-01 (see ENV-DIFFERENCES.md). Anything production sets that is neither here
@@ -186,7 +185,7 @@ def lab_overrides(lanes):
         "OPEN_SCIENCE_IM_ENABLED": ("false", "no messaging channel"),
         "OPEN_SCIENCE_WEB_RENDER_ENABLED": ("false", "no cloud browser account"),
         "OPEN_SCIENCE_MANAGED_BROWSER_ENABLED": ("false", "the managed browser container is not run"),
-        "OPEN_SCIENCE_WEB_SEARCH_URL": ("http://open-science-web-search:8080/search", "the bundled SearXNG, direct (the Tokyo edge accepts only production's address, see ENV-DIFFERENCES.md)"),
+        "OPEN_SCIENCE_WEB_SEARCH_URL": ("http://open-science-web-search:8080/search", "the bundled SearXNG, direct"),
         "OPEN_SCIENCE_MAX_RUNNING_RUNTIMES": (str(lanes + 1), "per runner: one runtime per worker and one spare"),
         "OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER": ("2", "same as production; each request has its own account"),
         "OPEN_SCIENCE_MAX_CONCURRENT_TASKS": (str(lanes + 1), "per runner"),
@@ -679,24 +678,6 @@ PARSER_PROBE = (
 )
 
 
-def edge_reachable():
-    """Whether this runner can open a TCP connection to the Tokyo edge proxy's port (443), the way production's web container reaches it. No
-    credential is sent and no request is made. The edge accepts only production's own address (its firewall), so a runner is expected to
-    be refused: the answer is the evidence behind ENV-DIFFERENCES.md, not a gate."""
-    host = optional_secret(BUNDLE / "secrets" / EDGE_HOST_FILE)
-    if not host:
-        return {"checked": False}
-    import socket
-    started = time.time()
-    try:
-        with socket.create_connection((host, 443), timeout=10):
-            return {"checked": True, "tcp443": "open", "ms": round((time.time() - started) * 1000)}
-    except socket.timeout:
-        return {"checked": True, "tcp443": "timeout"}
-    except OSError as error:
-        return {"checked": True, "tcp443": type(error).__name__}
-
-
 def web_node(script, *words, timeout=240):
     return run(compose_command(["exec", "-T", "open-science-web", "node", "--input-type=module", "-e", script, *words]), check=False, capture=True, timeout=timeout)
 
@@ -763,7 +744,6 @@ def collect_facts():
         facts["documentParser"] = json.loads((probe.stdout or "{}").strip().splitlines()[-1])
     except (ValueError, IndexError):
         facts["documentParser"] = {"configured": None, "error": "probe_failed"}
-    facts["edge"] = edge_reachable()
     facts["metrics"] = metrics_facts()
     WORK.mkdir(parents=True, exist_ok=True)
     FACTS_FILE.write_text(json.dumps(facts, sort_keys=True))

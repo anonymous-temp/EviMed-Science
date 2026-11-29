@@ -9,7 +9,6 @@ import { UsageLedger, OPEN_COST_VALUE } from '../../apps/server/src/usageLedger.
 import { patientMatchingConfiguration } from '../../apps/server/src/patientMatchingConfiguration.mjs';
 import { createPatientMatchingModelPorts } from '../../apps/server/src/patientMatchingModels.mjs';
 import { createPatientMatchingTrialResource } from '../../apps/server/src/patientMatchingTrialResource.mjs';
-import { edgeFetch } from '../../apps/server/src/edgeProxy.mjs';
 
 const fail = code => Object.assign(new Error('The operator trial-index build stopped.'), { code });
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -284,16 +283,7 @@ async function main(argv) {
   const config = { dashscopeApiKey, ...(options.embeddingEndpoint ? { vcrMatchEmbeddingApiBase: options.embeddingEndpoint } : {}) };
   const endpoint = new URL(patientMatchingConfiguration(config, {}).embeddingApiBase);
   if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) throw fail('trial_index_configuration_invalid');
-  let fetchImpl = fetch;
-  const proxyValue = dashscope.fetchProxy ?? providers.fetchProxy;
-  if (proxyValue !== undefined) {
-    const proxy = new URL(proxyValue);
-    if (!['https:', 'http:'].includes(proxy.protocol) || proxy.pathname !== '/' || proxy.search || proxy.hash) throw fail('trial_index_configuration_invalid');
-    const credentials = proxy.username ? `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}` : '';
-    proxy.username = ''; proxy.password = '';
-    const edge = { url: proxy, authorization: credentials ? `Basic ${Buffer.from(credentials).toString('base64')}` : '', hosts: new Set([endpoint.hostname]), connectTimeoutMs: 10000 };
-    fetchImpl = (url, init) => edgeFetch(edge, url, init);
-  }
+  const fetchImpl = fetch;
   const controller = new AbortController();
   const interrupt = () => controller.abort(fail('trial_index_interrupted'));
   process.on('SIGINT', interrupt); process.on('SIGTERM', interrupt);

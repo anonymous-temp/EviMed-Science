@@ -1,14 +1,15 @@
 """``python -m knowledge_plugin.probe``: read enabled sources once through their own exit, store nothing.
 
-For the checks that can only be made where an exit works — the Tokyo relay admits the Beijing host
-alone, and the regulators answer the browser from Beijing — this runs, inside the plugin container,
-exactly what a poll does up to parsing: the source's adapter plans, the protected fetch sends the
-first request through the source's egress (robots, budget spacing, pinning, credentials as usual),
-the adapter parses. One JSON line per source: outcome, HTTP status, bytes, entries parsed, seconds.
+For the checks that can only be made where an exit works — what answers the Beijing host, and the
+regulators that answer only the browser from there — this runs, inside the plugin container, exactly
+what a poll does up to parsing: the source's adapter plans, the protected fetch sends the first
+request through the source's egress (robots, budget spacing, pinning, credentials as usual), the
+adapter parses. One JSON line per source: outcome, HTTP status, bytes, entries parsed, seconds.
 Nothing is written to the database; the day's budget is counted in memory only, so keep the
-selection small (``--egress relay`` is 33 requests).
+selection small (``--egress browser`` is about 35 requests). ``--source`` reads a source whether or
+not it is enabled (a disabled row is re-probed this way before it is switched on).
 
-    docker exec evimed-knowledge-plugin python -m knowledge_plugin.probe --egress relay
+    docker exec evimed-knowledge-plugin python -m knowledge_plugin.probe --egress browser
     python -m knowledge_plugin.probe --source fda-press-announcements --source nmpa-ggtg
 """
 
@@ -71,7 +72,7 @@ async def probe(settings: Settings, *, egress: str | None, source_ids: list[str]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m knowledge_plugin.probe", description=__doc__.split("\n\n")[0])
-    parser.add_argument("--egress", choices=["direct", "api", "relay", "browser", "all"], default=None)
+    parser.add_argument("--egress", choices=["direct", "api", "browser", "all"], default=None)
     parser.add_argument("--source", action="append", default=[], help="a source id (repeatable); overrides --egress")
     parser.add_argument("--limit", type=int, default=60)
     args = parser.parse_args(argv)

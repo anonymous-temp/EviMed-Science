@@ -98,7 +98,8 @@ class ContractModel(BaseModel):
 
 Lane = Literal["evidence", "guideline", "regulatory", "safety", "pipeline", "public-health", "research", "ai", "mixed"]
 SourceTypeName = Literal["journal", "regulator", "evidence-body", "preprint", "company", "media"]
-EgressName = Literal["direct", "browser", "relay", "bridge", "api"]
+# The exits are written once, in model.EGRESSES (as the read methods below).
+EgressName = Literal[EGRESSES]  # type: ignore[valid-type]
 # The read methods are written once, in model.ACCESSES: a copy here lacked contract 1.6.0's `lead`, and every page of
 # /v1/sources that reached a lead source answered 500 (2026-10-24), which stopped the platform's source mirror.
 AccessName = Literal[ACCESSES]  # type: ignore[valid-type]
@@ -255,9 +256,7 @@ class EntryText(ContractModel):
     abstract: str | None = None
     body_excerpt: str | None = Field(default=None, max_length=TEXT_MAX_CHARS)
     body_text: str | None = Field(default=None, max_length=BODY_TEXT_MAX)
-    fetched_from: Literal["pubmed", "europepmc", "crossref", "page", "browser", "relay", "evimed-api", "wechat", "x",
-                          "social", "openalex", "landing", "publisher-feed", "europepmc-fulltext",
-                          "elsevier"] | None = None
+    fetched_from: Literal[FETCHED_FROM] | None = None  # type: ignore[valid-type]
     fetched_at: datetime | None = None
     next_attempt_at: datetime | None = None
     enrichment: Enrichment | None = None
@@ -491,8 +490,7 @@ def create_app(settings: Settings, *, pool=None, crawler=None, lifespan_hooks: d
         now = clock()
         body: dict[str, Any] = {"status": "ok", "contract": CONTRACT_VERSION,
                                 "uptime_s": int(time.monotonic() - state["started_monotonic"]),
-                                "egress": {"direct": "ok", "api": "ok", "browser": "unconfigured",
-                                           "relay": "unconfigured", "bridge": "unconfigured"},
+                                "egress": {"direct": "ok", "api": "ok", "browser": "unconfigured", "bridge": "unconfigured"},
                                 "model_calls_24h": 0, "sources": {}}
         fetcher = state.get("fetcher")
         host, count = fetcher.rate_limited_last_hour() if fetcher is not None else (None, 0)
@@ -559,9 +557,9 @@ def create_app(settings: Settings, *, pool=None, crawler=None, lifespan_hooks: d
             # Hot lists (c2-leads 2026-10-25, contract 1.7.0): each board's last read; a failure costs this block only.
             if settings.hot_lists_enabled:
                 try:
-                    from .hotlists import hot_lists_health
+                    from .hotlists import configured_boards, hot_lists_health
                     async with pool.connection() as conn:
-                        body["hot_lists"] = await hot_lists_health(conn)
+                        body["hot_lists"] = await hot_lists_health(conn, configured_boards(settings))
                 except Exception as error:
                     log.warning("hot lists health query failed: %s", type(error).__name__)
             body["backlog"] = {"due_sources": int(stats["due_sources"]), "pending_texts": int(stats["pending_texts"]),
@@ -874,9 +872,9 @@ def egress_health(fetcher, egress_rows: list[dict], now: datetime) -> dict[str, 
     from_log = {row["egress"]: ("ok" if row["last_outcome"] in ("ok", "not-modified", "empty")
                                 else "degraded" if row["any_ok"] else "down") for row in egress_rows}
     live = fetcher.egress_status(now) if fetcher is not None else {
-        "direct": None, "api": None, "relay": "unconfigured", "browser": "unconfigured", "bridge": "unconfigured"}
+        "direct": None, "api": None, "browser": "unconfigured", "bridge": "unconfigured"}
     out: dict[str, str] = {}
-    for egress in ("direct", "api", "relay", "browser", "bridge"):
+    for egress in ("direct", "api", "browser", "bridge"):
         value = live.get(egress)
         out[egress] = value if value is not None else from_log.get(egress, "ok")
     out["evimed-api"] = fetcher.evimed_status() if fetcher is not None else "unconfigured"

@@ -42,7 +42,7 @@ class Web:
         self.calls: list[str] = []
 
     def egress_configured(self, egress):
-        return egress != "relay"
+        return egress in ("direct", "api", "browser")
 
     async def host_budget_usage(self):
         return getattr(self, "usage", {})

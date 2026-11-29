@@ -908,7 +908,10 @@
   "safety_feed": false,
   "_why_safety": "controller 2026-09-22, first production hour: FDA's Recalls, Market Withdrawals & Safety Alerts feed carries foods and cosmetics beside drugs and devices, and pasta, potato-chip and dessert recalls reached readers as red 安全警示 at the top of 精选. The platform makes a regulator item a safety alert when its edit types it safety-notice and files it under 药物安全 (frontierSafetyAlert), which a drug or device recall is and a food recall is not.",
   "lane": "mixed",
-  "_why_lane": "the same defect, lane side: with lane safety every food recall would be filed under 药物安全; mixed lets the screening model file a food recall under 公共卫生 and a drug or device recall under 药物安全"
+  "_why_lane": "the same defect, lane side: with lane safety every food recall would be filed under 药物安全; mixed lets the screening model file a food recall under 公共卫生 and a drug or device recall under 药物安全",
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "ctgov-phase3-new-registrations": {
   "egress": "browser",
@@ -941,19 +944,19 @@
   "_why": "Fastly's 'Client Challenge' page (a script to run) answered plain requests from Beijing and from Tokyo; the headless Chromium ran it and read the feed, 2026-09-22"
  },
  "google-deepmind-blog": {
-  "egress": "relay",
-  "enabled": true,
-  "_why": "Beijing's TLS to Google's blogs is reset or times out (curl exit 35, 2026-09-22); the Tokyo node read the feed with the honest identity the same day"
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing's TLS to Google's blogs is reset or times out (curl exit 35, 2026-09-22) and the overseas relay exit that read it was retired on 2026-11-29; not in that day's Beijing re-probe"
  },
  "google-keyword-ai": {
-  "egress": "relay",
-  "enabled": true,
-  "_why": "Beijing's TLS to Google's blogs is reset or times out (curl exit 35, 2026-09-22); the Tokyo node read the feed with the honest identity the same day"
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing's TLS to Google's blogs is reset or times out (curl exit 35, 2026-09-22) and the overseas relay exit that read it was retired on 2026-11-29; not in that day's Beijing re-probe. google-health-blog, on the same host, read through the headless browser that day: re-probe this one there before switching it on"
  },
  "google-health-blog": {
-  "egress": "relay",
+  "egress": "browser",
   "enabled": true,
-  "_why": "the same Google blog host as google-keyword-ai, left on the direct exit: 40 of its 50 polls from Beijing since 2026-09-22 ended timeout or robots_unreachable (TLS reset), 22 of 24 since 2026-09-24; the Tokyo node read the feed 200 with the honest identity, 20 items, on 2026-09-28 (registry/research/probe-2026-09-28.jsonl)"
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: robots.txt unreachable through the direct exit; the headless browser read the feed (20 entries)."
  },
  "fierce-biotech": {
   "enabled": false,
@@ -1205,7 +1208,9 @@
     "date": "td:first-child"
    },
    "date_format": "%m/%d/%Y"
-  }
+  },
+  "egress": "direct",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-drug-safety-communications": {
   "enabled": true,
@@ -1226,7 +1231,9 @@
      "date": "td:first-child"
     }
    ]
-  }
+  },
+  "egress": "direct",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-ai-enabled-device-list": {
   "enabled": true,
@@ -1245,10 +1252,12 @@
     "www.accessdata.fda.gov"
    ],
    "title_template": "FDA AI-enabled device: {title}"
-  }
+  },
+  "egress": "direct",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "cms-newsroom": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1266,10 +1275,13 @@
      "date": "time@datetime"
     }
    ]
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "nice-news": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1290,10 +1302,13 @@
     "www.nice.org.uk",
     "indepth.nice.org.uk"
    ]
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "nice-news-05": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1310,10 +1325,13 @@
      "date": "time@datetime"
     }
    ]
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "nice-published-guidance": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1323,10 +1341,13 @@
     "date": "td:nth-child(3) time@datetime",
     "id": "td:nth-child(2)"
    }
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "nice-in-consultation": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1336,10 +1357,13 @@
     "summary": "td:nth-child(4)"
    },
    "summary_template": "Consultation closes: {summary}"
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "taiwan-fda-announcements": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20260929": "Permitted HTTPS relay response replayed against source-specific selectors; dated entries and stable public links verified in tests/fixtures/source-expansion-20260929/probe-captures.json. Consultation deadlines remain summary text, never publication dates.",
   "config": {
    "selectors": {
@@ -1356,7 +1380,10 @@
      "date": "td:nth-child(3)"
     }
    ]
-  }
+  },
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "aacr-newsroom": {
   "enabled": true,
@@ -2061,9 +2088,9 @@
   "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
  },
  "european-pharmaceutical-review": {
-  "enabled": true,
+  "enabled": false,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "h2:has(a[href$=\".article\"])",
@@ -2071,7 +2098,9 @@
     "link": "a@href"
    }
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "eurosurveillance": {
   "enabled": false,
@@ -2081,17 +2110,18 @@
  "fda-advisory-committee-calendar": {
   "enabled": true,
   "access": "json-api",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "family": "fda-advisory-calendar",
    "url": "https://www.fda.gov/datatables-json/advisory-committee-calendar-json"
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-aems-potential-signals": {
   "enabled": true,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "a[href*=\"-new-safety-information-\"][title]",
@@ -2099,12 +2129,13 @@
     "link": "@href"
    }
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-aems-quarterly-data-files": {
   "enabled": true,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "tr:has(> td > p):has(a[href*=\"faers_ascii_\"])",
@@ -2121,12 +2152,13 @@
    "title_template": "FDA AEMS quarterly data: {title}",
    "max_items": 100
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-cdrh-news-events": {
   "enabled": true,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "p.text-align-center:has(sup)",
@@ -2136,7 +2168,8 @@
    },
    "date_format": "%B %d, %Y"
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-guidance-documents": {
   "enabled": false,
@@ -2146,7 +2179,7 @@
  "fda-novel-drug-approvals": {
   "enabled": true,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "table tbody tr",
@@ -2159,7 +2192,8 @@
    "title_template": "FDA approval: {title}",
    "identity_prefix": "fda:novel-approvals"
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "fda-srlc-safety-labeling-changes": {
   "enabled": false,
@@ -2245,7 +2279,7 @@
  "health-canada-infowatch": {
   "enabled": true,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "a.list-group-item[href*=\"/health-product-infowatch/\"]:not([href*=\"published-newsletters\"])",
@@ -2255,7 +2289,8 @@
    "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/medeffect-canada/health-product-infowatch/published-newsletters.html",
    "max_items": 200
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
  },
  "health-canada-news": {
   "enabled": false,
@@ -2878,9 +2913,9 @@
   "_why_enabled_20260930": "Public OpenAlex works verified after applying current-date and article/review query scope. Official contract: https://help.openalex.org/api/filtering/ . Captures and replay in source-expansion-2026-09-30.json."
  },
  "pbac-outcomes-australia": {
-  "enabled": true,
+  "enabled": false,
   "access": "html-list",
-  "egress": "relay",
+  "egress": "direct",
   "config": {
    "selectors": {
     "item": "a[href*=\"pbac-outcomes/recommendations-made-by-the-pbac-\"]",
@@ -2888,7 +2923,9 @@
     "link": "@href"
    }
   },
-  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json."
+  "_why_enabled_20260930": "Protected publisher response replayed against actual normalized entries; evidence and coverage semantics: registry/research/source-expansion-2026-09-30.json.",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "pcori-funding": {
   "enabled": false,
@@ -4021,16 +4058,18 @@
   "_why_enabled_20261026": "c5-sources: read 6 items (6 dated, 6 in the last 30 days), newest 2026-10-23, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Uses the news block of the home page (6 latest items with <time datetime>), because https://www.dmp.no/nyheter is client-rendered (list absent from the HTML). Only 6 items per poll: fine at ~1 item/2 days. Includes shortage/rationing notices (Rasjonering av Soluvit). legemiddelverket.no redirects to dmp.no. English home block is stale (28 days)."
  },
  "pl-urpl-aktualnosci": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 10 items (10 dated, 4 in the last 30 days), newest 2026-10-20, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). URPL moved to gov.pl; www.urpl.gov.pl is behind Incapsula (bot wall, 842-byte challenge page). gov.pl is plain HTTP, 10 items per page (?page=2&size=10 for more). gov.pl/web/urpl/aktualnosci redirects to aktualnosci1.",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "pl-urpl-komunikaty-produkty-lecznicze": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 10 items (10 dated, 1 in the last 30 days), newest 2026-10-08, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). 'Komunikaty dot. produktow leczniczych' = Polish DHPC / safety communications (Ocrevus, Litfulo, desogestrel). Quiet (1 in last 30 days, newest 2026-10-08).",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "pt-infarmed-noticias": {
   "enabled": true,
@@ -4041,10 +4080,11 @@
   "_why_enabled_20261026": "c5-sources: read 25 items (25 dated, 7 in the last 30 days), newest 2026-10-26, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Läkemedelsverket's own press releases as published on its TT Nyhetsbyrån 'via' newsroom account (publisherId 3235477); titles equal the agency's news items (recalls, EMA opinions, campaigns). Links point to via.tt.se (not lakemedelsverket.se). The agency's own news list is an Angular app whose /api/newslist and /api/newslist/newsrss answer an empty list to any client outside the page (verified in a real browser too)…"
  },
  "sk-sukl-aktuality": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 65 items (65 dated, 10 in the last 30 days), newest 2026-10-22, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Official feed 'Aktuality (vsetky novinky)' from https://www.sukl.sk/o-nas/databazy-a-servis/rss-1; days=365 look-back, redirects to /slovenska-verzia/rss?days=365. ~65 distinct items, 17 duplicated rows (same item under several categories) are folded by the adapter.",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "uni-ki-news": {
   "enabled": true,
@@ -4104,16 +4144,18 @@
   "_why_untrimmed_20261026": "The plugin has no content filter and the research's suggested trim (a few administrative items, such as a funding opportunity, among 10) was not applied on purpose: the platform's screen drops what is not news, and the public-health research items of the same list are the reason the row is on."
  },
  "uni-nyu-langone-research": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 10 items (10 dated, 9 in the last 30 days), newest 2026-10-20, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Research category of the NYU Langone newsroom (the /news landing mixes in 'Media Contacts' and has stale dates; /news/press-releases is the corporate-heavy alternative). Drupal list, 10 items per page, dates like 'October 20, 2026'. No RSS exists. Probed with a browser UA and with an EviMedBot-style UA from a non-mainland box: both HTTP 200.",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "uni-imperial-medicine-news": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 12 items (12 dated, 12 in the last 30 days), newest 2026-10-23, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Faculty of Medicine all-news page: 12 cards per page, server-rendered, 'DD Month YYYY' dates. Page is ~860 KB. Imperial publishes JSON feeds (/news/articles/feeds/medicine/medicine/articles.json) but no RSS; the plugin's json-api families do not cover that shape, so the HTML list is used. Probed with a browser UA and with an EviMedBot-style UA from a non-mainland box: both HTTP 200.",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
  },
  "uni-mdanderson-research-newsroom": {
   "enabled": true,
@@ -4156,10 +4198,11 @@
   "_why_off_20261026": "Beijing probe 2026-10-26: HTTP 483 from Beijing directly, through the Tokyo node and through the headless browser."
  },
  "medcity-news": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 30 items (30 dated, 30 in the last 30 days), newest 2026-10-26, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). Full-content WordPress RSS, 30 items/poll, deals/funding/digital-health business. Honest-UA fetch OK.",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "medtech-dive": {
   "enabled": true,
@@ -4174,10 +4217,11 @@
   "_why_enabled_20261026": "c5-sources: read 50 items (50 dated, 50 in the last 30 days), newest 2026-10-26, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). English-language Korean pharma/biotech trade news; 50 items/poll, newest today; links are articleView.html?idxno=N (stable). Covers licensing deals and executive moves in the Korean industry."
  },
  "drug-discovery-trends": {
-  "enabled": true,
+  "enabled": false,
   "_why_enabled_20261026": "c5-sources: read 25 items (25 dated, 6 in the last 30 days), newest 2026-10-19, robots.txt allows it, the same under the honest identity (registry/research/source-expansion-2026-10-26.json). WordPress feed, 25 items but slow cadence (about 6 in 30 days, newest 7 days old); deal/partnership headlines (e.g. Roche-Hansoh ADC deal).",
-  "egress": "relay",
-  "_why_egress_20261026": "Beijing probe 2026-10-26 (python -m knowledge_plugin.probe in the production plugin container): direct answered 403, a robots timeout or a challenge; through the Tokyo node it read the list (HTTP 200 with entries)."
+  "egress": "direct",
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
  },
  "pharmaceutical-business-review": {
   "enabled": true,
@@ -4215,5 +4259,129 @@
   "enabled": false,
   "disabled_reason": "probe_cloudflare",
   "_why": "re-read 2026-10-26: https://newsnetwork.mayoclinic.org/feed/ answers HTTP 403 (a 387-byte body) from a plain client; the Tokyo relay never accepted it (relay_not_accepted until now). Off with the reason of the wall, not of the exit"
+ },
+ "2-minute-medicine": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "acg-guidelines": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "fda-medwatch-safety-alerts": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "fda-press-announcements": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "fda-whats-new-drugs": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "genengnews": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "gina-asthma": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "in-the-pipeline": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "pharmatimes": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "cancer-network": {
+  "egress": "direct",
+  "enabled": true,
+  "_why_exit_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: read through the direct exit."
+ },
+ "drugs-com-new-approvals": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_refused",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: refused on both the direct and the browser exit (a Cloudflare or Akamai challenge, or HTTP 403)."
+ },
+ "bbc-health": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "biospace": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "eric-topol-ground-truths": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "guardian-medical-research": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "import-ai": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "mistral-news": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "taiwan-cdc-press": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "the-conversation-health": {
+  "egress": "direct",
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "Beijing re-probe 2026-11-29 (inside the production plugin container, the plugin's own protected fetch, the honest identity, nothing stored), after the overseas relay exit it was on was retired: unreachable on both the direct and the browser exit (robots.txt unreachable, a TLS reset or a timeout)."
+ },
+ "ai-discovery-hf-daily-papers": {
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "huggingface.co is unreachable from the Beijing host (measured 2026-09-21); the overseas relay exit these rows waited for was retired on 2026-11-29"
+ },
+ "ai-discovery-hf-models-deepseek": {
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "huggingface.co is unreachable from the Beijing host (measured 2026-09-21); the overseas relay exit these rows waited for was retired on 2026-11-29"
+ },
+ "ai-discovery-hf-models-qwen": {
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "huggingface.co is unreachable from the Beijing host (measured 2026-09-21); the overseas relay exit these rows waited for was retired on 2026-11-29"
+ },
+ "ai-discovery-hf-blog": {
+  "enabled": false,
+  "disabled_reason": "probe_beijing_unreachable",
+  "_why_disabled_20261129": "huggingface.co is unreachable from the Beijing host (measured 2026-09-21); the overseas relay exit these rows waited for was retired on 2026-11-29"
  }
 }

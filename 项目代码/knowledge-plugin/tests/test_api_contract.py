@@ -126,7 +126,8 @@ async def test_health_needs_no_token(client):
     assert_schema(body, "Health")
     assert body["contract"] == SPEC["info"]["version"]
     assert body["model_calls_24h"] == 0 and body["latest_seq"] >= 5
-    assert body["sources"]["disabled"] > 0 and body["egress"]["relay"] == "unconfigured"
+    assert body["sources"]["disabled"] > 0 and body["egress"]["browser"] == "unconfigured"
+    assert set(body["egress"]) == {"direct", "api", "browser", "bridge", "evimed-api"}, "the retired relay exit is not reported"
     assert body["rate_limited_1h"] == {"max": 0, "host": None}             # contract 1.2.0
     assert "last_ok_fetch_at" in body
 
@@ -325,12 +326,14 @@ def test_egress_health_prefers_live_counts_then_the_log():
 
     class Fetcher:
         def egress_status(self, now):
-            return {"direct": None, "api": "ok", "relay": "down", "browser": "unconfigured", "bridge": "unconfigured"}
+            return {"direct": None, "api": "ok", "browser": "down", "bridge": "unconfigured"}
 
         def evimed_status(self):
             return "unconfigured"
 
-    log_rows = [{"egress": "direct", "last_outcome": "http-error", "any_ok": True}]
-    assert egress_health(Fetcher(), log_rows, NOW) == {"direct": "degraded", "api": "ok", "relay": "down",
-                                                       "browser": "unconfigured", "bridge": "unconfigured", "evimed-api": "unconfigured"}
-    assert egress_health(None, [], NOW)["relay"] == "unconfigured"
+    # A fetch-log row of an exit this build no longer has (relay, before 2026-11-29) is history, not an exit's state.
+    log_rows = [{"egress": "direct", "last_outcome": "http-error", "any_ok": True},
+                {"egress": "relay", "last_outcome": "blocked", "any_ok": False}]
+    assert egress_health(Fetcher(), log_rows, NOW) == {"direct": "degraded", "api": "ok", "browser": "down",
+                                                       "bridge": "unconfigured", "evimed-api": "unconfigured"}
+    assert egress_health(None, [], NOW)["browser"] == "unconfigured"

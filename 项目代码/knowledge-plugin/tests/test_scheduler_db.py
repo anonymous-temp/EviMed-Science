@@ -812,21 +812,21 @@ async def test_a_deep_walk_runs_weekly_and_a_failed_one_at_most_daily(settings, 
 
 async def test_a_missing_exit_or_key_is_not_the_sources_failure(settings, pool):
     clock = Clock()
-    relay_src = source(sid="relay-feed", egress="relay")
+    unexited = source(sid="browser-feed", egress="browser")
     keyed = source(sid="evimed-scan", access="json-api", url="https://www.evimed.com/api-evimed/medicine-api/ai-api/x")
-    await seed(pool, relay_src, keyed)
+    await seed(pool, unexited, keyed)
     fetcher = ScriptedFetcher(clock)
-    fetcher.responses[relay_src.config["url"]] = FetchError("blocked", "egress_unavailable")
+    fetcher.responses[unexited.config["url"]] = FetchError("blocked", "egress_unavailable")
     fetcher.responses[keyed.config["url"]] = FetchError("blocked", "evimed_api_key_unconfigured")
     crawler = Crawler(settings, pool, fetcher, adapters={"rss": ScriptedAdapter(), "json-api": ScriptedAdapter(access="json-api")},
                       clock=clock, enricher=_no_enricher)
     reports = {r.source_id: r for r in await crawler.run_due()}
-    assert reports["relay-feed"].detail == "egress_unavailable" and reports["evimed-scan"].detail == "evimed_api_key_unconfigured"
-    for sid in ("relay-feed", "evimed-scan"):
+    assert reports["browser-feed"].detail == "egress_unavailable" and reports["evimed-scan"].detail == "evimed_api_key_unconfigured"
+    for sid in ("browser-feed", "evimed-scan"):
         row = await state_of(pool, sid)
         assert row["consecutive_failures"] == 0 and row["failing_since"] is None and row["health"] == "new"
         assert row["next_poll_at"] == T0 + timedelta(hours=1)
-    assert [f["outcome"] for f in await fetch_rows(pool, "relay-feed")] == ["blocked"]
+    assert [f["outcome"] for f in await fetch_rows(pool, "browser-feed")] == ["blocked"]
 
 
 async def test_the_browser_exit_gets_the_list_selector(settings, pool):

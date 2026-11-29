@@ -89,6 +89,6 @@ def test_a_row_the_platform_files_is_admitted_and_one_that_breaks_the_policy_is_
     # The same request a second time is already registered, and a request off the policy's hosts or off the direct exit is deferred.
     assert admitted_requests({"sources": [PLATFORM_ARXIV_ROW]}, accepted)[1][0]["status"] == "already_registered"
     off_host = {**PLATFORM_ARXIV_ROW, "id": "ai-discovery-req-000000000002", "config": {**PLATFORM_ARXIV_ROW["config"], "url": "https://example.org/feed.xml", "allowed_hosts": ["example.org"]}}
-    relayed = {**PLATFORM_ARXIV_ROW, "id": "ai-discovery-req-000000000003", "egress": "relay"}
-    for refused in (off_host, relayed):
+    rendered = {**PLATFORM_ARXIV_ROW, "id": "ai-discovery-req-000000000003", "egress": "browser"}
+    for refused in (off_host, rendered):
         assert admitted_requests({"sources": [refused]}, [])[1][0]["status"] == "deferred"

@@ -31,18 +31,19 @@ curl -s localhost:18080/v1/health
 curl -s -H "Authorization: Bearer $(cat /tmp/kp.token)" 'localhost:18080/v1/entries?after=0&limit=5'
 ```
 
-Exits: `direct`/`api` (pinned connections from this host), `relay` (through the Tokyo node: TLS to the
-proxy, a CONNECT tunnel, TLS to the target) and `browser` (a headless Chromium over CDP; one context per
-poll; every request outside the source's `allowed_hosts` aborted). A missing exit or key is the
-deployment's gap, not the source's failure: those sources wait and `/v1/health` names the exit
-`unconfigured`. For the browser locally: `chrome --headless --remote-debugging-port=9222
+Exits: `direct`/`api` (pinned connections from this host) and `browser` (a headless Chromium over CDP;
+one context per poll; every request outside the source's `allowed_hosts` aborted). No exit leaves the
+host's network: a source the Beijing host cannot read on either is off with `probe_beijing_unreachable`
+or `probe_beijing_refused`, and the registry refuses any other exit name (`bridge`, WeChat's, is not
+built). A missing exit or key is the deployment's gap, not the source's failure: those sources wait and
+`/v1/health` names the exit `unconfigured`. For the browser locally: `chrome --headless --remote-debugging-port=9222
 --user-data-dir=/tmp/kp-chrome` and `KNOWLEDGE_PLUGIN_BROWSER_CDP_URL=http://127.0.0.1:9222`;
 `python -m knowledge_plugin.browser render <url> --wait <css>` prints a rendered page (fixtures).
 
-`python -m knowledge_plugin.probe --egress relay` (or `--source <id>`, repeatable) reads the enabled
-sources once through their own exit — plan, protected fetch, parse — and prints one JSON line each,
-writing nothing: the production check for exits that only work from Beijing (the Tokyo relay, the
-regulators behind the browser), run inside the plugin container.
+`python -m knowledge_plugin.probe --egress browser` (or `--source <id>`, repeatable, enabled or not)
+reads the sources once through their own exit — plan, protected fetch, parse — and prints one JSON line
+each, writing nothing: the production check of what answers the Beijing host (the regulators behind the
+browser, a disabled row before it is switched on), run inside the plugin container.
 
 The database must exist; the schema (`knowledge_plugin/schema.sql`) is applied at every start,
 idempotently, behind an advisory lock. `python -m knowledge_plugin migrate` applies it alone;
@@ -63,7 +64,6 @@ The image: `docker build --build-arg PYTHON_BASE_IMAGE=… --build-arg PIP_INDEX
 | `KNOWLEDGE_PLUGIN_NCBI_KEY_FILE`, `KNOWLEDGE_PLUGIN_OPENFDA_KEY_FILE` | unset | optional keys; absent or empty = anonymous rate (NCBI 0.4 s, openFDA 300/day) |
 | `KNOWLEDGE_PLUGIN_EVIMED_API_KEY_FILE` | unset | the team's EviMed evidence API key, sent as `Authorization: Bearer` on its API path only (the `evimed-api` scans); unset = those sources wait |
 | `KNOWLEDGE_PLUGIN_ELSEVIER_KEY_FILE` | unset | an Elsevier API key, sent as `X-ELS-APIKey` to `api.elsevier.com` only; the paper text chain then asks Elsevier's Article Retrieval API for the abstracts of its DOIs (`enrich/elsevier.py`); unset = never asked |
-| `KNOWLEDGE_PLUGIN_EDGE_PROXY_URL` / `KNOWLEDGE_PLUGIN_EDGE_PROXY_CREDENTIALS_FILE` | unset | the `relay` exit: the Tokyo TLS forward proxy (`https://<node>`) and its `user:password` file; unset = relay sources wait |
 | `KNOWLEDGE_PLUGIN_BROWSER_CDP_URL` / `KNOWLEDGE_PLUGIN_BROWSER_TIMEOUT_S` | unset / `60` | the `browser` exit: `http://frontier-browser:9222` (resolved to an IP: Chromium refuses a non-IP Host); unset = browser sources wait |
 | `EVIMED_EVIDENCE_FEED_URL` | unset (the EviMed compose overlay defaults it to `$OPEN_SCIENCE_PUBLIC_URL` + the evidence base path + `/feed.json`) | the platform's own evidence feed (`https://<platform>/evidence/feed.json`), read as the source `evimed-evidence` (`platform_produced`, contract 1.3.0); unset = the source loads disabled (`feed_url_unset`) and nothing is polled. It must be the address the platform links its cards on, a public one: only the cards on the host the feed was read from are handed on, and the fetcher reaches global addresses only, so a compose-internal service name does not work. A platform whose public evidence pages are off answers the feed 404 `evidence_public_not_enabled`, which reads as an empty feed, not a failure |
 | `EVIMED_SOURCE_REQUESTS_URL` | unset | optional public HTTPS JSON source wish list, pulled daily through protected fetching; only supported AI discovery readers on plugin-approved scholarly hosts are admitted, existing exclusions preserved |
@@ -75,7 +75,7 @@ The image: `docker build --build-arg PYTHON_BASE_IMAGE=… --build-arg PIP_INDEX
 | `KNOWLEDGE_PLUGIN_LEADS_DAILY` | `600` | addresses `POST /v1/leads` accepts a Shanghai day; past it, `capped` |
 | `KNOWLEDGE_PLUGIN_HOT_LISTS` | `1` | `0` reads no hot lists and answers `GET /v1/hot-lists` 501 (contract 1.7.0, `hotlists.py`) |
 | `KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S` | `1800` | seconds between two rounds of the hot lists (300–86400) |
-| `KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS` | unset | the boards read, a comma list of `baidu`, `toutiao`, `weibo`, `wikipedia-en`, `google-trends`; unset is every board, an unknown name refuses to start |
+| `KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS` | unset | the boards read, a comma list of `baidu`, `toutiao`, `weibo`, `wikipedia-en`, `google-trends`; unset is `baidu,toutiao,weibo` (mainland China does not reach the other two), an unknown name refuses to start |
 | `KNOWLEDGE_PLUGIN_PORT` / `KNOWLEDGE_PLUGIN_HOST` | `8080` / `0.0.0.0` | listen address |
 | `KNOWLEDGE_PLUGIN_REGISTRY` | `registry/sources.json` | the runtime registry file (watched; re-synced on change) |
 | `KNOWLEDGE_PLUGIN_CONCURRENCY` / `KNOWLEDGE_PLUGIN_TEXT_CONCURRENCY` | `4` / `2` | parallel polls / enrichments |
@@ -134,7 +134,7 @@ Shanghai day:
    trial as an ordinary X row (`mode: signal`, an hourly read in a shared shard). Whether it is medical is the platform's screen.
    A candidate that waited only for the day's validations or a paused provider is due again the next day; one that waited for a
    key is due at once when the key is there.
-4. **Validate** within each line's daily cap: reachable (direct, then the relay), robots allows it, an existing adapter
+4. **Validate** within each line's daily cap: reachable (direct), robots allows it, an existing adapter
    reads it, an item dated within 30 days, MEDLINE for a journal (and at least eight Crossref articles in 30 days). A
    valid candidate becomes an ordinary registry row on trial (`mixed` lane, every 6–24 hours; journals every 12–24).
    The journal line waits while Crossref's allowance is past 80 % used.
@@ -180,7 +180,7 @@ gateway, and posts what it found to `POST /v1/leads` (at most 50 addresses a cal
 `accepted` (queued), `duplicate` (received before, or the stream holds it), `refused` (not a public address, an owner-excluded
 host, or — reason `host_blocked` — a host whose lead reads robots.txt, a challenge page or a 401/403/451 refused within seven days
 and no page of it was read since) or `capped` (`KNOWLEDGE_PLUGIN_LEADS_DAILY` a Shanghai day). `leads.py`'s loop then reads a few a minute under the plugin's
-own rules — a page through the protected fetch (robots, pacing, the relay) with its main text and metadata, a WeChat article
+own rules — a page through the protected fetch (robots, pacing) with its main text and metadata, a WeChat article
 bought through Dajiala within the shared daily cap (never read as a page), a DOI through Crossref, a PMID through PubMed's summary,
 a trial number through ClinicalTrials.gov's API — and emits ordinary entries: a page or an article only when it carries a date
 within 30 days. An entry goes under the registered source of its site, account or journal, else under a lead source of its own
@@ -193,15 +193,17 @@ addresses by what came of them. The plugin still never calls the platform and ma
 ## Hot lists (contract 1.7.0)
 
 The platform's hot-event trigger looks at what the public is reading — a war, an economic or policy decision, a public figure's
-stated illness, a disaster — for the events that raise a general medical question. `hotlists.py`'s loop reads five public boards
-every `KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S` (1800 s): Baidu's realtime board (`top.baidu.com/api/board?platform=pc`, which gives
-each entry a one-line description and a heat score), Toutiao's hot board, Weibo's hot search (`weibo.com/ajax/side/hotSearch`
-with a Referer; the owner decided on 2026-10-25 to read it directly), English Wikipedia's most-viewed articles of the last day and
-Google Trends' US trending searches — the last two through the relay egress. Each is read as an API through the protected fetch
+stated illness, a disaster — for the events that raise a general medical question. `hotlists.py`'s loop reads the configured public
+boards every `KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S` (1800 s): Baidu's realtime board (`top.baidu.com/api/board?platform=pc`, which
+gives each entry a one-line description and a heat score), Toutiao's hot board and Weibo's hot search (`weibo.com/ajax/side/hotSearch`
+with a Referer; the owner decided on 2026-10-25 to read it directly). English Wikipedia's most-viewed articles of the last day and
+Google Trends' US trending searches are boards too, read only where `KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS` names them: mainland China
+does not reach `wikimedia.org` or `trends.google.com`, and no exit of the Beijing deployment leaves it (the overseas relay they used
+was retired on 2026-11-29). Each is read `direct`, as an API, through the protected fetch
 (the host's pacing and budgets; robots.txt is not consulted), and its ranked entries — rank (pinned and sponsored entries left out),
 title, heat, description and the board's link, never a post or an account — are kept 72 hours (`evimed_knowledge.hot_lists`) and
 served at `GET /v1/hot-lists?since=<date-time>`, the oldest first, at most 300 snapshots an answer. A board that fails is
-recorded (`/v1/health` `hot_lists`: each board's last good read and its last error) and the others go on. The plugin judges
+recorded (`/v1/health` `hot_lists`: each configured board's last good read and its last error) and the others go on. The plugin judges
 nothing: which entries are events and whether one raises a medical question is the platform's model's call.
 
 ## The paper text chain (contract 1.5.1)
@@ -211,7 +213,7 @@ Crossref, Elsevier's API (only with a key), Unpaywall, OpenAlex (`enrich/openale
 inverted index, the PMC id, the open copy's licence) — then the publisher: the journal's own feeds (`config.abstract_feed`
 on its registry row, read at most every two hours, `enrich/feeds.py`) and its landing page (`enrich/landing.py`: the DOI's
 handle record names it, it is asked as `text/html` — doi.org answers the fetcher's JSON-first `Accept` with Crossref's
-record — through the source's exit, then the relay, then the browser; a challenge or a 403 is the answer, remembered per
+record — through the source's exit, then the browser; a challenge or a 403 is the answer, remembered per
 host for a day, never got round). An open article's whole text comes from Europe PMC's `fullTextXML` (a PMC id) or from a
 Creative-Commons page, as `body_text` with `## ` section titles and `text_kind` `full` (`enrich/jats.py`,
 `enrich/article_html.py`); else its PDF stays `enrichment.oa_pdf_url`. A journal entry without text is asked again every
@@ -250,8 +252,8 @@ an identity key, polls in the fetch log, health by the same rule — but the sch
 
 - **X**: accounts packed two dozen to a search (`(from:a OR …) -filter:replies since_id:…`, ≤ 470 characters), each
   account's watermark moved only to its own newest post; editorial accounts every 30 minutes, the rest hourly; quoted
-  posts and X Articles kept; photos and video posters re-encoded into the media store (`pbs.twimg.com` through the Tokyo
-  relay when configured).
+  posts and X Articles kept; photos and video posters re-encoded into the media store, read `direct` like every other image
+  (`pbs.twimg.com` is not reached from Beijing: there the photos are `media_failures` and a post goes without them).
 - **WeChat**: every account is re-resolved before its first read (a saved id is not trusted) — from an article verified
   to be its own, or, when the list has no such link (a Sogou temporary link is never kept) or the link answers a code
   that passes, by its nickname (`post_history`, ¥0.16, whose posts are then its first read) — and kept only when Dajiala
@@ -292,9 +294,12 @@ The registry is data, not code. `registry/sources.json` is generated from the pr
    merges key by key; `_why` keys are comments) — e.g. selectors for a list page, a cadence, an
    `authority`, `enabled: false`. A source that is not in the probe registry (the EviMed API scans)
    is a whole row in `registry/extra-sources.json`. Explicit `owner_excluded` rows stay disabled even when an older operator enable exists; CDE and all Fierce rows are excluded. Which rows are on is a rule in the build
-   (P0 on every exit this build has; P1 list pages with selectors; the EviMed scans; relay sources
-   the Tokyo node read on 2026-09-22, `registry/research/`), and an adapter that rejects a row's
-   configuration keeps it off with the reason.
+   (P0 on every exit this build has; P1 list pages with selectors; the EviMed scans), and an adapter that rejects a
+   row's configuration keeps it off with the reason. A probe-registry row whose `egress` is `relay` (the 2026-09 probes
+   read it only from abroad) loads on `direct` and off, `probe_beijing_unreachable`, unless an override names the exit a
+   Beijing probe read it through: the re-probe of 2026-11-29, when the overseas relay was retired, is in the overrides'
+   `_why_exit_20261129` / `_why_disabled_20261129` (20 read directly, Google's health blog through the browser, the rest off as
+   `probe_beijing_refused` or `probe_beijing_unreachable`). An exit outside this build's vocabulary fails the build.
 2. `python tools/build_registry.py` rewrites `registry/sources.json` (deterministic; `--check`
    verifies the committed file). URLs are templates: `{since:%Y-%m-%d}`, `{today:%Y%m%d}`,
    `{issn}`, `{cursor}` — a literal date in a URL fails the build.
@@ -328,7 +333,8 @@ readings in the html-list adapter came with it: a list marker in front of the li
 the page cut with `…` or `...` is read whole from the `title` attribute of the node, its link or its item when that attribute
 continues the visible text; and a date written with a Chinese month name (`十月 15, 2026`) is a date. Every row of the batch is
 `egress: direct`, which for the foreign sites is an assumption until `python -m knowledge_plugin.probe --egress direct --source <id>`
-has been run from the Beijing host; one that cannot be reached there is switched to `relay` by an override.
+has been run from the Beijing host; one that cannot be reached there on the direct or the browser exit is switched off
+by an override, with the reason.
 
 FDA tables without detail URLs can set `link_to_source_page: true`, an actual `selectors.id`, and
 an `identity_prefix` such as `fda:novel-approvals`. This mode is restricted to FDA regulator pages.

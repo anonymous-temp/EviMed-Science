@@ -15,22 +15,19 @@
 #   root:10002 0440, so the web container (root, no capabilities) reads it as
 #   its owner and the plugin (uid:gid 10002) through the group. `/dev/null`
 #   when unset, so compose still resolves; the plugin then refuses every
-#   request and readiness names the unreadable token. The shared files the
-#   plugin also reads (the EviMed key, the Tokyo credentials) get the same
-#   group bit, which adds a reader and takes none away.
+#   request and readiness names the unreadable token. The shared file the
+#   plugin also reads (the EviMed key) gets the same group bit, which adds a
+#   reader and takes none away.
 # - Its database is a second database on the same PostgreSQL, owned by its own
 #   role (`evimed_knowledge`), connectable to that database only, and backed
 #   up on the plugin team's schedule; the platform's pool never touches it.
 #   `scripts/ops/host-knowledge-plugin-setup.sh` makes the role, the database,
 #   the token and the password file once (idempotent, nothing printed).
-# - Optional upstream keys (NCBI, openFDA, the EviMed API) and the Tokyo proxy's
-#   credentials bind /dev/null when absent; the plugin then reads at the
-#   anonymous, conservative rate. The EviMed key and the proxy credentials are
-#   the platform's own files unless a plugin-specific file is named: one key,
-#   one credential, two readers (plan 14.2).
-# - Batch 2 exits: `relay` sends the sources Beijing cannot read through the
-#   Tokyo TLS forward proxy (OPEN_SCIENCE_EDGE_PROXY_URL, the same node the
-#   platform uses); `browser` renders the regulators' script-drawn lists in
+# - Optional upstream keys (NCBI, openFDA, the EviMed API) bind /dev/null when
+#   absent; the plugin then reads at the anonymous, conservative rate. The
+#   EviMed key is the platform's own file unless a plugin-specific file is
+#   named: one key, two readers (plan 14.2).
+# - The `browser` exit renders the regulators' script-drawn lists in
 #   `frontier-browser`, the runtime image's Chromium. The browser shares one
 #   internal network with the plugin and nothing else — the control plane, the
 #   database and the runtimes are not on it — and reaches the internet over a
@@ -95,8 +92,6 @@ services:
       KNOWLEDGE_PLUGIN_NCBI_KEY_FILE: /run/secrets/ncbi-api-key
       KNOWLEDGE_PLUGIN_OPENFDA_KEY_FILE: /run/secrets/openfda-api-key
       KNOWLEDGE_PLUGIN_EVIMED_API_KEY_FILE: /run/secrets/evimed-api-key
-      KNOWLEDGE_PLUGIN_EDGE_PROXY_CREDENTIALS_FILE: /run/secrets/edge-proxy-credentials
-      KNOWLEDGE_PLUGIN_EDGE_PROXY_URL: ${OPEN_SCIENCE_EDGE_PROXY_URL:-}
       # Chromium's DevTools endpoint answers an IP Host only; the plugin resolves
       # this name itself and connects by address.
       KNOWLEDGE_PLUGIN_BROWSER_CDP_URL: ${KNOWLEDGE_PLUGIN_BROWSER_CDP_URL:-http://frontier-browser:9222}
@@ -118,7 +113,8 @@ services:
       KNOWLEDGE_PLUGIN_LEADS: ${KNOWLEDGE_PLUGIN_LEADS:-1}
       KNOWLEDGE_PLUGIN_LEADS_DAILY: ${KNOWLEDGE_PLUGIN_LEADS_DAILY:-600}
       # Contract 1.7.0 (c2-leads): the public hot lists (GET /v1/hot-lists) — read or not (0), how often, and which boards (a
-      # comma list of baidu, toutiao, weibo, wikipedia-en, google-trends; empty is every board). The last two go through the relay.
+      # comma list of baidu, toutiao, weibo, wikipedia-en, google-trends; empty is the three Chinese boards — mainland China does not
+      # reach the last two).
       KNOWLEDGE_PLUGIN_HOT_LISTS: ${KNOWLEDGE_PLUGIN_HOT_LISTS:-1}
       KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S: ${KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S:-1800}
       KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS: ${KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS:-}
@@ -155,10 +151,6 @@ services:
       - type: bind
         source: ${KNOWLEDGE_PLUGIN_EVIMED_API_KEY_HOST_FILE:-${OPEN_SCIENCE_EVIMED_API_KEY_HOST_FILE:-/dev/null}}
         target: /run/secrets/evimed-api-key
-        read_only: true
-      - type: bind
-        source: ${OPEN_SCIENCE_EDGE_PROXY_CREDENTIALS_HOST_FILE:-/dev/null}
-        target: /run/secrets/edge-proxy-credentials
         read_only: true
       - type: bind
         source: ${KNOWLEDGE_PLUGIN_SOCIALDATA_KEY_HOST_FILE:-/dev/null}

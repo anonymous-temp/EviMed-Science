@@ -2,7 +2,7 @@
 
 The pages themselves are recorded elsewhere (``test_paper_pages``, ``test_paper_chain``); what is tested here is which
 requests are made, through which exit and in what order: the handle record first, ``Accept: text/html``, the source's
-exit then the relay then the browser, a challenge or a refusal remembered per host, robots.txt and a 404 ending the
+exit then the browser, a challenge or a refusal remembered per host, robots.txt and a 404 ending the
 read, the browser not started without the time it needs, Elsevier's linkinghub forward, and the whole text taken only
 under a Creative Commons licence.
 """
@@ -37,7 +37,7 @@ def article_html(*, abstract: str | None = LONG, body: bool = False, cc: bool = 
 class Scripted:
     """Answers by (url, exit): a body (200 HTML), a ``FetchError``, or a JSON payload; records every request."""
 
-    def __init__(self, answers: dict, exits=("direct", "relay", "browser")) -> None:
+    def __init__(self, answers: dict, exits=("direct", "browser")) -> None:
         self.answers = answers
         self.exits = set(exits)
         self.calls: list[dict] = []
@@ -93,16 +93,15 @@ async def test_without_a_handle_record_the_doi_resolver_is_asked():
     assert trace.notes == ["doi_handle_http_404"]
 
 
-async def test_a_challenge_moves_to_the_relay_then_the_browser_with_the_site_s_hosts():
+async def test_a_challenge_moves_to_the_browser_with_the_site_s_hosts():
     challenge = FetchError("challenge", "cloudflare", status=403)
-    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): challenge,
-                        (PAGE, "relay"): FetchError("blocked", "http_403", status=403), (PAGE, "browser"): article_html()})
+    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): challenge, (PAGE, "browser"): article_html()})
     verdicts = landing.HostVerdicts()
     result, trace = await read(fetcher, verdicts=verdicts)
     assert result.outcome == "read" and result.egress == "browser"
-    assert [c["egress"] for c in fetcher.calls[1:]] == ["direct", "relay", "browser"]
+    assert [c["egress"] for c in fetcher.calls[1:]] == ["direct", "browser"]
     assert fetcher.calls[-1]["allowed"] == ["example.org"]
-    assert trace.notes == ["landing_challenge:direct", "landing_blocked:relay"]
+    assert trace.notes == ["landing_challenge:direct"]
     # Remembered for the host: the next article of the same journal goes straight to the browser.
     again = Scripted({HANDLE: handle(PAGE), (PAGE, "browser"): article_html()})
     result, _ = await read(again, verdicts=verdicts)
@@ -110,11 +109,13 @@ async def test_a_challenge_moves_to_the_relay_then_the_browser_with_the_site_s_h
 
 
 async def test_an_exit_that_fails_is_passed_over_not_the_end_of_the_read():
-    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): FetchError("challenge", "cloudflare", status=403),
-                        (PAGE, "relay"): FetchError("blocked", "edge_proxy_unreachable"), (PAGE, "browser"): article_html()})
-    result, trace = await read(fetcher)
-    assert result.outcome == "read" and result.egress == "browser"
-    assert trace.notes == ["landing_challenge:direct", "landing_exit_failed:relay:edge_proxy_unreachable"]
+    # A browser source: its own exit first, and the browser itself unreachable is this deployment's failure.
+    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "browser"): FetchError("blocked", "browser_unreachable"),
+                        (PAGE, "direct"): article_html()})
+    result, trace = await read(fetcher, egress="browser")
+    assert result.outcome == "read" and result.egress == "direct"
+    assert [c["egress"] for c in fetcher.calls[1:]] == ["browser", "direct"]
+    assert trace.notes == ["landing_exit_failed:browser:browser_unreachable"]
 
 
 async def test_a_challenge_on_every_exit_is_the_answer():
@@ -152,9 +153,9 @@ async def test_robots_a_404_or_a_timeout_end_the_read(error, outcome, note):
 
 async def test_a_shell_without_article_metadata_moves_on_an_article_page_without_an_abstract_does_not():
     shell = b"<html><head><title>Loading</title></head><body><div id='app'></div></body></html>"
-    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): shell, (PAGE, "relay"): article_html()})
+    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): shell, (PAGE, "browser"): article_html()})
     result, trace = await read(fetcher)
-    assert result.outcome == "read" and result.egress == "relay" and trace.notes == ["landing_shell:direct"]
+    assert result.outcome == "read" and result.egress == "browser" and trace.notes == ["landing_shell:direct"]
     bare = Scripted({HANDLE: handle(PAGE), PAGE: article_html(abstract=None)})
     result, _ = await read(bare)
     assert result.outcome == "read" and result.page.abstract is None and len(bare.calls) == 2
@@ -162,11 +163,10 @@ async def test_a_shell_without_article_metadata_moves_on_an_article_page_without
 
 async def test_the_browser_is_not_started_without_the_time_a_render_needs():
     challenge = FetchError("challenge", "cloudflare", status=403)
-    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): challenge, (PAGE, "relay"): challenge,
-                        (PAGE, "browser"): article_html()})
+    fetcher = Scripted({HANDLE: handle(PAGE), (PAGE, "direct"): challenge, (PAGE, "browser"): article_html()})
     result, trace = await read(fetcher, deadline=100.0, clock=lambda: 50.0)
     assert result.outcome == "deferred" and trace.notes[-1] == "landing_deferred:browser"
-    assert [c["egress"] for c in fetcher.calls[1:]] == ["direct", "relay"]
+    assert [c["egress"] for c in fetcher.calls[1:]] == ["direct"]
 
 
 async def test_a_fetcher_that_names_no_exits_reads_through_its_own_and_api_is_direct():

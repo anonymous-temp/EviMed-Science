@@ -33,14 +33,13 @@ No statistics are computed here beyond reading and filtering what the files
 say. Identifiers come only from the catalogue: a study the catalogue does not
 return, or a file it does not list, is an error, never a guess.
 
-EBI can be read through the platform's edge proxy (``EVIMED_MR_OPEN_PROXY_URL``
-and ``EVIMED_MR_OPEN_PROXY_CREDENTIALS_FILE``, see ``_Egress``); the source
-record says which way every request went.
+EBI is read direct. From Beijing one connection to it moves about 30 KB/s and
+the total grows with the number of connections, so whole files and tabix
+positions are read over several at once (``_FETCH_WORKERS``).
 """
 
 from __future__ import annotations
 
-import base64
 import bisect
 import contextlib
 import copy
@@ -55,8 +54,6 @@ import math
 import os
 import re
 import shutil
-import socket
-import ssl
 import stat
 import struct
 import subprocess
@@ -98,6 +95,9 @@ _PUBMED = re.compile(r"^\d{1,9}$")
 _RSID = re.compile(r"^rs\d+$")
 _ALLELE = re.compile(r"^[ACGT]+$")
 _BGZF_MAX_BLOCK = 65536
+#: Answers a retry can change; any other HTTP status is the server's answer.
+_RETRY_STATUSES = (429, 500, 502, 503, 504)
+_LOG = logging.getLogger(__name__)
 
 
 class OpenSourceError(RuntimeError):
@@ -115,7 +115,7 @@ class OpenSourceError(RuntimeError):
 
 
 def _sleep(seconds: float) -> None:
-    """A wait between node retries (patched out in tests)."""
+    """A wait between attempts of one byte range (patched out in tests)."""
     time.sleep(seconds)
 
 
@@ -142,20 +142,35 @@ def _timeout() -> int:
     return _int_env("EVIMED_MR_OPEN_HTTP_TIMEOUT_SECONDS", 60)
 
 
-#: Bounds of the parallel ranged fetch (see "Whole files" below): at most 16
-#: connections per file, and chunks between one tabix-sized read and 64 MiB.
-_FETCH_WORKERS_MAX = 16
+# --- Connections to EBI ------------------------------------------------------------
+#
+# Measured from the Beijing production host on 2026-11-29, direct to ftp.ebi.ac.uk
+# with Range requests on a harmonised .h.tsv.gz: one stream moved ~30 KB/s (3 MB of
+# an 8 MiB range in 100 s); 6 parallel 8 MiB ranges ~270 KB/s together (none done in
+# 150 s); 16 parallel 4 MiB ranges ~503 KiB/s together, ~31 KB/s each (most not done
+# in 120 s). Each connection is held to about 30 KB/s and the total grows about
+# linearly with their number, so speed comes from parallelism.
+
+#: Connections at once for one file's byte ranges, and for tabix positions: 16 is
+#: the measured point (~500 KB/s together), and the most EVIMED_MR_OPEN_FETCH_WORKERS
+#: may ask for; it may ask for fewer.
+_FETCH_WORKERS = 16
+#: Bytes per range of a whole-file fetch: ~70 s on the wire at ~30 KB/s, so every
+#: range is a fresh connection that finishes in about a minute, the last round of a
+#: file is short, and a range that drops is resumed, not read again (``_fetch_span``).
+#: EVIMED_MR_OPEN_FETCH_CHUNK_BYTES sets another size within 64 KiB-64 MiB.
+_FETCH_CHUNK_BYTES = 2 * 1024 * 1024
 _FETCH_CHUNK_MIN, _FETCH_CHUNK_MAX = 64 * 1024, 64 * 1024 * 1024
 
 
 def _fetch_workers() -> int:
-    """Range requests in flight per file (EVIMED_MR_OPEN_FETCH_WORKERS, 1-16, default 6)."""
-    return min(_int_env("EVIMED_MR_OPEN_FETCH_WORKERS", 6), _FETCH_WORKERS_MAX)
+    """Connections at once per file (EVIMED_MR_OPEN_FETCH_WORKERS, 1-16, default 16)."""
+    return min(_int_env("EVIMED_MR_OPEN_FETCH_WORKERS", _FETCH_WORKERS), _FETCH_WORKERS)
 
 
 def _fetch_chunk_bytes() -> int:
-    """Bytes per range request (EVIMED_MR_OPEN_FETCH_CHUNK_BYTES, 64 KiB-64 MiB, default 8 MiB)."""
-    chunk = _int_env("EVIMED_MR_OPEN_FETCH_CHUNK_BYTES", 8 * 1024 * 1024)
+    """Bytes per range request (EVIMED_MR_OPEN_FETCH_CHUNK_BYTES, 64 KiB-64 MiB, default 2 MiB)."""
+    chunk = _int_env("EVIMED_MR_OPEN_FETCH_CHUNK_BYTES", _FETCH_CHUNK_BYTES)
     return max(_FETCH_CHUNK_MIN, min(chunk, _FETCH_CHUNK_MAX))
 
 
@@ -220,513 +235,40 @@ def _cache_write(key: str, suffix: str, content: bytes) -> None:
             pass
 
 
-# --- Egress: EBI through the edge proxy -----------------------------------------
-#
-# Measured from the Beijing production host on 2026-09-28: one download from
-# ftp.ebi.ac.uk ran at ~19 KB/s direct and ~358 KB/s through the platform's
-# Tokyo edge node — a squid TLS forward proxy on 443 with basic credentials,
-# the same node the control plane uses (apps/server/src/edgeProxy.mjs). With
-# EVIMED_MR_OPEN_PROXY_URL (https://<node>) and
-# EVIMED_MR_OPEN_PROXY_CREDENTIALS_FILE (``user:password``) set, a request to an
-# EBI host goes TLS to the node (its certificate verified), CONNECT, then TLS to
-# EBI inside that tunnel, so the node sees a host name and nothing else and
-# EBI's certificate is verified here. Every other host goes direct.
-#
-# A node that fails — unreachable, a TLS failure, a refused tunnel (407 wrong
-# credentials, 403 destination), a timeout — costs that request its shortcut,
-# not its answer: it goes direct. A refusal that a retry cannot change turns
-# the node off for the rest of the job at once. Any other failure is tried
-# through the node again after a short wait before the request goes direct,
-# and turns the node off only after several in a row: from Beijing, direct is
-# about nineteen times slower, and on 2026-09-28 three passing failures sent a
-# 450 MB job direct for hours. The source record's ``http.egress`` says how many requests went each
-# way and why the node failed, and each read says which way it went. The
-# credentials are sent to the node in the CONNECT request and nowhere else:
-# never logged, never recorded, never in an error message.
-#
-# "In a row" with parallel requests: a whole file is fetched by several range
-# requests at once, so one passing outage of the node is met by every request in
-# flight, and counting each as a failure in a row would turn the node off after
-# one blip. A failure therefore counts toward the run only when its attempt began
-# after the last counted failure: attempts that were already under way when the
-# node was seen failing are the same observation, not new evidence. With one
-# request at a time (tabix reads, the catalogue API) this is exactly the old
-# count; with N workers each retry round counts once, so the node goes off after
-# about as long a failing stretch as before. A refusal a retry cannot change
-# (403/407/certificate) still turns it off at once.
-#
-# Requests that read their whole answer (``_Http.read``: the catalogue API,
-# listings, tabix index and the ~70 KB tabix ranges) keep their tunnel open for
-# the next request to the same host, one idle tunnel per host and thread, when
-# the answer was read to its last byte and EBI did not say ``Connection: close``:
-# a tabix outcome is dozens of small reads, and each new tunnel is TLS to the
-# node, CONNECT and TLS to EBI across the Beijing-Tokyo link. A kept tunnel that
-# EBI has closed in the meantime is replaced by a fresh one without counting as
-# a node failure (GET is idempotent), and a tunnel idle longer than
-# ``_KEEP_ALIVE_IDLE_SECONDS`` is not reused. Range requests of a whole-file
-# fetch use a fresh tunnel each: fresh flows are the point of that fetch.
-
-EDGE_PROXY_DOMAIN = "ebi.ac.uk"
-ROUTE_PROXY = "edge_proxy"
-ROUTE_DIRECT = "direct"
-#: The node's own connect budget, as the control plane's (OPEN_SCIENCE_EDGE_PROXY_CONNECT_TIMEOUT_MS).
-_PROXY_CONNECT_SECONDS = 10
-#: Transient node failures in a row (no success between, parallel attempts counted once) that turn it off.
-_PROXY_FAILURES_BEFORE_OFF = 6
-#: A kept tunnel idle longer than this is closed rather than reused.
-_KEEP_ALIVE_IDLE_SECONDS = 15
-#: Waits before trying the node again for the same request after a transient failure.
-_PROXY_RETRY_WAITS = (2, 5, 12)
-_PROXY_FAILURES_RECORDED = 20
-_CONNECT_HEAD_LIMIT = 16 * 1024
-_CREDENTIALS_LIMIT = 8 * 1024
-_REDIRECTS = 5
-_LOG = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class EdgeProxy:
-    """Where the node is, and the Basic credentials for it (kept out of ``repr``)."""
-
-    host: str
-    port: int
-    authorization: str = field(repr=False)
-
-
-class _ProxyFailure(Exception):
-    """The node, or the tunnel through it, failed before an answer arrived."""
-
-    def __init__(self, code: str, status: int | None = None):
-        super().__init__(code)
-        self.code, self.status = code, status
-
-    @property
-    def final(self) -> bool:
-        """A refusal a retry cannot change: the credentials, the node's policy, a certificate."""
-        return self.status in (403, 407) or self.code.endswith("_certificate_rejected")
-
-
-def read_proxy_credentials(path: str) -> tuple[str | None, str | None]:
-    """``(user:password, None)``, or ``(None, issue)``; ``(None, None)`` when there is none.
-
-    The control plane's reader (config.mjs ``readSecretFile``, ``allowGroupRead``)
-    decides the same way on the same host file: no symlink, a regular file (the
-    ``/dev/null`` compose binds where a deployment has no node reads as none), at
-    most 8 KiB, readable by its group (root:10002 0440, shared with the knowledge
-    plugin) but never writable by it and never readable by others.
-    """
-    try:
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    except OSError as error:
-        symlink = error.errno == errno.ELOOP
-        return None, "edge_proxy_credentials_symlink" if symlink else "edge_proxy_credentials_unavailable"
-    try:
-        info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode):
-            return None, None
-        if info.st_size > _CREDENTIALS_LIMIT + 2:
-            return None, "edge_proxy_credentials_too_large"
-        if info.st_mode & 0o037:
-            return None, "edge_proxy_credentials_permissions"
-        raw = os.read(descriptor, _CREDENTIALS_LIMIT + 3)
-    except OSError:
-        return None, "edge_proxy_credentials_unavailable"
-    finally:
-        os.close(descriptor)
-    value = raw.decode("utf-8", "replace")
-    value = value[:-2] if value.endswith("\r\n") else value[:-1] if value.endswith("\n") else value
-    if not re.fullmatch(r"[^:\s]+:\S+", value):
-        return None, "edge_proxy_credentials_invalid"
-    return value, None
-
-
-def _trust() -> ssl.SSLContext:
-    """The system's roots, and certifi's where it is installed (requests ships it)."""
-    context = ssl.create_default_context()
-    try:
-        import certifi
-
-        context.load_verify_locations(cafile=certifi.where())
-    except (ImportError, OSError, ssl.SSLError):
-        pass
-    return context
-
-
-class _TunnelConnection(http_client.HTTPConnection):
-    """HTTP/1.1 over a tunnel that is already open; ``http.client`` still checks the request line."""
-
-    default_port = 443
-
-    def __init__(self, host: str, port: int, transport: Any, timeout: float):
-        super().__init__(host, port, timeout=timeout)
-        self._transport = transport
-
-    def connect(self) -> None:
-        self.sock = self._transport
-
-
-class _KeptResponse:
-    """An answer on a tunnel that may carry the next request once this one is read to its last byte."""
-
-    def __init__(self, response: http_client.HTTPResponse, release: Callable[[bool], None]):
-        self._response = response
-        self._release: Callable[[bool], None] | None = release
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._response, name)
-
-    def read(self, *args: Any) -> bytes:
-        return self._response.read(*args)
-
-    def close(self) -> None:
-        release, self._release = self._release, None
-        if release is None:
-            return
-        # length reaches 0 only when the body (Content-Length) was read to its end;
-        # anything else leaves bytes in the tunnel and it is closed, never reused.
-        whole = self._response.length == 0 and not self._response.will_close
-        self._response.close()
-        release(whole)
-
-    def __enter__(self) -> "_KeptResponse":
-        return self
-
-    def __exit__(self, *_: Any) -> None:
-        self.close()
-
-
-class _Egress:
-    """Which way each request goes; what the source record says about it."""
-
-    def __init__(
-        self,
-        proxy: EdgeProxy | None = None,
-        *,
-        state: str = "not_configured",
-        issue: str | None = None,
-        ssl_context: ssl.SSLContext | None = None,
-    ):
-        self.proxy, self.state, self.issue = proxy, state, issue
-        self._context = ssl_context
-        self.failures: list[dict[str, Any]] = []
-        self.failure_count = 0
-        self.consecutive_failures = 0
-        self.off = False
-        self.tunnels_reused = self.tunnels_found_closed = 0
-        self._lock = threading.Lock()
-        self._counted_at = float("-inf")
-        self._idle = threading.local()
-
-    @classmethod
-    def _unusable(cls, issue: str) -> "_Egress":
-        _LOG.warning("EVIMED_MR_OPEN_PROXY_URL is set but the edge proxy is unusable (%s); EBI is read direct.", issue)
-        return cls(state="unusable", issue=issue)
-
-    @classmethod
-    def from_env(cls, *, ssl_context: ssl.SSLContext | None = None) -> "_Egress":
-        raw = os.getenv("EVIMED_MR_OPEN_PROXY_URL", "").strip()
-        if not raw:
-            return cls()
-        try:
-            parts = urllib.parse.urlsplit(raw)
-            port = parts.port or 443
-        except ValueError:
-            return cls._unusable("edge_proxy_url_invalid")
-        if (
-            parts.scheme != "https" or not parts.hostname or parts.username or parts.password
-            or parts.path not in ("", "/") or parts.query or parts.fragment
-        ):
-            # https only: the credentials must never cross the wire in the clear.
-            return cls._unusable("edge_proxy_url_invalid")
-        path = os.getenv("EVIMED_MR_OPEN_PROXY_CREDENTIALS_FILE", "").strip()
-        credentials, issue = read_proxy_credentials(path) if path else (None, None)
-        if credentials is None:
-            return cls._unusable(issue or "edge_proxy_credentials_missing")
-        try:
-            from urllib3.util.ssltransport import SSLTransport  # noqa: F401  (TLS inside TLS)
-        except ImportError:
-            return cls._unusable("edge_proxy_tls_in_tls_unavailable")
-        authorization = "Basic " + base64.b64encode(credentials.encode("utf-8")).decode("ascii")
-        return cls(EdgeProxy(parts.hostname, port, authorization), state="configured", ssl_context=ssl_context)
-
-    def routes(self, url: str) -> bool:
-        parts = urllib.parse.urlsplit(url)
-        host = (parts.hostname or "").lower()
-        return (
-            self.proxy is not None and not self.off and parts.scheme == "https"
-            and (host == EDGE_PROXY_DOMAIN or host.endswith("." + EDGE_PROXY_DOMAIN))
-        )
-
-    def failed(self, failure: _ProxyFailure, host: str, started: float | None = None) -> None:
-        """Count a node failure; ``started`` is when the failed attempt began (``time.monotonic``)."""
-        with self._lock:
-            self.failure_count += 1
-            if len(self.failures) < _PROXY_FAILURES_RECORDED:
-                self.failures.append({"code": failure.code, "httpStatus": failure.status, "host": host, "at": _now()})
-            # An attempt already under way when the last counted failure was seen
-            # met the same outage: it is not another failure in a row.
-            if started is None or started >= self._counted_at:
-                self.consecutive_failures += 1
-                self._counted_at = time.monotonic()
-            turned_off = not self.off and (
-                failure.final or self.consecutive_failures >= _PROXY_FAILURES_BEFORE_OFF
-            )
-            if turned_off:
-                self.off = True
-        _LOG.warning(
-            "The edge proxy failed for %s (%s%s); the request goes direct.",
-            host, failure.code, f", HTTP {failure.status}" if failure.status else "",
-        )
-        if turned_off:
-            _LOG.warning("The edge proxy is off for the rest of this job after %d failure(s).", self.failure_count)
-
-    def succeeded(self) -> None:
-        with self._lock:
-            self.consecutive_failures = 0
-
-    def open(
-        self, url: str, headers: dict[str, str], timeout: float, *, keep_alive: bool = False,
-    ) -> http_client.HTTPResponse | _KeptResponse:
-        """One GET through the node; the answer whatever its status, or ``_ProxyFailure``.
-
-        With ``keep_alive`` the tunnel may be one kept from an earlier request to
-        the same host, and is kept for the next one when this answer is read whole.
-        """
-        parts = urllib.parse.urlsplit(url)
-        host, port = parts.hostname or "", parts.port or 443
-        target = urllib.parse.urlunsplit(("", "", parts.path or "/", parts.query, ""))
-        if keep_alive:
-            kept = self._take_idle((host, port))
-            if kept is not None:
-                try:
-                    kept.request("GET", target, headers=headers)
-                    response = kept.getresponse()
-                except (OSError, http_client.HTTPException):
-                    kept.close()  # EBI closed the idle tunnel: a fresh one, not a node failure
-                    with self._lock:
-                        self.tunnels_found_closed += 1
-                else:
-                    with self._lock:
-                        self.tunnels_reused += 1
-                    return self._kept(kept, response, (host, port))
-        transport = self._tunnel(host, port, timeout)
-        connection = _TunnelConnection(host, port, transport, timeout)
-        try:
-            connection.request("GET", target, headers=headers if keep_alive else {**headers, "Connection": "close"})
-            response = connection.getresponse()
-        except (OSError, http_client.HTTPException):
-            transport.close()
-            raise _ProxyFailure("edge_proxy_upstream_failed") from None
-        if keep_alive:
-            return self._kept(connection, response, (host, port))
-        # The response's file now holds the tunnel open until it is read or closed.
-        connection.sock = None
-        transport.close()
-        return response
-
-    def _kept(
-        self, connection: _TunnelConnection, response: http_client.HTTPResponse, key: tuple[str, int],
-    ) -> http_client.HTTPResponse | _KeptResponse:
-        if response.will_close:
-            return response  # http.client has already handed the tunnel to the response
-
-        def release(whole: bool) -> None:
-            if whole:
-                self._put_idle(key, connection)
-            else:
-                connection.close()
-
-        return _KeptResponse(response, release)
-
-    def _pool(self) -> dict[tuple[str, int], tuple[_TunnelConnection, float]]:
-        pool = getattr(self._idle, "pool", None)
-        if pool is None:
-            pool = self._idle.pool = {}
-        return pool
-
-    def _take_idle(self, key: tuple[str, int]) -> _TunnelConnection | None:
-        entry = self._pool().pop(key, None)
-        if entry is None:
-            return None
-        connection, since = entry
-        if time.monotonic() - since > _KEEP_ALIVE_IDLE_SECONDS:
-            connection.close()
-            return None
-        return connection
-
-    def _put_idle(self, key: tuple[str, int], connection: _TunnelConnection) -> None:
-        previous = self._pool().pop(key, None)
-        if previous is not None:
-            previous[0].close()
-        self._pool()[key] = (connection, time.monotonic())
-
-    def close_idle(self) -> None:
-        """Close this thread's kept tunnels."""
-        pool = self._pool()
-        while pool:
-            _, (connection, _since) = pool.popitem()
-            connection.close()
-
-    def _tunnel(self, host: str, port: int, timeout: float) -> Any:
-        """TLS to the node, CONNECT, then TLS to ``host`` inside it."""
-        from urllib3.util.ssltransport import SSLTransport
-
-        assert self.proxy is not None
-        context = self._context or _trust()
-        try:
-            raw = socket.create_connection(
-                (self.proxy.host, self.proxy.port), timeout=min(_PROXY_CONNECT_SECONDS, timeout)
-            )
-        except OSError:
-            raise _ProxyFailure("edge_proxy_unreachable") from None
-        leg: Any = raw
-        try:
-            try:
-                leg = context.wrap_socket(raw, server_hostname=self.proxy.host)
-            except ssl.SSLCertVerificationError:
-                raise _ProxyFailure("edge_proxy_certificate_rejected") from None
-            except (ssl.SSLError, OSError):
-                raise _ProxyFailure("edge_proxy_tls_failed") from None
-            authority = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-            try:
-                leg.sendall(
-                    f"CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n"
-                    f"Proxy-Authorization: {self.proxy.authorization}\r\n\r\n".encode("latin-1")
-                )
-                status = self._connect_status(leg)
-            except TimeoutError:
-                raise _ProxyFailure("edge_proxy_timeout") from None
-            except OSError:
-                raise _ProxyFailure("edge_proxy_unreachable") from None
-            if status != 200:
-                raise _ProxyFailure("edge_proxy_refused", status or None)
-            try:
-                transport = SSLTransport(leg, context, server_hostname=host)
-            except ssl.SSLCertVerificationError:
-                raise _ProxyFailure("edge_proxy_upstream_certificate_rejected") from None
-            except (ssl.SSLError, OSError):
-                raise _ProxyFailure("edge_proxy_upstream_tls_failed") from None
-            leg.settimeout(timeout)
-            return transport
-        except BaseException:
-            leg.close()
-            raise
-
-    @staticmethod
-    def _connect_status(leg: Any) -> int:
-        """The status of the node's answer to CONNECT, read to its blank line and no further."""
-        head = bytearray()
-        while not head.endswith(b"\r\n\r\n"):
-            byte = leg.recv(1)
-            if not byte:
-                raise _ProxyFailure("edge_proxy_unreachable")
-            head += byte
-            if len(head) > _CONNECT_HEAD_LIMIT:
-                raise _ProxyFailure("edge_proxy_protocol")
-        match = re.match(rb"HTTP/1\.[01] (\d{3})", bytes(head))
-        return int(match.group(1)) if match else 0
-
-    def record(self, requests: dict[str, int]) -> dict[str, Any]:
-        """``http.egress`` in the source record: no address, no credential."""
-        return {
-            "proxy": self.state,
-            **({"proxyIssue": self.issue} if self.issue else {}),
-            "proxiedHosts": f"*.{EDGE_PROXY_DOMAIN}" if self.proxy else None,
-            "requests": {route: count for route, count in requests.items() if count},
-            "proxyFailureCount": self.failure_count,
-            "proxyFailures": list(self.failures),
-            "proxyTurnedOff": self.off,
-            **({"tunnelsReused": self.tunnels_reused} if self.tunnels_reused else {}),
-            **({"keptTunnelsFoundClosed": self.tunnels_found_closed} if self.tunnels_found_closed else {}),
-        }
-
-
 class _Http:
-    """Every request this module makes, counted by the way it went, with bounded retries."""
+    """Every request this module makes, counted, with bounded retries. EBI is read direct."""
 
-    def __init__(self, opener: Callable[..., Any] | None = None, *, egress: _Egress | None = None):
+    def __init__(self, opener: Callable[..., Any] | None = None):
         self._open = opener or urllib.request.urlopen
-        self.egress = egress if egress is not None else _Egress.from_env()
         self.requests = 0
         self.bytes = 0
-        self.routes = {ROUTE_PROXY: 0, ROUTE_DIRECT: 0}
-        self.last_route: str | None = None
-        # Range requests of one file run on several threads: counters under a
-        # lock, and the way each thread's last request went kept per thread.
+        # Range requests of one file and tabix positions run on several threads.
         self._lock = threading.Lock()
-        self._local = threading.local()
-
-    def routes_since(self, mark: dict[str, int]) -> dict[str, int]:
-        """Requests per route since ``mark`` (a copy of ``routes`` taken earlier)."""
-        return {
-            route: count - mark.get(route, 0) for route, count in self.routes.items() if count > mark.get(route, 0)
-        }
 
     def add_bytes(self, count: int) -> None:
         with self._lock:
             self.bytes += count
 
-    def _went(self, route: str) -> None:
-        with self._lock:
-            self.routes[route] += 1
-            self.last_route = route
-        self._local.route = route
+    def open(self, url: str, *, headers: dict[str, str] | None = None, attempts: int = 3):
+        """One GET; a 429/5xx or a failed connection is tried again, up to ``attempts`` in all.
 
-    def _send(self, url: str, headers: dict[str, str], keep_alive: bool = False):
-        """Through the node when it carries this host, else (or when it fails) direct."""
-        for _ in range(_REDIRECTS + 1):
-            if not self.egress.routes(url):
-                break
-            response = None
-            for attempt in range(len(_PROXY_RETRY_WAITS) + 1):
-                started = time.monotonic()
-                try:
-                    response = self.egress.open(url, headers, _timeout(), keep_alive=keep_alive)
-                except _ProxyFailure as failure:
-                    self.egress.failed(failure, urllib.parse.urlsplit(url).hostname or "", started)
-                    if failure.final or self.egress.off or attempt == len(_PROXY_RETRY_WAITS):
-                        break
-                    _sleep(_PROXY_RETRY_WAITS[attempt])
-                    continue
-                self.egress.succeeded()
-                break
-            if response is None:
-                break
-            self._went(ROUTE_PROXY)
-            location = response.headers.get("Location")
-            if response.status in (301, 302, 303, 307, 308) and location:
-                response.close()
-                url = urllib.parse.urljoin(url, location)
-                continue
-            if not 200 <= response.status < 300:
-                status, reason, response_headers = response.status, response.reason, response.headers
-                response.close()
-                raise urllib.error.HTTPError(url, status, reason, response_headers, None)
-            return response
-        else:
-            raise OpenSourceError(
-                "mr_open_source_unavailable",
-                f"{urllib.parse.urlsplit(url).netloc} redirected more than {_REDIRECTS} times.",
-            )
-        self._went(ROUTE_DIRECT)
-        return self._open(urllib.request.Request(url, headers=headers), timeout=_timeout())
-
-    def open(
-        self, url: str, *, headers: dict[str, str] | None = None, attempts: int = 3, keep_alive: bool = False,
-    ):
+        ``_timeout()`` bounds each connect and each socket read, not the whole
+        answer: a stream at ~30 KB/s (EBI from Beijing, 2026-11-29) keeps going
+        as long as bytes keep arriving.
+        """
         merged = {"User-Agent": USER_AGENT, **(headers or {})}
         for attempt in range(attempts):
             with self._lock:
                 self.requests += 1
             try:
-                return self._send(url, merged, keep_alive)
+                return self._open(urllib.request.Request(url, headers=merged), timeout=_timeout())
             except urllib.error.HTTPError as error:
-                if error.code in (429, 500, 502, 503, 504) and attempt < attempts - 1:
+                if error.code in _RETRY_STATUSES and attempt < attempts - 1:
                     time.sleep(2 ** attempt)
                     continue
                 raise OpenSourceError(
                     "mr_open_source_unavailable",
-                    f"{urllib.parse.urlsplit(url).netloc} answered HTTP {error.code} for {url} ({self._way()}).",
+                    f"{urllib.parse.urlsplit(url).netloc} answered HTTP {error.code} for {url}.",
                     status=error.code,
                 ) from None
             except (urllib.error.URLError, TimeoutError, OSError, http_client.HTTPException) as error:
@@ -735,17 +277,13 @@ class _Http:
                     continue
                 raise OpenSourceError(
                     "mr_open_source_unavailable",
-                    f"{urllib.parse.urlsplit(url).netloc} could not be reached ({type(error).__name__}, {self._way()}).",
+                    f"{urllib.parse.urlsplit(url).netloc} could not be reached ({type(error).__name__}).",
                 ) from None
         raise AssertionError("unreachable")
 
-    def _way(self) -> str:
-        route = getattr(self._local, "route", None) or self.last_route
-        return "through the edge proxy" if route == ROUTE_PROXY else "direct"
-
     def read(self, url: str, *, headers: dict[str, str] | None = None, limit: int = 64 * 1024 * 1024) -> bytes:
-        """A whole (bounded) answer; its tunnel, when it went through the node, may carry the next request."""
-        with self.open(url, headers=headers, keep_alive=True) as response:
+        """A whole (bounded) answer."""
+        with self.open(url, headers=headers) as response:
             body = response.read(limit + 1)
         if len(body) > limit:
             raise OpenSourceError("mr_open_source_too_large", f"{url} exceeded {limit} bytes.")
@@ -1118,7 +656,6 @@ def stream_variants(
     kept: list[Variant] = []
     rows = unreadable = 0
     digest = hashlib.sha256()
-    mark = dict(http.routes)
     with contextlib.nullcontext(source) if source is not None else http.open(url) as response:
         counter = _CountingReader(response, _stream_limit(), url)
 
@@ -1145,8 +682,8 @@ def stream_variants(
                         kept.append(variant)
         except (OSError, EOFError, zlib.error, http_client.HTTPException) as error:
             # A connection that drops mid-file, or a file that is not gzip: named, with
-            # the way it was read, rather than escaping as a bare socket error.
-            way = "its local copy" if source is not None else http._way()
+            # what was read, rather than escaping as a bare socket error.
+            way = "its local copy" if source is not None else "the stream"
             raise OpenSourceError(
                 "mr_open_source_unavailable",
                 f"Reading {url} stopped after {counter.count} bytes ({type(error).__name__}, {way}).",
@@ -1161,37 +698,35 @@ def stream_variants(
         "rows": rows,
         "rowsUnreadable": unreadable,
         "seconds": round(time.monotonic() - started, 1),
-        "egress": http.routes_since(mark),
     }
 
 
 # --- Whole files: parallel byte ranges ----------------------------------------------
 #
-# Measured on the Beijing production host on 2026-09-28, in the China evening: one
-# long stream of GCST005195's 388 MB harmonised file through the Tokyo node fell to
-# ~30 KB/s -- on a lossy link a long-lived TCP flow's window collapses and stays
-# small -- while a fresh 4 MB range through the same node moved 150-350 KB/s here
-# (710 KB/s with curl), and direct to EBI gave 14-25 KB/s: hours streamed, minutes
-# as parallel ranges. So a file whose size the server stated
-# (``locate_harmonised_file`` probes ``bytes=0-0``) and that spans more than one
-# chunk is fetched as byte ranges, each on a fresh connection, by a few workers,
-# into a spool file, and then parsed by ``stream_variants`` as if it were the
-# stream. Each range goes the way any request goes (``_Http``: the node, its
-# retries, direct) and is retried on its own; every answer must be exactly the
-# range asked for, of a file of the size first stated. A range that cannot be
-# read fails the read with the stream's error codes: a partial file is never
-# parsed as whole. The spool goes on the scan cache's volume when there is one
-# (production: a named volume; the container's /tmp is a 512 MB tmpfs), else in
-# the temp directory, and only where all of it fits; with no room, or a server
-# that answers a range with anything but that range, the file is streamed as
-# before, and the read record says why (``rangedSkipped``). The spool is deleted
-# after the scan: what the scan found is what the cache keeps.
+# One connection to EBI from Beijing moves ~30 KB/s and the total grows with the
+# number of connections (2026-11-29, "Connections to EBI" above); a long-lived flow
+# on a lossy link also loses its window and keeps it small (2026-09-28: one 388 MB
+# stream fell to ~30 KB/s while fresh ranges kept their speed). So a file whose size
+# the server stated (``locate_harmonised_file`` probes ``bytes=0-0``) and that spans
+# more than one range is fetched as byte ranges of ``_FETCH_CHUNK_BYTES``, each on a
+# fresh connection, by ``_FETCH_WORKERS`` workers, into a spool file, and then parsed
+# by ``stream_variants`` as if it were the stream. Each range is retried on its own,
+# from the first byte it does not have yet; every answer must be exactly the range
+# asked for, of a file of the size first stated. A range that cannot be read fails
+# the read with the stream's error codes: a partial file is never parsed as whole.
+# The spool goes on the scan cache's volume when there is one (production: a named
+# volume; the container's /tmp is a 512 MB tmpfs), else in the temp directory, and
+# only where all of it fits; with no room, or a server that answers a range with
+# anything but that range, the file is streamed as before, and the read record says
+# why (``rangedSkipped``). The spool is deleted after the scan: what the scan found
+# is what the cache keeps.
 
 _SPAN_ATTEMPTS = 3
-_SPAN_READ = 1024 * 1024
+#: One read of a range's answer: ~2 s at ~30 KB/s, so a sibling's failure is seen
+#: within seconds and a connection that drops mid-read loses at most this much.
+_SPAN_READ = 64 * 1024
 _SPOOL_HEADROOM = 64 * 1024 * 1024
 _SPOOL_POLL_SECONDS = 0.2
-_RETRY_STATUSES = (429, 500, 502, 503, 504)
 _CONTENT_RANGE = re.compile(r"bytes (\d+)-(\d+)/(\d+)")
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 
@@ -1248,16 +783,22 @@ def _write_at(descriptor: int, data: bytes, offset: int) -> None:
 def _fetch_span(
     http: _Http, url: str, first: int, last: int, total: int, descriptor: int, stop: threading.Event, tally: _Tally,
 ) -> None:
-    """Bytes ``first``..``last`` of ``url`` into the spool at the same offset, retried on their own."""
+    """Bytes ``first``..``last`` of ``url`` into the spool at the same offset, retried on their own.
+
+    A retry asks only for the bytes still missing: at ~30 KB/s a range is about a
+    minute on the wire, and a connection that drops near its end costs a new
+    connection, not the minute again.
+    """
     want = last - first + 1
+    written = 0
     for attempt in range(_SPAN_ATTEMPTS):
         if stop.is_set():
             raise _Stopped()
         tally.add(requests=1, retries=1 if attempt else 0)
-        written = 0
+        start = first + written
         try:
-            with http.open(url, headers={"Range": f"bytes={first}-{last}"}, attempts=1) as response:
-                _check_span(response, first, last, total, url)
+            with http.open(url, headers={"Range": f"bytes={start}-{last}"}, attempts=1) as response:
+                _check_span(response, start, last, total, url)
                 while written < want:
                     if stop.is_set():
                         raise _Stopped()
@@ -1266,20 +807,21 @@ def _fetch_span(
                         raise http_client.IncompleteRead(b"", want - written)
                     _write_at(descriptor, data, first + written)
                     written += len(data)
-            http.add_bytes(want)
-            tally.add(count=want)
-            return
         except OpenSourceError as error:
             # http.open with one attempt: retried when a retry can change the answer, or there was none.
             if error.status not in (None, *_RETRY_STATUSES) or attempt == _SPAN_ATTEMPTS - 1:
                 raise
         except (OSError, http_client.HTTPException) as error:
-            if attempt == _SPAN_ATTEMPTS - 1:
+            if written < want and attempt == _SPAN_ATTEMPTS - 1:
                 raise OpenSourceError(
                     "mr_open_source_unavailable",
                     f"Bytes {first}-{last} of {url} could not be read in {_SPAN_ATTEMPTS} attempts "
-                    f"({type(error).__name__} after {written} of {want} bytes, {http._way()}).",
+                    f"({type(error).__name__} after {written} of {want} bytes).",
                 ) from None
+        if written == want:  # every byte is in the spool, even if closing the answer failed
+            http.add_bytes(want)
+            tally.add(count=want)
+            return
         _sleep(2 ** attempt)
     raise AssertionError("unreachable")
 
@@ -1508,17 +1050,14 @@ def read_whole_file(
     elif size <= chunk:
         skipped = "single_chunk"
     else:
-        started, mark = time.monotonic(), dict(http.routes)
+        started = time.monotonic()
         spool = _Spool.fetch(url, size, http, chunk=chunk, workers=workers)
         if isinstance(spool, _Spool):
             try:
                 kept, read = stream_variants(url, http, keep, source=spool.file)
             finally:
                 spool.close()
-            read.update(
-                mode="ranged", seconds=round(time.monotonic() - started, 1),
-                egress=http.routes_since(mark), ranged=spool.record,
-            )
+            read.update(mode="ranged", seconds=round(time.monotonic() - started, 1), ranged=spool.record)
             return kept, read
         skipped = spool
         _LOG.info("%s is streamed, not fetched by ranges (%s).", url, skipped)
@@ -1785,13 +1324,13 @@ def _scan_significant(
 def _fetch_many(reader: RemoteTabix, wanted: Iterable[tuple[str, str, int]]) -> dict[str, Variant]:
     """Each wanted position read from the tabix file, several at a time.
 
-    One position is one ~70 KB Range request, and on the Beijing-Tokyo link a
-    request took about 20 s (2026-09-28, production): read one after another,
-    a study with a few hundred lead variants took hours while the connection
-    sat idle between answers. The reads are independent, so they run on the
-    same worker bound as a whole-file fetch; each worker keeps its own tunnel
-    (`_Egress` pools idle tunnels per thread). The answer does not depend on
-    the order the reads finish in: results are collected in the order asked.
+    One position is one ~70 KB Range request: a few seconds from Beijing at
+    ~30 KB/s per connection, plus the connection itself (2026-11-29). Read one
+    after another, a study with a few hundred lead variants takes many minutes
+    while the link has room for more. The reads are independent, so they run on
+    the same worker bound as a whole-file fetch (``_FETCH_WORKERS``), each on its
+    own connection. The answer does not depend on the order the reads finish in:
+    results are collected in the order asked.
     """
     items = list(wanted)
     if not items:
@@ -1828,15 +1367,6 @@ def build_pair(
 ) -> OpenPair:
     """Exposure instruments and their outcome rows, read from two catalogue studies."""
     http = http or _Http()
-    try:
-        return _build_pair(exposure_source, outcome_source, http, p_threshold)
-    finally:
-        http.egress.close_idle()
-
-
-def _build_pair(
-    exposure_source: dict[str, Any], outcome_source: dict[str, Any], http: _Http, p_threshold: float,
-) -> OpenPair:
     started = time.monotonic()
     exposure = locate_harmonised_file(resolve_study(exposure_source, http), http)
     outcome = locate_harmonised_file(resolve_study(outcome_source, http), http)
@@ -1844,14 +1374,13 @@ def _build_pair(
         raise OpenSourceError("mr_open_source_invalid", "Exposure and outcome are the same GWAS Catalog study.")
 
     if exposure.index_url:
-        mark = dict(http.routes)
         reader = RemoteTabix(exposure.harmonised_url, exposure.index_url, http, data_bytes=exposure.harmonised_bytes)
         leads = curated_leads(exposure.accession, http)
         candidates = [variant for variant in _fetch_many(reader, leads).values() if variant.pval < p_threshold]
         exposure_read = {
             "mode": "tabix", "url": exposure.harmonised_url, "index": exposure.index_url,
             "candidateSource": "GWAS Catalog curated associations for the study, re-read from its harmonised file",
-            "candidatesListed": len(leads), "rangeRequests": reader.ranges, "egress": http.routes_since(mark),
+            "candidatesListed": len(leads), "rangeRequests": reader.ranges,
         }
     else:
         candidates, exposure_read = _scan_significant(exposure, http, p_threshold)
@@ -1908,11 +1437,10 @@ def _build_pair(
 
     wanted = [(variant.snp, variant.chrom, variant.pos) for variant in instruments]
     if outcome.index_url:
-        mark = dict(http.routes)
         reader = RemoteTabix(outcome.harmonised_url, outcome.index_url, http, data_bytes=outcome.harmonised_bytes)
         matches = _fetch_many(reader, wanted)
         outcome_read = {"mode": "tabix", "url": outcome.harmonised_url, "index": outcome.index_url,
-                        "rangeRequests": reader.ranges, "egress": http.routes_since(mark)}
+                        "rangeRequests": reader.ranges}
     else:
         names = {variant.snp for variant in instruments}
         rows, outcome_read = read_whole_file(
@@ -1944,10 +1472,7 @@ def _build_pair(
             "unavailableVariants": missing[:500],
             "proxies": "none — a variant absent from the outcome file is dropped, not replaced",
         },
-        "http": {
-            "requests": http.requests, "bytes": http.bytes, "seconds": round(time.monotonic() - started, 1),
-            "egress": http.egress.record(http.routes),
-        },
+        "http": {"requests": http.requests, "bytes": http.bytes, "seconds": round(time.monotonic() - started, 1)},
     }
     return OpenPair(exposure_rows=instruments, outcome_rows=outcome_rows, record=record)
 

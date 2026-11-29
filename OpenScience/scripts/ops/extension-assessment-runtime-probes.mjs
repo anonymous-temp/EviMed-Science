@@ -18,7 +18,6 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveGatewayFetch } from '../../apps/server/src/recordedGateway.mjs';
-import { edgeProxyFromConfig, fetchWithEdge } from '../../apps/server/src/edgeProxy.mjs';
 import { webReadTransportFor } from '../../apps/server/src/webRead.mjs';
 import { validateRequest } from '../runtime/extensions/cowork/policy.mjs';
 const sha = value => createHash('sha256').update(value).digest('hex'), stamp = () => new Date().toISOString();
@@ -67,7 +66,7 @@ export function actorCredentialCanaries(actor) {
     }
     return values.filter(value => typeof value === 'string' && value.length > 0);
 }
-/** Construct before the real app, preserving the original fetch and pinned transport (including edge fallback). */
+/** Construct before the real app, preserving the original fetch and pinned transport. */
 export function createAssessmentRuntimeProbes({ config, env = process.env, fetchImpl = globalThis.fetch, maxRecords = 2048 }) {
     assert.ok(Number.isSafeInteger(maxRecords) && maxRecords > 0 && maxRecords <= 4096);
     assert.equal(config.production, false);
@@ -158,9 +157,8 @@ export function createAssessmentRuntimeProbes({ config, env = process.env, fetch
             row.endedAt = stamp();
         }
     };
-    const publicFetch = observingFetch('public-source', fetchImpl), edge = edgeProxyFromConfig(config);
-    const direct = resolveGatewayFetch(env, publicFetch), gateway = edge ? fetchWithEdge(edge, direct) : direct;
-    const originalTransport = webReadTransportFor(env, gateway, { edge, directTimeoutMs: config.webReadDirectTimeoutMs, edgeFallback: config.webReadEdgeFallback !== false });
+    const publicFetch = observingFetch('public-source', fetchImpl);
+    const originalTransport = webReadTransportFor(env, resolveGatewayFetch(env, publicFetch));
     const transport = async input => {
         if (!phase) return originalTransport(input);
         const url = new URL(input.url);
@@ -183,7 +181,7 @@ export function createAssessmentRuntimeProbes({ config, env = process.env, fetch
     return {
         overrides: {
             modelGatewayFetch: observingFetch('model', fetchImpl), publicSourceFetch: publicFetch,
-            edgeProxy: edge, webReadTransport: transport,
+            webReadTransport: transport,
             documentParserFetch: observingFetch('document-parser', fetchImpl),
             vcrFetch: observingFetch('vcr', fetchImpl)
         },

@@ -343,10 +343,9 @@ async function generate() {
  * reports every refresh interval.
  */
 /**
- * The two probe groups the environment asks for: the public origin's health
- * URL, and the Tokyo proxy as host:port.
+ * The probe group the environment asks for: the public origin's health URL.
  * @param {Record<string, string | undefined>} env
- * @returns {{ targets: string[], edge: string[] }}
+ * @returns {{ targets: string[] }}
  */
 export function tlsTargetsFromEnv(env) {
   const raw = env.OPEN_SCIENCE_PUBLIC_HEALTH_URL ?? "";
@@ -364,20 +363,7 @@ export function tlsTargetsFromEnv(env) {
     }
     targets.push(url.toString());
   }
-  // The Tokyo proxy's IP certificate (plan §10.5.8): a TLS handshake only,
-  // as host:port, in a second group its own scrape job keeps. It lives six
-  // days and renews twice a day, so its alert line is a day, not three.
-  const edge = [];
-  const edgeRaw = env.OPEN_SCIENCE_EDGE_PROXY_URL ?? "";
-  if (edgeRaw) {
-    let url;
-    try { url = new URL(edgeRaw); } catch {
-      fail("edge_proxy_url_invalid", "OPEN_SCIENCE_EDGE_PROXY_URL is not a URL.");
-    }
-    if (url.protocol !== "https:") fail("edge_proxy_url_insecure", "OPEN_SCIENCE_EDGE_PROXY_URL must be an https URL.");
-    edge.push(`${url.hostname}:${url.port || "443"}`);
-  }
-  return { targets, edge };
+  return { targets };
 }
 
 /**
@@ -445,10 +431,9 @@ async function writeTargetFile(file, content) {
 }
 
 async function writeTargets() {
-  const { targets, edge } = tlsTargetsFromEnv(process.env);
+  const { targets } = tlsTargetsFromEnv(process.env);
   const { geoProbe, geoSocial } = serviceTargetsFromEnv(process.env);
-  await writeTargetFile(tlsTargetsFile, [{ targets, labels: { probe: "public-tls" } },
-    { targets: edge, labels: { probe: "edge-proxy-tls" } }]);
+  await writeTargetFile(tlsTargetsFile, [{ targets, labels: { probe: "public-tls" } }]);
   await writeTargetFile(serviceTargetsFile, [{ targets: geoProbe, labels: { probe: "geo-probe" } },
     { targets: geoSocial, labels: { probe: "geo-social" } }]);
 }
@@ -522,7 +507,7 @@ async function checkAlertReceiver(secretFiles = files, readFile = readRegularFil
  * on — a check that only read the file's shape passed it for days. A variable
  * the environment does not set is not asked about: this runs in contexts that
  * load no `.env`.
- * @returns {Promise<{ publicTls: number, edgeTls: number }>}
+ * @returns {Promise<{ publicTls: number }>}
  */
 async function checkTlsTargets(targetsFile = tlsTargetsFile, readFile = readRegularFile) {
   // A missing file is an error Prometheus reports once per refresh interval
@@ -547,13 +532,13 @@ async function checkTlsTargets(targetsFile = tlsTargetsFile, readFile = readRegu
   }
   const group = (probe) => tlsTargets.find((entry) => entry?.labels?.probe === probe)?.targets ?? [];
   const expected = tlsTargetsFromEnv(process.env);
-  for (const [probe, want, variable] of [["public-tls", expected.targets, "OPEN_SCIENCE_PUBLIC_HEALTH_URL"], ["edge-proxy-tls", expected.edge, "OPEN_SCIENCE_EDGE_PROXY_URL"]]) {
+  for (const [probe, want, variable] of [["public-tls", expected.targets, "OPEN_SCIENCE_PUBLIC_HEALTH_URL"]]) {
     const have = group(probe);
     if (want.length && (have.length !== want.length || want.some((target) => !have.includes(target)))) {
       fail("tls_targets_stale", `monitoring/targets/tls.json does not probe the ${variable} the environment names; run configure:monitoring --targets.`);
     }
   }
-  return { publicTls: group("public-tls").length, edgeTls: group("edge-proxy-tls").length };
+  return { publicTls: group("public-tls").length };
 }
 
 /**
@@ -738,7 +723,7 @@ async function main() {
     const counts = { ...await checkTlsTargets(), ...await checkServiceTargets() };
     const result = { ok: true, mode: "targets", file: tlsTargetsFile, servicesFile: serviceTargetsFile, ...counts };
     process.stdout.write(jsonOutput ? `${JSON.stringify(result)}\n`
-      : `monitoring probe targets written: ${counts.publicTls} public, ${counts.edgeTls} edge proxy (${tlsTargetsFile}); `
+      : `monitoring probe targets written: ${counts.publicTls} public (${tlsTargetsFile}); `
         + `${counts.geoProbe} GEO probe host, ${counts.geoSocial} GEO social crawler (${serviceTargetsFile})\n`);
     return;
   }

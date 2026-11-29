@@ -23,7 +23,7 @@ The candidate lines (``discovery_lines.py``), each with its own daily cap on val
 - ``lead``       the sites, WeChat accounts and journals of the pages the platform's lead triggers handed over
                  (``leads.py``, contract 1.6.0), proposed as each page is read.
 
-Validation, in order: reachable (direct, then through the Tokyo relay when this deployment has one), robots allows it
+Validation, in order: reachable from this host (``direct``), robots allows it
 (the protected fetch asks), an existing adapter parses it, at least one item dated within the last 30 days, and the
 medical basis when there is one in data. No content model call is made here — the plugin makes none (contract): the
 language judgement "is this medical" is the platform's screen, which already reads every entry the plugin delivers
@@ -408,7 +408,6 @@ class Validator:
         self.known_issns = known_issns
         self.excluded_hosts = excluded_hosts
         self.adapters = adapters
-        self.relay = bool(getattr(fetcher, "egress_configured", lambda _e: False)("relay"))
         self.wechat = wechat            # social.wechat_discovery.WechatValidator when this deployment reads WeChat
         self.x = x                      # social.x_discovery.XValidator when this deployment reads X (a SocialData key)
 
@@ -418,17 +417,8 @@ class Validator:
                                         allowed_hosts=allowed or [host_of(url)])
 
     async def fetch_page(self, url: str) -> tuple[Any, str]:
-        """A page through ``direct``, then once through the relay when the site refused or did not answer Beijing.
-        Raises the direct exit's ``FetchError`` when neither read it."""
-        try:
-            return await self.fetch(url, egress="direct"), "direct"
-        except FetchError as error:
-            if not self.relay or error.outcome not in ("blocked", "challenge", "timeout", "http-error"):
-                raise
-            try:
-                return await self.fetch(url, egress="relay"), "relay"
-            except FetchError:
-                raise error from None
+        """A page through ``direct``, and the exit that read it. Raises its ``FetchError`` when it did not."""
+        return await self.fetch(url, egress="direct"), "direct"
 
     def probe_parsed(self, source, result) -> Probe:
         """Parse a response with the source's adapter and count what is fresh (dated within 30 days, not ahead)."""
@@ -668,8 +658,8 @@ class Validator:
         return Verdict("deferred", "social_validation_pending")
 
     async def probe_source(self, source) -> Probe:
-        """Plan the source's first request with its own adapter, fetch it through its exit (relay as the fallback of a
-        direct one), parse, count what is fresh — what a poll does up to storing."""
+        """Plan the source's first request with its own adapter, fetch it through its exit, parse, count what is
+        fresh — what a poll does up to storing."""
         adapter = self.adapters.get(source.access)
         if adapter is None:
             return Probe(False, "adapter_unavailable")
@@ -679,23 +669,14 @@ class Validator:
             return Probe(False, f"plan:{error.detail}")
         if not specs:
             return Probe(False, "nothing_planned")
-        exits = [source.egress] + (["relay"] if source.egress == "direct" and self.relay else [])
-        last: FetchError | None = None
-        for egress in exits:
-            try:
-                result = await self.fetcher.fetch(specs[0], source_id=source.id, egress=egress,
-                                                  allowed_hosts=source.config.get("allowed_hosts"))
-            except FetchError as error:
-                last = error
-                if error.outcome not in ("blocked", "challenge", "timeout", "http-error"):
-                    break
-                continue
-            from dataclasses import replace
-
-            probe = self.probe_parsed(replace(source, egress=egress), result)
-            probe.egress = egress
-            return probe
-        return Probe(False, f"{last.outcome}:{last.detail}" if last else "unreachable")
+        try:
+            result = await self.fetcher.fetch(specs[0], source_id=source.id, egress=source.egress,
+                                              allowed_hosts=source.config.get("allowed_hosts"))
+        except FetchError as error:
+            return Probe(False, f"{error.outcome}:{error.detail}", egress=source.egress)
+        probe = self.probe_parsed(source, result)
+        probe.egress = source.egress
+        return probe
 
 
 # ------------------------------------------------------------------------------------ trials and retirements

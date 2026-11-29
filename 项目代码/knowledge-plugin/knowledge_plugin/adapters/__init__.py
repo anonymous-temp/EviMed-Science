@@ -4,8 +4,7 @@ The scheduler looks an enabled source's ``access`` up here; a source whose acces
 is polled never and reported with the fetch outcome ``blocked`` / ``adapter_unavailable``.
 Batch 1 (plan 14.6) implemented the seven direct methods; batch 2 adds ``browser-list`` (the
 ``html-list`` reading of a page the core's browser rendered) and ``evimed-api`` (the owner's EviMed
-evidence API scans). ``relay`` is an egress of the same read methods, not an adapter of its own;
-``wechat-bridge`` comes later.
+evidence API scans). ``wechat-bridge`` comes later.
 
 ``validate_config(source)`` lists what is wrong with a registry row's adapter configuration
 (unknown json-api family, a refused Crossref ``select`` field, a PubMed ``datetype`` that would

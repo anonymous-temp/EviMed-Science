@@ -71,9 +71,11 @@ def test_selector_recovery_refuses_undated_navigation_and_unbounded_candidates()
 
 
 @pytest.mark.parametrize('record', [row for row in EVIDENCE if row.get('enabledAfterProbe')], ids=lambda row: row['id'])
-def test_recovered_relay_selectors_match_the_actual_captured_entries(record):
+def test_recovered_selectors_match_the_actual_captured_entries(record):
     row = SOURCES[record['id']]
-    assert row.enabled
+    # captured through the relay exit (2026-09-29); a source the 2026-11-29 Beijing re-probe could not read is off with the
+    # reason, its selectors kept for the day it answers again
+    assert row.enabled or row.disabled_reason in ('probe_beijing_refused', 'probe_beijing_unreachable')
     assert not REGISTRY[row.source.access].validate_config(row.source)
     parsed = REGISTRY[row.source.access].parse(response(record), row.source, datetime.fromisoformat(record['at']))
     assert len(parsed.entries) == record['parsedEntries']

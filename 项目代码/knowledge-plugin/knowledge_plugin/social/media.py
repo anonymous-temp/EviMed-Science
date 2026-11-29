@@ -1,7 +1,7 @@
 """The media store (contract 1.5.0): the images social posts carry, kept so the reader never hot-links a platform.
 
-An image is fetched once, through the protected fetch (X's ``pbs.twimg.com`` through the Tokyo relay when this deployment
-has one — Beijing does not reach it —, everything else direct), **re-encoded** and stored under its own sha256:
+An image is fetched once, ``direct`` through the protected fetch, **re-encoded** and stored under its own sha256 (X's
+``pbs.twimg.com`` is not reached from Beijing: its photos are ``media_failures`` there and the posts go without them):
 
 - Re-encoding is the only way an upstream file becomes a stored one. It proves the bytes are an image (a decoder read
   them), drops every metadata block (a photo's EXIF can carry where it was taken), turns the first frame of an animation
@@ -42,7 +42,6 @@ MAX_SIDE = 2048
 MAX_PIXELS = 40_000_000
 FAILURE_RETRY = timedelta(days=1)
 EVICT_BATCH = 200
-RELAY_HOSTS = ("pbs.twimg.com", "video.twimg.com", "abs.twimg.com")
 # A host that serves its pictures only to a page of its own site (answers 403 to a bare request): the request names that site as
 # its referrer, as a browser showing the post would. Weibo's picture host is the one among the six platforms' known to check it;
 # not measured from this deployment (2026-10-31): the first live read of a Weibo picture post confirms it or deletes the row.
@@ -113,12 +112,6 @@ def media_referer(url: str) -> str | None:
     return next((referer for domain, referer in REFERERS.items() if host == domain or host.endswith("." + domain)), None)
 
 
-def media_egress(url: str, relay_configured: bool) -> str:
-    """X's image hosts go through the Tokyo relay when the deployment has one; everything else, and they without one, direct."""
-    host = (urlsplit(url).hostname or "").lower()
-    return "relay" if relay_configured and host in RELAY_HOSTS else "direct"
-
-
 class MediaStore:
     def __init__(self, settings, pool, *, fetcher=None, clock) -> None:
         self._settings = settings
@@ -156,13 +149,12 @@ class MediaStore:
                 "SELECT failed_at FROM evimed_knowledge.media_failures WHERE original_url = %s", (url,))).fetchone()
         if failed and now - failed["failed_at"] < FAILURE_RETRY:
             return None
-        egress = media_egress(url, self._fetcher.egress_configured("relay"))
         try:
             headers = {"Accept": "image/avif,image/webp,image/*;q=0.9"}
             if media_referer(url):
                 headers["Referer"] = media_referer(url)
             result = await self._fetcher.fetch(RequestSpec(url=url, conditional=False, api=True, headers=headers),
-                                               source_id="media", egress=egress, allowed_hosts=[parts.hostname])
+                                               source_id="media", egress="direct", allowed_hosts=[parts.hostname])
             content, content_type, stored_width, stored_height = reencode(result.body)
         except MediaRefused as error:
             self.counters["refused"] += 1

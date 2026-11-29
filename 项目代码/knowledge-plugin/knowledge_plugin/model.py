@@ -48,15 +48,17 @@ CONTRACT_VERSION = "1.7.0"   # 1.1.0 (2026-09-22): EntryText.enrichment.affiliat
 PLUGIN_NAME = "evimed-knowledge-plugin"
 
 # ---------------------------------------------------------------------------------------------
-# Contract vocabularies (normative: equal to the enums of the contract YAML; a test compares them)
+# Contract vocabularies (normative: equal to the enums of the contract YAML; a test compares them). The exits, the read
+# methods and EntryText.fetched_from leave out ``relay``, which the contract still lists: the exit it named (a TLS forward
+# proxy outside mainland China) was retired on 2026-11-29, so this build never sends it and its registry refuses it.
 # ---------------------------------------------------------------------------------------------
 
 LANES = ("evidence", "guideline", "regulatory", "safety", "pipeline", "public-health", "research", "ai", "mixed")
 SOURCE_TYPES = ("journal", "regulator", "evidence-body", "preprint", "company", "media")
-EGRESSES = ("direct", "browser", "relay", "bridge", "api")
+EGRESSES = ("direct", "browser", "bridge", "api")
 ACCESSES = (
     "crossref-issn", "eutils-query", "europepmc", "json-api", "rss", "atom", "html-list",
-    "browser-list", "relay", "wechat-bridge", "evimed-api", "socialdata", "dajiala", "social-crawl", "lead",
+    "browser-list", "wechat-bridge", "evimed-api", "socialdata", "dajiala", "social-crawl", "lead",
 )
 LAUNCH_TIERS = ("P0", "P1", "P2")
 HEALTH_STATES = ("new", "healthy", "degraded", "unreadable", "drifted", "disabled")
@@ -70,7 +72,7 @@ DEFECTS = (
 ENTRY_TEXT_STATUSES = ("none", "pending", "available")
 TEXT_STATUSES = ("available", "pending", "unavailable")          # EntryText.status
 TEXT_KINDS = ("abstract", "excerpt", "full", "none")
-FETCHED_FROM = ("pubmed", "europepmc", "crossref", "page", "browser", "relay", "evimed-api", "wechat", "x", "social",
+FETCHED_FROM = ("pubmed", "europepmc", "crossref", "page", "browser", "evimed-api", "wechat", "x", "social",
                 "openalex", "landing", "publisher-feed", "europepmc-fulltext", "elsevier")
 # Contract 1.5.0: what kind of publication an entry is (decided by the registry and the adapter, never by a model), the
 # platform a social post was made on, who wrote it, and the kinds of stored media.
@@ -114,9 +116,9 @@ SUCCESS_OUTCOMES = frozenset({"ok", "not-modified", "empty"})
 # Batch 1 (plan 14.6): the read methods and exits the first release implemented.
 BATCH1_ACCESSES = frozenset({"crossref-issn", "eutils-query", "europepmc", "json-api", "rss", "atom", "html-list"})
 BATCH1_EGRESSES = frozenset({"direct", "api"})
-# What this build implements (batch 2 adds the Tokyo relay, the headless browser and the team's
-# EviMed API scans). An enabled source outside these sets fails the registry load test; a source an
-# operator enables anyway is refused by name (egress_unavailable / adapter_unavailable), never guessed.
+# What this build implements (batch 2 adds the headless browser and the team's EviMed API scans). An enabled source
+# outside these sets fails the registry load test; a source an operator enables anyway is refused by name
+# (egress_unavailable / adapter_unavailable), never guessed.
 IMPLEMENTED_ACCESSES = BATCH1_ACCESSES | {"browser-list", "evimed-api", "socialdata", "dajiala", "social-crawl", "lead"}
 # The social read methods (contract 1.5.0) are not polled by the scheduler's per-source loop: a paid search packs two dozen
 # X accounts into one request, a WeChat account is read twice a day in priority order, and the six-platform monitor spreads
@@ -126,14 +128,12 @@ SOCIAL_ACCESSES = frozenset({"socialdata", "dajiala", "social-crawl"})
 # Contract 1.6.0 (ct-mix 2026-10-24): a lead source (``leads.py``) holds the pages the platform's lead triggers handed over;
 # its entries are written by the leads loop, so the per-source loop never claims it either.
 UNPOLLED_ACCESSES = SOCIAL_ACCESSES | {"lead"}
-IMPLEMENTED_EGRESSES = BATCH1_EGRESSES | {"relay", "browser"}
+IMPLEMENTED_EGRESSES = BATCH1_EGRESSES | {"browser"}
 # Refusals that are about this deployment, not about the source: the scheduler reschedules them
 # without counting a failure (a missing exit or key must not turn 60 sources "unreadable").
 NEUTRAL_DETAILS = {
     "adapter_unavailable": 3600,
     "egress_unavailable": 3600,
-    "edge_proxy_unreachable": 600,
-    "edge_proxy_refused": 600,
     "browser_unreachable": 600,
     "evimed_api_key_unconfigured": 3600,
     "evimed_unauthorized": 3600,   # the EviMed API refused the key: HTTP 200 {"code": 401} (P2, measured)

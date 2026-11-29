@@ -46,15 +46,12 @@ def test_the_plan_decisions_hold(document):
     assert not ids & {"pubmed-eutils-esummary", "europepmc-doi-abstract-enrich", "unpaywall-oa-status"}
     assert all(s["egress"] != "none" for s in sources)
     assert {s["lane"] for s in sources} <= set(model.LANES) and "news" not in {s["lane"] for s in sources}
-    accepted = {json.loads(line)["id"] for line in (ROOT / "registry/research/probe-edge-honest-ua-2026-09-22.jsonl")
-                .read_text(encoding="utf-8").splitlines() if line.strip() and json.loads(line)["verdict"] in ("feed-ok", "api-ok", "page-ok")}
-    # read on production on the evening of 2026-09-22 after their first polls failed: the two Google
-    # blogs through the Tokyo node, MIT News's AI feed through the browser
-    verified_on_production = {"google-deepmind-blog", "google-keyword-ai", "mit-news-ai"}
-    # read from the Tokyo node on 2026-09-28 after Beijing's polls kept timing out (research/probe-2026-09-28.jsonl)
-    verified_on_production |= {json.loads(line)["id"] for line in (ROOT / "registry/research/probe-2026-09-28.jsonl")
-                               .read_text(encoding="utf-8").splitlines()
-                               if line.strip() and json.loads(line)["verdict"] == "feed-ok"}
+    overrides = json.loads((ROOT / "registry/overrides.json").read_text(encoding="utf-8"))
+    # read on production on the evening of 2026-09-22 after its first polls failed: MIT News's AI feed through the browser
+    verified_on_production = {"mit-news-ai"}
+    # read from Beijing on 2026-11-29, each through the exit its override names, after the overseas relay exit was retired
+    reprobed = {sid for sid, row in overrides.items() if isinstance(row, dict) and "_why_exit_20261129" in row}
+    verified_on_production |= reprobed
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-09-29.json").read_text())["rows"] if row.get("enabledAfterProbe") or (row["group"] == "p1" and row["outcome"] == "ok")}
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-09-30.json").read_text())["rows"] if row["decision"] == "enabled"}
     verified_on_production |= {row["id"] for row in json.loads((ROOT / "registry/research/source-expansion-2026-10-26.json").read_text())["rows"] if row["decision"] == "enabled"}
@@ -62,11 +59,9 @@ def test_the_plan_decisions_hold(document):
     for s in sources:
         if s["enabled"]:
             assert s["egress"] in model.IMPLEMENTED_EGRESSES and s["access"] in model.IMPLEMENTED_ACCESSES
-            # batch 2: P0; lists and EviMed scans of P1; relay only what the Tokyo node read on 2026-09-22
-            assert (s["launch_tier"] == "P0" or s["egress"] == "relay" or s["id"] in verified_on_production
+            # batch 2: P0; lists and EviMed scans of P1; what a production probe read
+            assert (s["launch_tier"] == "P0" or s["id"] in verified_on_production
                     or (s["launch_tier"] == "P1" and s["access"] in ("html-list", "browser-list", "evimed-api")))
-            if s["egress"] == "relay":
-                assert s["id"] in accepted or s["id"] in verified_on_production
         else:
             assert s["disabled_reason"]
     by_id = {s["id"]: s for s in sources}
@@ -85,8 +80,16 @@ def test_the_plan_decisions_hold(document):
                     "cidrap-news", "mit-news-ai", "pubmed-trending-page")
     for sid in browser_read:
         assert by_id[sid]["egress"] == "browser" and by_id[sid]["enabled"], sid
-    for sid in ("google-deepmind-blog", "google-keyword-ai", "google-health-blog"):
-        assert by_id[sid]["egress"] == "relay" and by_id[sid]["enabled"], sid
+    # 2026-11-29: the relay exit is gone. The Beijing re-probe read 20 of its sources directly and Google's health blog through
+    # the browser; the rest are off with the reason, and no row names the exit.
+    assert len(reprobed) == 21 and all(by_id[sid]["enabled"] for sid in reprobed)
+    assert {sid for sid in reprobed if by_id[sid]["egress"] != "direct"} == {"google-health-blog"}
+    assert by_id["google-health-blog"]["egress"] == "browser"
+    for sid in ("google-deepmind-blog", "google-keyword-ai", "bbc-health", "ai-discovery-hf-blog"):
+        assert (by_id[sid]["enabled"], by_id[sid]["disabled_reason"]) == (False, "probe_beijing_unreachable"), sid
+    for sid in ("nice-news", "cms-newsroom", "medcity-news"):
+        assert (by_id[sid]["enabled"], by_id[sid]["disabled_reason"]) == (False, "probe_beijing_refused"), sid
+    assert all(s["egress"] != "relay" and s["disabled_reason"] != "relay_not_accepted" for s in sources)
     # 2026-09-28: walls no exit of this build passes, each with its measurement in research/probe-2026-09-28.jsonl
     research = {json.loads(line)["id"]: json.loads(line) for line in (ROOT / "registry/research/probe-2026-09-28.jsonl")
                 .read_text(encoding="utf-8").splitlines() if line.strip()}
@@ -101,8 +104,6 @@ def test_the_plan_decisions_hold(document):
     assert by_id["evimed-chictr"]["access"] == by_id["evimed-guides"]["access"] == "evimed-api"
     assert len(by_id["evimed-chictr"]["config"]["terms"]) == 20 and len(by_id["evimed-guides"]["config"]["publisher_groups"]) == 30
     assert by_id["nmpa-label-revision-announcements"]["poll_floor_s"] == 1800 and by_id["cde-guidance-principles"]["poll_floor_s"] == 7200
-    # 30 on 2026-09-22; 2026-09-28: the two Fierce feeds off behind Cloudflare, google-health-blog on
-    assert sum(1 for s in sources if s["enabled"] and s["egress"] == "relay") >= 28
     # round 3: the general NMPA 药品公告通告 column is mixed, so it is not a safety feed (the edit's
     # safety-notice type makes an item an alert); label revisions stay one; 21 pure safety feeds
     other = by_id["nmpa-other-drug-announcements"]
@@ -228,6 +229,9 @@ def good_row(document):
     (lambda r: r.update(lane="news"), "lane='news' is outside the contract vocabulary"),
     (lambda r: r.update(access="wechat"), "access='wechat' is outside the contract vocabulary"),
     (lambda r: r.update(egress="none"), "egress='none' is outside the contract vocabulary"),
+    # the exit retired on 2026-11-29 does not load, switched on or off
+    (lambda r: r.update(egress="relay"), "egress='relay' is outside the contract vocabulary"),
+    (lambda r: r.update(enabled=False, disabled_reason="off", egress="relay"), "egress='relay' is outside the contract vocabulary"),
     (lambda r: r.update(authority=7), "authority must be 1-5"),
     (lambda r: r["config"].update(url="https://api.fda.gov/drug/enforcement.json?search=report_date:[20260801+TO+20260930]"), "literal date"),
     (lambda r: r["config"].update(url="https://x.example/{yesterday}"), "unknown template field"),
@@ -282,8 +286,12 @@ def test_vocabularies_equal_the_contract():
     schemas = spec["components"]["schemas"]
     assert tuple(schemas["Lane"]["enum"]) == model.LANES
     assert tuple(schemas["SourceType"]["enum"]) == model.SOURCE_TYPES
-    assert tuple(schemas["Egress"]["enum"]) == model.EGRESSES
-    assert tuple(schemas["Access"]["enum"]) == model.ACCESSES
+    # The contract (a copy shared with the platform) still lists the relay exit retired on 2026-11-29; this build's
+    # vocabularies leave it out (model.py), so a registry row that names it does not load.
+    def built(values):
+        return tuple(value for value in values if value != "relay")
+    assert built(schemas["Egress"]["enum"]) == model.EGRESSES and "relay" not in model.EGRESSES
+    assert built(schemas["Access"]["enum"]) == model.ACCESSES and "relay" not in model.ACCESSES
     assert tuple(schemas["LaunchTier"]["enum"]) == model.LAUNCH_TIERS
     assert tuple(schemas["Health_State"]["enum"]) == model.HEALTH_STATES
     assert tuple(schemas["DatePrecision"]["enum"]) == model.DATE_PRECISIONS
@@ -291,7 +299,7 @@ def test_vocabularies_equal_the_contract():
     assert tuple(schemas["Error"]["properties"]["code"]["enum"]) == model.ERROR_CODES
     assert set(schemas["Entry"]["properties"]["facts"]["properties"]) == set(model.FACT_TYPES)
     assert set(schemas["EntryText"]["properties"]["enrichment"]["properties"]) == set(model.ENRICHMENT_TYPES)
-    assert tuple(schemas["EntryText"]["properties"]["fetched_from"]["enum"]) == model.FETCHED_FROM
+    assert built(schemas["EntryText"]["properties"]["fetched_from"]["enum"]) == model.FETCHED_FROM
     assert spec["info"]["version"] == model.CONTRACT_VERSION
 
 
@@ -307,6 +315,95 @@ def test_the_schema_starts_with_the_normative_draft():
         pytest.skip("outside the monorepo")
     from knowledge_plugin.db import schema_sql
     assert schema_sql().startswith(draft.read_text(encoding="utf-8"))
+
+
+@pytest.mark.db
+async def test_the_migration_moves_every_stored_row_off_the_retired_relay_exit(pool):
+    """notokyo 2026-11-29 (schema.sql): a database written while the relay exit existed — its CHECKs admitting it, rows of
+    every channel on it — comes out of the migration with no row on it, the measured sources on the exit that read them,
+    every other discovered source off with the reason, and CHECKs that refuse it; a second run changes nothing."""
+    from datetime import datetime, timezone
+
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    from knowledge_plugin.db import schema_sql
+    from knowledge_plugin.dynamic_registry import discovered_rows
+
+    now = datetime(2026, 11, 29, tzinfo=timezone.utc)
+    kept, refused = "discovered-c5938b667d4df109717e", "discovered-09a2bca8c9883847d61c"
+
+    def row(sid):
+        return {"id": sid, "name": sid, "homepage": f"https://{sid}.example.org/", "lane": "mixed", "source_type": "media",
+                "access": "rss", "egress": "relay", "authority": 2, "safety_feed": False, "owner_entity": sid,
+                "launch_tier": "P2", "language": "en", "region": None, "poll_floor_s": 21600, "poll_ceiling_s": 86400,
+                "enabled": True, "disabled_reason": None, "category": "discovered",
+                "config": {"url": f"https://{sid}.example.org/feed", "allowed_hosts": [f"{sid}.example.org"]}}
+
+    async with pool.connection() as conn:
+        async with conn.transaction():
+            # the CHECKs as the normative draft writes them, before this build replaced them
+            await conn.execute("ALTER TABLE evimed_knowledge.sources DROP CONSTRAINT sources_egress_check")
+            await conn.execute("""ALTER TABLE evimed_knowledge.sources ADD CONSTRAINT sources_egress_check
+                                    CHECK (egress IN ('direct', 'browser', 'relay', 'bridge', 'api'))""")
+            await conn.execute("ALTER TABLE evimed_knowledge.entry_texts DROP CONSTRAINT entry_texts_fetched_from_check")
+            await conn.execute("""ALTER TABLE evimed_knowledge.entry_texts ADD CONSTRAINT entry_texts_fetched_from_check
+                                    CHECK (fetched_from IN ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'relay',
+                                    'evimed-api', 'wechat', 'x', 'social', 'openalex', 'landing', 'publisher-feed',
+                                    'europepmc-fulltext', 'elsevier'))""")
+        for sid, retired in (("fda-press-announcements", False), ("google-health-blog", False), (kept, False),
+                             (refused, False), ("bbc-health", True)):
+            await conn.execute(
+                """INSERT INTO evimed_knowledge.sources (id, name, lane, source_type, access, egress, owner_entity, launch_tier,
+                       registry_sha256, poll_interval_s, poll_floor_s, poll_ceiling_s, enabled, registry_enabled, retired_at)
+                   VALUES (%s, %s, 'mixed', 'media', 'rss', 'relay', %s, 'P2', %s, 21600, 21600, 86400, true, true, %s)""",
+                (sid, sid, sid, "0" * 64, now if retired else None))
+        for number, (sid, state) in enumerate(((kept, "admitted"), (refused, "trial"))):
+            await conn.execute(
+                """INSERT INTO evimed_knowledge.source_candidates (id, line, key, first_seen_at, last_seen_at, state, state_at,
+                       source_id, row) VALUES (%s, 'outbound', %s, %s, %s, %s, %s, %s, %s)""",
+                (f"c-{number}", f"https://{sid}.example.org/", now, now, state, now, sid, Jsonb(row(sid))))
+        await conn.execute(
+            """INSERT INTO evimed_knowledge.source_candidates (id, line, key, first_seen_at, last_seen_at, state_at, evidence)
+               VALUES ('c-request', 'request', 'row:requested', %s, %s, %s, %s)""",
+            (now, now, now, Jsonb({"kind": "row", "hint": {"row": row("requested")}})))
+        await conn.execute("""INSERT INTO evimed_knowledge.lead_sources (id, key, row, created_at)
+                              VALUES ('lead-x', 'site:x.example.org', %s, %s)""", (Jsonb(row("lead-x")), now))
+
+        async def state():
+            sources = {r["id"]: r for r in await (await conn.execute(
+                "SELECT id, egress, enabled, disabled_reason, health, retired_at FROM evimed_knowledge.sources")).fetchall()}
+            candidates = {r["id"]: r for r in await (await conn.execute(
+                "SELECT id, row, evidence FROM evimed_knowledge.source_candidates")).fetchall()}
+            lead = await (await conn.execute("SELECT row FROM evimed_knowledge.lead_sources")).fetchone()
+            checks = {r["conname"]: r["definition"] for r in await (await conn.execute(
+                """SELECT conname, pg_get_constraintdef(oid) AS definition FROM pg_constraint
+                    WHERE conname IN ('sources_egress_check', 'entry_texts_fetched_from_check')""")).fetchall()}
+            return sources, candidates, lead, checks
+
+        for _ in range(2):
+            async with conn.transaction():
+                await conn.execute(schema_sql())
+            sources, candidates, lead, checks = await state()
+            assert {sid: r["egress"] for sid, r in sources.items()} == {
+                "fda-press-announcements": "direct", "google-health-blog": "browser", kept: "direct", refused: "direct",
+                "bbc-health": "direct"}
+            assert sources[kept]["enabled"] and sources["fda-press-announcements"]["enabled"]
+            assert (sources[refused]["enabled"], sources[refused]["health"], sources[refused]["disabled_reason"]) == (
+                False, "disabled", "probe_beijing_refused")
+            assert sources["bbc-health"]["retired_at"] is not None, "a retired row stays retired, on an exit that exists"
+            assert candidates["c-0"]["row"]["egress"] == "direct" and candidates["c-0"]["row"]["enabled"] is True
+            assert (candidates["c-1"]["row"]["egress"], candidates["c-1"]["row"]["enabled"],
+                    candidates["c-1"]["row"]["disabled_reason"]) == ("direct", False, "probe_beijing_refused")
+            assert candidates["c-request"]["evidence"]["hint"]["row"]["egress"] == "direct"
+            assert lead["row"]["egress"] == "direct"
+            assert all("relay" not in definition for definition in checks.values()) and len(checks) == 2
+        # the composition loads both discovered rows again, as the migration left them
+        composed = {r.source.id: r for r in await discovered_rows(conn, set())}
+        assert composed[kept].enabled and composed[kept].source.egress == "direct"
+        assert not composed[refused].enabled and composed[refused].disabled_reason == "probe_beijing_refused"
+        with pytest.raises(psycopg.errors.CheckViolation):
+            await conn.execute("UPDATE evimed_knowledge.sources SET egress = 'relay' WHERE id = %s", (kept,))
 
 
 @pytest.mark.db

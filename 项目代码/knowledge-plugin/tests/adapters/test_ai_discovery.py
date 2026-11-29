@@ -6,8 +6,8 @@ model releases / blog, the Anthropic research mirror, the GitHub releases of the
 github.com's robots.txt disallows ``*.atom``) and the kernel's upstream, PMLR volumes and the ACL Anthology's ingestion
 commits. Every one of them is ``discovery_only``: the medical feed drops them, the platform recognises the id prefix.
 
-The Hugging Face rows are relay rows, recorded here from the dev box over a direct connection; they stay disabled
-(``relay_not_accepted``) until the Tokyo node has read them, and no acceptance is written for them here.
+The Hugging Face rows are recorded here from the dev box over a direct connection; huggingface.co is unreachable from the
+Beijing host, so they load disabled (``probe_beijing_unreachable``).
 """
 
 from __future__ import annotations
@@ -31,7 +31,6 @@ from replay import load_case
 ROOT = Path(__file__).resolve().parents[2]
 ROWS = {row["id"]: row for row in json.loads((ROOT / "registry" / "sources.json").read_text(encoding="utf-8"))["sources"]}
 DISCOVERY = {sid: row for sid, row in ROWS.items() if sid.startswith("ai-discovery-")}
-RELAY_ACCEPTANCE = ROOT / "registry" / "research" / "probe-edge-honest-ua-2026-09-22.jsonl"
 NOW = datetime(2026, 10, 10, 18, 0, tzinfo=timezone.utc)
 FRESH = SourceState(None, None, None, None, None, {})
 
@@ -68,16 +67,14 @@ def test_the_registry_carries_the_discovery_set_and_not_the_single_query():
         assert validate_config(source(row)) == [], sid
 
 
-def test_every_row_has_an_exit_the_evidence_supports_and_none_is_accepted_without_a_probe():
-    relay = {sid for sid, row in DISCOVERY.items() if row["egress"] == "relay"}
-    # huggingface.co is unreachable from the Beijing host (measured 2026-09-21); the Tokyo relay reads it.
-    assert relay == {"ai-discovery-hf-daily-papers", "ai-discovery-hf-models-deepseek", "ai-discovery-hf-models-qwen",
-                     "ai-discovery-hf-blog"}
-    for sid in relay:
-        assert DISCOVERY[sid]["enabled"] is False and DISCOVERY[sid]["disabled_reason"] == "relay_not_accepted"
-    assert all(row["enabled"] for sid, row in DISCOVERY.items() if sid not in relay)
-    accepted = {json.loads(line)["id"] for line in RELAY_ACCEPTANCE.read_text(encoding="utf-8").splitlines() if line.strip()}
-    assert not accepted & set(DISCOVERY), "a relay acceptance is a record of a probe from the Tokyo node, never written by hand"
+def test_every_row_has_an_exit_the_evidence_supports():
+    unreachable = {sid for sid, row in DISCOVERY.items() if not row["enabled"]}
+    # huggingface.co is unreachable from the Beijing host (measured 2026-09-21), and no exit of this build leaves it
+    assert unreachable == {"ai-discovery-hf-daily-papers", "ai-discovery-hf-models-deepseek", "ai-discovery-hf-models-qwen",
+                           "ai-discovery-hf-blog"}
+    for sid in unreachable:
+        assert DISCOVERY[sid]["disabled_reason"] == "probe_beijing_unreachable", sid
+    assert {row["egress"] for row in DISCOVERY.values()} == {"direct"}
 
 
 def test_the_arxiv_rows_cover_the_phrases_and_categories_of_the_brief():
@@ -115,7 +112,7 @@ def test_the_github_rows_cover_the_listed_repositories_and_the_kernel_upstream()
                if sid.startswith("ai-discovery-gh-"))
 
 
-def test_a_discovery_row_is_a_request_the_plugin_would_admit_and_a_relay_row_is_not():
+def test_a_discovery_row_is_a_request_the_plugin_would_admit_and_a_hugging_face_row_is_not():
     arxiv = {**DISCOVERY["ai-discovery-arxiv-judges-evals"], "enabled": True, "disabled_reason": None}
     accepted, dispositions = admitted_requests({"sources": [arxiv]}, [])
     assert [d["status"] for d in dispositions] == ["admitted"] and len(accepted) == 1

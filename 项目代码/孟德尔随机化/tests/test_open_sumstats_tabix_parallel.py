@@ -6,7 +6,7 @@ from mr_agent.tools import open_sumstats as osm
 
 
 class _Reader:
-    """A RemoteTabix stand-in: each position takes a while, like a Range request over the node."""
+    """A RemoteTabix stand-in: each position takes a while, like a Range request to EBI."""
 
     def __init__(self, rows):
         self.rows = rows
@@ -65,3 +65,26 @@ def test_nothing_wanted_reads_nothing():
     reader = _Reader({})
     assert osm._fetch_many(reader, []) == {}
     assert reader.header_reads == 0
+
+
+def test_sixteen_positions_are_read_at_once_by_default(monkeypatch):
+    # 2026-11-29, Beijing to ftp.ebi.ac.uk direct: ~30 KB/s a connection, the total
+    # growing with their number; tabix reads share the whole-file bound.
+    monkeypatch.delenv("EVIMED_MR_OPEN_FETCH_WORKERS", raising=False)
+    together = threading.Barrier(osm._FETCH_WORKERS, timeout=10)
+
+    class _Gated(_Reader):
+        calls = 0
+
+        def fetch(self, chrom, pos):
+            with self._lock:
+                self.calls += 1
+                first_round = self.calls <= together.parties
+            if first_round:
+                together.wait()  # breaks, and the read fails, unless sixteen are under way together
+            return super().fetch(chrom, pos)
+
+    reader = _Gated({("1", 1000 + i): [_variant(f"rs{i}", "1", 1000 + i)] for i in range(40)})
+    found = osm._fetch_many(reader, _wanted(40))
+    assert list(found) == [f"rs{i}" for i in range(40)]
+    assert osm._FETCH_WORKERS == 16 and reader.peak <= 16

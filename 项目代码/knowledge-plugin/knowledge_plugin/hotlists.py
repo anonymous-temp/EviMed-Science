@@ -7,9 +7,13 @@ readers will want evidence for the same day. This module is the reading, and onl
 - **The boards** (``BOARDS``): Baidu's realtime board (the PC face of its board API, which carries a one-line description
   and a heat score), Toutiao's hot board, Weibo's hot search (its side-panel JSON, asked with a Referer as a browser's page
   asks it; the owner decided on 2026-10-25 to read it directly although its robots.txt refuses generic crawlers), English
-  Wikipedia's most-viewed articles of the last full UTC day and Google Trends' US trending searches — the last two through
-  the relay egress, which mainland China does not reach directly. Each is a JSON or RSS endpoint (``RequestSpec.api``),
-  read through the protected fetch: the host's pacing and budgets, DNS pinning, the redirect rules.
+  Wikipedia's most-viewed articles of the last full UTC day and Google Trends' US trending searches. Each is a JSON or RSS
+  endpoint (``RequestSpec.api``), read ``direct`` through the protected fetch: the host's pacing and budgets, DNS pinning,
+  the redirect rules.
+- **Read by default** (``DEFAULT_BOARDS``): the three Chinese boards. Wikipedia and Google Trends are off unless
+  ``KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS`` names them: mainland China does not reach ``wikimedia.org`` or
+  ``trends.google.com``, and since the overseas exit was retired (2026-11-29) no exit of the Beijing deployment does; a
+  deployment that reaches them names them.
 - **What is kept**: per board and round, the ranked entries — rank (pinned and sponsored entries left out, the rest
   numbered from 1), title, heat (the board's own figure; scales differ by board and hour), the board's one-line
   description where it gives one, and the board's own link. Never a post, a comment or anybody's account. A snapshot is
@@ -53,13 +57,15 @@ GOOGLE_NS = "https://trends.google.com/trending/rss"
 
 @dataclass(frozen=True)
 class Board:
-    """One board: where it is read, through which exit, with which headers, and how its answer is read."""
+    """One board: where it is read, through which exit, with which headers, how its answer is read, and whether a
+    deployment that names no boards reads it."""
 
     name: str
     egress: str
     headers: dict
     parse: Callable[[bytes], list]
     url: Callable[[datetime], str]
+    default: bool = True
 
 
 def _text(value: Any, limit: int) -> str | None:
@@ -194,15 +200,18 @@ BOARDS: dict[str, Board] = {
     "baidu": Board("baidu", "direct", JSON, parse_baidu, lambda now: "https://top.baidu.com/api/board?platform=pc&tab=realtime"),
     "toutiao": Board("toutiao", "direct", JSON, parse_toutiao, lambda now: "https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc"),
     "weibo": Board("weibo", "direct", {**JSON, "Referer": "https://weibo.com/"}, parse_weibo, lambda now: "https://weibo.com/ajax/side/hotSearch"),
-    "wikipedia-en": Board("wikipedia-en", "relay", JSON, parse_wikipedia, _wikipedia_url),
-    "google-trends": Board("google-trends", "relay", {"Accept": "application/rss+xml, application/xml;q=0.9"}, parse_google_trends,
-                           lambda now: "https://trends.google.com/trending/rss?geo=US"),
+    # Off by default: unreachable from mainland China (module docstring).
+    "wikipedia-en": Board("wikipedia-en", "direct", JSON, parse_wikipedia, _wikipedia_url, default=False),
+    "google-trends": Board("google-trends", "direct", {"Accept": "application/rss+xml, application/xml;q=0.9"}, parse_google_trends,
+                           lambda now: "https://trends.google.com/trending/rss?geo=US", default=False),
 }
+DEFAULT_BOARDS = tuple(name for name, board in BOARDS.items() if board.default)
 
 
 def configured_boards(settings) -> list[str]:
+    """The boards ``KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS`` names, else ``DEFAULT_BOARDS``."""
     names = tuple(getattr(settings, "hot_lists_boards", ()) or ())
-    return [name for name in (names or tuple(BOARDS)) if name in BOARDS]
+    return [name for name in (names or DEFAULT_BOARDS) if name in BOARDS]
 
 
 def _iso(value: datetime) -> str:
@@ -293,8 +302,9 @@ async def list_snapshots(conn, since: datetime) -> dict:
                        for row in rows if row["board"] in BOARDS]}
 
 
-async def hot_lists_health(conn) -> dict:
-    """Each board's last read: ``Health.hot_lists``."""
+async def hot_lists_health(conn, boards) -> dict:
+    """Each configured board's last read: ``Health.hot_lists``. A board this deployment no longer reads is left out, not
+    reported with the error of its last attempt."""
     rows = await (await conn.execute("SELECT board, last_ok_at, last_error FROM evimed_knowledge.hot_list_boards ORDER BY board")).fetchall()
     return {row["board"]: {"last_ok_at": _iso(row["last_ok_at"]) if row["last_ok_at"] else None, "last_error": row["last_error"]}
-            for row in rows if row["board"] in BOARDS}
+            for row in rows if row["board"] in boards}

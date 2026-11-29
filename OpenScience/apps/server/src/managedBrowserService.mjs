@@ -7,9 +7,8 @@ import {HttpError} from './security.mjs';
 import {extensionRequestObject} from './extensionAccess.mjs';
 import {localBrowserEndpoint} from './localBrowser.mjs';
 import {localAddressToward,openRenderEgress} from './webRenderEgress.mjs';
-import {createManagedBrowserResolver} from './managedBrowserDns.mjs';
+import {pageHostResolver} from './webRenderPage.mjs';
 import {validatedWebUrl,assertPublicWebHost} from './webReadNetwork.mjs';
-import {edgeProxyFromConfig,openEdgeTunnel} from './edgeProxy.mjs';
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9:._-]{0,255}$/;
 const IDLE=5*60_000,LIFETIME=60*60_000,FRAME_BYTES=760*1024,MAX_RECORDS=256,MAX_OWNER_MARKERS=64,MAX_QUEUE=8;
@@ -41,9 +40,11 @@ const clone=value=>structuredClone(value),signature=value=>createHash('sha256').
 /** Scope comes only from the authenticated frame boundary, never a browser command body.
  * @param {any} config @param {any} [deps] */
 export function createManagedBrowserService(config,deps={}){
- const endpoint=localBrowserEndpoint(config.managedBrowserCdpUrl),edge=edgeProxyFromConfig(config);
- const enabled=config.managedBrowserEnabled===true&&Boolean(endpoint)&&edge?.url.protocol==='https:';
- const now=deps.now??Date.now,resolveImpl=deps.resolveImpl??createManagedBrowserResolver(edge),openEgress=deps.openEgress??openRenderEgress;
+ // Every page leaves through a proxy the control plane opens for that context alone (webRenderEgress.mjs, as the deployment's own
+ // renderer does): this host resolves each name, refuses private addresses and connects to the address it checked.
+ const endpoint=localBrowserEndpoint(config.managedBrowserCdpUrl);
+ const enabled=config.managedBrowserEnabled===true&&Boolean(endpoint);
+ const now=deps.now??Date.now,resolveImpl=deps.resolveImpl??pageHostResolver(),openEgress=deps.openEgress??openRenderEgress;
  const timeoutMs=deps.timeoutMs??15000,closeTimeoutMs=deps.closeTimeoutMs??5000;
  if(!Number.isInteger(timeoutMs)||timeoutMs<10||timeoutMs>30000||!Number.isInteger(closeTimeoutMs)||closeTimeoutMs<10||closeTimeoutMs>10000)throw error('managed_browser_invalid',400);
  const maxContexts=config.managedBrowserMaxContexts??4,maxPerUser=config.managedBrowserMaxContextsPerUser??2;
@@ -115,7 +116,7 @@ export function createManagedBrowserService(config,deps={}){
  }
  async function initialize(slot){
   const current=await connect();checkSlot(slot);
-  slot.egress=await openEgress({bindAddress:current.localAddress,peerAddress:current.address,resolveImpl,maxBytes:64*1024*1024,maxHosts:32,counts:{requestsRefused:0,byteCaps:0},connectImpl:(options,signal)=>openEdgeTunnel(edge,options.host,options.port,signal)});checkSlot(slot);
+  slot.egress=await openEgress({bindAddress:current.localAddress,peerAddress:current.address,resolveImpl,maxBytes:64*1024*1024,maxHosts:32,counts:{requestsRefused:0,byteCaps:0}});checkSlot(slot);
   slot.context=await current.browser.newContext({viewport:slot.viewport,deviceScaleFactor:1,acceptDownloads:false,permissions:[],serviceWorkers:'block',proxy:{server:slot.egress.proxyUrl,bypass:'<-loopback>'}});checkSlot(slot);
   await slot.context.route('**/*',async route=>{try{checkSlot(slot);const url=validatedWebUrl(route.request().url());await assertPublicWebHost(url.hostname,resolveImpl);checkSlot(slot);if(slot.egress.capped())throw Error();await route.continue();}catch{await route.abort('blockedbyclient').catch(()=>{});}});
   slot.context.on('page',page=>{if(slot.page&&page!==slot.page){slot.popups++;void page.close().catch(()=>{});if(slot.popups>4)void closeSlot(slot).catch(()=>{});}});

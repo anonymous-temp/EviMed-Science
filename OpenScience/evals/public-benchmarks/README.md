@@ -15,7 +15,7 @@ BioXArena data is CC BY-NC). The builders under tools/ recreate them into a work
 ## Pieces
 
 - `tools/build_*.py` — items per benchmark (`items/<bench>.jsonl`: prompt, gold, scorer); `validate_items.py` checks them.
-- `tools/host_fetch.py` — large files fetched on the serving host through the deployment's edge proxy (credentials on stdin).
+- `tools/host_fetch.py` — large files fetched on the serving host, direct, in parallel ranged parts.
 - `tools/bench-driver.mjs` — one driver process: throwaway account, a project per group, a new open-domain session per item,
   dispatch, poll, transcript and files captured, settled cost from `/api/runs/:id/usage`; per-group personal skill (`groupSkill`) with
   mounting evidence; resumable; `tools/test/driver-flows.test.mjs` runs it against a fake control plane (`node tools/test/driver-flows.test.mjs`,

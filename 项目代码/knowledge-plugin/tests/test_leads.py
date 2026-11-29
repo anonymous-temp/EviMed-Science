@@ -69,7 +69,7 @@ class Web:
         self.calls: list[tuple[str, bool]] = []
 
     def egress_configured(self, egress):
-        return egress != "relay"
+        return egress in ("direct", "api", "browser")
 
     async def fetch(self, spec, **kwargs):
         self.calls.append((spec.url, spec.api))
@@ -113,7 +113,8 @@ def test_the_contract_and_the_vocabulary_name_the_lead_access_and_line():
     spec = yaml.safe_load(open("contract/knowledge-plugin-openapi.yaml", encoding="utf-8"))
     assert CONTRACT_VERSION == spec["info"]["version"] == "1.7.0"
     assert "lead" in ACCESSES and "lead" in IMPLEMENTED_ACCESSES and "lead" in UNPOLLED_ACCESSES
-    assert spec["components"]["schemas"]["Access"]["enum"] == list(ACCESSES)
+    # the contract still lists the retired relay exit (tests/test_registry_load.py, test_vocabularies_equal_the_contract)
+    assert [value for value in spec["components"]["schemas"]["Access"]["enum"] if value != "relay"] == list(ACCESSES)
     assert "/v1/leads" in spec["paths"]
     assert "lead" in LINES and DEFAULT_CAPS["lead"] == 20
 

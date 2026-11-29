@@ -1,5 +1,6 @@
-"""Hot lists (contract 1.7.0, c2-leads 2026-10-25): the five public boards read every round, their snapshots kept 72 hours
-and served at ``GET /v1/hot-lists``; a board that fails is recorded and skipped.
+"""Hot lists (contract 1.7.0, c2-leads 2026-10-25): the configured public boards read every round (the three Chinese ones
+unless the deployment names others), their snapshots kept 72 hours and served at ``GET /v1/hot-lists``; a board that fails
+is recorded and skipped.
 
 The parsers read the boards' real answers (``fixtures/hot-lists/``, fetched once on 2026-10-25); the network of the loop
 is a scripted fetcher; the store and the API are the real code against the scratch database.
@@ -15,8 +16,8 @@ import httpx
 import pytest
 import yaml
 
-from knowledge_plugin.hotlists import (BOARDS, HotListReader, configured_boards, parse_baidu, parse_google_trends, parse_since,
-                                       parse_toutiao, parse_weibo, parse_wikipedia)
+from knowledge_plugin.hotlists import (BOARDS, DEFAULT_BOARDS, HotListReader, configured_boards, parse_baidu, parse_google_trends,
+                                       parse_since, parse_toutiao, parse_weibo, parse_wikipedia)
 from knowledge_plugin.model import CONTRACT_VERSION, FetchError, FetchResult
 from knowledge_plugin.settings import Settings, SettingsError
 
@@ -110,14 +111,17 @@ def test_the_boards_setting():
     base = {"KNOWLEDGE_PLUGIN_DATABASE_URL": "postgresql://unused"}
     settings = Settings.from_env(base)
     assert settings.hot_lists_enabled is True and settings.hot_lists_interval_s == 1800 and settings.hot_lists_boards == ()
-    assert configured_boards(settings) == list(BOARDS)
+    assert configured_boards(settings) == list(DEFAULT_BOARDS) == ["baidu", "toutiao", "weibo"]
+    # Wikipedia and Google Trends are not reached from mainland China: read only where a deployment names them
+    named = Settings.from_env({**base, "KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS": "wikipedia-en,google-trends"})
+    assert configured_boards(named) == ["wikipedia-en", "google-trends"]
+    assert [name for name, board in BOARDS.items() if not board.default] == ["wikipedia-en", "google-trends"]
     chosen = Settings.from_env({**base, "KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS": "weibo, baidu,weibo", "KNOWLEDGE_PLUGIN_HOT_LISTS": "0",
                                 "KNOWLEDGE_PLUGIN_HOT_LISTS_INTERVAL_S": "900"})
     assert chosen.hot_lists_boards == ("weibo", "baidu") and chosen.hot_lists_enabled is False and chosen.hot_lists_interval_s == 900
     with pytest.raises(SettingsError, match="douyin"):
         Settings.from_env({**base, "KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS": "baidu,douyin"})
-    assert BOARDS["wikipedia-en"].egress == "relay" and BOARDS["google-trends"].egress == "relay"
-    assert {BOARDS[name].egress for name in ("baidu", "toutiao", "weibo")} == {"direct"}
+    assert {board.egress for board in BOARDS.values()} == {"direct"}
     assert BOARDS["weibo"].headers["Referer"] == "https://weibo.com/"
     assert BOARDS["wikipedia-en"].url(NOW).endswith("/2026/10/24"), "yesterday's full UTC day"
 
@@ -154,14 +158,21 @@ class Boards:
         raise FetchError("http-error", "http_404", status=404)
 
 
+async def test_a_round_reads_the_default_boards_only(settings, pool):
+    fetcher = Boards()
+    result = await HotListReader(settings, pool, fetcher, clock=lambda: NOW).tick()
+    assert sorted(result["read"]) == ["baidu", "toutiao", "weibo"] and result["failed"] == {}
+    assert len(fetcher.calls) == 3 and {egress for _, egress, _, _ in fetcher.calls} == {"direct"}
+
+
 async def test_a_round_keeps_each_board_and_records_the_one_that_failed(settings, pool):
     fetcher = Boards({"weibo": FetchError("blocked", "http_403", status=403)})
-    reader = HotListReader(settings, pool, fetcher, clock=lambda: NOW)
+    reader = HotListReader(replace(settings, hot_lists_boards=tuple(BOARDS)), pool, fetcher, clock=lambda: NOW)
     result = await reader.tick()
     assert sorted(result["read"]) == ["baidu", "google-trends", "toutiao", "wikipedia-en"]
     assert result["failed"] == {"weibo": "blocked:http_403"}
     assert all(api for _, _, api, _ in fetcher.calls), "an API: robots.txt is not consulted"
-    assert {url: egress for url, egress, _, _ in fetcher.calls}[BOARDS["google-trends"].url(NOW)] == "relay"
+    assert {url: egress for url, egress, _, _ in fetcher.calls}[BOARDS["google-trends"].url(NOW)] == "direct"
     async with pool.connection() as conn:
         rows = await (await conn.execute("SELECT board, fetched_at, jsonb_array_length(entries) AS n FROM evimed_knowledge.hot_lists ORDER BY board")).fetchall()
         assert [row["board"] for row in rows] == ["baidu", "google-trends", "toutiao", "wikipedia-en"]
@@ -187,9 +198,10 @@ async def test_a_round_keeps_each_board_and_records_the_one_that_failed(settings
 async def test_the_route_serves_the_snapshots_since_a_time_and_health_says_how_each_board_read(settings, pool):
     from knowledge_plugin.api import create_app
 
-    await HotListReader(settings, pool, Boards({"google-trends": FetchError("blocked", "egress_unavailable")}), clock=lambda: NOW).tick()
+    every = replace(settings, hot_lists_boards=tuple(BOARDS))
+    await HotListReader(every, pool, Boards({"google-trends": FetchError("timeout", "timeout")}), clock=lambda: NOW).tick()
     await HotListReader(replace(settings, hot_lists_boards=("baidu",)), pool, Boards(), clock=lambda: NOW + timedelta(minutes=30)).tick()
-    app = create_app(settings, pool=pool, clock=lambda: NOW + timedelta(minutes=40))
+    app = create_app(every, pool=pool, clock=lambda: NOW + timedelta(minutes=40))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://plugin") as http:
         assert (await http.get("/v1/hot-lists")).status_code == 401
         http.headers["Authorization"] = TOKEN
@@ -205,9 +217,13 @@ async def test_the_route_serves_the_snapshots_since_a_time_and_health_says_how_e
         bad = await http.get("/v1/hot-lists", params={"since": "soon"})
         assert bad.status_code == 400 and bad.json()["details"] == {"field": "since"}
         health = (await http.get("/v1/health")).json()
-        assert health["hot_lists"]["google-trends"] == {"last_ok_at": None, "last_error": "blocked:egress_unavailable"}
+        assert health["hot_lists"]["google-trends"] == {"last_ok_at": None, "last_error": "timeout:timeout"}
         assert health["hot_lists"]["baidu"]["last_ok_at"] == "2026-10-25T05:00:00.000Z"
         assert (await http.get("/v1/manifest")).json()["capabilities"]["hot_lists"] is True
+    # A deployment that reads the default boards reports those, not the last attempt of a board it no longer reads.
+    default = create_app(settings, pool=pool, clock=lambda: NOW + timedelta(minutes=40))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=default), base_url="http://plugin") as http:
+        assert sorted((await http.get("/v1/health")).json()["hot_lists"]) == ["baidu", "toutiao", "weibo"]
     off = create_app(replace(settings, hot_lists_enabled=False), pool=pool, clock=lambda: NOW)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=off), base_url="http://plugin") as http:
         http.headers["Authorization"] = TOKEN

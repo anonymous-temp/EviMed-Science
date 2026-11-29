@@ -382,44 +382,6 @@ test("a Bailian call with no count, a refusal, a failure after it left, and a sp
   assert.equal(asked, 0);
 });
 
-test("the node's SearXNG is searched first, and this host's answers when the node cannot", async () => {
-  const edgeUrl = "http://127.0.0.1:8888/search";
-  const config = { ...configured, webSearchEdgeUrl: edgeUrl };
-  const local = [];
-  const localFetch = async (url) => {
-    local.push(String(url));
-    return searxngResponse({ results: [{ url: "https://example.org/local", title: "local", engine: "quark" }] });
-  };
-  const viaNode = [];
-  const edgeFetchImpl = async (url) => {
-    viaNode.push(String(url));
-    return searxngResponse({ results: [{ url: "https://example.org/tokyo", title: "tokyo", engine: "google" }] });
-  };
-  const handler = createWebSearchGatewayHandler(config, runtimeManager, { fetchImpl: localFetch, edge: { hosts: new Set() }, edgeFetchImpl });
-  let res = response();
-  await handler(request({ query: "semaglutide heart failure" }), res);
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json().data.results.map((row) => row.url), ["https://example.org/tokyo"]);
-  assert.equal(local.length, 0, "a node that answers leaves this host's SearXNG alone");
-  assert.ok(viaNode[0].startsWith(`${edgeUrl}?q=semaglutide+heart+failure`));
-
-  const downNode = createWebSearchGatewayHandler(config, runtimeManager, {
-    fetchImpl: localFetch,
-    edge: { hosts: new Set() },
-    edgeFetchImpl: async () => { throw new Error("node down"); },
-  });
-  res = response();
-  await downNode(request({ query: "semaglutide" }), res);
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json().data.results.map((row) => row.url), ["https://example.org/local"]);
-
-  const noNode = createWebSearchGatewayHandler(config, runtimeManager, { fetchImpl: localFetch, edgeFetchImpl });
-  res = response();
-  await noNode(request({ query: "semaglutide" }), res);
-  assert.deepEqual(res.json().data.results.map((row) => row.url), ["https://example.org/local"], "no node configured, the edge URL is ignored");
-});
-
-
 test("a run ledger that cannot be read does not cost the search its paid engine: the call is booked as web-search", async () => {
   const ledger = fakeLedger();
   const res = await metered({ ...withBailian, userDailySpendLimit: 1, userWeeklySpendLimit: 2 }, async url => String(url).startsWith("https://dashscope.aliyuncs.com/")

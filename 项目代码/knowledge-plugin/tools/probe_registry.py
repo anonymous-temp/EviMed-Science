@@ -11,7 +11,7 @@ workers = sys.argv[sys.argv.index("--workers") + 1] if "--workers" in sys.argv e
 # Adapted for the plugin: probes the registry snapshot registry/probe-sources.json (--registry overrides).
 REGISTRY = sys.argv[sys.argv.index("--registry") + 1] if "--registry" in sys.argv else os.path.join(HERE, "..", "registry", "probe-sources.json")
 rows = [r for r in json.load(open(REGISTRY, encoding="utf-8")) if str(r.get("endpoint", "")).startswith("http")]
-egress = sys.argv[sys.argv.index("--egress") + 1].split(",") if "--egress" in sys.argv else []  # e.g. relay,browser: the batch an overseas node is bought for
+egress = sys.argv[sys.argv.index("--egress") + 1].split(",") if "--egress" in sys.argv else []  # the probe registry's egress, e.g. relay,browser: the rows found readable only from abroad or only in a browser
 retry = "--retry" in sys.argv  # re-probe, one at a time, whatever answered 429 (rate limit under concurrency) or not at all (flaky hosts)
 if retry and os.path.exists(out):
     kept = []

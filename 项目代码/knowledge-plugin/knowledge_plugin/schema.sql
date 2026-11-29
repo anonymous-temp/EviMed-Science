@@ -327,7 +327,7 @@ BEGIN
                     AND pg_get_constraintdef(oid) LIKE '%''social''%') THEN
     ALTER TABLE evimed_knowledge.entry_texts DROP CONSTRAINT IF EXISTS entry_texts_fetched_from_check;
     ALTER TABLE evimed_knowledge.entry_texts ADD CONSTRAINT entry_texts_fetched_from_check CHECK (fetched_from IN
-      ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'relay', 'evimed-api', 'wechat', 'x', 'social'));
+      ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'evimed-api', 'wechat', 'x', 'social'));
   END IF;
 END $$;
 -- Contract 1.5.1 (rt-papers, 2026-10-22): entry_texts.fetched_from gains the paper text chain's sources — 'openalex',
@@ -339,7 +339,7 @@ BEGIN
                     AND pg_get_constraintdef(oid) LIKE '%''europepmc-fulltext''%') THEN
     ALTER TABLE evimed_knowledge.entry_texts DROP CONSTRAINT IF EXISTS entry_texts_fetched_from_check;
     ALTER TABLE evimed_knowledge.entry_texts ADD CONSTRAINT entry_texts_fetched_from_check CHECK (fetched_from IN
-      ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'relay', 'evimed-api', 'wechat', 'x', 'social',
+      ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'evimed-api', 'wechat', 'x', 'social',
        'openalex', 'landing', 'publisher-feed', 'europepmc-fulltext', 'elsevier'));
   END IF;
 END $$;
@@ -442,3 +442,50 @@ CREATE TABLE IF NOT EXISTS evimed_knowledge.hot_list_boards (
   last_ok_at      timestamptz(3),
   last_error      text CHECK (char_length(last_error) <= 200)
 );
+
+-- notokyo 2026-11-29
+-- The `relay` exit is gone: it was a TLS forward proxy on a VM outside mainland China, retired with that VM. No stored
+-- row may name it, so nothing can be polled through it again and the vocabulary can close behind it. Every source the
+-- 2026-11-29 re-probe from the Beijing host read moves to the exit that read it (the registry file says so too); every
+-- other discovered source moves to `direct` and off, with the reason; the rest of the rows take their exit and switch
+-- from the registry composition at the next sync. Each statement finds its work done on a second run.
+-- Discovered sources: their registry row is the candidate's, composed again at every sync (dynamic_registry.py), and a
+-- pending request names its row in the candidate's evidence.
+UPDATE evimed_knowledge.source_candidates
+   SET row = row || CASE WHEN row ->> 'id' IN ('discovered-c5938b667d4df109717e') THEN '{"egress": "direct"}'::jsonb
+                         ELSE '{"egress": "direct", "enabled": false, "disabled_reason": "probe_beijing_refused"}'::jsonb END
+ WHERE row ->> 'egress' = 'relay';
+UPDATE evimed_knowledge.source_candidates
+   SET evidence = jsonb_set(evidence, '{hint,row,egress}', '"direct"')
+ WHERE evidence #>> '{hint,row,egress}' = 'relay';
+UPDATE evimed_knowledge.lead_sources SET row = row || '{"egress": "direct"}'::jsonb WHERE row ->> 'egress' = 'relay';
+-- The sources table, retired rows included (the sync leaves those alone; a readmission re-check reads them by this row).
+UPDATE evimed_knowledge.sources s
+   SET enabled = false, registry_enabled = false, health = 'disabled', disabled_reason = 'probe_beijing_refused',
+       updated_at = clock_timestamp()
+  FROM evimed_knowledge.source_candidates c
+ WHERE s.egress = 'relay' AND c.source_id = s.id AND s.id NOT IN ('discovered-c5938b667d4df109717e')
+   AND s.operator_enabled IS NULL;
+UPDATE evimed_knowledge.sources
+   SET egress = CASE WHEN id = 'google-health-blog' THEN 'browser' ELSE 'direct' END, updated_at = clock_timestamp()
+ WHERE egress = 'relay';
+-- The CHECKs of the normative draft above still list it; they are replaced once (no text ever came through it either).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint
+              WHERE conrelid = 'evimed_knowledge.sources'::regclass AND conname = 'sources_egress_check'
+                AND pg_get_constraintdef(oid) LIKE '%''relay''%') THEN
+    ALTER TABLE evimed_knowledge.sources DROP CONSTRAINT sources_egress_check;
+    ALTER TABLE evimed_knowledge.sources ADD CONSTRAINT sources_egress_check
+      CHECK (egress IN ('direct', 'browser', 'bridge', 'api'));
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_constraint
+              WHERE conrelid = 'evimed_knowledge.entry_texts'::regclass AND conname = 'entry_texts_fetched_from_check'
+                AND pg_get_constraintdef(oid) LIKE '%''relay''%') THEN
+    UPDATE evimed_knowledge.entry_texts SET fetched_from = NULL WHERE fetched_from = 'relay';
+    ALTER TABLE evimed_knowledge.entry_texts DROP CONSTRAINT entry_texts_fetched_from_check;
+    ALTER TABLE evimed_knowledge.entry_texts ADD CONSTRAINT entry_texts_fetched_from_check CHECK (fetched_from IN
+      ('pubmed', 'europepmc', 'crossref', 'page', 'browser', 'evimed-api', 'wechat', 'x', 'social',
+       'openalex', 'landing', 'publisher-feed', 'europepmc-fulltext', 'elsevier'));
+  END IF;
+END $$;

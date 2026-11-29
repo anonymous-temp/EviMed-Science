@@ -389,19 +389,19 @@ ADAPTER_CASES: dict[str, dict] = {
     "json-api/medrxiv-details": {"source": "medrxiv-api-details", "budget": 3, "last_ok_hours": 24},
     "json-api/crossref-retraction-updates": {"source": "crossref-retraction-updates", "budget": 1},
     "json-api/medhelm": {"source": "stanford-medhelm", "budget": 2},
-    # AI discovery (2026-10-10): the sources the weekly self-research reads. The Hugging Face rows are relay rows, recorded
-    # here from the dev box over a direct connection (the recorder has no relay).
+    # AI discovery (2026-10-10): the sources the weekly self-research reads. The Hugging Face rows are not reached from the
+    # Beijing host; they were recorded here from the dev box over a direct connection.
     "atom/ai-discovery-arxiv-agents-memory": {"source": "ai-discovery-arxiv-agents-memory", "budget": 1},
     "atom/ai-discovery-arxiv-venue-accepted": {"source": "ai-discovery-arxiv-venue-accepted", "budget": 1},
     "json-api/ai-discovery-hf-daily-papers": {"source": "ai-discovery-hf-daily-papers", "budget": 3,
-                                              "note": "relay row recorded directly; three days of the Daily Papers list (today and two before)"},
+                                              "note": "a row Beijing does not reach, recorded directly; three days of the Daily Papers list (today and two before)"},
     "json-api/ai-discovery-hf-models": {"source": "ai-discovery-hf-models-deepseek", "budget": 1,
-                                        "note": "relay row recorded directly"},
+                                        "note": "a row Beijing does not reach, recorded directly"},
     "json-api/ai-discovery-github-releases": {"source": "ai-discovery-gh-langchain-ai-langgraph", "budget": 1},
     "json-api/ai-discovery-github-commits": {"source": "ai-discovery-acl-anthology-ingest", "budget": 1, "scrub_emails": True,
                                              "config": {"url": "https://api.github.com/repos/acl-org/acl-anthology/commits?per_page=30"},
                                              "note": "the first 30 commits (the row asks for 100); the addresses of commit authors and co-authors are replaced by REDACTED"},
-    "rss/ai-discovery-hf-blog": {"source": "ai-discovery-hf-blog", "budget": 1, "note": "relay row recorded directly"},
+    "rss/ai-discovery-hf-blog": {"source": "ai-discovery-hf-blog", "budget": 1, "note": "a row Beijing does not reach, recorded directly"},
     "rss/ai-discovery-anthropic-research": {"source": "ai-discovery-anthropic-research", "budget": 1},
     "rss/ai-discovery-pmlr-volumes": {"source": "ai-discovery-pmlr-volumes", "budget": 1},
     "json-api/prepare-registry": {"source": "prepare-guideline-registry", "budget": 1},
@@ -415,7 +415,7 @@ ADAPTER_CASES: dict[str, dict] = {
                 "config": {"url": "https://www.federalregister.gov/api/v1/documents.json?conditions[agencies][]=food-and-drug-administration&conditions[publication_date][gte]={since:%Y-%m-%d}&order=newest&per_page=20",
                            "family": "federalregister", "lookback_days": 7, "max_pages": 2,
                            "allowed_hosts": ["www.federalregister.gov"]}},
-        "budget": 2, "note": "not a registry row: the FDA-agency query the P2 relay rows name as endpoint_alt"},
+        "budget": 2, "note": "not a registry row: the FDA-agency query the P2 FDA rows name as endpoint_alt"},
     # evimed-api (rows proposed to P1 in P2-selectors.json; not in the registry yet)
     "evimed-api/chictr": {"row": "EVIMED_CHICTR_ROW", "budget": 3,
                           "note": "the first 3 of the 20 specialty queries of the daily ChiCTR scan"},

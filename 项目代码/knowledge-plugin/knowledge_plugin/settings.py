@@ -103,8 +103,8 @@ def _crawl_url(env: dict) -> str | None:
 
 
 def _boards(env: dict) -> tuple:
-    """``KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS``: a comma list of the boards ``hotlists.BOARDS`` reads; empty is every board, an
-    unknown name is refused by name."""
+    """``KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS``: a comma list of the boards ``hotlists.BOARDS`` reads; empty is
+    ``hotlists.DEFAULT_BOARDS``, an unknown name is refused by name."""
     from .hotlists import BOARDS
 
     raw = (env.get("KNOWLEDGE_PLUGIN_HOT_LISTS_BOARDS") or "").strip()
@@ -128,8 +128,6 @@ class Settings:
     openfda_key_file: str | None = None
     evimed_api_key_file: str | None = None           # batch 3 (lookups); reserved
     elsevier_key_file: str | None = None             # Elsevier's Article Retrieval API (X-ELS-APIKey); unset = not asked
-    edge_proxy_credentials_file: str | None = None   # relay egress: "user:password", by path
-    edge_proxy_url: str | None = None                # relay egress: https://<Tokyo node> (http: for tests)
     browser_cdp_url: str | None = None               # browser egress: http://frontier-browser:9222
     # Contract 1.5.0, the social adapters (``knowledge_plugin.social``). Keys by path; each adapter is off without its key.
     socialdata_key_file: str | None = None           # X through SocialData (Authorization: Bearer)
@@ -157,7 +155,7 @@ class Settings:
     # answered ``capped`` while the platform kept searching; the plugin's own reads, not this cap, bound what is fetched.
     leads_daily: int = 600
     # c2-leads 2026-10-25: the public hot lists (GET /v1/hot-lists, contract 1.7.0, ``hotlists.py``): read or not, how
-    # often, and which boards (a comma list of ``hotlists.BOARDS``; empty = every board).
+    # often, and which boards (a comma list of ``hotlists.BOARDS``; empty = ``hotlists.DEFAULT_BOARDS``).
     hot_lists_enabled: bool = True
     hot_lists_interval_s: int = 1800
     hot_lists_boards: tuple = ()
@@ -171,7 +169,6 @@ class Settings:
     pool_max: int = 8
     request_timeout_s: float = 35.0
     browser_timeout_s: float = 60.0
-    edge_proxy_connect_timeout_s: float = 10.0
     max_body_bytes: int = 16 * 1024 * 1024
     max_redirects: int = 5
     robots_ttl_s: int = 3600
@@ -205,8 +202,6 @@ class Settings:
             openfda_key_file=_path(env, "KNOWLEDGE_PLUGIN_OPENFDA_KEY_FILE"),
             evimed_api_key_file=_path(env, "KNOWLEDGE_PLUGIN_EVIMED_API_KEY_FILE"),
             elsevier_key_file=_path(env, "KNOWLEDGE_PLUGIN_ELSEVIER_KEY_FILE"),
-            edge_proxy_credentials_file=_path(env, "KNOWLEDGE_PLUGIN_EDGE_PROXY_CREDENTIALS_FILE"),
-            edge_proxy_url=_path(env, "KNOWLEDGE_PLUGIN_EDGE_PROXY_URL"),
             browser_cdp_url=_path(env, "KNOWLEDGE_PLUGIN_BROWSER_CDP_URL"),
             browser_timeout_s=_float(env, "KNOWLEDGE_PLUGIN_BROWSER_TIMEOUT_S", 60.0, 10.0, 300.0),
             socialdata_key_file=_path(env, "KNOWLEDGE_PLUGIN_SOCIALDATA_KEY_FILE"),
@@ -256,7 +251,6 @@ class Settings:
             "openfda_key": self.openfda_key_file,
             "evimed_api_key": self.evimed_api_key_file,
             "elsevier_key": self.elsevier_key_file,
-            "edge_proxy_credentials": self.edge_proxy_credentials_file,
             "socialdata_key": self.socialdata_key_file,
             "dajiala_key": self.dajiala_key_file,
             "social_crawl_key": self.social_crawl_key_file,
@@ -266,12 +260,6 @@ class Settings:
     def contact_email(self) -> str | None:
         """The crawler's contact address: the file when set and non-empty, else the plain value."""
         return self.secret("contact_email") or self.contact_email_value
-
-    def edge_proxy(self) -> "EdgeProxy | None":
-        """The Tokyo TLS forward proxy, or ``None`` when this deployment has none (or it is misconfigured:
-        a URL with credentials, a path or a query, or a credentials file that is not ``user:password``)."""
-        return edge_proxy_from(self.edge_proxy_url, self.secret("edge_proxy_credentials"),
-                               connect_timeout_s=self.edge_proxy_connect_timeout_s)
 
     def social_registry(self) -> str:
         """The social accounts' registry file (``registry/social-sources.json`` beside the main registry by default)."""
@@ -306,34 +294,3 @@ def read_secret_file(path: str | None) -> str | None:
         value = None
     _SECRET_CACHE[path] = (stamp, value)
     return value
-
-
-@dataclass(frozen=True)
-class EdgeProxy:
-    """A validated relay: where the proxy is, and the Basic credentials (kept out of ``repr``)."""
-
-    url: str                      # scheme://host[:port], no path, no credentials
-    username: str = field(repr=False)
-    password: str = field(repr=False)
-    connect_timeout_s: float = 10.0
-
-
-def edge_proxy_from(url: str | None, credentials: str | None, *, connect_timeout_s: float = 10.0) -> EdgeProxy | None:
-    """Parse the relay configuration the way the platform's ``edgeProxy.mjs`` does: an ``https:``
-    proxy URL (``http:`` accepted for tests) with no userinfo, path or query, and credentials
-    ``user:password`` from a file. Anything else is "no relay" — refused by name, never guessed."""
-    if not url or not credentials:
-        return None
-    try:
-        parts = urlsplit(url.strip())
-    except ValueError:
-        return None
-    if parts.scheme not in ("https", "http") or not parts.hostname:
-        return None
-    if parts.username or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment:
-        return None
-    user, sep, password = credentials.partition(":")
-    if not sep or not user or not password or any(ch.isspace() for ch in user + password):
-        return None
-    base = f"{parts.scheme}://{parts.netloc}"
-    return EdgeProxy(url=base, username=user, password=password, connect_timeout_s=connect_timeout_s)

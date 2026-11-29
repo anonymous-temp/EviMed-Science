@@ -1259,13 +1259,6 @@ services:
       OPEN_SCIENCE_WEB_SEARCH_URL: ${OPEN_SCIENCE_WEB_SEARCH_URL:-}
       OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL: ${OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL:-http://open-science-web:8787/internal/search/v1/query}
       OPEN_SCIENCE_WEB_SEARCH_TIMEOUT_MS: ${OPEN_SCIENCE_WEB_SEARCH_TIMEOUT_MS:-30000}
-      # The Tokyo node (apps/server/src/edgeProxy.mjs). Empty URL = no node; the
-      # credentials file is bound below (/dev/null where there is none).
-      OPEN_SCIENCE_EDGE_PROXY_URL: ${OPEN_SCIENCE_EDGE_PROXY_URL:-}
-      OPEN_SCIENCE_EDGE_PROXY_CREDENTIALS_FILE: /run/secrets/edge-proxy-credentials
-      OPEN_SCIENCE_EDGE_PROXY_HOSTS: ${OPEN_SCIENCE_EDGE_PROXY_HOSTS:-gtexportal.org,api.omim.org,api.materialsproject.org,euclinicaltrials.eu}
-      OPEN_SCIENCE_EDGE_PROXY_CONNECT_TIMEOUT_MS: ${OPEN_SCIENCE_EDGE_PROXY_CONNECT_TIMEOUT_MS:-10000}
-      OPEN_SCIENCE_WEB_SEARCH_EDGE_URL: ${OPEN_SCIENCE_WEB_SEARCH_EDGE_URL:-}
       OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED: ${OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED:-false}
       OPEN_SCIENCE_WEB_SEARCH_BAILIAN_MODEL: ${OPEN_SCIENCE_WEB_SEARCH_BAILIAN_MODEL:-qwen-plus}
       # DeepSeek's search API as a third engine, with the DeepSeek key above (on where that key is set).
@@ -1400,9 +1393,7 @@ services:
       OPEN_SCIENCE_WEB_READ_CONCURRENCY: ${OPEN_SCIENCE_WEB_READ_CONCURRENCY:-8}
       OPEN_SCIENCE_WEB_READ_RUNTIME_CONCURRENCY: ${OPEN_SCIENCE_WEB_READ_RUNTIME_CONCURRENCY:-3}
       OPEN_SCIENCE_WEB_READ_HOST_INTERVAL_MS: ${OPEN_SCIENCE_WEB_READ_HOST_INTERVAL_MS:-1000}
-      OPEN_SCIENCE_WEB_READ_EDGE_FALLBACK: ${OPEN_SCIENCE_WEB_READ_EDGE_FALLBACK:-true}
       OPEN_SCIENCE_WEB_READ_DEEPSEEK_FALLBACK_ENABLED: ${OPEN_SCIENCE_WEB_READ_DEEPSEEK_FALLBACK_ENABLED:-true}
-      OPEN_SCIENCE_WEB_READ_DIRECT_TIMEOUT_MS: ${OPEN_SCIENCE_WEB_READ_DIRECT_TIMEOUT_MS:-12000}
       OPEN_SCIENCE_WEB_READ_TIMEOUT_MS: ${OPEN_SCIENCE_WEB_READ_TIMEOUT_MS:-150000}
       # What one project's runtime may ask of the public-source and web-search gateways (projectGatewayLimit.mjs):
       # requests a minute, and buffered public-source requests in flight. Defaults equal config.mjs's; 0 turns one off.
@@ -1501,12 +1492,6 @@ services:
       - type: bind
         source: ${OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE:?set OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE}
         target: /run/secrets/dashscope-api-key
-        read_only: true
-      # The Tokyo node's proxy credentials (user:password, 0400). Optional: a
-      # deployment without a node binds /dev/null, which config.mjs reads as none.
-      - type: bind
-        source: ${OPEN_SCIENCE_EDGE_PROXY_CREDENTIALS_HOST_FILE:-/dev/null}
-        target: /run/secrets/edge-proxy-credentials
         read_only: true
       # TypeSafe's key, for Jev (owner-only, like the DashScope key). Optional:
       # a deployment without one binds /dev/null, which config.mjs reads as no
@@ -1933,15 +1918,6 @@ services:
       EVIMED_MR_OPEN_CACHE_DIR: /var/cache/evimed-mr-open
       EVIMED_MR_PLINK_BIN: /usr/bin/plink1.9
       EVIMED_MR_LD_REFERENCE_DIR: /opt/evimed/mr-ld-reference
-      # EBI through the Tokyo node, the one the web service uses: measured
-      # from this host on 2026-09-28, ftp.ebi.ac.uk gave ~19 KB/s direct and
-      # ~358 KB/s through the node. Only *.ebi.ac.uk goes through it; empty
-      # URL (or /dev/null for the credentials) = direct. A node that fails
-      # sends the request direct, and the run's
-      # mendelian-randomization-open-sources.json says which way each went
-      # (mr_agent/tools/open_sumstats.py).
-      EVIMED_MR_OPEN_PROXY_URL: ${OPEN_SCIENCE_EDGE_PROXY_URL:-}
-      EVIMED_MR_OPEN_PROXY_CREDENTIALS_FILE: /run/secrets/edge-proxy-credentials
     volumes:
       - open-science-data:/data
       - evimed-mr-open-cache:/var/cache/evimed-mr-open
@@ -1960,15 +1936,6 @@ services:
       - type: bind
         source: ${OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE:?set OPEN_SCIENCE_EVIMED_WORKLOAD_SIGNING_SECRET_HOST_FILE}
         target: /run/secrets/evimed-workload-signing-key
-        read_only: true
-      # The node's credentials, the web service's host file (root:10002 0440 on
-      # the production host). This container runs as root with no capabilities,
-      # so it reads the file as its owner, as the web container does; no mode
-      # change is needed. The workload's authenticated proxy access is
-      # independent of the unsigned specialist observation record.
-      - type: bind
-        source: ${OPEN_SCIENCE_EDGE_PROXY_CREDENTIALS_HOST_FILE:-/dev/null}
-        target: /run/secrets/edge-proxy-credentials
         read_only: true
     healthcheck:
       # `serving`: an engine that reports ready=false (without an OpenGWAS JWT

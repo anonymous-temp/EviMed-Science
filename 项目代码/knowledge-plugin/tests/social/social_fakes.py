@@ -32,13 +32,12 @@ class FakeFetcher:
     """The protected fetch, answering from a table: ``routes[(method, url-prefix)] = callable(spec) -> (status, body)``.
     Records every call (method, url, egress, headers, body)."""
 
-    def __init__(self, routes=None, *, relay=False) -> None:
+    def __init__(self, routes=None) -> None:
         self.routes = routes or {}
         self.calls: list[dict] = []
-        self.relay = relay
 
     def egress_configured(self, egress: str) -> bool:
-        return egress != "relay" or self.relay
+        return egress in ("direct", "api")
 
     async def fetch(self, spec, *, source_id=None, egress="direct", allowed_hosts=None, **_):
         self.calls.append({"method": spec.method, "url": spec.url, "egress": egress, "headers": dict(spec.headers),

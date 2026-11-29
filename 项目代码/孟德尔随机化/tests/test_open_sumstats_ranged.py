@@ -1,13 +1,13 @@
 """A whole harmonised file fetched as parallel byte ranges, exercised offline.
 
-On 2026-09-28 (Beijing host, China evening) one long stream of GCST005195's
-388 MB file through the Tokyo node fell to ~30 KB/s while a fresh range through
-the same node moved 150-710 KB/s. ``read_whole_file`` fetches such a file as
-parallel ranges into a spool and parses the spool with the stream's own parser;
-these tests hold it to the same variants and bytes as the stream, and to its
-failure rules: a range retried alone, a range that cannot be read fails the
-read with no spool left behind, a size that does not match is refused, and no
-room or no range support means the old stream.
+On 2026-11-29 (Beijing production host, direct to ftp.ebi.ac.uk) one connection
+moved ~30 KB/s and sixteen together ~500 KB/s. ``read_whole_file`` fetches such
+a file as parallel ranges into a spool and parses the spool with the stream's
+own parser; these tests hold it to the same variants and bytes as the stream,
+and to its rules: sixteen ranges at once by default, a range retried alone from
+its first missing byte, a slow answer read to its end, a range that cannot be
+read fails the read with no spool left behind, a size that does not match is
+refused, and no room or no range support means the old stream.
 """
 from __future__ import annotations
 
@@ -15,12 +15,15 @@ import collections
 import errno
 import gzip
 import hashlib
+import http.server
 import io
 import math
+import os
 import random
 import threading
 import time
 import urllib.error
+import urllib.request
 
 import pytest
 
@@ -79,7 +82,8 @@ class _Server:
         self.files = files
         self.requests: list[tuple[str, str | None]] = []
         self.honour_ranges = True
-        #: first byte of a range -> faults for its next attempts ("drop", "503", "404")
+        #: last byte of a range -> faults for its next attempts ("drop", "503", "404"); the
+        #: last byte, because a retry resumes from the first byte the range does not have yet
         self.faults: dict[int, list[str]] = {}
         self.hold = None  # called before a range is answered
         self._lock = threading.Lock()
@@ -95,7 +99,7 @@ class _Server:
             self.hold(ranged)
         first, last = (int(value) for value in ranged.removeprefix("bytes=").split("-"))
         with self._lock:
-            pending = self.faults.get(first) or []
+            pending = self.faults.get(last) or []
             fault = pending.pop(0) if pending else None
         headers = {"Content-Range": f"bytes {first}-{last}/{len(body)}"}
         if fault in ("503", "404"):
@@ -110,7 +114,6 @@ class _Server:
 
 @pytest.fixture
 def server(monkeypatch, tmp_path):
-    monkeypatch.delenv("EVIMED_MR_OPEN_PROXY_URL", raising=False)
     monkeypatch.delenv("EVIMED_MR_LD_BFILE", raising=False)
     monkeypatch.setenv("EVIMED_MR_OPEN_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("EVIMED_MR_OPEN_FETCH_CHUNK_BYTES", str(CHUNK))
@@ -149,22 +152,24 @@ def test_parallel_ranges_assemble_the_exact_bytes_and_parse_like_the_stream(serv
         "spool": "cache_volume", "spoolReused": False, "workers": WORKERS, "chunkBytes": CHUNK,
         "chunks": len(SPANS), "rangeRequests": len(SPANS), "rangeRetries": 0, "bytesFetched": len(BIG),
     }
-    assert read["egress"] == {"direct": len(SPANS)}
     # Every byte asked for exactly once, and never the whole file.
     assert server.ranges() == collections.Counter(f"bytes={a}-{b}" for a, b in SPANS)
     assert all(ranged for _, ranged in server.requests)
     assert _spools(server.cache) == []
 
 
-def test_a_range_that_fails_passingly_is_retried_alone(server):
-    server.faults = {CHUNK: ["drop"], 3 * CHUNK: ["503"]}
+def test_a_range_that_fails_passingly_is_retried_alone_from_its_first_missing_byte(server):
+    # SPANS[1] drops after half its bytes; SPANS[3] answers 503 once.
+    server.faults = {SPANS[1][1]: ["drop"], SPANS[3][1]: ["503"]}
     kept, read = osm.read_whole_file(URL, osm._Http(opener=server), significant, size=len(BIG))
 
     assert kept == _streamed()[0] and read["sha256"] == hashlib.sha256(BIG).hexdigest()
-    counts = server.ranges()
-    for first, last in SPANS:
-        assert counts[f"bytes={first}-{last}"] == (2 if first in (CHUNK, 3 * CHUNK) else 1)
+    expected = collections.Counter(f"bytes={a}-{b}" for a, b in SPANS)
+    expected[f"bytes={SPANS[3][0]}-{SPANS[3][1]}"] += 1  # nothing arrived: asked again whole
+    expected[f"bytes={SPANS[1][0] + CHUNK // 2}-{SPANS[1][1]}"] += 1  # only the half it lacked
+    assert server.ranges() == expected
     assert read["ranged"]["rangeRequests"] == len(SPANS) + 2 and read["ranged"]["rangeRetries"] == 2
+    assert read["ranged"]["bytesFetched"] == len(BIG)
     assert server.waits == [1, 1]
     assert _spools(server.cache) == []
 
@@ -174,14 +179,102 @@ def test_a_range_that_fails_passingly_is_retried_alone(server):
     (["404"], "HTTP 404"),
 ])
 def test_a_range_that_cannot_be_read_fails_the_read_and_leaves_no_spool(server, faults, message):
-    server.faults = {2 * CHUNK: list(faults)}
+    first, last = SPANS[2]
+    server.faults = {last: list(faults)}
     with pytest.raises(osm.OpenSourceError) as caught:
         osm.read_whole_file(URL, osm._Http(opener=server), significant, size=len(BIG))
     assert caught.value.code == "mr_open_source_unavailable"
     assert message in str(caught.value)
-    # A 404 is an answer, not a passing failure: asked once.
-    assert server.ranges()[f"bytes={2 * CHUNK}-{3 * CHUNK - 1}"] == len(faults)
+    # A 404 is an answer, not a passing failure: asked once. Each drop was resumed further on.
+    asked = [int(ranged.removeprefix("bytes=").split("-")[0])
+             for _, ranged in server.requests if ranged and ranged.endswith(f"-{last}")]
+    assert len(asked) == len(faults) and asked[0] == first and asked == sorted(set(asked))
     assert _spools(server.cache) == []
+
+
+def test_sixteen_ranges_are_under_way_at_once_by_default(server, monkeypatch):
+    # 2026-11-29, Beijing to ftp.ebi.ac.uk direct: ~30 KB/s a connection, ~500 KB/s with sixteen.
+    monkeypatch.delenv("EVIMED_MR_OPEN_FETCH_WORKERS")
+    bigger = big_legacy_file(rows=24000)
+    server.files[URL] = bigger
+    assert math.ceil(len(bigger) / CHUNK) > osm._FETCH_WORKERS == 16
+    together = threading.Barrier(osm._FETCH_WORKERS, timeout=10)
+    lock, calls = threading.Lock(), [0]
+
+    def hold(ranged):
+        with lock:
+            calls[0] += 1
+            first_round = calls[0] <= together.parties
+        if first_round:
+            together.wait()  # breaks, failing the read, unless sixteen ranges are asked for together
+
+    server.hold = hold
+    kept, read = osm.read_whole_file(URL, osm._Http(opener=server), significant, size=len(bigger))
+    assert read["mode"] == "ranged" and read["ranged"]["workers"] == 16
+    assert read["sha256"] == hashlib.sha256(bigger).hexdigest() and len(kept) > 100
+
+
+def test_the_worker_setting_may_ask_for_fewer_connections_never_more(monkeypatch):
+    monkeypatch.delenv("EVIMED_MR_OPEN_FETCH_WORKERS", raising=False)
+    monkeypatch.delenv("EVIMED_MR_OPEN_FETCH_CHUNK_BYTES", raising=False)
+    assert (osm._fetch_workers(), osm._fetch_chunk_bytes()) == (16, 2 * 1024 * 1024)
+    for asked, used in (("4", 4), ("64", 16), ("0", 16), ("many", 16)):
+        monkeypatch.setenv("EVIMED_MR_OPEN_FETCH_WORKERS", asked)
+        assert osm._fetch_workers() == used, asked
+
+
+class _Trickle(http.server.BaseHTTPRequestHandler):
+    """A real socket that answers a range at EBI-from-Beijing pace: a piece, a pause, a piece."""
+
+    body = b""
+    pieces, pause = 5, 0.4
+
+    def do_GET(self):  # noqa: N802 (http.server's name)
+        ranged = self.headers.get("Range") or ""
+        if not ranged.startswith("bytes="):
+            self.send_error(400)  # only this test's range requests are answered
+            return
+        first, last = (int(value) for value in ranged.removeprefix("bytes=").split("-"))
+        data = self.body[first:last + 1]
+        self.send_response(206)
+        self.send_header("Content-Range", f"bytes {first}-{last}/{len(self.body)}")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        step = math.ceil(len(data) / self.pieces)
+        for offset in range(0, len(data), step):
+            self.wfile.write(data[offset:offset + step])
+            self.wfile.flush()
+            time.sleep(self.pause)
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_slow_range_is_read_to_its_end_not_cut_off_by_the_timeout(monkeypatch, tmp_path):
+    # The timeout bounds a silence on the connection, not the whole answer: a range that
+    # takes 2 s to arrive in 0.4 s pieces is read whole with a 1 s timeout, in one request.
+    monkeypatch.setenv("EVIMED_MR_OPEN_HTTP_TIMEOUT_SECONDS", "1")
+    _Trickle.body = BIG
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Trickle)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/slow.h.tsv.gz"
+        direct = urllib.request.build_opener(urllib.request.ProxyHandler({})).open  # no proxy from the shell
+        http_ = osm._Http(opener=direct)
+        tally, stop = osm._Tally(), threading.Event()
+        descriptor = os.open(tmp_path / "spool", os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            started = time.monotonic()
+            osm._fetch_span(http_, url, 0, CHUNK - 1, len(BIG), descriptor, stop, tally)
+            took = time.monotonic() - started
+            assert os.pread(descriptor, CHUNK, 0) == BIG[:CHUNK]
+        finally:
+            os.close(descriptor)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert took > 1.2 and (tally.requests, tally.retries, tally.bytes) == (1, 0, CHUNK)
 
 
 def test_a_file_whose_size_does_not_match_what_was_stated_is_refused(server):
@@ -289,7 +382,7 @@ def test_two_jobs_that_need_one_file_at_once_download_it_once(server, monkeypatc
     # Downloaded once: every range asked for once, by A; B read A's copy.
     assert server.ranges() == collections.Counter(f"bytes={a}-{b}" for a, b in SPANS)
     assert (read_a["ranged"]["spoolReused"], read_b["ranged"]["spoolReused"]) == (False, True)
-    assert read_b["ranged"]["bytesFetched"] == 0 and read_b["egress"] == {}
+    assert read_b["ranged"]["bytesFetched"] == 0
     # The last one out deleted the copy.
     assert _spools(server.cache) == []
 
@@ -322,23 +415,3 @@ def test_a_catalogue_study_is_read_by_ranges_end_to_end(server):
     assert pair.record["instrumentSelection"]["genomeWideSignificantVariants"] == len(
         {variant.snp for variant in _streamed()[0]})
     assert math.isclose(len(BIG) / CHUNK, len(SPANS), abs_tol=1)
-
-
-def test_parallel_failures_of_one_outage_count_once_toward_turning_the_node_off():
-    egress = osm._Egress(osm.EdgeProxy("203.0.113.7", 443, "Basic eA=="), state="configured")
-    blip = osm._ProxyFailure("edge_proxy_unreachable")
-    under_way = time.monotonic()
-    for _ in range(6):  # six range requests in flight meet one outage
-        egress.failed(blip, "ftp.ebi.ac.uk", under_way)
-    assert (egress.failure_count, egress.consecutive_failures, egress.off) == (6, 1, False)
-    egress.succeeded()
-    assert egress.consecutive_failures == 0
-    # Attempts begun after the last counted failure are new evidence, one each:
-    # with one request at a time this is the old count.
-    for _ in range(osm._PROXY_FAILURES_BEFORE_OFF):
-        egress.failed(blip, "ftp.ebi.ac.uk", time.monotonic())
-    assert egress.off and egress.consecutive_failures == osm._PROXY_FAILURES_BEFORE_OFF
-    # A refusal a retry cannot change turns it off at once, however it overlaps.
-    refused = osm._Egress(osm.EdgeProxy("203.0.113.7", 443, "Basic eA=="), state="configured")
-    refused.failed(osm._ProxyFailure("edge_proxy_refused", 407), "ftp.ebi.ac.uk", float("-inf"))
-    assert refused.off

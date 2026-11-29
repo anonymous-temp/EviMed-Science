@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Fetch benchmark files onto the production host through the deployment's edge proxy.
+"""Fetch benchmark files onto the production host, direct.
 
-Run on the host as root (it reads the proxy URL from the live .env and the proxy credentials file; neither is printed):
+Run on the host as root:
   sudo python3 /srv/evimed-science/shared/benchmarks/tools/host_fetch.py /srv/evimed-science/shared/benchmarks/fetch/<name>.json
 
 The list is JSON: [{"url", "bytes", "sha256" (or null), "dest" (absolute path under /srv/evimed-science/shared/benchmarks/data),
 "unzip": null | {"into": dir, "only_prefix": "CapsuleData-<uuid>/", "strip_prefix": true}}]. A file already present with the
-right size (and digest when given) is skipped, so a rerun resumes. Files over 16 MB are fetched as 8 ranged parts.
+right size (and digest when given) is skipped, so a rerun resumes. Files over 16 MB are fetched as 8 ranged parts in parallel: from
+Beijing a single stream to a foreign host runs at a few tens of KB/s, and throughput grows with the number of connections.
 """
 import concurrent.futures
 import hashlib
@@ -18,22 +19,13 @@ import sys
 import zipfile
 
 ROOT = pathlib.Path('/srv/evimed-science/shared/benchmarks/data')
-ENV = pathlib.Path('/srv/evimed-science/current/OpenScience/deploy/web/.env')
-CREDS = pathlib.Path('/srv/evimed-science/shared/secrets/edge-proxy.credentials')
 
 
-def proxy():
-    url = next(line.split('=', 1)[1].strip() for line in ENV.read_text().splitlines() if line.startswith('OPEN_SCIENCE_EDGE_PROXY_URL='))
-    return url, CREDS.read_text().strip()
-
-
-def curl(url, out, proxy_url, creds, byte_range=None):
-    # The proxy credentials go in on stdin as a curl config, never on the command line (visible in /proc/*/cmdline).
-    args = ['curl', '-sS', '-L', '--fail', '--retry', '5', '--retry-delay', '3', '--max-time', '1800', '-K', '-', '-o', str(out)]
+def curl(url, out, byte_range=None):
+    args = ['curl', '-sS', '-L', '--fail', '--retry', '5', '--retry-delay', '3', '--max-time', '1800', '-o', str(out)]
     if byte_range:
         args += ['-r', byte_range]
-    config = f'proxy = "{proxy_url}"\nproxy-user = "{creds}"\n'
-    subprocess.run(args + [url], check=True, input=config.encode(), stderr=subprocess.PIPE)
+    subprocess.run(args + [url], check=True, stderr=subprocess.PIPE)
 
 
 def sha256(path):
@@ -44,7 +36,7 @@ def sha256(path):
     return h.hexdigest()
 
 
-def fetch(entry, proxy_url, creds):
+def fetch(entry):
     dest = pathlib.Path(entry['dest'])
     if ROOT not in dest.parents:
         raise ValueError(f'destination outside {ROOT}: {dest}')
@@ -59,13 +51,13 @@ def fetch(entry, proxy_url, creds):
                 lo, hi = i * step, min(size, (i + 1) * step) - 1
                 parts.append((part, f'{lo}-{hi}', hi - lo + 1))
             with concurrent.futures.ThreadPoolExecutor(8) as pool:
-                list(pool.map(lambda p: p[0].exists() and p[0].stat().st_size == p[2] or curl(entry['url'], p[0], proxy_url, creds, p[1]), parts))
+                list(pool.map(lambda p: p[0].exists() and p[0].stat().st_size == p[2] or curl(entry['url'], p[0], p[1]), parts))
             with open(dest, 'wb') as out:
                 for part, _, _ in parts:
                     out.write(part.read_bytes())
                     part.unlink()
         else:
-            curl(entry['url'], dest, proxy_url, creds)
+            curl(entry['url'], dest)
         if entry.get('bytes') is not None and dest.stat().st_size != entry['bytes']:
             raise ValueError(f'size mismatch {dest}')
         if entry.get('sha256') and sha256(dest) != entry['sha256']:
@@ -99,10 +91,9 @@ def fetch(entry, proxy_url, creds):
 
 def main():
     entries = json.loads(pathlib.Path(sys.argv[1]).read_text())
-    proxy_url, creds = proxy()
     done, failed = 0, []
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        futures = {pool.submit(fetch, e, proxy_url, creds): e for e in entries}
+        futures = {pool.submit(fetch, e): e for e in entries}
         for future in concurrent.futures.as_completed(futures):
             try:
                 future.result()

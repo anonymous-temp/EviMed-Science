@@ -22,10 +22,14 @@ What the conversion does, and why:
   the probe list carried as if they were sources — they live in ``settings.EnrichmentEndpoints``.
 - **Loaded but off** (with a named ``disabled_reason``, so ``/v1/sources`` shows the whole plan
   honestly): anything this build cannot read. Batch 2 (2026-09-22) turns on: P0 sources on every
-  exit the build has (direct, api, relay, browser); P1 list pages whose selectors exist; the team's
-  EviMed API scans (``registry/extra-sources.json``); and every relay source the Tokyo node read
-  with the honest identity in the 2026-09-22 acceptance (``registry/research/``). A row the
-  adapter's own ``validate_config`` rejects stays off, with the adapter's reason.
+  exit the build has (direct, api, browser); P1 list pages whose selectors exist; and the team's
+  EviMed API scans (``registry/extra-sources.json``). A row the adapter's own ``validate_config``
+  rejects stays off, with the adapter's reason.
+- **Read only from abroad.** The probe registry's ``egress: relay`` is its 2026-09 finding that the
+  Beijing host could not read a source and a probe from outside mainland China could. No exit of
+  this build leaves mainland China (the overseas proxy was retired on 2026-11-29), so such a row
+  loads on ``direct`` and off (``probe_beijing_unreachable``) unless ``overrides.json`` names the
+  exit a Beijing re-probe read it through; an exit outside this build's vocabulary fails the build.
 - **URL templates, never dates.** 162 probe endpoints carried the check day. Journal queries read
   a rolling window (``{since}``), and so do openFDA, medRxiv, ClinicalTrials.gov, OpenAlex and
   ISRCTN. Crossref journal windows filter on ``from-created-date`` (first registration): the plan's
@@ -59,7 +63,9 @@ PROBE = ROOT / "registry" / "probe-sources.json"
 OVERRIDES = ROOT / "registry" / "overrides.json"
 OUTPUT = ROOT / "registry" / "sources.json"
 EXTRA = ROOT / "registry" / "extra-sources.json"
-RELAY_ACCEPTANCE = ROOT / "registry" / "research" / "probe-edge-honest-ua-2026-09-22.jsonl"
+# The probe registry's word for "read only from abroad" (module docstring), and what such a row loads as.
+PROBE_ABROAD_ONLY = "relay"
+BEIJING_UNREACHABLE = "probe_beijing_unreachable"
 
 NOT_LOADED_ACCESS = {"paid-api", "email-only", "login"}
 ENRICHMENT_TOOL_IDS = {"pubmed-eutils-esummary", "europepmc-doi-abstract-enrich", "unpaywall-oa-status"}
@@ -477,7 +483,7 @@ def derive(row: dict) -> dict:
         "lane": lane,
         "source_type": stype,
         "access": access,
-        "egress": row["egress"],
+        "egress": "direct" if row["egress"] == PROBE_ABROAD_ONLY else row["egress"],
         "authority": authority,
         "safety_feed": safety,
         "owner_entity": owner_entity(row),
@@ -507,22 +513,10 @@ def apply_override(entry: dict, override: dict) -> dict:
 LIST_ACCESSES = ("html-list", "browser-list")
 
 
-def relay_accepted(path: Path) -> set[str]:
-    """Source ids the Tokyo node read with the honest identity on 2026-09-22 (plan 10.2.5 acceptance)."""
-    accepted = set()
-    if path.exists():
-        for line in path.read_text(encoding="utf-8").splitlines():
-            if line.strip():
-                row = json.loads(line)
-                if row.get("verdict") in ("feed-ok", "api-ok", "page-ok"):
-                    accepted.add(row["id"])
-    return accepted
-
-
-def decide_enabled(entry: dict, accepted_relay: set[str]) -> tuple[bool, str | None]:
+def decide_enabled(entry: dict, abroad_only: bool = False) -> tuple[bool, str | None]:
     """Batch 2 (plan 14.6): P0 sources on every exit this build has; the list pages (html-list,
-    browser-list) of tiers P0/P1 once their selectors exist; the team's EviMed API scans; and every
-    relay source the Tokyo node read on 2026-09-22 with the honest identity."""
+    browser-list) of tiers P0/P1 once their selectors exist; the team's EviMed API scans. A source the
+    probes read only from abroad is off (module docstring)."""
     egress, access, tier = entry["egress"], entry["access"], entry["launch_tier"]
     if egress not in IMPLEMENTED_EGRESSES:
         return False, f"egress_{egress}_not_in_this_build"
@@ -530,10 +524,8 @@ def decide_enabled(entry: dict, accepted_relay: set[str]) -> tuple[bool, str | N
         return False, f"access_{access}_not_in_this_build"
     if access in LIST_ACCESSES and not list_configured(entry["config"]):
         return False, "selectors_missing"
-    if egress == "relay":
-        if entry["id"] not in accepted_relay:
-            return False, "relay_not_accepted"
-        return True, None
+    if abroad_only:
+        return False, BEIJING_UNREACHABLE
     if tier == "P0":
         return True, None
     if tier == "P1" and (access in LIST_ACCESSES or access == "evimed-api"):
@@ -554,10 +546,8 @@ def adapter_problems(entry: dict) -> list[str]:
     return list(validate_config(source))
 
 
-def build(probe_rows: list[dict], overrides: dict, extra_rows: list[dict] | None = None,
-          accepted_relay: set[str] | None = None) -> dict:
+def build(probe_rows: list[dict], overrides: dict, extra_rows: list[dict] | None = None) -> dict:
     sources = []
-    accepted_relay = accepted_relay or set()
     skipped = {"egress_none": 0, "access_not_loaded": 0, "enrichment_endpoint": 0}
     for row in probe_rows:
         if row["id"] in ENRICHMENT_TOOL_IDS:
@@ -569,10 +559,10 @@ def build(probe_rows: list[dict], overrides: dict, extra_rows: list[dict] | None
         if row["access"] in NOT_LOADED_ACCESS:
             skipped["access_not_loaded"] += 1
             continue
-        sources.append(finish(derive(row), overrides.get(row["id"]), accepted_relay))
+        sources.append(finish(derive(row), overrides.get(row["id"]), abroad_only=row["egress"] == PROBE_ABROAD_ONLY))
     for row in extra_rows or []:
         entry = {key: row.get(key) for key in FIELD_ORDER if key not in ("enabled", "disabled_reason")}
-        sources.append(finish(entry, overrides.get(row["id"]), accepted_relay))
+        sources.append(finish(entry, overrides.get(row["id"])))
     known = {r["id"] for r in probe_rows} | {r["id"] for r in extra_rows or []}
     unknown = sorted(set(overrides) - known - {"_about"})
     if unknown:
@@ -580,13 +570,15 @@ def build(probe_rows: list[dict], overrides: dict, extra_rows: list[dict] | None
     return {"registry_version": 1, "skipped": skipped, "sources": sources}
 
 
-def finish(entry: dict, override: dict | None, accepted_relay: set[str]) -> dict:
+def finish(entry: dict, override: dict | None, *, abroad_only: bool = False) -> dict:
     if override:
         entry = apply_override(entry, override)
+        # An override that names the exit is a re-probe's finding: it replaces the probe registry's.
+        abroad_only = abroad_only and "egress" not in override
     if override and "enabled" in override:
         entry["disabled_reason"] = None if entry["enabled"] else (override.get("disabled_reason") or "operator")
     else:
-        entry["enabled"], entry["disabled_reason"] = decide_enabled(entry, accepted_relay)
+        entry["enabled"], entry["disabled_reason"] = decide_enabled(entry, abroad_only)
         if entry["enabled"]:
             problems = adapter_problems(entry)
             if problems:
@@ -622,7 +614,7 @@ def main(argv: list[str]) -> int:
     probe_rows = json.loads(args.probe.read_text(encoding="utf-8"))
     overrides = json.loads(args.overrides.read_text(encoding="utf-8")) if args.overrides.exists() else {}
     extra_rows = json.loads(EXTRA.read_text(encoding="utf-8"))["sources"] if EXTRA.exists() else []
-    registry = build(probe_rows, overrides, extra_rows, relay_accepted(RELAY_ACCEPTANCE))
+    registry = build(probe_rows, overrides, extra_rows)
     registry["probe_sha256"] = hashlib.sha256(args.probe.read_bytes()).hexdigest()
     problems = validate(registry)
     if problems:

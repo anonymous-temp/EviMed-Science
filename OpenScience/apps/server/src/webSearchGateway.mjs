@@ -16,13 +16,10 @@
 // The runtime never names the search host, exactly as it never names a
 // bibliographic host: it posts a query and the server builds the request.
 //
-// Two sources since 2026-09-22, when this host's SearXNG answered 1 of 20
-// medical queries (Quark suspended by CAPTCHA, the rest unreachable from
-// Beijing) and the same SearXNG on the Tokyo node answered 20 of 20 through
-// Bing and Google: the node's SearXNG, reached through the edge proxy
-// (edgeProxy.mjs), with this host's as the fallback; and Qwen's own web search
-// on Bailian, asked in parallel, which reaches the Chinese web — 公众号 articles
-// and this year's news — that no SearXNG engine reaches from either place.
+// Beside this host's SearXNG — which answered 1 of 20 medical queries on
+// 2026-09-22 (Quark suspended by CAPTCHA, the rest unreachable from Beijing) —
+// Qwen's own web search on Bailian is asked in parallel; it reaches the Chinese
+// web, 公众号 articles and this year's news, that no SearXNG engine reaches.
 //
 // The Bailian half is a paid model call, and it is metered like one (purpose
 // `web-search`, 2026-09-28): until then its spend reached no ledger.
@@ -34,7 +31,6 @@
 // same way, and a query over its 128-character limit is not sent to it.
 import { setTimeout as delay } from "node:timers/promises";
 import { isPeak, priceUsage } from "@evimed/domain";
-import { edgeFetch, edgeStats } from "./edgeProxy.mjs";
 import { DEEPSEEK_SEARCH_MAX_QUERY, DeepSeekToolError, createDeepSeekTools } from "./deepseekTools.mjs";
 import { GatewaySpendRefusal, reserveGatewaySpend } from "./gatewaySpend.mjs";
 import { closeUnsettledReservation } from "./usageLedger.mjs";
@@ -152,7 +148,7 @@ function validatedRequest(body) {
   return { query, limit: limitValue, categories, language, timeRange };
 }
 
-/** @param {string} value @returns {URL} A SearXNG endpoint: this host's, or the node's as the node sees it. */
+/** @param {string} value @returns {URL} This host's SearXNG endpoint. */
 function searchEndpoint(value) {
   const raw = String(value ?? "").trim();
   if (!raw) {
@@ -422,9 +418,9 @@ async function meteredBailianSearch({ config, request, fetcher, signal, usageLed
 
 /**
  * Whether this deployment's gateway has any engine to ask: a SearXNG of its
- * own, the node's, Bailian with a DashScope key, or DeepSeek with a DeepSeek
- * key. What decides whether a runtime is offered `web_search` at all
- * (runtimeManager): until 2026-10-17 that was a SearXNG URL alone, so a
+ * own, Bailian with a DashScope key, or DeepSeek with a DeepSeek key. What
+ * decides whether a runtime is offered `web_search` at all (runtimeManager):
+ * until 2026-10-17 that was a SearXNG URL alone, so a
  * deployment whose only engines were the paid ones had a gateway that would
  * answer and a runtime told search was not configured.
  * @param {any} config
@@ -432,7 +428,6 @@ async function meteredBailianSearch({ config, request, fetcher, signal, usageLed
 export function webSearchHasEngine(config) {
   const set = (/** @type {unknown} */ value) => Boolean(String(value ?? "").trim());
   return set(config.webSearchUrl)
-    || (set(config.webSearchEdgeUrl) && set(config.edgeProxyUrl))
     || (config.webSearchBailianEnabled === true && set(config.dashscopeApiKey))
     || (config.webSearchDeepseekEnabled !== false && set(config.deepseekApiKey));
 }
@@ -473,14 +468,13 @@ function deepseekSearchError(error) {
  * way the door does and holds the gateway's own deadline. Both answer the door's `{ data, warnings }` or throw its named
  * errors.
  * @param {any} config
- * @param {{ fetchImpl?: typeof fetch, edge?: ReturnType<typeof import("./edgeProxy.mjs").edgeProxyFromConfig>, edgeFetchImpl?: typeof fetch | null, usageLedger?: any, attributeRun?: ((input: { userId: string, projectId: string, sessionId: string | null }) => Promise<string | null>) | null, deepseekTools?: ReturnType<typeof createDeepSeekTools> | null }} [options]
+ * @param {{ fetchImpl?: typeof fetch, usageLedger?: any, attributeRun?: ((input: { userId: string, projectId: string, sessionId: string | null }) => Promise<string | null>) | null, deepseekTools?: ReturnType<typeof createDeepSeekTools> | null }} [options]
  *   `usageLedger` / `attributeRun`: what the paid engines' calls are booked in
  *   and which run they are charged to, as for the model gateway.
  *   `deepseekTools`: the process's one DeepSeek tools client (its pacer is the
  *   account's rate); without one, a client of this handler's own is made.
  */
-export function createWebSearch(config, { fetchImpl = fetch, edge = null, edgeFetchImpl = null, usageLedger = null, attributeRun = null, deepseekTools = null } = {}) {
-  const throughEdge = edgeFetchImpl ?? ((url, init) => edgeFetch(/** @type {any} */ (edge), /** @type {URL} */ (url), /** @type {any} */ (init)));
+export function createWebSearch(config, { fetchImpl = fetch, usageLedger = null, attributeRun = null, deepseekTools = null } = {}) {
   const deepseek = deepseekTools ?? createDeepSeekTools(config, { fetchImpl, usageLedger, attributeRun });
   /**
    * @param {{ query: string, limit: number, categories: string[], language: string | null, timeRange: string | null }} request
@@ -488,10 +482,9 @@ export function createWebSearch(config, { fetchImpl = fetch, edge = null, edgeFe
    */
   async function run(request, caller, controller) {
     const localUrl = String(config.webSearchUrl ?? "").trim();
-    const edgeUrl = edge ? String(config.webSearchEdgeUrl ?? "").trim() : "";
     const bailianOn = config.webSearchBailianEnabled === true && Boolean(String(config.dashscopeApiKey ?? "").trim());
     const deepseekOn = deepseek.searchEnabled;
-    if (!localUrl && !edgeUrl && !bailianOn && !deepseekOn) {
+    if (!localUrl && !bailianOn && !deepseekOn) {
       throw gatewayError(
         503,
         "web_search_unconfigured",
@@ -500,22 +493,10 @@ export function createWebSearch(config, { fetchImpl = fetch, edge = null, edgeFe
     }
     // DeepSeek refuses a query over 128 characters (400); the other engines are still asked it.
     const deepseekAsked = deepseekOn && request.query.length <= DEEPSEEK_SEARCH_MAX_QUERY;
-    if (!localUrl && !edgeUrl && !bailianOn && !deepseekAsked) {
+    if (!localUrl && !bailianOn && !deepseekAsked) {
       throw gatewayError(400, "web_search_query_invalid", `This deployment's search engine takes a query of at most ${DEEPSEEK_SEARCH_MAX_QUERY} characters; shorten it.`);
     }
-    const searx = localUrl || edgeUrl ? (async () => {
-      if (edgeUrl) {
-        edgeStats.requests += 1;
-        try {
-          return await searxngSearch(searchEndpoint(edgeUrl), request, throughEdge, controller.signal);
-        } catch (error) {
-          edgeStats.failures += 1;
-          if (!localUrl || controller.signal.reason?.name === "TimeoutError") throw error;
-          edgeStats.directFallbacks += 1;
-        }
-      }
-      return searxngSearch(searchEndpoint(localUrl), request, fetchImpl, controller.signal);
-    })() : Promise.resolve(null);
+    const searx = localUrl ? searxngSearch(searchEndpoint(localUrl), request, fetchImpl, controller.signal) : Promise.resolve(null);
     const bailian = bailianOn
       ? meteredBailianSearch({ config, request, fetcher: fetchImpl, signal: controller.signal, usageLedger, caller, attributeRun })
       : Promise.resolve(null);

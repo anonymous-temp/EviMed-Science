@@ -1,7 +1,8 @@
 """The c5-sources batch (2026-10-26): 71 verified rows switched on, one dead channel retired, two walled newsrooms kept off with
-their reason. The rows are in ``registry/extra-sources.json``, each switched on by an ``overrides.json`` ``enabled`` that says why,
-and each recorded in ``registry/research/source-expansion-2026-10-26.json`` (what was read, once under a browser identity and
-once under the honest one, from a development box outside mainland China)."""
+their reason; seven of the rows were on the overseas relay exit and went off with it on 2026-11-29. The rows are in
+``registry/extra-sources.json``, each switched on by an ``overrides.json`` ``enabled`` that says why, and each recorded in
+``registry/research/source-expansion-2026-10-26.json`` (what was read, once under a browser identity and once under the
+honest one, from a development box outside mainland China)."""
 
 from __future__ import annotations
 
@@ -18,14 +19,16 @@ REGISTRY = ROOT / "registry"
 WHY = "_why_enabled_20261026"
 AT = date(2026, 10, 26)
 # The Beijing probe of 2026-10-26 (python -m knowledge_plugin.probe inside the production plugin container), the row's own exit
-# first: 56 read directly, these through another exit, and two on none.
-BEIJING_EXIT = {
-    **{sid: "relay" for sid in ("pl-urpl-aktualnosci", "pl-urpl-komunikaty-produkty-lecznicze", "sk-sukl-aktuality",
-                                "uni-nyu-langone-research", "uni-imperial-medicine-news", "medcity-news", "drug-discovery-trends")},
-    **{sid: "browser" for sid in ("uni-washu-medicine-news", "uni-cambridge-clinical-medicine-news", "uni-weill-cornell-news",
-                                  "uni-unc-health-news", "uni-njmu-research", "pharmaceutical-business-review")},
-}
+# first: 56 read directly, these through the headless browser, two on none, and seven only through the overseas relay exit —
+# off since that exit was retired; the Beijing re-probe of 2026-11-29 read none of them on the direct or the browser exit.
+BEIJING_EXIT = {sid: "browser" for sid in ("uni-washu-medicine-news", "uni-cambridge-clinical-medicine-news", "uni-weill-cornell-news",
+                                           "uni-unc-health-news", "uni-njmu-research", "pharmaceutical-business-review")}
 BEIJING_OFF = {"uni-vumc-news", "uni-gzhmu-research"}
+OFF_SINCE_20261129 = {
+    **{sid: "probe_beijing_unreachable" for sid in ("pl-urpl-aktualnosci", "pl-urpl-komunikaty-produkty-lecznicze",
+                                                    "sk-sukl-aktuality", "uni-nyu-langone-research", "uni-imperial-medicine-news")},
+    **{sid: "probe_beijing_refused" for sid in ("medcity-news", "drug-discovery-trends")},
+}
 
 
 def read(name):
@@ -65,9 +68,13 @@ def test_every_row_of_the_batch_is_on_with_its_reason_and_was_read_by_the_rule_i
             # the Beijing probe of 2026-10-26 read it on no exit: off, with the reason, never counted as reachable
             assert row["enabled"] is False and row["disabled_reason"] == "probe_beijing_unreachable" and overrides[sid]["_why_off_20261026"], sid
             continue
+        if sid in OFF_SINCE_20261129:
+            assert (row["enabled"], row["egress"], row["disabled_reason"]) == (False, "direct", OFF_SINCE_20261129[sid]), sid
+            assert overrides[sid]["_why_disabled_20261129"].startswith("Beijing re-probe 2026-11-29"), sid
+            continue
         assert row["enabled"] is True and row["disabled_reason"] is None, sid
         assert overrides[sid]["enabled"] is True and "robots.txt allows it" in overrides[sid][WHY], sid
-        # the exit is the one the Beijing probe read it through: direct, else the Tokyo node, else the headless browser
+        # the exit is the one the Beijing probe read it through: direct, else the headless browser
         assert row["egress"] == BEIJING_EXIT.get(sid, "direct"), sid
         assert row["egress"] == "direct" or overrides[sid]["_why_egress_20261026"].startswith("Beijing probe 2026-10-26"), sid
         assert row["launch_tier"] == "P2" and row["access"] in ("html-list", "rss"), sid

@@ -345,7 +345,6 @@ import { DocumentParserClient } from "./documentParserClient.mjs";
 import { createLocalDocumentReader } from "./documentLocalReader.mjs";
 import { createConfiguredWebRenderer } from "./webRender.mjs";
 import { createWebReader, webReadMetricFamilies, webReadTransportFor, webReadUserAgent } from "./webRead.mjs";
-import { edgeFetch, edgeMetricFamilies, edgeProxyFromConfig, fetchWithEdge } from "./edgeProxy.mjs";
 import { pagesReadFromSessions } from "./webReadPages.mjs";
 import { createSourceChanges, sourceChangeMetricFamilies } from "./sourceChanges.mjs";
 import { createSourceUpdateLookup, sourceUpdateMetricFamilies } from "./sourceUpdates.mjs";
@@ -1135,7 +1134,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       ? new ConnectorCredentialStore({
         database: productDatabase, secret: config.modelGatewaySigningSecret, config,
         // One cheap question to the source when a credential is saved, over the
-        // same egress the gateway uses (the Tokyo node included). Resolved when
+        // same egress the gateway uses. Resolved when
         // a save happens, by which time `gatewayFetch` below exists.
         check: (connector, value) => checkConnectorCredential(connector, value, { fetchImpl: gatewayFetch }),
       })
@@ -2883,15 +2882,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // 「虚拟临床研究」: one call, seven packages (vcrComposition.mjs). Null when the
   // module is off or this deployment has no product database — the schema is
   // the module, and a half-running module is worse than an absent one.
-  const vcrEdge = String(process.env.OPEN_SCIENCE_GATEWAY_FIXTURES ?? "").trim() || String(process.env.OPEN_SCIENCE_GATEWAY_RECORD ?? "").trim()
-    ? null : (overrides.edgeProxy ?? edgeProxyFromConfig(config));
   const vcr = composeVcr({
     config, productDatabase, projectStore: store,
     audit: (event, status, details) => securityAudit(config, event, status, details),
     report: (code) => process.stderr.write(`vcr: ${code}\n`),
-    // The registries' hosts the Tokyo node is configured for leave through it (EU CTIS, 2026-11-14), the rest direct as before; never in the
-    // evaluation corpus's replay or record modes.
-    fetchImpl: overrides.vcrFetch ?? (vcrEdge ? fetchWithEdge(vcrEdge, globalThis.fetch) : globalThis.fetch),
+    fetchImpl: overrides.vcrFetch ?? globalThis.fetch,
     // A researcher's own EviMed evidence key, where the deployment holds none:
     // the ChiCTR listing is theirs to enable (2026-10-04).
     connectorCredentials,
@@ -5669,27 +5664,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // answers, so the gateway's fetch is replaceable by a fixture reader. Neither
   // knob is set in production, and setting the replay one makes a miss a named
   // failure rather than a live request.
-  // The Tokyo node (edgeProxy.mjs), for what this host is refused. Never in the
-  // evaluation corpus's replay or record modes: there every upstream answer
-  // comes from the fixture set, and a live detour would make an arm partly live.
-  const gatewayReplaying = Boolean(String(process.env.OPEN_SCIENCE_GATEWAY_FIXTURES ?? "").trim() || String(process.env.OPEN_SCIENCE_GATEWAY_RECORD ?? "").trim());
-  const edgeProxy = gatewayReplaying ? null : (overrides.edgeProxy ?? edgeProxyFromConfig(config));
-  const directGatewayFetch = resolveGatewayFetch(process.env, overrides.publicSourceFetch ?? globalThis.fetch);
-  // Only the hosts the node is configured for leave through it; the rest go
-  // direct exactly as before.
-  const gatewayFetch = edgeProxy ? fetchWithEdge(edgeProxy, directGatewayFetch) : directGatewayFetch;
+  const gatewayFetch = resolveGatewayFetch(process.env, overrides.publicSourceFetch ?? globalThis.fetch);
   // Web reading (plan §3.5): the gateway's web-read mode, a browser behind it
   // for pages drawn in script (webRender.mjs picks the deployment's own or
   // AgentBay's), the parser for PDFs.
   // One transport for every page and document the gateway reads off an
   // arbitrary public host: pinned to checked addresses (webReadNetwork.mjs),
-  // with the Tokyo node behind it where configured, and the fixture reader in
-  // the evaluation corpus's modes.
-  const webTransport = overrides.webReadTransport ?? webReadTransportFor(process.env, gatewayFetch, {
-    edge: edgeProxy,
-    directTimeoutMs: config.webReadDirectTimeoutMs,
-    edgeFallback: config.webReadEdgeFallback !== false,
-  });
+  // and the fixture reader in the evaluation corpus's modes.
+  const webTransport = overrides.webReadTransport ?? webReadTransportFor(process.env, gatewayFetch);
   if (skillLibraryService) {
     const repositoryImport = new PersonalSkillRepositoryImport({ transport: webTransport, skills: skillLibraryService });
     skillLibraryService.repositoryPreview = (user, body) => repositoryImport.preview(user, body);
@@ -5708,9 +5690,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   });
   const publicSourceGatewayHandler = createPublicSourceGatewayHandler(config, runtimeManager, {
     fetchImpl: gatewayFetch,
-    // The other address for a download a file server refused (publicSourceGateway.mjs `denial`): the node, whatever hosts
-    // it is routed for by default.
-    fallbackFetch: edgeProxy ? /** @type {typeof fetch} */ ((input, init) => edgeFetch(edgeProxy, /** @type {any} */ (input), /** @type {any} */ (init))) : null,
     // An open-access PDF sits on whichever publisher Unpaywall names, so it
     // is fetched like a web page: over the pinned transport.
     pdfTransport: webTransport,
@@ -5748,7 +5727,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const connectorCredentialGatewayHandler = createConnectorCredentialGatewayHandler({ runtimeManager, store: connectorCredentials });
   const webSearchService = createWebSearch(config, {
     fetchImpl: overrides.webSearchFetch ?? globalThis.fetch,
-    edge: edgeProxy,
     // Bailian's search is a paid Qwen call, booked like the kernel's.
     usageLedger,
     attributeRun,
@@ -7174,7 +7152,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           deepseekTools,
           sourceUpdates,
           sourceChanges,
-          edgeProxy,
           frontier,
           review,
           geo,
@@ -10546,7 +10523,7 @@ function addHistogramMetric(lines, name, help, series) {
   }
 }
 
-async function operatorMetricsText({ webVitals = null, judgeService = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, edgeProxy = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
+async function operatorMetricsText({ webVitals = null, judgeService = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
   const readiness = await readinessStatus(config, store, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, memoryIndexProvider, frontier, review, geo, vcr, credits, judgeService, capsuleService, openViking, researchDb);
   const memory = process.memoryUsage();
   const cpu = process.resourceUsage();
@@ -10723,7 +10700,6 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, open
   for (const family of alertReceiver?.metricFamilies() ?? []) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of sourceUpdateMetricFamilies(sourceUpdates?.stats())) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of sourceChangeMetricFamilies(sourceChanges?.stats())) addMetric(lines, family.name, family.help, family.type, family.series);
-  for (const family of edgeMetricFamilies(edgeProxy)) addMetric(lines, family.name, family.help, family.type, family.series);
   addMetric(lines, "open_science_task_total", "Known task records in the current process.", "gauge", {
     value: taskStats.total,
   });

@@ -28,7 +28,7 @@ function snapshot(detail) {
   };
 }
 
-const HEALTH = { egress: { direct: "ok", relay: "ok" }, backlog: { due_sources: 1, pending_texts: 254, oldest_due_s: 30 },
+const HEALTH = { egress: { direct: "ok", browser: "ok" }, backlog: { due_sources: 1, pending_texts: 254, oldest_due_s: 30 },
   lastOkFetchAt: "2026-09-28T03:00:00Z", lastNewEntryAt: "2026-09-28T02:00:00Z", rateLimited: { max: 0, host: null },
   hostBudget: { "api.crossref.org": { used: 100, cap: 3000 } } };
 
@@ -71,7 +71,7 @@ test("D-12: no alert guards the plugin's model calls while the plugin has no mod
   assert.doesNotMatch(gauge?.help ?? "", /self-heal proposals/);
 });
 
-test("D-14: the exit-outage alert covers every exit that serves sources and can go down unseen: the relay, the browser and the EviMed API", async () => {
+test("D-14: the exit-outage alert covers every exit that serves sources and can go down unseen: the browser and the EviMed API", async () => {
   // An unavailable exit is a neutral outcome in the plugin (it reschedules the poll without a failure), so no source turns
   // unhealthy when Chromium is down: 23 browser sources and two safety feeds went silent under every health state `healthy`.
   const rules = JSON.parse(await readFile(path.join(repoRoot, "deploy/web/monitoring/open-science.rules.json"), "utf8"));
@@ -86,10 +86,10 @@ test("D-14: the exit-outage alert covers every exit that serves sources and can 
   assert.ok(matcher, "the rule selects by exit");
   const selects = (/** @type {string} */ exit) => (matcher[1] === "=" ? matcher[2] === exit : new RegExp(`^(?:${matcher[2]})$`).test(exit));
   assert.match(String(rule.expr), /state="down"\} == 1$/);
-  const view = snapshot({ ...HEALTH, egress: { direct: "ok", api: "ok", relay: "down", browser: "down", bridge: "unconfigured", "evimed-api": "down" } });
+  const view = snapshot({ ...HEALTH, egress: { direct: "ok", api: "ok", browser: "down", bridge: "unconfigured", "evimed-api": "down" } });
   const down = family(frontierMetricFamilies(true, view), "open_science_frontier_plugin_egress_state").series
     .filter((/** @type {any} */ row) => row.labels.state === "down" && row.value === 1).map((/** @type {any} */ row) => row.labels.egress).sort();
-  assert.deepEqual(down, ["browser", "evimed-api", "relay"]);
+  assert.deepEqual(down, ["browser", "evimed-api"]);
   for (const exit of down) assert.ok(selects(exit), `${exit} is covered`);
   for (const exit of ["direct", "api", "bridge"]) assert.ok(!selects(exit), `${exit} is not this rule's`);
   // The alert names its exit, in the rule and in the operator's inbox.
@@ -98,7 +98,7 @@ test("D-14: the exit-outage alert covers every exit that serves sources and can 
   assert.match(alertNoticeText({ alertname: rule.alert, summary: "", description: "", labels: { egress: "browser" } }).sentence, /经 browser 出口/);
   const runbook = await readFile(path.join(repoRoot, "docs/WEB_OPERATIONS_RUNBOOK.md"), "utf8");
   assert.ok(runbook.includes(`\`${rule.alert}\``), "the runbook has a row for it");
-  for (const exit of ["relay", "browser", "evimed-api"]) assert.match(runbook.slice(runbook.indexOf(`\`${rule.alert}\``)).split("\n")[0], new RegExp(`\`${exit}\``), `the row names the ${exit} exit`);
+  for (const exit of ["browser", "evimed-api"]) assert.match(runbook.slice(runbook.indexOf(`\`${rule.alert}\``)).split("\n")[0], new RegExp(`\`${exit}\``), `the row names the ${exit} exit`);
 });
 
 test("D-10: each capped host's use and cap are gauges, a plugin that does not report them has none, and one alert reads their ratio", async () => {

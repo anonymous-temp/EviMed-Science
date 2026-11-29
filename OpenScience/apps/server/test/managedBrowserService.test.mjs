@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import {createManagedBrowserService} from '../src/managedBrowserService.mjs';
 const scope={userId:'alice',projectId:'project',authSessionHash:'a'.repeat(43),frameId:'f'.repeat(32)};
 const request={sessionId:'native-session',tabId:'tab-one',viewport:{width:900,height:600}};
-const config={managedBrowserEnabled:true,managedBrowserCdpUrl:'http://fixture-browser:9222',edgeProxyUrl:'https://93.184.216.34',edgeProxyCredentials:'controlled:fixture'};
+const config={managedBrowserEnabled:true,managedBrowserCdpUrl:'http://fixture-browser:9222'};
 const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return{promise,resolve,reject};};
 function fixture(options={}){
  const contexts=[],proxyOptions=[],egresses=[];let clock=1000;
@@ -93,8 +93,8 @@ test('closed records reject getters/extra authority, enforce hard lifetime, and 
  for(let index=1;index<=14;index++){f.setClock(1000+index*240000);await f.service.command(scope,{...base,sequence:index+1,command:{type:'key',key:'Tab'}});}
  f.setClock(3601001);await f.service.sweep();assert.equal(f.contexts[0].closed,true);await f.service.close();
 });
-test('managed mode never becomes enabled without both deployed CDP and HTTPS Tokyo credentials',async()=>{
- for(const value of [{...config,managedBrowserEnabled:false},{...config,managedBrowserCdpUrl:''},{...config,edgeProxyCredentials:''},{...config,edgeProxyUrl:'http://93.184.216.34'}]){const service=createManagedBrowserService(value);assert.equal(service.enabled,false);await assert.rejects(service.open(scope,request),{code:'managed_browser_unavailable'});await service.close();}
+test('managed mode never becomes enabled without its switch and a deployed CDP endpoint',async()=>{
+ for(const value of [{...config,managedBrowserEnabled:false},{...config,managedBrowserCdpUrl:''}]){const service=createManagedBrowserService(value);assert.equal(service.enabled,false);await assert.rejects(service.open(scope,request),{code:'managed_browser_unavailable'});await service.close();}
 });
 
 test('a pending screenshot reports its observed sequence, never an action reserved behind it',async()=>{

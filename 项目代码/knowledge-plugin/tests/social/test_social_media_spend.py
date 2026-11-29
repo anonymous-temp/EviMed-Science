@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_plugin.social.media import MAX_BYTES, MediaRefused, MediaStore, media_egress, reencode
+from knowledge_plugin.social.media import MAX_BYTES, MediaRefused, MediaStore, reencode
 from knowledge_plugin.social.spend import (DAJIALA, SOCIAL_CRAWL, SOCIALDATA, Cap, ProviderLedger, SpendCapReached,
                                            day_window)
 
@@ -42,24 +42,17 @@ def test_reencode_strips_metadata_and_bounds_the_size():
     assert len(data) <= MAX_BYTES and max(width, height) <= 2048 and kind == "image/jpeg"
 
 
-def test_x_images_take_the_relay_when_there_is_one():
-    assert media_egress("https://pbs.twimg.com/media/a.jpg", True) == "relay"
-    assert media_egress("https://pbs.twimg.com/media/a.jpg", False) == "direct"
-    assert media_egress("https://mmbiz.qpic.cn/x.jpg", True) == "direct"
-
-
 @pytest.mark.db
 async def test_store_reuses_by_address_serves_by_id_and_evicts_least_recently_served(social_settings, pool):
     from dataclasses import replace
 
     image = png_bytes((80, 60))
-    fetcher = FakeFetcher({("GET", "https://pbs.twimg.com/"): lambda spec: (200, image, {"content-type": "image/png"})},
-                          relay=True)
+    fetcher = FakeFetcher({("GET", "https://pbs.twimg.com/"): lambda spec: (200, image, {"content-type": "image/png"})})
     clock = [NOW]
     store = MediaStore(social_settings, pool, fetcher=fetcher, clock=lambda: clock[0])
     first = await store.ensure("https://pbs.twimg.com/media/one.jpg", alt="a chart")
     assert first["kind"] == "image" and first["alt"] == "a chart" and first["original_url"].endswith("one.jpg")
-    assert fetcher.calls[0]["egress"] == "relay" and fetcher.calls[0]["source_id"] == "media"
+    assert fetcher.calls[0]["egress"] == "direct" and fetcher.calls[0]["source_id"] == "media"
     again = await store.ensure("https://pbs.twimg.com/media/one.jpg")
     assert again["id"] == first["id"] and len(fetcher.calls) == 1, "a stored address is not fetched again"
     content, content_type = await store.read(first["id"])
