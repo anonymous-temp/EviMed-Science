@@ -9291,7 +9291,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     const ledger = await agentRuns.list(project);
     const replay = ledger.find((run) => run.dispatchId === round.dispatchId);
     if (replay) return replay;
-    if (credits) await credits.service.assertBalanceForStart(project.userId, answerAgent?.id ?? null, { unattended: !round.attended });
+    // A round the platform sends asks for its P90; the person's own question or note, for a P50 like any turn they type.
+    if (credits) await credits.service.assertBalanceForStart(project.userId, answerAgent?.id ?? null, round.attended ? {} : { unattended: true });
     if (!(await researchSessions.get(project, round.sessionId))) await researchSessions.put(project, round.sessionId, { mode: "open-domain" });
     if (round.attended) readDispatchedTurn(project, { sessionId: round.sessionId, dispatchId: round.dispatchId, text: round.text });
     const dispatch = () => agentRuns.dispatch(project, {
@@ -9332,6 +9333,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         recordPromptActor: (/** @type {any} */ request) => recordExtensionPromptActor(user, project, request),
         // Wrapped as every correction is, so a compaction keeps it and memory reads it as the researcher's own words.
         text: `<evimed-correction>${text}</evimed-correction>`, runId: run.id, requestId, mode: "steer", strictContext: true,
+        // As the correction route says it: a round the platform sent stays a turn nobody attends; the person's own round does not.
+        unattended: run.automated === true,
       });
     },
     cancelRound: async (project, run) => {
