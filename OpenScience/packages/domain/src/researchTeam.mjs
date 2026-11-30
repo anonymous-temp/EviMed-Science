@@ -269,7 +269,15 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
   const data = list.filter((entry) => entry.kind === 'data')
   const runs = list.filter((entry) => entry.kind === 'run')
   const checks = list.filter((entry) => entry.kind === 'check')
-  const deliverables = list.filter((entry) => entry.kind === 'deliverable')
+  // A deliverable recorded again as it is revised is one deliverable: its latest entry, with how many versions it went through.
+  /** @type {Map<string, any>} */
+  const deliverableByPath = new Map()
+  for (const entry of list) {
+    if (entry.kind !== 'deliverable') continue
+    const key = entry.path ?? entry.id
+    deliverableByPath.set(key, { ...entry, versions: Number(deliverableByPath.get(key)?.versions ?? 0) + 1 })
+  }
+  const deliverables = [...deliverableByPath.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
   const reviews = list.filter((entry) => entry.kind === 'review')
   const close = [...list].reverse().find((entry) => entry.kind === 'close') ?? null
   /** @type {Map<string, any>} */
@@ -329,7 +337,8 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
     }
     if (finding.falsification) {
       const outcome = finding.falsification.outcome
-      labels.push({ id: 'falsification', tone: outcome === 'refuted' ? 'warn' : outcome === 'supported' ? 'ok' : 'info', label: `证伪检验：${FALSIFICATION_OUTCOMES[/** @type {keyof typeof FALSIFICATION_OUTCOMES} */ (outcome)]}` })
+      // A hypothesis the data refuted is a result like any other, never a defect of the finding: it carries no warning.
+      labels.push({ id: 'falsification', tone: outcome === 'supported' ? 'ok' : 'info', label: `证伪检验：${FALSIFICATION_OUTCOMES[/** @type {keyof typeof FALSIFICATION_OUTCOMES} */ (outcome)]}` })
     }
     return {
       id: key, entryId: finding.id, at: finding.at, by: finding.by, statement: finding.statement, kind: finding.findingKind,
@@ -339,7 +348,7 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
     }
   })
 
-  const latestDeliverable = deliverables.at(-1) ?? null
+  const latestDeliverable = [...deliverables].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1) ?? null
   const reviewed = latestDeliverable ? reviews.some((review) => Date.parse(review.at) >= Date.parse(latestDeliverable.at)) : false
   const reopened = reopenedAt && Number.isFinite(Date.parse(reopenedAt)) ? Date.parse(reopenedAt) : null
   const closedBefore = Boolean(close) && reopened !== null && Date.parse(close?.at ?? '') < reopened
@@ -409,7 +418,9 @@ export function nextStep(view) {
  * @param {{ reportText: string, outputFiles: readonly { path: string, text: string }[] }} input
  */
 export function deliverableNumbers({ reportText, outputFiles }) {
-  const { findings, metrics } = numericTraceFindings({ reportText, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
+  // A number written with digit-group separators (357,347 · 357 347 · 357 347) is one number, not two: a format, read as such.
+  const text = String(reportText ?? '').replace(/\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
+  const { findings, metrics } = numericTraceFindings({ reportText: text, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
   const untraced = metrics.mismatched + metrics.unsupported
   return {
     stated: metrics.stated, verified: metrics.verified, untraced,

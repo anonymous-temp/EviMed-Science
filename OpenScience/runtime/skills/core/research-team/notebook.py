@@ -446,7 +446,9 @@ def cmd_finding(notebook: Notebook, args):
         fields["falsification"] = {"criterion": str(falsification.get("criterion", ""))[:1200], "outcome": outcome}
     if finding.get("supersedes"):
         fields["supersedes"] = str(finding["supersedes"])[:40]
-    entry = notebook.append("finding", fields, "stats")
+    # Who found it: what the finding says, else 情报 for what the literature or a search established, else 统计.
+    by = finding.get("by") if finding.get("by") in MEMBERS else ("intel" if kind in ("literature", "null") and not any(n.get("run") for n in numbers) else "stats")
+    entry = notebook.append("finding", fields, by)
     return entry, problems
 
 
@@ -515,6 +517,37 @@ def cmd_rerun(notebook: Notebook, args):
     return entry, detail
 
 
+GROUPED = re.compile(r"\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])")
+DECIMAL = re.compile(r"(?<![\w.])-?\d+\.\d+(?!\w)(?!\.\d)")
+
+
+def untraced_decimals(notebook: Notebook, text: str) -> list:
+    """The decimals a report states that no recorded run's results hold at the precision written: for the team to fix or cite
+    while it can. An orientation, like `status`; the platform's own labels come from its numeric trace."""
+    values = []
+    for run in notebook.runs().values():
+        path = (run.get("results") or {}).get("path")
+        if not path:
+            continue
+        try:
+            values.extend(leaves(read_json(inside(notebook.root, path, "results file"), "results")).values())
+        except Refused:
+            continue
+    if not values:
+        return []
+    text = GROUPED.sub(lambda match: re.sub(r"[,\u2009\u202f ]", "", match.group(0)), text)
+    missing = []
+    for literal in DECIMAL.findall(text):
+        number, places = abs(float(literal)), decimals(literal)
+        half = 0.5 * 10 ** (-places) + 1e-12
+        # As written, as a percentage of a fraction the run holds (51.0 for 0.510) and as a fraction of a percentage.
+        found = any(abs(abs(value) - number) <= half or abs(abs(value) * 100 - number) <= half or abs(abs(value) / 100 - number) <= half / 100
+                    for value in values)
+        if not found and literal not in missing:
+            missing.append(literal)
+    return missing[:40]
+
+
 def cmd_deliver(notebook: Notebook, args):
     path = inside(notebook.root, args.path, "deliverable")
     fields = {"path": relative(notebook.root, path), "sha256": sha256(path), "title": (args.title or path.stem).strip()[:300]}
@@ -522,7 +555,12 @@ def cmd_deliver(notebook: Notebook, args):
         fields["template"] = relative(notebook.root, inside(notebook.root, args.template, "template"))
     if args.version:
         fields["versionId"] = args.version.strip()[:80]
-    return notebook.append("deliverable", fields, "writer")
+    entry = notebook.append("deliverable", fields, "writer")
+    try:
+        entry["untraced"] = untraced_decimals(notebook, path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        entry["untraced"] = []
+    return entry
 
 
 def cmd_review(notebook: Notebook, args):
@@ -653,7 +691,12 @@ def main(argv=None) -> int:
                               "inputsChanged": entry["inputsChanged"], **({"detail": detail} if detail else {})}, ensure_ascii=False))
             return 0 if entry["outcome"] in ("identical", "within_tolerance") else 3
         entry = handlers[args.command](notebook, args)
-        print(json.dumps({"recorded": entry["id"], "kind": entry["kind"]}, ensure_ascii=False))
+        report = {"recorded": entry["id"], "kind": entry["kind"]}
+        if entry.get("untraced"):
+            report["decimalsNoRunHolds"] = entry["untraced"]
+            report["note"] = ("These decimals in the deliverable are in no recorded run's results at the precision written. "
+                              "Render them from the runs, correct them, or give a literature number its citation; then deliver again.")
+        print(json.dumps(report, ensure_ascii=False))
         return 0
     except Refused as error:
         print(str(error), file=sys.stderr)

@@ -105,8 +105,9 @@ class NotebookTest(unittest.TestCase):
         self.assertEqual(json.loads(rerun.stdout)["outcome"], "identical", rerun.stdout)
         refused = self.nb("close", "--dir", DIR, "--summary", "done", check=False)
         self.assertEqual(refused.returncode, 2)
-        (self.root / DIR / "report.md").write_text("The pooled mean is 0.30.\n")
-        self.nb("deliver", "--dir", DIR, "--path", f"{DIR}/report.md", "--title", "核验报告")
+        (self.root / DIR / "report.md").write_text("The pooled mean is 0.30 (30.0%), not 0.42.\n")
+        delivered = json.loads(self.nb("deliver", "--dir", DIR, "--path", f"{DIR}/report.md", "--title", "核验报告").stdout)
+        self.assertEqual(delivered["decimalsNoRunHolds"], ["0.42"])
         self.assertEqual(self.nb("close", "--dir", DIR, "--summary", "done", check=False).returncode, 2)
         (self.root / DIR / "review.md").write_text("No issues.\n")
         self.nb("review", "--dir", DIR, "--path", f"{DIR}/review.md", "--issues", "0")
@@ -132,6 +133,13 @@ class NotebookTest(unittest.TestCase):
         outcome = json.loads(rerun.stdout)
         self.assertEqual(outcome["outcome"], "failed")
         self.assertIn("exit", outcome["detail"])
+
+    def test_a_literature_finding_with_no_run_is_intels(self):
+        self.nb("init", "--dir", DIR, "--question", "q")
+        self.nb("finding", "--dir", DIR, "--file", self.write("f.json", {"statement": "No trial was retracted.", "kind": "null", "sources": [{"id": "pmid:1"}]}))
+        self.assertEqual(self.entries()[-1]["by"], "intel")
+        self.nb("finding", "--dir", DIR, "--file", self.write("g.json", {"id": "F9", "statement": "x", "kind": "literature", "by": "reviewer"}))
+        self.assertEqual(self.entries()[-1]["by"], "reviewer")
 
     def test_a_run_id_is_never_rewritten(self):
         self.nb("init", "--dir", DIR, "--question", "q")

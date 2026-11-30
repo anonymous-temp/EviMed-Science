@@ -54,6 +54,8 @@ export interface NotebookPlan {
 }
 export interface NotebookDeliverable {
   id: string; at: string; path: string | null; title: string; template: string | null; versionId: string | null; runId: string | null;
+  /** How many times it was recorded as it was revised; the row is its latest. */
+  versions?: number;
   numbers: { stated: number; verified: number; untraced: number; label: string; tone: LabelTone; lines: { line: number; numbers: string[]; verdict: string }[] } | null;
 }
 export interface NotebookReview { id: string; at: string; path: string | null; of: string | null; issues: number | null; summary: string }

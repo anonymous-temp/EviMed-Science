@@ -70,6 +70,7 @@ where it came from: a DOI and table number, a registry record, the person's uplo
  "sources": [{"id": "doi:10.…", "title": "…"}]}
 ```
 
+`by` names the member whose work it is when it is not 统计's (`intel` for what a search or the literature established).
 `kind` is `computed`, `reproduced` (a published result recomputed), `simulated` (never real-world evidence),
 `prediction` (stated before the outcome was known), `null` (looked for and not found) or `literature` (a source's own
 result, with its source). Every computed number names its run and the key in that run's results; the helper looks it
@@ -85,7 +86,8 @@ the criterion the plan stated, not a new one.
 reference `{{n:alias.key|f2}}`, then render it with `research_calculate` `action=render`, naming each alias as
 `{"resultsPath": "<dir>/runs/R1/results.json", "receiptPath": "<dir>/runs/R1/receipt.json"}` (omit receiptPath for an
 engine run), into a new file `<dir>/report.md`; record it with `notebook.py deliver --path <dir>/report.md --template …
---title …`. A number from the literature keeps its citation. The report has: the question; the plan as registered and
+--title …`; `deliver` lists any decimal in the report that no recorded run holds, so fix those before you go on. A number
+from the literature keeps its citation. The report has: the question; the plan as registered and
 every amendment; the data and where each came from; the methods; the findings, each with its run; the verification
 results, including what did not reproduce; limitations; and a short statement of what was done by AI and that every
 result number was rendered from a recorded run. Other formats (Word, slides, an evidence card) are layouts of the same

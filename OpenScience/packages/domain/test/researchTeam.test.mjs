@@ -131,3 +131,24 @@ test('a research opened again after its close is not complete until it closes ag
   const again = parseNotebook([...closed, { id: 'E10', at: at(21), kind: 'note', text: 'nothing new' }, { id: 'E11', at: at(22), kind: 'close' }].map(line).join('\n')).entries
   assert.equal(notebookView(again, { reopenedAt: at(20) }).complete, true)
 })
+
+test('a deliverable recorded again as it is revised is one row, and digit groups are one number', () => {
+  const rerun = { id: 'E6', at: at(5), kind: 'check', check: 'rerun', run: 'R1', outcome: 'identical' }
+  const entries = [question, plan, data, run, finding, rerun,
+    { id: 'E7', at: at(6), kind: 'deliverable', path: 'r.md', title: 'v1' }, { id: 'E8', at: at(7), kind: 'deliverable', path: 'r.md', title: 'v2' }]
+  const view = notebookView(parseNotebook(entries.map(line).join('\n')).entries)
+  assert.equal(view.deliverables.length, 1)
+  assert.equal(view.deliverables[0].title, 'v2')
+  assert.equal(view.deliverables[0].versions, 2)
+  const outputFiles = [{ path: 'runs/R1/results.json', text: JSON.stringify({ total: 357347, events: 2575, rr: 0.4896 }) }]
+  const traced = deliverableNumbers({ reportText: '合计 357,347 人、2 575 例结核；合并 RR 0.49。', outputFiles })
+  assert.equal(traced.untraced, 0)
+})
+
+test('a refuted hypothesis is a result: it carries no warning and does not unverify the finding', () => {
+  const refuted = { ...finding, falsification: { criterion: 'CI crosses 1', outcome: 'refuted' } }
+  const rerun = { id: 'E6', at: at(5), kind: 'check', check: 'rerun', run: 'R1', outcome: 'identical' }
+  const view = notebookView(parseNotebook([question, plan, data, run, refuted, rerun].map(line).join('\n')).entries)
+  assert.equal(view.findings[0].labels.find((label) => label.id === 'falsification')?.tone, 'info')
+  assert.equal(view.findings[0].verified, true)
+})

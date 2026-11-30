@@ -174,7 +174,7 @@ export function OutputsView({ team, projectId }: { team: ResearchTeamDetail; pro
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           {item.runId && item.path ? <Link className="min-w-0 text-ui font-semibold text-accent underline" to={snapshotHref(item.runId, item.path)}>{item.title || fileName(item.path)}</Link>
             : <span className="text-ui font-semibold text-text">{item.title || fileName(item.path)}</span>}
-          <span className="text-caption text-text-3">{at(item.at)}</span>
+          <span className="text-caption text-text-3">{at(item.at)}{item.versions && item.versions > 1 ? ` · 第 ${item.versions} 版` : ""}</span>
         </div>
         {item.numbers && <div className="mt-2"><Mark tone={item.numbers.tone}>{item.numbers.label}</Mark></div>}
         {item.numbers && item.numbers.lines.length > 0 && <p className="mt-2 text-caption text-warn-strong">{item.numbers.lines.slice(0, 4).map(line => `第 ${line.line} 行 ${line.numbers.join("、")}`).join("；")}</p>}
