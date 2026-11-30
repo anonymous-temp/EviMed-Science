@@ -1205,8 +1205,9 @@ The owner asked that the process picture of 主动科研 be the page's core and 
   flowing only while it works; a new operation sends a spark from its member to its cell; the sweep turns while the run is live,
   and an ended run is a still picture. A cell selects its operation in the feed and opens its detail; a cloud filters the feed to its
   member. Anywhere else — no GPU, a phone, less motion, a lost context — the line above is drawn, as before.
-- **The observatory offers two views of the same round (2026-11-28).** 「研究流程」 opens first and is for reading the round: the
-  stage ring, the operations feed and each operation's detail. 「研究光环」 is for watching it: HALOFLUX's lab console (MIT), taken
+- **The observatory offers two views of the same round (2026-11-28; 研究光环 first since 2026-11-30, owner: the process picture is the
+  page's core).** 「研究光环」 opens first and is for watching the round; 「研究流程」 is the second tab and is for reading it: the
+  stage ring, the operations feed and each operation's detail. 「研究光环」 is HALOFLUX's lab console (MIT), taken
   whole — the light-ring stage with its callout and status line, and the eight instrument panels under it — with every panel fed by
   the round instead of upstream's simulated data: 研究动态 (the operations, in the reader's words), 模型推理 (the particle field runs as
   fast as the round works; 推理 / 操作 / 空闲 is the model's state), 操作工作区 (each operation written as `结果 = 操作(依据) → 结果`),
@@ -1230,6 +1231,10 @@ The owner asked that the process picture of 主动科研 be the page's core and 
   用我的数据做研究, 多证据互证, 模拟与方法, 其他课题 — with one line of purpose, inputs and outputs each and 持续跟踪 on by default for a
   verification; the first round is on screen at once, never a composer or a command) and 「接入数据」 (into the project's knowledge
   base). A scheduled study is made in 定时任务, the kernel's own page.
+- **The team's own acts read as what they record (2026-11-30).** A call of the notebook helper is never shown as its command line:
+  查看课题记录, 写定研究方案 / 修订研究方案, 登记数据, 运行分析 R1 · its purpose, 记录发现, 独立重跑 R1, 登记成果 report.md, 登记审稿意见,
+  记录决定, 结题; a report rendered from the runs reads 填入运行结果 and the draft handed to the reviewer 交给审稿. In both views and in
+  研究光环's feed every operation names the member it belongs to.
 - **The team is on the console (owner, 2026-11-30: 虚拟课题组).** Under the status line, before the picture, one card per member of
   the research team — 课题负责人 (the person, first), 课题秘书, 情报, 方法学, 数据, 统计, 复核, 写作, 审稿 — each with what it holds, its
   share of this round and its notebook entries, and its last act. A member whose operation is under way is lit with the live run's

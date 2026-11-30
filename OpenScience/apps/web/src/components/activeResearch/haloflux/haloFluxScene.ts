@@ -142,6 +142,13 @@ function routes(input: SceneInput): HfScene["routes"] {
   return { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "这一轮还没有拆分任务" };
 }
 
+/** Who did an operation: the team member it belongs to when a team is on show, else the session that made it. */
+function whoDid(input: SceneInput, call: ObservedCall): string {
+  if (!input.team) return input.memberName(call.agent);
+  const id = input.team.memberOf(call);
+  return input.team.members.find(member => member.id === id)?.label ?? input.memberName(call.agent);
+}
+
 function cellOf(call: ObservedCall | undefined): string {
   if (!call) return CELL_EMPTY;
   if (call.state === "running") return CELL_RUNNING;
@@ -278,7 +285,7 @@ export function researchScene(input: SceneInput): HfScene {
       const stage = call.stage ? STAGES[STAGE_INDEX.get(call.stage) ?? 0] : null;
       return {
         id: call.id, n: pad(position(index)), verb: stage ? stage.code.toLowerCase() : "op", tone: call.stage ? TONE[call.stage] : "qa",
-        text: `${call.label}${call.detail ? ` ${call.detail}` : ""} · ${input.memberName(call.agent)}`, failed: call.state === "error",
+        text: `${call.label}${call.detail ? ` ${call.detail}` : ""} · ${whoDid(input, call)}`, failed: call.state === "error",
       };
     }).reverse(),
     code: newestFirst.slice(0, CODE_LINES).map((call, index) => ({

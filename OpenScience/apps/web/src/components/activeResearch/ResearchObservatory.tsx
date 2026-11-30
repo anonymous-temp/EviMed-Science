@@ -89,7 +89,8 @@ export function ResearchObservatory({ runId, title, onOpenFile, onObserved, stan
   standbyActions?: ReactNode;
   resume?: ObservationPosition;
 }) {
-  const [view, setView] = useState<ObservationView>(resume?.view ?? "flow");
+  // The live picture first (owner, 2026-11-30: the process picture is the page's core); 研究流程 is for reading the round.
+  const [view, setView] = useState<ObservationView>(resume?.view ?? "halo");
   if (!runId) return <StandbyObservatory actions={standbyActions} view={view} setView={setView} team={team} />;
   return <ObservatoryRun key={runId} runId={runId} title={title} view={view} setView={setView} resume={resume} onOpenFile={onOpenFile} onObserved={onObserved} team={team} />;
 }

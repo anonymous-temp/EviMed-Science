@@ -100,6 +100,46 @@ export function callDetail(input: unknown, narration?: unknown): string {
   return "";
 }
 
+/**
+ * A research team's notebook helper, called from a shell: what it records, in the reader's words, at the stage that work is,
+ * with the one argument that names it (a run's id, a file) instead of the command line. Closed tokens of our own helper — its
+ * subcommand and its flags — never a reading of language.
+ */
+const NOTEBOOK_COMMAND = /(?:notebook\.py|\$\{?NB\}?)["']?\s+(?:--workspace\s+\S+\s+)?([a-z]+)\b/;
+const NOTEBOOK_ACT: Record<string, { label: string; stage: StageKey; flag?: string }> = {
+  status: { label: "查看课题记录", stage: "plan" }, init: { label: "建立课题记录", stage: "plan" },
+  plan: { label: "写定研究方案", stage: "plan" }, data: { label: "登记数据", stage: "read", flag: "path" },
+  run: { label: "运行分析", stage: "analyze", flag: "id" }, engine: { label: "登记平台计算", stage: "analyze", flag: "id" },
+  finding: { label: "记录发现", stage: "analyze" }, rerun: { label: "独立重跑", stage: "verify", flag: "run" },
+  deliver: { label: "登记成果", stage: "deliver", flag: "path" }, review: { label: "登记审稿意见", stage: "verify" },
+  decision: { label: "记录决定", stage: "plan" }, note: { label: "记录进展", stage: "plan" }, close: { label: "结题", stage: "deliver" },
+};
+function flagValue(command: string, flag: string): string {
+  const match = new RegExp(`--${flag}(?:=|\\s+)("([^"]*)"|'([^']*)'|(\\S+))`).exec(command);
+  return (match?.[2] ?? match?.[3] ?? match?.[4] ?? "").trim();
+}
+export function notebookCall(tool: string, input: unknown): { label: string; stage: StageKey; detail: string } | null {
+  const base = toolBaseName(tool);
+  const record = obj(input);
+  // Two calls of the team's own method that read as something else: a report rendered from the runs, and the draft handed to 审稿.
+  if (base === "research_calculate" && record?.action === "render") {
+    return { label: "填入运行结果", stage: "write", detail: (str(record.outputPath) ?? "").split("/").pop() ?? "" };
+  }
+  if ((base === "subagent" || base === "task") && [record?.description, record?.name, record?.label, record?.title].some(value => typeof value === "string" && value.includes("审稿"))) {
+    return { label: "交给审稿", stage: "verify", detail: "" };
+  }
+  if (!SHELL_TOOLS.has(base)) return null;
+  const raw = record?.command ?? record?.cmd;
+  const command = Array.isArray(raw) ? raw.filter(item => typeof item === "string").join(" ") : typeof raw === "string" ? raw : "";
+  const act = NOTEBOOK_ACT[NOTEBOOK_COMMAND.exec(command)?.[1] ?? ""];
+  if (!act) return null;
+  const label = act.label === "写定研究方案" && /--amend\b/.test(command) ? "修订研究方案" : act.label;
+  const named = act.flag ? flagValue(command, act.flag) : "";
+  const purpose = act.flag === "id" ? flagValue(command, "purpose") : "";
+  const detail = [act.flag === "path" ? named.split("/").pop() ?? "" : named, purpose ? clip(purpose, 60) : ""].filter(Boolean).join(" · ");
+  return { label, stage: act.stage, detail };
+}
+
 /** The shells a model runs commands in (`bash` and its kin); the command is the argument that names it. */
 const SHELL_TOOLS = new Set(["bash", "shell", "exec", "run", "terminal", "sh"]);
 // Closed tokens, never language: LoopX's command or a directory of it, and its environment variables. A boundary is a place a word may start or end in a command line.
@@ -310,11 +350,12 @@ export function foldObservation(model: Observation, frame: RunStreamEvent): Obse
     return model;
   }
   const tool = str(event.tool) ?? old?.tool ?? "";
-  const stage = event.type === "tool/call" ? stageOfCall(tool, event.input, event.phase) : old?.stage ?? stageOfCall(tool, null, event.phase);
+  const notebook = event.type === "tool/call" ? notebookCall(tool, event.input) : null;
+  const stage = event.type === "tool/call" ? notebook?.stage ?? stageOfCall(tool, event.input, event.phase) : old?.stage ?? stageOfCall(tool, null, event.phase);
   const next: ObservedCall = {
     id: key, agent, tool, stage, seq: frame.seq,
-    label: callLabel(tool, stage),
-    detail: event.type === "tool/call" ? callDetail(event.input, event.narration) : old?.detail || callDetail(null, event.narration),
+    label: event.type === "tool/call" ? notebook?.label ?? callLabel(tool, stage) : old?.label ?? callLabel(tool, stage),
+    detail: event.type === "tool/call" ? (notebook ? notebook.detail : callDetail(event.input, event.narration)) : old?.detail || callDetail(null, event.narration),
     state: event.type === "tool/call" ? (old && old.state !== "running" ? old.state : "running") : event.status === "error" ? "error" : "done",
     at: old?.at ?? frame.time,
     durationMs: typeof event.durationMs === "number" && Number.isFinite(event.durationMs) ? event.durationMs : old?.durationMs,
