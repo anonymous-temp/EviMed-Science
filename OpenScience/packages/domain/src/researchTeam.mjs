@@ -419,8 +419,8 @@ export function nextStep(view) {
  */
 export function deliverableNumbers({ reportText, outputFiles }) {
   // A number written with digit-group separators (357,347 · 357 347 · 357 347) is one number, not two: a format, read as such.
-  const text = String(reportText ?? '').replace(/\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
-  const { findings, metrics } = numericTraceFindings({ reportText: text, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
+  const normalized = String(reportText ?? '').replace(/\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
+  const { findings, metrics } = numericTraceFindings({ reportText: normalized, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
   const untraced = metrics.mismatched + metrics.unsupported
   return {
     stated: metrics.stated, verified: metrics.verified, untraced,
