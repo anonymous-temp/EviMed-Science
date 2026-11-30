@@ -12,7 +12,7 @@
  * - `tick`, from a timer: a goal with no round running. A round the platform ended, or a kernel that came back without the driver armed, is
  *   taken up again with one automated turn, a bounded number of times with a backoff; the state LoopX's bar reports says what became of
  *   the rest (finished, or waiting for someone). What a project connected meanwhile is said to the running round, which reads it only if told.
- * - `pause` and `resume`, for the page. A pause that could not be confirmed on the bar stops the next automatic round instead.
+ * - `noteBarAction`, from LoopX's own bar in the kernel's page: its pause and start are the goal's state at once.
  *
  * LoopX still owns the goal: its state is read and changed through `loopx.goalbar`, the door its own bar uses, and nothing here parses its
  * files. Off (`OPEN_SCIENCE_RESEARCH_GOAL_WATCH_ENABLED`, or no PostgreSQL) a goal behaves as it did before.
@@ -113,24 +113,6 @@ export class ResearchGoals {
     return { sessionId, status: "active", reason: null, statusAt: at, createdAt: at, guardSince: null, revive: { attempts: 0, lastAt: null }, knownSources: null, pauseUnconfirmed: false };
   }
 
-  /** A goal 「发起研究」 has just set. @param {any} project @param {{ sessionId: string }} goal */
-  async register(project, { sessionId }) {
-    const known = await this.#sources(project);
-    await this.#update(project, sessionId, (payload) => (payload.knownSources ? null : { ...payload, knownSources: known }));
-  }
-
-  /**
-   * What the page reads, for each goal of a project that has a document.
-   * @param {any} project
-   */
-  async list(project) {
-    const page = await this.documents.list(project.userId, KIND, { limit: 100, projectId: project.id });
-    return page.items.map((/** @type {any} */ item) => ({
-      sessionId: item.payload.sessionId, status: item.payload.status, reason: item.payload.reason ?? null, statusAt: item.payload.statusAt ?? null,
-      goalId: item.payload.goalId ?? null, progress: item.payload.progress ?? null,
-    }));
-  }
-
   /** A round ended. Never throws: a goal's bookkeeping must not cost the run's completion anything. @param {any} project @param {any} run */
   async observeRound(project, run) {
     try {
@@ -201,16 +183,6 @@ export class ResearchGoals {
     return after.kind === "present" && after.activation === "stopped";
   }
 
-  /** The page's pause. @param {any} project @param {string} sessionId */
-  async pause(project, sessionId) {
-    const document = await this.#requireGoal(project, sessionId);
-    const confirmed = await this.#pauseOnBar(project, sessionId);
-    const at = this.now().toISOString();
-    recordResearchGoalEvent("paused_person");
-    await this.#update(project, sessionId, (payload) => ({ ...payload, status: "paused", reason: "person", statusAt: at, pauseUnconfirmed: !confirmed }));
-    return { sessionId, status: "paused", reason: "person", wasStatus: document.payload.status };
-  }
-
   /**
    * LoopX's own bar, in the kernel's page, paused or started a goal: the same state as the page's buttons, at once. Never throws, and a
    * session with no goal is no concern of this.
@@ -223,46 +195,11 @@ export class ResearchGoals {
       recordResearchGoalEvent(op === "pause" ? "paused_person" : "resumed_person");
       await this.#update(project, sessionId, (payload) => (op === "pause"
         ? { ...payload, status: "paused", reason: "person", statusAt: at, pauseUnconfirmed: false }
-        : { ...payload, status: "active", reason: null, statusAt: at, guardSince: at, pauseUnconfirmed: false, startOnBar: false, revive: { attempts: 0, lastAt: null } }));
+        : { ...payload, status: "active", reason: null, statusAt: at, guardSince: at, pauseUnconfirmed: false, revive: { attempts: 0, lastAt: null } }));
     } catch (error) {
       recordResearchGoalEvent("observe_failed");
       this.log(`research goal: bar action not noted: ${/** @type {any} */ (error)?.code ?? "research_goal_failed"}`);
     }
-  }
-
-  /**
-   * The page's 继续, from any state a goal can rest in. A goal LoopX has stopped is started again on its bar, which is what brings its rounds
-   * back; any other is told to go on, which arms the driver in the kernel that is up now. A person asked, so the limits count from here.
-   * @param {any} project @param {string} sessionId
-   */
-  async resume(project, sessionId) {
-    await this.#requireGoal(project, sessionId);
-    const rounds = goalRounds(await this.agentRuns.list(project), sessionId);
-    if (rounds.some(isLive)) throw new HttpError(409, "agent_run_active", "This research session already has an active run.");
-    const at = this.now().toISOString();
-    const read = await this.#readBar(project, sessionId);
-    let started = false;
-    if (read.kind === "present" && read.activation === "stopped") {
-      const answer = await this.#bar(project, { op: "start", sessionId, expected: { goalId: read.goalId, loopxAgentId: read.loopxAgentId } });
-      started = answer?.result?.kind === "succeeded" || answer?.result?.kind === "applied_with_warning";
-    }
-    if (!started) {
-      await this.dispatchTurn(project, { sessionId, text: RESEARCH_GOAL_RESUME_TEXT, system: researchGoalResumeBlock({ interrupted: false }), route: GOAL_RESUME_ROUTE, question: goalQuestion(rounds.find(setsResearchGoal) ?? rounds[0]) });
-    }
-    recordResearchGoalEvent("resumed_person");
-    await this.#update(project, sessionId, (payload) => ({ ...payload, status: "active", reason: null, statusAt: at, guardSince: at, pauseUnconfirmed: false,
-      // The bar could not say (no session loaded yet) or could not start it (a turn was going): it is started there as soon as it can be.
-      startOnBar: !started, revive: { attempts: 0, lastAt: null } }));
-    return { sessionId, status: "active" };
-  }
-
-  /** @param {any} project @param {string} sessionId */
-  async #requireGoal(project, sessionId) {
-    const document = await this.#read(project, sessionId);
-    if (document) return document;
-    const rounds = goalRounds(await this.agentRuns.list(project), sessionId);
-    if (rounds.length === 0) throw new HttpError(404, "research_goal_not_found", "The research goal is unavailable.");
-    return this.#update(project, sessionId, (payload) => payload);
   }
 
   /** One pass over every goal that may need something. Never overlaps itself, and stands down while the deployment is held for a release. */
@@ -302,7 +239,6 @@ export class ResearchGoals {
     if (payload.status === "paused") { await this.#enforcePause(project, sessionId, payload, rounds); return; }
     // A goal at rest waits for a person, whatever a pause before it left unconfirmed: going on from here would read a person's stop as an interruption.
     if (payload.status !== "active") return;
-    if (payload.startOnBar) await this.#startOnBar(project, sessionId);
     const live = rounds.find(isLive);
     // Only a turn nobody is at: what is written into a person's own turn reads as their statement to memory and to the learning loop.
     if (live) { if (live.automated === true) await this.#noteNewSources(project, sessionId, payload, live); return; }
@@ -405,18 +341,6 @@ export class ResearchGoals {
       await this.cancelRound(project, last).catch(() => {});
     }
     if (payload.pauseUnconfirmed && await this.#pauseOnBar(project, sessionId)) await this.#update(project, sessionId, (current) => ({ ...current, pauseUnconfirmed: false }));
-  }
-
-  /** @param {any} project @param {string} sessionId */
-  async #startOnBar(project, sessionId) {
-    const read = await this.#readBar(project, sessionId);
-    if (read.kind !== "present") return;
-    if (read.activation === "stopped") {
-      const answer = await this.#bar(project, { op: "start", sessionId, expected: { goalId: read.goalId, loopxAgentId: read.loopxAgentId } });
-      // A turn is going: the next pass asks again.
-      if (answer?.result?.kind !== "succeeded" && answer?.result?.kind !== "applied_with_warning") return;
-    }
-    await this.#update(project, sessionId, (payload) => ({ ...payload, startOnBar: false }));
   }
 
   /** The files in the project's knowledge base, by name. Every way in (a page, a table, a conversation) lands there. @param {any} project */
