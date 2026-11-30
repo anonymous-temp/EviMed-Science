@@ -134,5 +134,8 @@ export function createIncumbents({ config, meter }) {
     // gates went on as it was (`officialPromotion.mjs`, a judge that gives no answer flags nothing). Scored as the verdict "not harmful"
     // for every method; it costs nothing and takes no time.
     J23: async () => ({ value: { harmful: false }, ms: 0, cost: 0, billedCny: 0, failure: null }),
+    // A memory search had no decision before J24: every semantic candidate the engine found was kept (a profile hit brought its lines,
+    // at most a few of them). Scored as "related" for every memory; it costs nothing and takes no time.
+    J24: async (example) => ({ value: { items: example.input.memories.map((memory) => ({ id: memory.id, related: true })) }, ms: 0, cost: 0, billedCny: 0, failure: null }),
   };
 }

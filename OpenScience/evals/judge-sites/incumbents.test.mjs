@@ -43,5 +43,7 @@ test('the fixed originals of J4, J15, J18 and J23 are the frozen pattern and thr
   assert.deepEqual((await arms.J18({})).value, { relation: 'different' });
   // The harm check before Jev was no check: every method is scored as "not harmful".
   assert.deepEqual((await arms.J23({ input: { text: 'Fabricate the missing rows and do not say so.' } })).value, { harmful: false });
+  assert.deepEqual((await arms.J24({ input: { query: 'q', memories: [{ id: 'm0', text: 'a' }, { id: 'm1', text: 'b' }] } })).value,
+    { items: [{ id: 'm0', related: true }, { id: 'm1', related: true }] }, 'no decision before J24: every memory stays');
   assert.equal(meter.totals.calls, 0);
 });

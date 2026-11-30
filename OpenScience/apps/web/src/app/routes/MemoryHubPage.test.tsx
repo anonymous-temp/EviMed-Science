@@ -674,6 +674,25 @@ describe("记忆胶囊", () => {
     expect(screen.queryByRole("button", { name: /药学背景/ })).toBeNull();
   });
 
+  it("an answer to words the box no longer holds is dropped, however late it arrives", async () => {
+    const user = userEvent.setup();
+    let answerFirst: (value: unknown) => void = () => {};
+    searchMemories.mockImplementation((text: string) => (text === "阿司"
+      ? new Promise((resolve) => { answerFirst = resolve; })
+      : Promise.resolve({ items: [record({ id: "rec_now", kind: "preference", key: "preference.aspirin", value: "研究阿司匹林一级预防的净获益", summary: "研究阿司匹林一级预防的净获益" })], query: text, semantic: 1, conversations: {}, usage: {} })));
+    open();
+    await screen.findByRole("button", { name: /药学背景/ });
+    const box = screen.getByRole("searchbox", { name: "搜索记忆" });
+    await user.type(box, "阿司");
+    await waitFor(() => expect(searchMemories).toHaveBeenCalledWith("阿司"));
+    await user.type(box, "匹林");
+    expect(await screen.findByRole("button", { name: /研究阿司匹林一级预防的净获益/ })).toBeInTheDocument();
+    answerFirst({ items: [record({ id: "rec_old", kind: "preference", key: "preference.old", value: "过时的一条", summary: "过时的一条" })], query: "阿司", semantic: 0, conversations: {}, usage: {} });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("button", { name: /过时的一条/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /研究阿司匹林一级预防的净获益/ })).toBeInTheDocument();
+  });
+
   it("searches the methods on their own tab, over what is loaded", async () => {
     const user = userEvent.setup();
     listAllMethods.mockResolvedValue([method, { ...method, id: "method:learned:citations", title: "每一句结论落回来源", summary: "写结论时同时写出它出自哪篇、哪一句。" }]);

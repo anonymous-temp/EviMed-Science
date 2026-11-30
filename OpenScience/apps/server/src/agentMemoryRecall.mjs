@@ -70,7 +70,7 @@ const NATIVE_RECALL_READ = 50;
  * The memory half of a recall, in the shape `recallAcrossMemory` takes it in: what the memory page's search finds (the words over
  * every memory's text, joined with the engine's own semantic search), the account's memories and this project's, never a
  * sensitive one. A native memory has no validity interval, so there is no time a question can be asked about.
- * @param {{ search: (userId: string, query: string, options?: { ownedOnly?: boolean }) => Promise<{ items: any[], readStatus?: any }> }} nativeMemory
+ * @param {{ search: (userId: string, query: string, options?: { ownedOnly?: boolean, allowRecord?: (record: any) => boolean }) => Promise<{ items: any[], readStatus?: any }> }} nativeMemory
  * @param {{ recallEnabled?: boolean, sourceBound?: boolean }} [options] the deployment's recall switch (`OPEN_SCIENCE_MEMORY_RECALL_ENABLED`)
  */
 export function nativeRecallSource(nativeMemory, { recallEnabled = true, sourceBound = false } = {}) {
@@ -78,10 +78,13 @@ export function nativeRecallSource(nativeMemory, { recallEnabled = true, sourceB
     recallEnabled,
     /** @param {string} userId @param {string} query @param {{ projectId?: string | null }} [scope] */
     async recall(userId, query, { projectId = null } = {}) {
-      const found = await nativeMemory.search(userId, query, { ownedOnly: true });
+      // What this API may hand out, decided before the search ranks or decides anything: a withheld record (people/, safety_notes/, a
+      // source not attested as the person's own) never takes a place another memory could have had.
+      const allowed = (/** @type {any} */ record) => !privateByDefault(record) && record.sensitive !== true && record.status === "active"
+        && (record.scope === "user" || (record.scope === "project" && projectId != null && record.scopeId === projectId));
+      const found = await nativeMemory.search(userId, query, { ownedOnly: true, allowRecord: allowed });
       const items = (found.items ?? [])
-        .filter((record) => !privateByDefault(record) && record.sensitive !== true && record.status === "active"
-          && (record.scope === "user" || (record.scope === "project" && projectId != null && record.scopeId === projectId)))
+        .filter(allowed)
         .slice(0, NATIVE_RECALL_READ)
         .map(record => {
           const full = String(record.value ?? '').replace(/<!-- MEMORY_FIELDS[\s\S]*?-->/g, '').trim();
@@ -95,7 +98,8 @@ export function nativeRecallSource(nativeMemory, { recallEnabled = true, sourceB
           memoryType: "native",
           kind: record.kind,
           scope: record.scope,
-          content: chars.slice(0, NATIVE_RECALL_CHARS).join(""),
+          // A memory longer than one answer (a project's card): the passage the search found it by, else its opening.
+          content: (chars.length > NATIVE_RECALL_CHARS && typeof record.passage === "string" ? [...record.passage] : chars).slice(0, NATIVE_RECALL_CHARS).join(""),
           updatedAt: record.updatedAt ?? null,
           confidence: record.confidence ?? null,
           importance: record.importance ?? null,

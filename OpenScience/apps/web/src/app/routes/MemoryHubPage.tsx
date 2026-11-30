@@ -188,13 +188,15 @@ function MemoryHub() {
     const text = query.trim();
     if (!text) { setFound(null); setSearchFailed(false); return; }
     setSearching(true);
+    // A search takes a second or two (the reranker and the decision on what is related): an answer to words the box no longer holds is dropped.
+    let current = true;
     const timer = setTimeout(() => {
       void searchMemories(text).then(
-        (page) => { setFound(page.items); setSearchConversations(page.conversations ?? {}); setSearchFailed(false); },
-        () => setSearchFailed(true),
-      ).finally(() => setSearching(false));
+        (page) => { if (!current) return; setFound(page.items); setSearchConversations(page.conversations ?? {}); setSearchFailed(false); },
+        () => { if (current) setSearchFailed(true); },
+      ).finally(() => { if (current) setSearching(false); });
     }, 250);
-    return () => { clearTimeout(timer); setSearching(false); };
+    return () => { current = false; clearTimeout(timer); setSearching(false); };
   }, [query, searchAttempt]);
 
   const labels = useProjectLabels();

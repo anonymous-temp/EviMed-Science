@@ -139,13 +139,35 @@ export class MemoryRerank {
   async order(query, documents, { instruct = this.instruct || MEMORY_RERANK_INSTRUCT } = {}) {
     const texts = Array.isArray(documents) ? documents : [];
     const identity = texts.map((_, index) => index);
-    if (!this.configured || texts.length < 2) return identity;
-    // Only the head is scored, and the tail keeps the order it arrived in.
-    // Bounding the request is what makes its cost and latency a property of the
+    const scores = await this.scores(query, texts, { instruct });
+    if (!scores) return identity;
+    // Only the head was scored, and the tail keeps the order it arrived in. Equal scores keep the order the
+    // candidates arrived in, whatever order the endpoint happened to list them in.
+    const head = identity.filter((index) => scores[index] !== null)
+      .sort((left, right) => /** @type {number} */ (scores[right]) - /** @type {number} */ (scores[left]) || left - right);
+    return [...head, ...identity.filter((index) => scores[index] === null)];
+  }
+
+  /**
+   * How relevant each of these candidates is to the query, 0 to 1, as the model scored it: one entry per
+   * document, `null` past the scored head. Null as a whole when nothing was scored — unconfigured, fewer
+   * than two candidates, or the call failed (counted and reported once, as `order` does), so a caller
+   * that cuts by score can tell "no score" from "a low score".
+   *
+   * The scores are the model's own and are not calibrated across queries; a floor read off them is a
+   * measured property of one model and one instruction, never a constant to reuse elsewhere.
+   *
+   * @param {string} query @param {string[]} documents
+   * @param {{ instruct?: string }} [options]
+   * @returns {Promise<(number | null)[] | null>}
+   */
+  async scores(query, documents, { instruct = this.instruct || MEMORY_RERANK_INSTRUCT } = {}) {
+    const texts = Array.isArray(documents) ? documents : [];
+    if (!this.configured || texts.length < 2) return null;
+    // Only the head is scored. Bounding the request is what makes its cost and latency a property of the
     // configuration rather than of how much the researcher happens to remember.
     const head = texts.slice(0, this.maxDocuments)
       .map((text) => String(text ?? "").slice(0, this.maxCharsPerDocument));
-    const tail = identity.slice(head.length);
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
     let response;
@@ -161,12 +183,12 @@ export class MemoryRerank {
         signal: controller.signal,
       });
     } catch (error) {
-      return this.#failOpen(identity, error?.name === "AbortError" ? "memory_rerank_timeout" : "memory_rerank_unavailable");
+      return this.#failOpen(error?.name === "AbortError" ? "memory_rerank_timeout" : "memory_rerank_unavailable");
     } finally {
       clearTimeout(timeout);
     }
     if (!response.ok) {
-      return this.#failOpen(identity, response.status === 401 || response.status === 403
+      return this.#failOpen(response.status === 401 || response.status === 403
         ? "memory_rerank_auth_failed"
         : "memory_rerank_upstream_error");
     }
@@ -174,14 +196,14 @@ export class MemoryRerank {
     try {
       parsed = JSON.parse(await response.text());
     } catch {
-      return this.#failOpen(identity, "memory_rerank_response_invalid");
+      return this.#failOpen("memory_rerank_response_invalid");
     }
-    const ordered = rankedIndices(parsed, head.length);
-    if (!ordered) return this.#failOpen(identity, "memory_rerank_response_invalid");
+    const scored = scoredIndices(parsed, head.length);
+    if (!scored) return this.#failOpen("memory_rerank_response_invalid");
     this.lastError = null;
     this.reportedError = null;
     this.succeeded += 1;
-    return [...ordered, ...tail];
+    return texts.map((_, index) => (index < head.length ? scored[index] : null));
   }
 
   /** The two paths put the instruction in different places: top level beside
@@ -194,9 +216,9 @@ export class MemoryRerank {
       : { model: this.model, query, documents, top_n: documents.length, ...instruction };
   }
 
-  /** Keep the order that arrived, and say once why it was not improved.
-   *  @param {number[]} identity @param {string} code */
-  #failOpen(identity, code) {
+  /** Say once why nothing was scored; the caller keeps the order that arrived.
+   *  @param {string} code @returns {null} */
+  #failOpen(code) {
     this.lastError = code;
     this.failed.set(code, (this.failed.get(code) ?? 0) + 1);
     // One line per outage, not per recall: a reranker that cannot be reached
@@ -206,11 +228,11 @@ export class MemoryRerank {
       this.reportedError = code;
       this.report(code);
     }
-    return identity;
+    return null;
   }
 }
 
-/** The scored order, or null when the answer does not cover the candidates.
+/** Each candidate's score by its index, or null when the answer does not cover the candidates.
  *
  * A short, padded or duplicated result is a shape surprise, not a partial
  * success: reordering only part of a list by scores that were computed for a
@@ -218,25 +240,20 @@ export class MemoryRerank {
  *
  * @param {any} parsed @param {number} count @returns {number[]|null}
  */
-function rankedIndices(parsed, count) {
+function scoredIndices(parsed, count) {
   const results = Array.isArray(parsed?.output?.results)
     ? parsed.output.results
     : Array.isArray(parsed?.results) ? parsed.results : null;
   if (!Array.isArray(results) || results.length !== count) return null;
-  const seen = new Set();
-  const scored = [];
+  /** @type {number[]} */
+  const scores = new Array(count);
   for (const item of results) {
     const index = item?.index;
-    if (!Number.isInteger(index) || index < 0 || index >= count || seen.has(index)) return null;
-    seen.add(index);
+    if (!Number.isInteger(index) || index < 0 || index >= count || Object.hasOwn(scores, index)) return null;
     const score = Number(item?.relevance_score ?? item?.relevance_scores ?? 0);
-    scored.push({ index, score: Number.isFinite(score) ? score : 0 });
+    scores[index] = Number.isFinite(score) ? score : 0;
   }
-  // Equal scores keep the vector order the candidates arrived in, whatever
-  // order the endpoint happened to list them in.
-  return scored
-    .sort((left, right) => right.score - left.score || left.index - right.index)
-    .map((entry) => entry.index);
+  return scores;
 }
 
 /** @param {string} code */

@@ -298,6 +298,18 @@
           "lower95": 0.9676158352635655,
           "resultSha256": "28967e23167d0f3a9f364da80b9c0aa908749e3f0a4361e2350d79734643a6f5"
         },
+        "J24": {
+         "threshold": 0.7,
+         "calibration": "calibrated",
+         "promptFingerprint": "3138627b302a0e5a3ff58d4dea16b46e10eb05968cd753b61c279748228836c3",
+         "calibratedAt": "2026-11-30T12:15:39.624Z",
+         "evidence": "evals/judge-sites/J24/benefit-2026-11-30.json",
+         "measured": 115,
+         "settled": 115,
+         "correct": 115,
+         "lower95": 0.9742865242516121,
+         "resultSha256": "fb2eee18b793a8507fe3ce1ca82d6638e25d0f6de7b17c8ee7fb16c1d254f9ff"
+        },
         "meta-evidence-role": {
           "threshold": 0.8,
           "calibration": "uncalibrated"

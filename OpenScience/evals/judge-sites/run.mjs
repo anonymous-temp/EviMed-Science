@@ -148,6 +148,8 @@ try {
             row.confidence = decoded.confidence;
             row.decisions = decoded.decisions;
             if (example.expected?.methodsReportingAnnotations) row.unscoredReason = 'Methods reporting annotations do not establish a complete CONSORT criterion pass.';
+            // J24 decides by its threshold, a probability cut, so its label is scored on the decided value; the raw one is decoded at 0.
+            else if (site === 'J24' && labelCorrect(example, row.value) !== undefined) row.correct = labelCorrect(example, row.value);
             else if (labelCorrect(example, row.rawValue) !== undefined) row.correct = labelCorrect(example, row.rawValue);
             else if (example.acceptableIds) {
               const best = [...(decoded.value.candidates ?? [])].sort((a, b) => b.relevance - a.relevance)[0];

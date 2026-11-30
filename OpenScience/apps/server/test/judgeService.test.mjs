@@ -93,3 +93,23 @@ test("J3's calibration is bound to its prompt, not to the capability catalogue: 
   assert.notEqual(fingerprint(option),fingerprint(ask(['a','b'])));
   assert.notEqual(judgePromptFingerprint('J3',ask(['a','b']).questions,.9,config.reviewJevModel),fingerprint(ask(['a','b'])));
 });
+
+test('J24, the memory-search decision: one related/unrelated question a memory, the threshold is the cut, an answered batch always settles', async () => {
+  const memories = [{ id: 'a', text: '对青霉素过敏' }, { id: 'b', text: '家中窗台养绿萝' }, { id: 'c', text: '职业是药师' }];
+  const input = { query: '我对什么药过敏', memories, extra: 'dropped' };
+  const request = buildJudgeRequest('J24', input);
+  assert.deepEqual(Object.keys(request.state), ['query', 'memories'], 'only the question and the memories reach the provider');
+  assert.equal(Object.keys(request.questions).length, 3);
+  assert.throws(() => buildJudgeRequest('J24', { query: 'q', memories: Array.from({ length: 13 }, (_, i) => ({ id: `m${i}`, text: 't' })) }), /judge_invalid_input/, 'at most twelve memories');
+  const probability = (p) => ({ type: 'choice', choice: p >= 0.5 ? 'related' : 'unrelated', confidence: Math.abs(2 * p - 1), probabilities: { unrelated: 1 - p, related: p } });
+  const decoded = decodeJudgeAnswers('J24', input, { r0: probability(0.97), r1: probability(0.4), r2: probability(0.69) }, { threshold: 0.7 });
+  assert.equal(decoded.outcome, 'settled', 'an unsure item does not escalate the batch: the cut decides it');
+  assert.deepEqual(decoded.value.items.map((item) => [item.id, item.related]), [['a', true], ['b', false], ['c', false]]);
+  const uncalibrated = createJudgeService({ config: { ...config, jevSites: { J24: { threshold: 0.7, calibration: 'uncalibrated' } } }, callImpl: async () => { throw new Error('no call before calibration'); } });
+  assert.equal((await uncalibrated.judge('J24', input, { userId: 'u', projectId: 'default' })).code, 'judge_uncalibrated');
+  const fingerprint = judgePromptFingerprint('J24', request.questions, 0.7, config.reviewJevModel);
+  const calibrated = createJudgeService({ config: { ...config, jevSites: { J24: { threshold: 0.7, calibration: 'calibrated', promptFingerprint: fingerprint } } }, callImpl });
+  const settled = await calibrated.judge('J24', input, { userId: 'u', projectId: 'default' });
+  assert.equal(settled.outcome, 'settled');
+  assert.deepEqual(settled.value.items.map((item) => item.related), [true, true, true]);
+});
