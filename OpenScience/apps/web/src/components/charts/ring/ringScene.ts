@@ -779,6 +779,16 @@ export class RingScene {
     this.#radius = Math.max(40, Math.min(byWidth, byHeight));
     this.#ring.position.set((left - right) / 2, (bottom - top) / 2, 0);
     this.#ring.scale.setScalar(this.#radius);
+    // At night the bloom's haze reaches the canvas's edges, which then show as a box on the page: the canvas fades out round the ring
+    // instead, so the picture has no edge. On paper there is no haze and the ground is the page's, so nothing is masked.
+    if (!this.#ink) {
+      const canvas = this.#renderer.domElement;
+      // Gone by the picture's own reach, which is where the canvas ends when the height decides the radius; whole up to the tick circle.
+      const reach = Math.round(this.#radius * RING.reach);
+      const mask = `radial-gradient(circle ${reach}px at ${Math.round(width / 2 + this.#ring.position.x)}px ${Math.round(height / 2 - this.#ring.position.y)}px, black 92%, transparent 100%)`;
+      canvas.style.maskImage = mask;
+      canvas.style.setProperty("-webkit-mask-image", mask);
+    }
     this.#placeLabels();
     this.#schedule();
   }
