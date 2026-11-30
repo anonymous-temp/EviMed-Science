@@ -31,6 +31,23 @@ test("qualified site pins bind the measured production questions and explicit ev
   assert.equal(evidence.productionModified, false);
 });
 
+test("the memory-search decision (J24) is pinned on its own measurement: the question it was measured with, its cut, its evidence", async () => {
+  const corpus = JSON.parse(await readFile(new URL("evals/judge-sites/J24/cases.json", root), "utf8"));
+  const pin = pins.sites.J24;
+  assert.equal(pin.calibration, "calibrated");
+  assert.equal(pin.threshold, 0.7, "the probability cut a memory is related at");
+  for (const example of [corpus.cases[0], corpus.cases.at(-1)]) {
+    const { questions } = buildJudgeRequest("J24", example.input);
+    assert.equal(judgePromptFingerprint("J24", questions, pin.threshold, pins.model), pin.promptFingerprint, "one fingerprint whatever the number of memories");
+  }
+  assert.equal(evidence.sites.J24.resultSha256, pin.resultSha256);
+  assert.equal(evidence.sites.J24.lower95, pin.lower95);
+  assert.ok(pin.lower95 > 0.95);
+  const record = JSON.parse(await readFile(new URL(pin.evidence, root), "utf8"));
+  assert.equal(record.decision.value, "on");
+  assert.equal(record.decision.resultsSha256, pin.resultSha256);
+});
+
 test("changing a dynamic candidate criterion invalidates calibration without hashing private IDs", () => {
   const a = buildJudgeRequest("J2", { message: "Switch projects", projects: [{ id: "project-a", name: "A" }] });
   const b = buildJudgeRequest("J2", { message: "Switch projects", projects: [{ id: "project-b", name: "B" }] });

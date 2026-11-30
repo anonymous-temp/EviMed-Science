@@ -1475,6 +1475,17 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     apiBase: config.memoryRerankApiBase,
     timeoutMs: config.memoryRerankTimeoutMs,
   }, { fetchImpl: overrides.memoryRerankFetch ?? globalThis.fetch });
+  // A memory search (the page's box and the agent API's recall) orders its candidates with the same reranker and leaves out the
+  // semantic ones the decision model finds unrelated to the question (J24, calibrated on labelled recall questions; uncalibrated,
+  // disabled or unanswered, nothing is left out). `nativeMemoryRetrieval.mjs`.
+  nativeMemory.rerank = memoryRerank;
+  nativeMemory.recallDecision = async (userId, query, memories) => {
+    const decision = await judgeService.judge("J24", { query: query.slice(0, 2_000), memories: memories.map((memory) => ({ id: memory.id.slice(0, 128), text: memory.text.slice(0, 1_200) })) },
+      { userId, projectId: "default", module: "memory-recall" });
+    const items = decision.outcome === "settled" && Array.isArray(decision.value?.items) ? decision.value.items : null;
+    if (!items || items.length !== memories.length || items.some((item, index) => item.id !== memories[index].id.slice(0, 128))) return null;
+    return items.map((item) => item.related === true);
+  };
   // Which component ranks the capsule's facts, and whether it can be reached. The facts themselves stay in the control-plane
   // database whichever provider is selected.
   const memoryIndexProvider = new MemoryIndexProvider(config, { openViking: openVikingClient, rerank: memoryRerank });

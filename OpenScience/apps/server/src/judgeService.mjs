@@ -37,8 +37,10 @@ export function decodeJudgeAnswers(
     for (const decision of Object.values(decisions))
       if (decision.confidence < threshold)
         decision.choice = site === "J1" ? "related" : "other";
+  // J24's threshold is its probability cut (a memory is related at or above it), measured on labelled recall questions, so a batch the
+  // model answered is decided whole: the cut is the decision, not a confidence an unsure item could fall short of.
   const confidence =
-    site === "J9"
+    site === "J24" ? 1 : site === "J9"
       ? Object.values(decisions).sort(
           (a, b) => b.probabilities.related - a.probabilities.related,
         )[0].confidence
@@ -47,7 +49,7 @@ export function decodeJudgeAnswers(
         : Math.min(
             ...Object.values(decisions).map((value) => value.confidence),
           );
-  const value = decodeJudgeValue(site, request.state, decisions);
+  const value = decodeJudgeValue(site, request.state, decisions, threshold);
   // A batch of independent items is sure item by item: the batch's confidence above stays the minimum
   // (it settles whole only when every item does), and what the sure items decided travels with an
   // escalated answer for a caller that can adopt part of a batch (J-5).

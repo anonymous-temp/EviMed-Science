@@ -32,6 +32,7 @@ import { OPENVIKING_KNOWN_MEMORY_TYPES, OPENVIKING_PROJECT_MEMORY_TYPES } from "
 import { MEMORY_SEGMENT_OF_TYPE, OBSERVATIONS_SEGMENT, PROJECT_MEMORY_TYPES, nativeMemoryFile, observationFile, parseArchiveUri, platformSessionOf, unfinishedArchives } from "./openVikingSessions.mjs";
 import { HttpError } from "./security.mjs";
 import { sourceReceiptState } from './memorySourceReceipts.mjs';
+import { NATIVE_RETRIEVAL, gatherCandidates, keepRelated, rankCandidates } from './nativeMemoryRetrieval.mjs';
 
 /**
  * The memory page, the memory map and the account's own operations over an account's memory: OpenViking's native engine
@@ -495,6 +496,14 @@ export class NativeMemoryStore {
     /** Composed by the native worker: every direct page edit and restore shares instruction attribution. @type {any} */
     this.instructionWriteCheck = null;
     /** @type {any} */ this.sourceDeletion = null;
+    /** The memory reranker (`MemoryRerank`), set by the composition root; unset, a search keeps the order it gathered. @type {any} */
+    this.rerank = null;
+    /**
+     * The decision on a search's semantic candidates, set by the composition root (the J24 judge site): `(userId, query, memories)`
+     * answers one boolean per memory, true for related, or null when it did not decide. Unset, nothing is decided.
+     * @type {((userId: string, query: string, memories: { id: string, text: string }[]) => Promise<boolean[] | null>) | null}
+     */
+    this.recallDecision = null;
     this.now = now;
     this.conversationTitles = conversationTitles;
     this.rejectionJudge = rejectionJudge;
@@ -1248,37 +1257,36 @@ export class NativeMemoryStore {
   }
 
   /**
-   * The page's search box: the words over every memory's text, unioned with the engine's own semantic search, each hit
-   * resolved back to the record the page lists (a hit on the profile is the profile lines that share a word of the query).
+   * The page's search box and the agent API's recall: the words over every memory's text, unioned with the engine's own semantic search,
+   * each hit resolved back to the record the page lists — a hit on the profile brings its lines — then ordered by the reranker and, where
+   * the decision model answers, the semantic candidates it finds unrelated left out (`nativeMemoryRetrieval.mjs`). A memory that contains
+   * the words searched for is always found.
    * @param {string} userId @param {string} query
+   * @param {{ ownedOnly?: boolean, allowRecord?: ((record: any) => boolean) | null }} [options] `allowRecord`: only these records are
+   *   candidates (the agent API's egress rule, applied before ranking so a withheld record takes no place in the order)
    */
-  async search(userId, query, { ownedOnly = false } = {}) {
+  async search(userId, query, { ownedOnly = false, allowRecord = null } = {}) {
     const text = String(query ?? "").trim();
     const owned = ownedOnly ? await this.#ownedContext(userId) : null;
-    const records = (await this.#withConversationTitles(userId, await this.records(userId, { context: owned }))).records;
-    const lower = text.toLowerCase();
-    const items = text ? records.filter((record) => `${record.summary}\n${record.value}`.toLowerCase().includes(lower)) : records;
-    const seen = new Set(items.map((record) => record.id));
-    let semantic = 0, failedChannels = 0;
+    const all = (await this.#withConversationTitles(userId, await this.records(userId, { context: owned }))).records;
+    const records = allowRecord ? all.filter(allowRecord) : all;
+    let items = records, semantic = 0, failedChannels = 0, reranked = false, decided = false;
     if (text) {
       const views = owned ? [owned] : await this.#contexts(userId);
       const hits = (await mapLimit(views, 4, context => this.#engine(() => context.sessions.find(userId, text,
-        { target: context.sessions.memoryRoot(userId), limit: 25 })).catch(error => { if (ownedOnly && error?.status === 402) throw error; failedChannels++; return []; }))).flat();
-      const words = lower.split(/\s+/).filter((word) => word.length >= 2);
-      for (const hit of hits) {
-        for (const record of records.filter((candidate) => candidate.uri === hit.uri)) {
-          if (seen.has(record.id)) continue;
-          if (record.document && words.length && !words.some((word) => record.value.toLowerCase().includes(word))) continue;
-          seen.add(record.id);
-          items.push(record);
-          semantic += 1;
-        }
-      }
+        { target: context.sessions.memoryRoot(userId), limit: NATIVE_RETRIEVAL.engineHits })).catch(error => { if (ownedOnly && error?.status === 402) throw error; failedChannels++; return []; }))).flat();
+      const ranking = await rankCandidates(text, gatherCandidates({ query: text, records, hits }), this.rerank);
+      const chosen = await keepRelated(text, ranking.ranked, this.recallDecision ? (asked, memories) => this.recallDecision(userId, asked, memories) : null);
+      // A long memory carries the passage the search found it by (`passage`): the agent API returns that part of it.
+      items = chosen.kept.map((candidate) => (candidate.passage ? { ...candidate.record, passage: candidate.passage } : candidate.record));
+      semantic = chosen.kept.filter((candidate) => !candidate.literal).length;
+      reranked = ranking.reranked;
+      decided = chosen.decided;
     }
     // Search is recall, not the explicit undo/history view. A forget's private
     // before-image must not ride beside an otherwise current search result.
     const recalled = this.overlay.deferredSummaryRebuildEnabled === true ? items.map(record => ({ ...record, revisions: [] })) : items;
-    return { items: recalled, readStatus: readStatus(failedChannels ? 'unavailable' : recalled.length ? 'searched' : 'empty', failedChannels ? 'partial_channels' : null), query: text, semantic, conversations: (await this.#withConversationTitles(userId, items)).titles, usage: {} };
+    return { items: recalled, readStatus: readStatus(failedChannels ? 'unavailable' : recalled.length ? 'searched' : 'empty', failedChannels ? 'partial_channels' : null), query: text, semantic, reranked, decided, conversations: (await this.#withConversationTitles(userId, items)).titles, usage: {} };
   }
 
   /**

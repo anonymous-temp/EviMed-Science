@@ -8,11 +8,11 @@ const pairSites = new Set(['J1','J6','J14','J16','J18']);
 const relevanceSites = new Set(['J15']);
 // J10, J11, J12 and J17 had no caller once the online experiment engine went (2026-11-04): they are left out, the other ids keep their numbers.
 const RETIRED_SITES = new Set(['J10','J11','J12','J17']);
-export const JUDGE_SITE_IDS = Object.freeze([...Array.from({length:23},(_,i)=>`J${i+1}`).filter(id=>!RETIRED_SITES.has(id)),'reply-check','meta-evidence-role','peer-review-checklist']);
+export const JUDGE_SITE_IDS = Object.freeze([...Array.from({length:24},(_,i)=>`J${i+1}`).filter(id=>!RETIRED_SITES.has(id)),'reply-check','meta-evidence-role','peer-review-checklist']);
 const fields = {
  J1:['pairs'],J2:['message','currentProjectId','projects','currentTask'],J3:['question','capabilities'],J4:['line'],
  J5:['items'],J6:['left','right'],J7:['filename','text','types'],J8:['manuscript','criteria'],
- J9:['trait','candidates'],J13:['query','cards'],
+ J9:['trait','candidates'],J13:['query','cards'],J24:['query','memories'],
  J14:['left','right'],J15:['topic','title','abstract'],J16:['left','right'],J18:['left','right'],
  J19:['title','abstract','publicationTypes'],J20:['term','candidates'],J21:['text'],J22:['remark'],J23:['text'],'reply-check':['items'],'meta-evidence-role':['title','abstract','text','targetOutcome'],'peer-review-checklist':['studyType','checklists'],
 };
@@ -22,12 +22,15 @@ const fields = {
 // path's until 2026-10-25) and books to `evidence`, as the promotion's judge and review do: the chain is online learning's, not the evolution module's, whose
 // purpose no production spend may carry once its experiments have moved offline (until 2026-11-03 it kept `evolution`, audit D6). No cap counts either purpose;
 // it is no part of the Jev plan, and J16 (the "same method" pair question) was never meant for it.
-const policies = Object.fromEntries(JUDGE_SITE_IDS.map(id=>[id,Object.freeze({id,purpose:id==='reply-check'?'review':['J1','J14','J16'].includes(id)?'learning':id==='J23'?'evidence':id==='J5'||id==='J6'?'frontier':id==='J2'?'channel-intent':id==='J3'?'routing':id==='J7'?'source-understanding':['J21','J22'].includes(id)?'geo':id==='J4'?'review':'engine',interactive:['J2','J3','J13'].includes(id),pairwise:pairSites.has(id),threshold:id==='J4'?0.7:id==='J8'?0.9:0.8,calibration:id==='reply-check'?'calibrated':'uncalibrated'})]));
+const policies = Object.fromEntries(JUDGE_SITE_IDS.map(id=>[id,Object.freeze({id,purpose:id==='reply-check'?'review':['J1','J14','J16'].includes(id)?'learning':id==='J23'?'evidence':id==='J5'||id==='J6'?'frontier':id==='J2'?'channel-intent':id==='J3'?'routing':id==='J7'?'source-understanding':['J21','J22'].includes(id)?'geo':id==='J4'?'review':'engine',interactive:['J2','J3','J13','J24'].includes(id),pairwise:pairSites.has(id),threshold:id==='J4'?0.7:id==='J8'?0.9:0.8,calibration:id==='reply-check'?'calibrated':'uncalibrated'})]));
 export const JUDGE_SITES = Object.freeze(policies);
 /** The most characters of state (its JSON) any site reads; past it a request is `judge_input_too_large`. The gateway's body ceiling is derived from it. */
 export const JUDGE_STATE_MAX_CHARS = 256_000;
 /** The most projects J2 reads. Its caller offers no more, and the original classifier it is sampled against stops at the same number. */
 export const JUDGE_J2_MAX_PROJECTS = 51;
+/** The most memories one J24 decision reads: the semantic head of a memory search (`NATIVE_RETRIEVAL.judged`), so a request's size is a
+ *  property of the search, not of how much the person remembers. */
+export const JUDGE_J24_MAX_MEMORIES = 12;
 /** The longest `text` any site reads. */
 const TEXT_MAX_CHARS = 30_000;
 const list = (value,max) => {if(!Array.isArray(value)||value.length>max)throw new Error('judge_invalid_input');return value;};
@@ -41,8 +44,8 @@ export function buildJudgeRequest(site,input,{reverse=false}={}) {
  const state=bounded(Object.fromEntries(fields[site].filter(key=>input[key]!==undefined).map(key=>[key,input[key]])));
  const text=(value,max=10000)=>{if(typeof value!=='string'||value.length>max)throw new Error('judge_invalid_input');if(/(?:\bsk-[A-Za-z0-9_-]{20,}\b|\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b|Bearer\s+[A-Za-z0-9._~+/-]{12,}|(?:api[_-]?key|password|signing[_-]?secret)\s*[:=]\s*\S+)/i.test(value))throw new Error('judge_private_input');for(const match of value.matchAll(/https?:\/\/[^\s<>"']+/gi)){let host;try{host=new URL(match[0]).hostname.toLowerCase();}catch{throw new Error('judge_private_input');}if(host==='localhost'||!host.includes('.')||/\.(?:local|internal|localhost)$/.test(host)||/^127\.|^10\.|^192\.168\.|^169\.254\.|^0\.|^172\.(?:1[6-9]|2\d|3[01])\./.test(host)||host.startsWith('['))throw new Error('judge_private_input');}return value;};
  const clean=(item,keys)=>{if(!item||typeof item!=='object'||Array.isArray(item))throw new Error('judge_invalid_input');return Object.fromEntries(keys.filter(key=>item[key]!==undefined).map(key=>[key,Array.isArray(item[key])?list(item[key],40).map(value=>text(value,2000)):text(item[key],key==='abstract'?15000:10000)]));};
- const arrayFields={projects:['id','name'],capabilities:['id','title','description','requiredInputs','starterPrompts'],pairs:['id','left','right'],items:['id','title','summary','allowedCategories','allowedSpecialties'],criteria:['id','text','evidence'],candidates:site==='J20'?['id','label']:['id','trait','description'],cards:['id','summary'],checklists:['id','description']};
- for(const [field,keys] of Object.entries(arrayFields))if(state[field]!==undefined&&field!=='pairs'&&!(site==='reply-check'&&field==='items'))state[field]=list(state[field],field==='candidates'?254:field==='criteria'?40:field==='items'?20:field==='cards'?15:100).map(item=>clean(item,keys));
+ const arrayFields={projects:['id','name'],capabilities:['id','title','description','requiredInputs','starterPrompts'],pairs:['id','left','right'],items:['id','title','summary','allowedCategories','allowedSpecialties'],criteria:['id','text','evidence'],candidates:site==='J20'?['id','label']:['id','trait','description'],cards:['id','summary'],memories:['id','text'],checklists:['id','description']};
+ for(const [field,keys] of Object.entries(arrayFields))if(state[field]!==undefined&&field!=='pairs'&&!(site==='reply-check'&&field==='items'))state[field]=list(state[field],field==='candidates'?254:field==='criteria'?40:field==='items'?20:field==='cards'?15:field==='memories'?JUDGE_J24_MAX_MEMORIES:100).map(item=>clean(item,keys));
  if(state.pairs)state.pairs=list(state.pairs,40).map(pair=>({id:text(pair.id,128),left:typeof pair.left==='string'?text(pair.left):clean(pair.left,['name','description','title','summary']),right:typeof pair.right==='string'?text(pair.right):clean(pair.right,['name','description','title','summary'])}));
  for(const key of ['left','right'])if(state[key]!==undefined)state[key]=typeof state[key]==='string'?text(state[key]):clean(state[key],['id','name','description','title','abstract','summary']);
  // A paper's full text is routinely longer than the site reads and its role is told from the opening, so it is clipped, not refused.
@@ -76,6 +79,7 @@ export function buildJudgeRequest(site,input,{reverse=false}={}) {
  else if(site==='J8') {ids(state.criteria,40);state.criteria.forEach((_,i)=>ask(`c${i}`,`Does the manuscript explicitly satisfy criteria[${i}] with its stated evidence?`,['other','pass']));}
  else if(site==='J9') {ids(state.candidates,50);state.candidates.forEach((_,i)=>ask(`r${i}`,`Is candidates[${i}] relevant to trait?`,['unrelated','related']));}
  else if(site==='J13') {ids(state.cards,15);state.cards.forEach((_,i)=>ask(`r${i}`,`Is cards[${i}] relevant to query?`,['unrelated','related']));}
+ else if(site==='J24') {ids(state.memories,JUDGE_J24_MAX_MEMORIES);state.memories.forEach((_,i)=>ask(`r${i}`,`Does memories[${i}] state something that answers the query, or that a careful assistant would need in front of it when answering?`,['unrelated','related']));}
  else if(site==='J19') ask('studyType','Classify study design using the title, abstract and publication types.',['other','RCT','observational','review','meta-analysis','case-report']);
  else if(site==='J20') ask('termId','Select the standard adverse event term semantically equivalent to term; none if absent.',['none',...ids(state.candidates,254)]);
  else if(site==='J21') {if(typeof state.text!=='string')throw new Error('judge_invalid_input');state.text=state.text.slice(0,400);ask('status','Classify this probe response.',['other','refusal','login','busy','normal']);}
@@ -100,8 +104,8 @@ export function validateJudgeAnswer(answer,question) {
  return {choice:sorted[0],probabilities,confidence:Math.min(answer.confidence,(keys.length*probabilities[sorted[0]]-1)/(keys.length-1))};
 }
 
-/** @param {string} site @param {any} state @param {any} decisions */
-export function decodeJudgeValue(site,state,decisions) {
+/** @param {string} site @param {any} state @param {any} decisions @param {number} [threshold] J24's probability cut: a memory is related at or above it */
+export function decodeJudgeValue(site,state,decisions,threshold=0.5) {
  const pick=key=>decisions[key].choice, yes=key=>pick(key)==='yes', relevance=key=>decisions[key].probabilities.related;
  if(site==='reply-check')return null;
  if(site==='meta-evidence-role')return{role:pick('role')};
@@ -114,6 +118,7 @@ export function decodeJudgeValue(site,state,decisions) {
  if(site==='J5')return{items:state.items.map((item,i)=>({id:item.id,isMedical:yes(`medical${i}`),isNews:yes(`news${i}`),category:pick(`category${i}`),roundup:yes(`roundup${i}`),specialties:Object.entries(decisions[`specialties${i}`].probabilities).sort((a,b)=>b[1]-a[1]).filter(([key,p])=>key!=='none'&&p>0&&p>=(decisions[`specialties${i}`].probabilities.none??0)).slice(0,3).map(([key])=>key)}))};
  if(site==='J7')return{docType:pick('docType')};if(site==='J8')return{items:state.criteria.map((item,i)=>({id:item.id,decision:pick(`c${i}`),confidence:decisions[`c${i}`].confidence}))};
  if(site==='J9')return{candidates:state.candidates.map((item,i)=>({id:item.id,relevance:relevance(`r${i}`)}))};
+ if(site==='J24')return{items:state.memories.map((item,i)=>({id:item.id,relevance:relevance(`r${i}`),related:relevance(`r${i}`)>=threshold}))};
  if(site==='J13')return{rankedIds:state.cards.map((item,i)=>({id:item.id,relevance:relevance(`r${i}`)})).sort((a,b)=>b.relevance-a.relevance).map(item=>item.id)};
  if(site==='J19')return{studyType:pick('studyType')};if(site==='J20')return{termId:pick('termId')==='none'?null:pick('termId')};
  if(site==='J21')return{status:pick('status'),usable:pick('status')==='normal'};
