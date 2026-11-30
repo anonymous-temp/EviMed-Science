@@ -45,7 +45,7 @@ describe("research observatory", () => {
   it("waits for a selection, then shows one run at a time", async () => {
     mocks.list.mockResolvedValue([record("one", "第一项研究"), record("two", "第二项研究")]);
     const view = render(<ResearchObservatory runId={null} />);
-    expect(screen.getByText("等待研究启动")).toBeInTheDocument();
+    expect(screen.getByText("等待课题启动")).toBeInTheDocument();
     expect(screen.queryByText(/写下研究目标/)).not.toBeInTheDocument();
     view.rerender(<ResearchObservatory runId="one" />);
     expect(await screen.findByText("第一项研究")).toBeInTheDocument();
@@ -70,10 +70,10 @@ describe("research observatory", () => {
     // The flow view's feed gives way to the console's own panels, all read from the round, in the reader's words.
     expect(screen.queryByRole("region", { name: "实时动态" })).not.toBeInTheDocument();
     const feed = console_.getByRole("list", { name: "研究动态" });
-    expect(within(feed).getAllByRole("listitem").map(item => item.textContent)).toEqual(["001search网页搜索 “first query” · 主研究员", "002read阅读网页 · 主研究员"]);
+    expect(within(feed).getAllByRole("listitem").map(item => item.textContent)).toEqual(["001search网页搜索 “first query” · 课题秘书", "002read阅读网页 · 课题秘书"]);
     expect(console_.getByText("网页搜索", { selector: ".fn" }).parentElement).toHaveTextContent("命中 = 网页搜索(“first query”) → first result");
     expect(console_.getByText("SEARCH · 网页搜索")).toBeInTheDocument(); // the operation pinned in the flow view stays the callout
-    expect(console_.getByRole("list", { name: "成员调度" })).toHaveTextContent("主研究员");
+    expect(console_.getByRole("list", { name: "成员调度" })).toHaveTextContent("课题秘书");
     expect(console_.getByLabelText("研究任务")).toHaveTextContent("report.md");
     expect(screen.getByRole("group", { name: "研究光环" }).textContent).not.toMatch(/web_search|web_read/);
     // Full screen is upstream's whole console: the title names the dialog, the counters lead, Escape returns.
@@ -165,7 +165,7 @@ describe("research observatory", () => {
     await user.click(within(feed).getByRole("button", { name: /写入文件/ }));
     expect(within(inspector).getByText(/print\(1\)/)).toBeInTheDocument();
     expect(within(inspector).getByText("等待结果")).toBeInTheDocument();
-    await user.click(within(feed).getByRole("button", { name: "主研究员" }));
+    await user.click(within(feed).getByRole("button", { name: "课题秘书" }));
     expect(within(feed).queryByText("文献检索")).not.toBeInTheDocument();
     await user.click(within(feed).getByRole("button", { name: /证据分析/ }));
     expect(within(feed).getByText("文献检索")).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe("research observatory", () => {
     expect(within(feed).getByRole("button", { name: /写入文件/, pressed: true })).toBeInTheDocument();
     expect(within(inspector).getByText("写入文件")).toBeInTheDocument();
     expect(within(inspector).getByText(/analysis\/run.py/)).toBeInTheDocument();
-    expect(ring.props?.describe({ kind: "cell", id: "root:a" })?.facts).toEqual(["撰写", "主研究员", expect.any(String), "—"]);
+    expect(ring.props?.describe({ kind: "cell", id: "root:a" })?.facts).toEqual(["撰写", "课题秘书", expect.any(String), "—"]);
 
     await flush([
       frame(5, "run/event", { sessionId: "root", event: { type: "tool/result", callId: "a", tool: "write", status: "completed" } }),

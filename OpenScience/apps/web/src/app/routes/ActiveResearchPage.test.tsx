@@ -120,7 +120,7 @@ describe("active research: the research team", () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary()] });
     renderPage();
     expect(await screen.findByText("合并 HR 为 0.71，与发表值一致")).toBeInTheDocument();
-    expect(screen.getByText("独立重跑一致")).toBeInTheDocument();
+    expect(screen.getByText("✓ 独立重跑一致")).toBeInTheDocument();
     expect(screen.getByText("0.7104")).toBeInTheDocument();
     expect(screen.getByText(/与发表值不同/)).toBeInTheDocument();
     expect(screen.getByTestId("team")).toHaveTextContent("课题负责人:2,统计:3");
@@ -132,7 +132,7 @@ describe("active research: the research team", () => {
     expect(screen.getAllByText("随机效应合并").length).toBeGreaterThan(0);
     await user.click(screen.getByRole("tab", { name: "成果" }));
     expect(screen.getByRole("link", { name: "核验报告" })).toHaveAttribute("href", expect.stringContaining("run-3"));
-    expect(screen.getByText("1 个结果数字对不上运行结果")).toBeInTheDocument();
+    expect(screen.getByText("⚠ 1 个结果数字对不上运行结果")).toBeInTheDocument();
     expect(screen.getByText("主要结局只看心衰住院")).toBeInTheDocument();
   });
 

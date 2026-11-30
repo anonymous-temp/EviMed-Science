@@ -64,7 +64,7 @@ export function researchRingSpec(model: Observation, { live }: { live: boolean }
       id: `link:${agent.id}`, from: agent.id, to: "centre", tone: "line-relates", strength: 0.5, flow: live && agent.state === "running",
     })),
     particlesPerCell: 2,
-    centre: { label: "主研究员", tone: "you" },
+    centre: { label: "课题秘书", tone: "you" },
     live,
   };
 }

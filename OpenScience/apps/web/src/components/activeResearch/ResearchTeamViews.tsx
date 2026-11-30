@@ -12,7 +12,12 @@ import { Section } from "@/components/ui/Section";
 import { Tag, type TagTone } from "@/components/ui/Tag";
 
 const at = (value: string | null | undefined) => [formatDay(value), formatClock(value)].filter(Boolean).join(" ");
-const TONE: Record<LabelTone, TagTone> = { ok: "accent", warn: "warn", info: "neutral" };
+const TONE: Record<LabelTone, TagTone> = { ok: "neutral", warn: "warn", info: "neutral" };
+/** The platform's marks: ✓ for what was checked and holds, ⚠ for what did not; a fact with neither is left plain. */
+const MARK: Record<LabelTone, string> = { ok: "✓ ", warn: "⚠ ", info: "" };
+function Mark({ tone, children }: { tone: LabelTone; children: string }) {
+  return <Tag tone={TONE[tone]}>{`${MARK[tone]}${children}`}</Tag>;
+}
 const fileName = (path: string | null | undefined) => (path ? path.split("/").pop() || path : "");
 const number = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? String(Number(value.toPrecision(8))) : "—");
 const short = (hash: string | null | undefined) => (hash ? hash.slice(0, 10) : "—");
@@ -33,7 +38,7 @@ function ResearchFile({ projectId, teamId, path, summary }: { projectId: string;
 }
 
 function Labels({ labels }: { labels: NotebookFinding["labels"] }) {
-  return <span className="flex flex-wrap gap-1">{labels.map(label => <Tag key={label.id} tone={TONE[label.tone]}>{label.label}</Tag>)}</span>;
+  return <span className="flex flex-wrap gap-1">{labels.map(label => <Mark key={label.id} tone={label.tone}>{label.label}</Mark>)}</span>;
 }
 
 /**
@@ -91,7 +96,7 @@ function RunLine({ run, projectId, teamId }: { run: NotebookRun; projectId: stri
       <span className="text-caption font-semibold text-text">{run.runId}</span>
       <span className="min-w-0 text-caption text-text">{run.purpose || fileName(run.script) || run.engine}</span>
       <span className="text-caption text-text-3">{facts}</span>
-      {run.rerun ? <Tag tone={run.rerun.outcome === "identical" || run.rerun.outcome === "within_tolerance" ? "accent" : "warn"}>{run.rerun.label}</Tag> : !run.engine && <Tag>待独立重跑</Tag>}
+      {run.rerun ? <Mark tone={run.rerun.outcome === "identical" || run.rerun.outcome === "within_tolerance" ? "ok" : "warn"}>{run.rerun.label}</Mark> : !run.engine && <Tag>待独立重跑</Tag>}
       {run.exploratory && <Tag>方案写定之前</Tag>}
     </div>
     {run.rerun && run.rerun.differences.length > 0 && <p className="mt-1 text-caption text-warn-strong">重跑差异：{run.rerun.differences.slice(0, 4).map(item => `${item.key} ${number(item.original)} → ${number(item.rerun)}`).join("；")}</p>}
@@ -171,7 +176,7 @@ export function OutputsView({ team, projectId }: { team: ResearchTeamDetail; pro
             : <span className="text-ui font-semibold text-text">{item.title || fileName(item.path)}</span>}
           <span className="text-caption text-text-3">{at(item.at)}</span>
         </div>
-        {item.numbers && <div className="mt-2"><Tag tone={TONE[item.numbers.tone]}>{item.numbers.label}</Tag></div>}
+        {item.numbers && <div className="mt-2"><Mark tone={item.numbers.tone}>{item.numbers.label}</Mark></div>}
         {item.numbers && item.numbers.lines.length > 0 && <p className="mt-2 text-caption text-warn-strong">{item.numbers.lines.slice(0, 4).map(line => `第 ${line.line} 行 ${line.numbers.join("、")}`).join("；")}</p>}
         {item.path && <div className="mt-2"><ResearchFile projectId={projectId} teamId={team.id} path={item.path} summary="查看全文" /></div>}
       </li>)}</ul>

@@ -16,7 +16,11 @@ import { emptyObservation, ROOT_AGENT, rootStage, STAGES, stageCounts, useResear
 import { memberLabel, memberOfCall, TEAM_MEMBERS, type TeamMemberId } from "@/lib/researchTeamMembers";
 
 /** The research team on show above the picture: each member with what the notebook holds of them. */
-export interface ObservatoryTeam { members: ReadonlyArray<{ id: string; label: string; holds: string; entries: number; last: string | null }> }
+export interface ObservatoryTeam {
+  members: ReadonlyArray<{ id: string; label: string; holds: string; entries: number; last: string | null }>;
+  /** What the notebook holds so far: findings and how many are verified, analyses and how many re-ran the same. */
+  counts?: { findings: number; verified: number; runs: number; reproduced: number };
+}
 
 const RUN_WORD: Record<string, string> = {
   running: workStateLabel("running"), succeeded: workStateLabel("done"), failed: workStateLabel("failed"), canceled: workStateLabel("stopped"), cancelled: workStateLabel("stopped"),
@@ -101,7 +105,7 @@ function StandbyObservatory({ actions, view, setView, team }: PictureChoice & { 
   const idle = emptyObservation();
   return <section aria-label="研究观测" className="obs" data-observatory="empty">
     <header className="obs-head"><div className="obs-head-main"><span className="obs-live"><i aria-hidden="true" />STANDBY</span>
-      <div className="min-w-0"><p className="obs-kicker">研究观测舱</p><h2 className="obs-title">等待研究启动</h2></div></div>
+      <div className="min-w-0"><p className="obs-kicker">研究观测舱</p><h2 className="obs-title">等待课题启动</h2></div></div>
       <div className="obs-head-side"><span className="obs-clock" aria-hidden="true">{elapsedClock(null)}</span></div></header>
     <TeamStrip team={team ?? standbyTeam()} model={idle} live={false} />
     <ResearchPresentation view={view} setView={setView} expanded={presenting} setExpanded={setPresenting} scene={previewScene()}>
@@ -158,7 +162,9 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
   const counts = stageCounts(model);
   const toolTotal = Math.max(model.callCount, Object.values(progress?.phaseCounts ?? {}).reduce((sum, value) => sum + value, 0));
   const included = progress && (progress.sources.included > 0 || progress.sources.searched > 0) ? progress.sources : null;
-  const claims = progress && progress.claims.total > 0 ? progress.claims : null;
+  // A research team's own counts are the notebook's: its findings stand where a run's claims did.
+  const notebook = team?.counts ?? null;
+  const claims = notebook ? (notebook.findings > 0 ? { total: notebook.findings, verified: notebook.verified } : null) : progress && progress.claims.total > 0 ? progress.claims : null;
   const live = state === "running";
   // A stream that is open and a run that is going say nothing of whether the model is answering: with no call under way and no frame for
   // a while, the run is waiting on it, and "实时" would be a claim about a silence. The clock's own tick is the only thing re-rendering this.
@@ -178,7 +184,7 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
   const visible = agent === "all" ? model.calls : model.calls.filter(call => call.agent === agent);
   const pinned = visible.find(call => call.id === selected);
   const chosen = pinned ?? visible[0] ?? null;
-  const memberName = (id: string) => id === ROOT_AGENT ? (team ? "课题秘书" : "主研究员") : model.agents.get(id)?.label || "协作成员";
+  const memberName = (id: string) => id === ROOT_AGENT ? "课题秘书" : model.agents.get(id)?.label || "协作成员";
   // With a team, every operation is a member's: by the tool it called and, for a delegated session, the name the team gave it.
   const teamMemberOf = (call: ObservedCall) => memberOfCall({ tool: call.tool, input: call.input, agentLabel: call.agent === ROOT_AGENT ? null : model.agents.get(call.agent)?.label ?? null });
   const whoOf = (call: ObservedCall) => (team ? memberLabel(teamMemberOf(call)) : memberName(call.agent));
@@ -214,8 +220,10 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
       <Metric label="模型调用" value={requests === null ? "—" : formatApproxCount(requests)} sub="次" />
       <Metric label="Token 吞吐" value={tokensIn === null && tokensOut === null ? "—" : formatApproxCount((tokensIn ?? 0) + (tokensOut ?? 0))} sub={tokensIn === null ? "" : `输入 ${formatApproxCount(tokensIn)} · 输出 ${formatApproxCount(tokensOut ?? 0)}`} />
       <Metric label="研究操作" value={toolTotal ? formatApproxCount(toolTotal) : "—"} sub="次" />
-      <Metric label="文献纳入" value={included ? formatApproxCount(included.included) : "—"} sub={included ? `检索 ${formatApproxCount(included.searched)} · 全文 ${formatApproxCount(included.fullText)}` : ""} />
-      <Metric label="结论核对" value={claims ? `${claims.verified}/${claims.total}` : "—"} sub={claims ? "条已核对" : ""} />
+      {notebook
+        ? <Metric label="独立重跑" value={notebook.runs ? `${notebook.reproduced}/${notebook.runs}` : "—"} sub={notebook.runs ? "次分析一致" : ""} />
+        : <Metric label="文献纳入" value={included ? formatApproxCount(included.included) : "—"} sub={included ? `检索 ${formatApproxCount(included.searched)} · 全文 ${formatApproxCount(included.fullText)}` : ""} />}
+      <Metric label={notebook ? "发现核对" : "结论核对"} value={claims ? `${claims.verified}/${claims.total}` : "—"} sub={claims ? "条已核对" : ""} />
       <Metric label="消耗" value={cost === null ? "—" : (formatLingdou(cost) || "—").replace(" 灵豆", "")} sub={cost === null ? "" : "灵豆"} />
     </dl>
     {team && <TeamStrip team={team} model={model} live={live} memberOf={teamMemberOf} />}
@@ -311,7 +319,7 @@ function ResearchLine({ model, counts, live }: { model: Observation; counts: Rec
         {live && !reduced && <circle r="34" className="obs-ring obs-ring-root" />}
         <polygon points={HEX(26)} className="obs-core" filter="url(#obs-glow)" />
         <path d={EVIMED_MARK_PATH} transform="translate(-11 -11) scale(0.69)" className="obs-mark" />
-        <text y="-36" className="obs-agent-label">主研究员</text>
+        <text y="-36" className="obs-agent-label">课题秘书</text>
       </g>
       {placed.map(({ child, x, y }) => <g key={child.id} className={`obs-agent obs-child s-${child.state}`} style={{ transform: `translate(${x}px, ${y}px)` }}>
         <line x1="0" y1="-18" x2="0" y2={-(y - LINE_Y - 38)} className={child.state === "running" ? "obs-beam child flow" : "obs-beam child"} />
@@ -424,7 +432,7 @@ function TeamStrip({ team, model, live, memberOf }: { team: ObservatoryTeam; mod
       return <li key={member.id} className={`obs-member${now?.running ? " on" : ""}${now?.calls || member.entries ? " seen" : ""}${member.id === "pi" ? " pi" : ""}`}>
         <p className="obs-member-name"><i aria-hidden="true" />{member.label}</p>
         <p className="obs-member-holds">{member.holds}</p>
-        <p className="obs-member-count">{member.id === "pi" ? (member.entries ? `${member.entries} 条决定` : "等你定夺") : `本轮 ${now?.calls ?? 0} · 记录 ${member.entries}`}</p>
+        {(member.id === "pi" || memberOf || member.entries > 0) && <p className="obs-member-count">{member.id === "pi" ? (member.entries ? `${member.entries} 条决定` : "等你定夺") : `${memberOf ? `本轮 ${now?.calls ?? 0} · ` : ""}记录 ${member.entries}`}</p>}
         {last && <p className="obs-member-last" title={last}>{last}</p>}
       </li>;
     })}</ul>

@@ -277,7 +277,10 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       {queue.length > 0 && <ResearchQueue entries={queue} selected={teamId} disabled={busy} onSelect={choose} />}
       {subjectRow}
       <ResearchObservatory runId={runId} resume={returned && runId === returned.run ? returned.position : undefined} title={team?.title} onOpenFile={openFile} onObserved={setObserved}
-        team={shownDetail ? { members: shownDetail.notebook.members } : undefined}
+        team={shownDetail ? { members: shownDetail.notebook.members, counts: {
+          findings: shownDetail.notebook.counts.findings, verified: shownDetail.notebook.counts.verified, runs: shownDetail.notebook.runs.length,
+          reproduced: shownDetail.notebook.runs.filter(run => run.rerun?.outcome === "identical" || run.rerun?.outcome === "within_tolerance").length,
+        } } : undefined}
         standbyActions={nothing ? <>
           <Button disabled={!available} onClick={() => setStarting(true)}>发起课题</Button>
           <Button variant="secondary" actionKind="set" disabled={busy} onClick={connectData}>接入数据</Button>

@@ -207,12 +207,12 @@ function words(input: SceneInput): HfScene["words"] {
 export function previewScene(): HfScene {
   const dash = (key: string, label: string): HfKpi => ({ key, label, value: "—", sub: "", ratio: null });
   return {
-    preview: true, title: "等待研究启动", subtitle: "研究观测舱 · STANDBY",
+    preview: true, title: "等待课题启动", subtitle: "研究观测舱 · STANDBY",
     kpis: [dash("requests", "模型调用"), dash("tokens", "Token 吞吐"), dash("ops", "研究操作"), dash("sources", "文献纳入"), dash("claims", "结论核对"), dash("cost", "消耗")],
-    status: { big: "等待研究启动", small: "研究开始后实时显示每一步" },
+    status: { big: "等待课题启动", small: "研究开始后实时显示每一步" },
     callouts: [], feed: [], code: [], routes: { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "研究开始后显示任务" }, agents: [],
     reasoning: { mode: "idle", thought: "" }, ops: [], window: null, live: false, stageNow: -1, stageCounts: STAGES.map(() => 0),
-    captions: { reasoning: "等待研究启动", results: "还没有研究操作", signals: "等待研究启动", index: "7 个阶段", dispatch: "等待研究启动" },
+    captions: { reasoning: "等待课题启动", results: "还没有研究操作", signals: "等待课题启动", index: "7 个阶段", dispatch: "等待课题启动" },
     words: null, energy: 0, pulse: null,
   };
 }
@@ -271,7 +271,7 @@ export function researchScene(input: SceneInput): HfScene {
     status: {
       big: deliverables.length ? (done === deliverables.length ? `${done} / ${done} 项任务完成` : `${done} / ${deliverables.length} 项任务 · ${deliverables.length - done} 待完成`)
         : total ? `${formatApproxCount(total)} 项研究操作${stageLabel ? ` · ${stageLabel}` : ""}` : live ? "等待第一个研究操作" : "这一轮没有研究操作",
-      small: `主研究员${members ? ` · ${members} 位协作成员` : ""} · ${input.status}`,
+      small: `课题秘书${members ? ` · ${members} 位协作成员` : ""} · ${input.status}`,
     },
     callouts: pinned ? [callout(pinned)] : newestFirst.slice(0, CALLOUTS).map(callout),
     feed: newestFirst.slice(0, FEED_LINES).map((call, index) => {
