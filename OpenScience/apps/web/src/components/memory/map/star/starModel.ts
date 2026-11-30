@@ -49,17 +49,6 @@ export function familyCounts(nodes: readonly MapNode[]): Array<{ family: StarFam
   return STAR_FAMILY_ORDER.filter((family) => counts.has(family)).map((family) => ({ family, word: STAR_FAMILIES[family].word, count: counts.get(family) ?? 0 }));
 }
 
-/** The encodings the legend names, only those the picture has (spec §2: a legend describes the picture it is under). */
-export function encodingWords(nodes: readonly MapNode[], now: number, linked = false): string[] {
-  const memories = nodes.filter((node) => node.type === "memory");
-  return [
-    memories.some((node) => node.state !== "replaced") ? "一格一条，越亮越新、越常用到" : "",
-    memories.some((node) => isRecentlyRecalled(node, now)) ? "光点飞向最近被想起的" : "",
-    linked ? "线上的流光是它们的关联" : "",
-    memories.some((node) => node.state === "replaced") ? "灰色是已被替代" : "",
-  ].filter(Boolean);
-}
-
 /** How long a recalled memory sends its spark. */
 const RECENT_RECALL_MS = 3 * 86_400_000;
 export function isRecentlyRecalled(node: Pick<MapNode, "recalledAt" | "state">, now: number): boolean {
@@ -72,15 +61,6 @@ export function isRecentlyRecalled(node: Pick<MapNode, "recalledAt" | "state">, 
 export function brightnessOf(node: Pick<MapNode, "type" | "freshness" | "state">): number {
   if (node.state === "replaced") return 0;
   return typeof node.freshness === "number" ? Math.max(0, Math.min(1, node.freshness)) : 0.7;
-}
-
-/** A memory's brightness in the reader's words, for the tooltip: it says what happened and promises nothing, because a dim memory is recalled as a bright one is. */
-export function freshnessWord(node: Pick<MapNode, "type" | "freshness" | "state">): string {
-  if (node.type !== "memory" || typeof node.freshness !== "number") return "";
-  if (node.state === "replaced") return "已被替代";
-  if (node.freshness >= 0.66) return "最近用到";
-  if (node.freshness >= 0.33) return "有一阵没用到";
-  return "很久没用到，仍然记着";
 }
 
 /** The account's own mark, the centre of the ring. */

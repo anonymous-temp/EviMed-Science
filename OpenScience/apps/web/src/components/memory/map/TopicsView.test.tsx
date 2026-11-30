@@ -86,10 +86,10 @@ describe("主题", () => {
 
   it("says why there is none: being grouped, or too few memories", () => {
     view({ topics: [], grouping: true, status: "stale" });
-    expect(screen.getByText(/正在把记忆整理成主题/u)).toBeInTheDocument();
+    expect(screen.getByText("正在整理主题")).toBeInTheDocument();
     cleanup();
     view({ topics: [], status: "empty" });
-    expect(screen.getByText(/再多聊几次/u)).toBeInTheDocument();
+    expect(screen.getByText("还没有主题")).toBeInTheDocument();
   });
 
   it("says what failed when an edit fails, and keeps the topic", async () => {

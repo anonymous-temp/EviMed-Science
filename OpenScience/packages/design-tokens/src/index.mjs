@@ -48,7 +48,7 @@
  * steps and the version still read 2.0.0, so "both sides pin one version"
  * could not see the drift).
  */
-export const DESIGN_TOKENS_VERSION = '3.2.0'
+export const DESIGN_TOKENS_VERSION = '3.2.1'
 
 /* ------------------------------------------------------------------ ramps -- */
 
@@ -402,16 +402,16 @@ export const CHART_COLORS = Object.freeze({
 
 /**
  * 记忆星环's colours per scheme (owner, 2026-11-30: 「能有个浅色模式吗，不然匹配不上主题色」). The night set is `CHART_COLORS.star`, light drawn on
- * its own deep ground. The day set is ink on the page's paper: the same hue for each kind, darkened until it holds 3:1 on `ground` (measured by
- * `contrast.mjs`), so a kind keeps its colour across the schemes; `ground` is the surface every other card stands on, `panel` the same paper
- * a little transparent over the ring, and `spark` — the light that flies to a memory as it is written or recalled — is the page's accent, so
- * the one moving thing is in the theme's own colour.
+ * its own deep ground (主动科研's observatory keeps it; the memory ring stands on the page's own ground, `--bg`, in both schemes). The day set
+ * is ink on the page's paper: the same hue for each kind, darkened until it holds 3:1 on `ground` — the page's background — (measured by
+ * `contrast.mjs`), so a kind keeps its colour across the schemes; `panel` is paper a little transparent over the ring, and `spark` — the
+ * light that flies to a memory as it is written or recalled — is the page's accent, so the one moving thing is in the theme's own colour.
  * @type {Readonly<{ light: Readonly<Record<string, string>>, dark: Readonly<Record<string, string>> }>}
  */
 export const STAR_COLORS = Object.freeze({
   light: Object.freeze({
-    ground: COLOR_RAMPS.n[0],
-    panel: `${COLOR_RAMPS.n[0]}d9`,
+    ground: COLOR_RAMPS.n[25],
+    panel: `${COLOR_RAMPS.n[0]}eb`,
     you: '#946200',
     hub: '#4f6a82',
     about: '#b06400',
@@ -422,7 +422,7 @@ export const STAR_COLORS = Object.freeze({
     method: '#3e7d1c',
     document: '#08796a',
     entity: '#4553cc',
-    replaced: '#8d929b',
+    replaced: '#858a93',
     'line-replaces': '#b06400',
     'line-conflicts': '#c41f3e',
     'line-rests': '#08796a',

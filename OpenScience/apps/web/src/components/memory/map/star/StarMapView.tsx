@@ -1,7 +1,7 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FolderKanban, Layers, Maximize, Minimize, Pause, Play, Sparkles, Square } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { useBlockHeadingLevel } from "@/components/ui/Section";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { FolderKanban, History, Layers, Maximize, Minimize, Pause, Play, Square } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
+import { ExploreHead, type ExploreSwitch } from "@/components/memory/overview/ExploreFrame";
 import type { RingHandle, RingDescribe } from "@/components/charts/ring/RingCanvas";
 import type { RingHit } from "@/components/charts/ring/ringModel";
 import type { RingFrame, RingView } from "@/components/charts/ring/ringScene";
@@ -12,87 +12,58 @@ import type { GraphActions } from "../GraphView";
 import { MemoryRingPanels } from "./MemoryRingPanels";
 import { StarBoundary } from "./StarBoundary";
 import { freshSignals, memoryRingSpec, ringMarks, type RingBy } from "./memoryRing";
-import { encodingWords, familyCounts, familyOf, freshnessWord, replayStart, type StarFamily } from "./starModel";
+import { familyCounts, familyOf, replayStart, type StarFamily } from "./starModel";
 
 const RingCanvas = lazy(() => import("@/components/charts/ring/RingCanvas"));
 
-/** Literal, so the stylesheet's scan finds each colour. */
-export const FAMILY_DOT: Readonly<Record<StarFamily, string>> = {
-  person: "bg-star-entity", note: "bg-star-document", about: "bg-star-about", preference: "bg-star-preference", correction: "bg-star-correction", fact: "bg-star-fact",
-  decision: "bg-star-decision", method: "bg-star-method", document: "bg-star-document", entity: "bg-star-entity",
-};
-
 /** How often a full-screen ring reads the document again, so what happens in a conversation reaches it. */
 const REFRESH_MS = 60_000;
-/** Under this width the legend stands over the ring and not beside it. */
-const BESIDE_FROM = 760;
 /** Full screen, the instrument's two columns and its figures need this much width to leave the ring its room; under it the card keeps its column. */
 const PANELS_FROM = 1100;
 const NO_FRAME: RingFrame = { left: 0, right: 0, top: 0, bottom: 0 };
-
-/** A box's place inside the card, kept current as either changes size. */
-function useInset(card: RefObject<HTMLElement | null>, part: RefObject<HTMLElement | null>, active: boolean): DOMRect | null {
-  const [box, setBox] = useState<DOMRect | null>(null);
-  useLayoutEffect(() => {
-    if (!active || !card.current || !part.current || typeof ResizeObserver === "undefined") { setBox(null); return undefined; }
-    const measure = () => {
-      if (!card.current || !part.current) return;
-      const outer = card.current.getBoundingClientRect();
-      const inner = part.current.getBoundingClientRect();
-      setBox(new DOMRect(inner.left - outer.left, inner.top - outer.top, inner.width, inner.height));
-    };
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(card.current);
-    watch.observe(part.current);
-    return () => watch.disconnect();
-  }, [card, part, active]);
-  return box;
-}
+/** Full screen, the columns of the instrument stand over the canvas: the ring is centred between them. */
+const PANEL_FRAME: RingFrame = { left: 308, right: 344, top: 12, bottom: 132 };
 
 /**
- * 「记忆星环」: what the person's memory holds, as one ring at the head of 总览 — the page's one brand moment (DESIGN.md, owner 2026-10-31 and
- * 2026-11-26). A cell for each thing remembered, standing in its kind's segment (or, switched, its project's) in the order it was written:
- * long when it weighs much, bright when it is new or used, grey when it was replaced; inside, each segment's cloud of its cells' own light;
- * between them the relations the document holds, with light travelling along them; and a spark from the centre to a memory a conversation
- * was handed lately, or the moment one is written or recalled while the page is open.
+ * 「记忆星环」: what the person's memory holds, as one ring — the page's one brand moment (DESIGN.md, owner 2026-10-31 and 2026-11-26). A cell for
+ * each thing remembered, standing in its kind's segment (or, switched, its project's) in the order it was written: long when it weighs much,
+ * bright when it is new or used, grey when it was replaced; the segments are named round the ring with their counts, so the ring is its own
+ * legend; inside, each segment's cloud of its cells' own light; between them the relations the document holds, with light travelling along
+ * them; and a spark from the centre to a memory a conversation was handed lately, or the moment one is written or recalled while the page is open.
  *
- * It follows the page's theme (owner, 2026-11-30: 「能有个浅色模式吗，不然匹配不上主题色」): a night window in the dark scheme, ink on the page's
- * paper in the light one — the `--star-*` tokens answer for either ground, and the ring's painter draws light on the one and ink on the other —
- * so its controls and its words are the page's own in both. Every cell hands its selection to the overview, which shows its preview or opens its drawer. The page's selection decides
- * what is shown and the search what is lit, as for the relation graph; which kinds the legend has turned off is this card's own. Full screen, the
- * card becomes the instrument the owner asked for: the kinds down the left, the last day's activity and the memory's log on the right, the
- * figures along the bottom, the document read again each minute.
+ * Part of the page, not a window in it (owner, 2026-11-30: 「又杂又乱…ai味很浓」, 「页面套星图…星图里边还一堆按钮」): the row every view of 总览
+ * shares — the views on the left, pause and full screen at its end — and the ring drawn under it on the page's own ground. Nothing is written
+ * over the picture: what a mark is says its tooltip, and a press opens it. Light at night, ink on the page's paper by day. Full screen,
+ * it becomes the instrument the owner asked for: 类型 / 项目 and 回放成长 join the row, the kinds down the left (each a switch), the last
+ * day's activity and the memory's log on the right, the figures along the bottom, the document read again each minute.
  *
  * Who does not see it (`useRingAllowed`, or a lost context through `onUnavailable`) gets the relation graph: the same document and the same
  * drawers. A keyboard walks the same cells in the list under the canvas (one tab stop, arrows, Enter), which is also what a screen reader reads;
  * the flow stops on one press, for WCAG 2.2.2 as much as for taste.
  *
- * Anatomy: animated ring, legend, view switch, motion controls, keyboard list; full screen adds the kinds, activity, log and figures.
+ * Anatomy: views row (tabs, pause, full screen), animated ring, keyboard list; full screen adds segmentation, replay, the kinds, activity, log and figures.
  * Variants: embedded or full-screen, by kind or by project, with optional growth replay.
  * States: selected and hidden kinds follow the map data and the reader's controls.
- * Hit area: cells, segments and shared buttons own their interactive targets.
- * Keyboard: one listbox supports arrows, Home, End, Enter and Escape.
- * Long content: legend, log and controls wrap or scroll within the window.
+ * Hit area: cells and segments on the ring; IconButton targets in the views row.
+ * Keyboard: one listbox supports arrows, Home, End, Enter and Escape; the head row's controls in document order.
+ * Long content: segment names are cut round the ring and whole in their tooltip; the log scrolls.
  * Theme: follows the page: night light in the dark scheme, ink on paper in the light one, the star palette per scheme and the page's roles.
- * Responsive: beside the legend from 760 px, under it below; full screen uses the viewport height, and its panels from 1100 px.
- * Verification: StarMapView tests, memoryRing tests and browser checks of WebGL, controls and fallback.
+ * Responsive: the ring fills the column under its row; full screen uses the viewport height, and its panels from 1100 px.
+ * Verification: StarMapView tests, memoryRing tests and browser checks of WebGL, controls and fallback in both schemes.
  */
-export function StarMapView({ layoutDoc, narrowed, selected, actions, meta, onUnavailable, onRefresh }: {
+export function StarMapView({ layoutDoc, narrowed, selected, actions, views, onUnavailable, onRefresh }: {
   /** The whole document, which is where a cell's place comes from. */
   layoutDoc: Pick<MemoryMap, "nodes" | "edges" | "truncated"> & Partial<Pick<MemoryMap, "events" | "missing" | "facets">>;
   narrowed: NarrowedMap;
   selected: string | null;
   actions: GraphActions;
-  /** The switch between the views. */
-  meta?: ReactNode;
+  /** The views of 总览's picture, as the head row's tabs. */
+  views?: ExploreSwitch;
   onUnavailable: () => void;
   /** Read the document again: asked each minute while the ring is full screen. */
   onRefresh?: () => void;
 }) {
-  const Heading = `h${useBlockHeadingLevel()}` as "h2";
   const card = useRef<HTMLElement>(null);
-  const side = useRef<HTMLDivElement>(null);
   const ring = useRef<RingHandle>(null);
   const [moving, setMoving] = useState(true);
   const [replaying, setReplaying] = useState<number | null>(null);
@@ -144,7 +115,6 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, meta, onUn
   const shown = useMemo(() => new Set(narrowed.nodes.filter((node) => familyOf(node) && !hidden.has(familyOf(node) as StarFamily)).map((node) => node.id)), [narrowed.nodes, hidden]);
   const view = useMemo<RingView>(() => ({ shown, hits: narrowed.hits, selected }), [shown, narrowed.hits, selected]);
   const counts = useMemo(() => familyCounts(narrowed.nodes), [narrowed.nodes]);
-  const encodings = useMemo(() => encodingWords(narrowed.nodes, now, narrowed.edges.some((edge) => edge.type !== "belongs-to")), [narrowed.nodes, narrowed.edges, now]);
   const canReplay = useMemo(() => replayStart(narrowed.nodes) !== null, [narrowed.nodes]);
   const toggleFamily = useCallback((family: StarFamily) => setHidden((held) => {
     const next = new Set(held);
@@ -157,22 +127,16 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, meta, onUn
     if (started) setMoving(true);
   };
 
-  // ---- where the ring stands: beside the legend, under it on a narrow card, between the panels full screen ----
-  const beside = width >= BESIDE_FROM;
+  // ---- where the ring stands: the whole card under its head row, or between the panels full screen ----
   const panels = full && width >= PANELS_FROM;
-  const sideBox = useInset(card, side, !panels);
-  const frame = useMemo<RingFrame>(() => {
-    if (panels) return { left: 330, right: 370, top: 64, bottom: 136 };
-    if (!sideBox) return NO_FRAME;
-    return beside ? { left: sideBox.x + sideBox.width + 12, right: 8, top: 8, bottom: 30 } : { left: 0, right: 0, top: sideBox.y + sideBox.height + 8, bottom: 30 };
-  }, [panels, sideBox, beside]);
+  const frame = panels ? PANEL_FRAME : NO_FRAME;
 
   const title = relationTitle(narrowed.nodes);
   const describe = useCallback<RingDescribe>((hit) => {
     if (hit.kind === "cell") {
       const node = nodeOf.get(hit.id);
       if (!node) return null;
-      return { title: node.label, facts: [markKindWord(node), node.at ? formatDay(node.at) : "", freshnessWord(node), node.description ?? ""].filter(Boolean) };
+      return { title: node.label, facts: [markKindWord(node), node.at ? formatDay(node.at) : "", node.description ?? ""].filter(Boolean) };
     }
     if (hit.kind === "segment") {
       const segment = spec.segments.find((item) => item.id === hit.id);
@@ -210,77 +174,55 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, meta, onUn
     else if (event.key === "Escape") { setActive(null); ring.current?.peek(null); }
   };
 
+  // In the page: pause and full screen only, at the end of the views' row. Full screen is the instrument, with room for the rest.
   const controls = (
-    <div className="flex flex-wrap gap-1 rounded-card border border-faint bg-star-panel p-1 backdrop-blur-md">
-      {canReplay && <Button size="sm" variant="text" data-text-action="view" onClick={replay}>{replaying !== null ? <Square size={16} aria-hidden="true" /> : <Sparkles size={16} aria-hidden="true" />}{replaying !== null ? "停止回放" : "回放成长"}</Button>}
-      <Button size="sm" variant="text" data-text-action="view" aria-pressed={!moving} onClick={() => setMoving((value) => !value)}>{moving ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{moving ? "暂停流动" : "继续流动"}</Button>
-      <Button size="sm" variant="text" data-text-action="view" aria-pressed={by === "project"} onClick={() => setBy((value) => (value === "kind" ? "project" : "kind"))}>{by === "kind" ? <FolderKanban size={16} aria-hidden="true" /> : <Layers size={16} aria-hidden="true" />}{by === "kind" ? "按项目分段" : "按类型分段"}</Button>
-      <Button size="sm" variant="text" data-text-action="view" onClick={toggleFull}>{full ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}{full ? "退出全屏" : "全屏"}</Button>
-    </div>
+    <>
+      {full && <IconButton size="sm" icon={by === "kind" ? FolderKanban : Layers} label={by === "kind" ? "按项目分段" : "按类型分段"} active={by === "project"} aria-pressed={by === "project"} onClick={() => setBy((value) => (value === "kind" ? "project" : "kind"))} />}
+      {full && canReplay && <IconButton size="sm" icon={replaying !== null ? Square : History} label={replaying !== null ? "停止回放" : "回放成长"} active={replaying !== null} onClick={replay} />}
+      <IconButton size="sm" icon={moving ? Pause : Play} label={moving ? "暂停流动" : "继续流动"} aria-pressed={!moving} active={!moving} onClick={() => setMoving((value) => !value)} />
+      <IconButton size="sm" icon={full ? Minimize : Maximize} label={full ? "退出全屏" : "全屏"} onClick={toggleFull} />
+    </>
   );
 
   return (
-    <section ref={card} data-chart="stars" aria-label="记忆星环" className="relative isolate min-w-0 overflow-hidden rounded-card border border-border bg-star-ground text-text" style={{ height: full ? "100vh" : "clamp(460px, 62vh, 660px)" }}>
-      <StarBoundary onFailed={onUnavailable}>
-        <Suspense fallback={<div role="img" aria-label={title} className="absolute inset-0" />}>
-          <RingCanvas
-            handle={ring} spec={spec} view={view} moving={moving} frame={frame} label={`记忆星环：${title}。同样的内容在下面的列表里。`}
-            describe={describe} onOpen={pressed} onLost={onUnavailable}
+    // No card: the ring is drawn on the page's own ground, so it is part of the page and not a window in it (owner, 2026-11-30).
+    <section
+      ref={card} data-chart="stars" aria-label="记忆星环" className={`flex min-w-0 flex-col bg-bg text-text ${full ? "px-4" : ""}`}
+      style={{ height: full ? "100vh" : undefined, "--star-ground": "var(--bg)", "--star-panel": "color-mix(in srgb, var(--surface) 92%, transparent)" } as CSSProperties}
+    >
+      <ExploreHead views={views} controls={controls} />
+      {/* In the page a height of its own (a flex basis would take it away); full screen, the rest of the screen. */}
+      <div className={`relative isolate ${full ? "min-h-0 flex-1" : "shrink-0"}`} style={full ? undefined : { height: "clamp(460px, 60vh, 640px)" }}>
+        <StarBoundary onFailed={onUnavailable}>
+          <Suspense fallback={<div role="img" aria-label={title} className="absolute inset-0" />}>
+            <RingCanvas
+              handle={ring} spec={spec} view={view} moving={moving} frame={frame} label={`记忆星环：${title}。同样的内容在下面的列表里。`}
+              describe={describe} onOpen={pressed} onLost={onUnavailable}
+            />
+          </Suspense>
+        </StarBoundary>
+
+        {panels && (
+          <MemoryRingPanels
+            nodes={layoutDoc.nodes} edges={layoutDoc.edges} events={events} missing={layoutDoc.missing} documentTypes={layoutDoc.facets?.documentTypes}
+            now={now} counts={counts} hidden={hidden} onToggle={toggleFamily}
+            onOpen={(id) => { const node = nodeOf.get(id); if (node) open(node); }}
           />
-        </Suspense>
-      </StarBoundary>
+        )}
 
-      {panels ? (
-        <MemoryRingPanels
-          nodes={layoutDoc.nodes} edges={layoutDoc.edges} events={events} missing={layoutDoc.missing} documentTypes={layoutDoc.facets?.documentTypes}
-          now={now} counts={counts} hidden={hidden} onToggle={toggleFamily} title={title} controls={controls} meta={meta}
-          onOpen={(id) => { const node = nodeOf.get(id); if (node) open(node); }}
-        />
-      ) : (
-        // The legend and the controls stand in the card's head (T4): a column beside the ring, or a band over it on a narrow card.
-        <div ref={side} className={`pointer-events-none absolute left-4 top-4 flex flex-col gap-2 ${beside ? "bottom-10 w-80" : "right-4"}`}>
-          <div className="pointer-events-auto rounded-card border border-faint bg-star-panel px-4 py-3 backdrop-blur-md">
-            <div className="text-caption text-text-3">记忆星环</div>
-            <Heading className="mt-0.5 break-keep text-balance text-heading text-text">{title}</Heading>
-            {counts.length > 0 && (
-              <div role="group" aria-label="图例，按一下隐藏这一类" className="mt-2 flex flex-wrap gap-x-2 gap-y-1">
-                {counts.map((entry) => (
-                  <button
-                    key={entry.family} type="button" aria-pressed={!hidden.has(entry.family)} onClick={() => toggleFamily(entry.family)}
-                    className={`inline-flex min-h-6 items-center gap-1.5 rounded px-1 text-caption transition-opacity duration-fast hover:bg-surface-2 ${hidden.has(entry.family) ? "text-text-3 opacity-disabled" : "text-text"}`}
-                  >
-                    <span aria-hidden="true" className={`size-2 rounded-full ${FAMILY_DOT[entry.family]}`} />
-                    {entry.word} <span className="text-text-2">{formatNumber(entry.count)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {encodings.length > 0 && <div className="mt-2 border-t border-faint pt-2 text-caption text-text-3">{encodings.join(" · ")}</div>}
-          </div>
-          <div className="pointer-events-auto flex flex-wrap items-start gap-2">
-            {meta && <div className="rounded-card border border-faint bg-star-panel px-2 backdrop-blur-md">{meta}</div>}
-            {controls}
-          </div>
-        </div>
-      )}
+        {replaying !== null && <div aria-hidden="true" className="pointer-events-none absolute bottom-4 right-1 text-metric tabular-nums text-star-you">{formatDate(replaying, "iso")}</div>}
 
-      {replaying !== null && <div aria-hidden="true" className="pointer-events-none absolute bottom-10 right-6 text-metric tabular-nums text-star-you">{formatDate(replaying, "iso")}</div>}
-      {!full && (
-        <div className="pointer-events-none absolute bottom-3 right-4 text-caption text-text">
-          悬停看它连着谁 · 点一格打开{layoutDoc.truncated.nodes > 0 ? ` · 还有 ${layoutDoc.truncated.nodes} 条折叠在一组里` : ""}
-        </div>
-      )}
-
-      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- a listbox over the same cells: the one tab stop of the picture */}
-      <ul
-        role="listbox" tabIndex={0} aria-label="星环里的记忆，用方向键选择，回车打开" aria-activedescendant={active ? `star-mark-${active}` : undefined} onKeyDown={walk}
-        onBlur={() => { setActive(null); ring.current?.peek(null); }}
-        className="peer absolute bottom-3 left-4 size-px overflow-hidden opacity-0"
-      >
-        {listed.map((node) => <li key={node.id} id={`star-mark-${node.id}`} role="option" aria-selected={node.id === active}>{[markKindWord(node), node.label].filter(Boolean).join("：")}</li>)}
-      </ul>
-      {/* Where the keyboard is: the list above is invisible, so the card says it is focused and what the keys do. */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-card peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-focus-input" />
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- a listbox over the same cells: the one tab stop of the picture */}
+        <ul
+          role="listbox" tabIndex={0} aria-label="星环里的记忆，用方向键选择，回车打开" aria-activedescendant={active ? `star-mark-${active}` : undefined} onKeyDown={walk}
+          onBlur={() => { setActive(null); ring.current?.peek(null); }}
+          className="peer absolute bottom-3 left-4 size-px overflow-hidden opacity-0"
+        >
+          {listed.map((node) => <li key={node.id} id={`star-mark-${node.id}`} role="option" aria-selected={node.id === active}>{[markKindWord(node), node.label].filter(Boolean).join("：")}</li>)}
+        </ul>
+        {/* Where the keyboard is: the list above is invisible, so the picture shows it is focused. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-focus-input" />
+      </div>
     </section>
   );
 }

@@ -1,55 +1,94 @@
+import type { ReactNode } from "react";
 import { ChartCard } from "@/components/ui/ChartCard";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { ShowMore, useShowMore } from "@/components/ui/ShowMore";
+import { Tag } from "@/components/ui/Tag";
 import { MarkGlyph } from "@/components/memory/map/MarkGlyph";
+import { formatClock, formatDay } from "@/lib/format";
 import { memoryExcerpt } from "@/lib/memoryText";
 import { breath } from "@/components/memory/memoryNative";
-import type { ChangeRow } from "./memoryOverviewModel";
+import { changeGroups, type ChangeRow } from "./memoryOverviewModel";
 
 /** How many rows the table opens with, and how many each 「显示更多」 adds. */
 export const TABLE_FIRST = 12;
 
+const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+
+/** A day's heading in the list: 今天, 昨天, else 「10月24日 周五」. */
+function dayHeading(day: string, today: string): string {
+  if (day === today) return "今天";
+  const yesterday = new Date(`${today}T00:00:00Z`);
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  if (day === yesterday.toISOString().slice(0, 10)) return "昨天";
+  const weekday = WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? "";
+  return `${formatDay(day)} ${weekday}`.trim();
+}
+
 /**
- * The table behind the charts: 「最近变化」, one row for each change the selection leaves, newest first — a glyph, the memory, method or pack in ink,
- * under it what happened, when and where, and › at the end, because a press opens its drawer. With 「只看需要看一眼」 on it is 「需要看一眼」
- * and each row says why. Documents added on one day are one row, and it leaves the section (↗) for the knowledge base, as a row of a list
- * that goes to a page of its own does.
+ * 「最近变化」 (owner, 2026-11-30: rows that said only a short name across the whole width are no way to show content — organise it as an
+ * activity list does): the changes the selection leaves, newest first, under the day they happened. A row is the memory, method or pack in ink —
+ * the memory's own words where the page has them, and a topic's statements under its name — then, in columns down the list, what happened, where
+ * it sits and when. A press opens its drawer; documents added on one day are one row that leaves for the knowledge base (↗). With 「只看需要看一眼」
+ * on it is 「需要看一眼」 and each row says why. The chart of the same changes stands between the heading and the rows (`chart`).
  *
- * It shares the chart's selection: a range, a week, a topic and the search narrow both, and
- * the rows are what a screen reader gets of the chart.
+ * It shares the chart's selection: a range, a week, a topic and the search narrow both, and the rows are what a screen reader gets of the chart.
  *
- * Anatomy: heading, real change count, list and continuation control.
- * Variants: all changes or the subset that needs a look.
+ * Anatomy: heading with the count, the chart, day groups of rows (glyph, text, kind, place, time), continuation control.
+ * Variants: all changes by day, or the subset that needs a look (one group, the reason under each row).
  * States: the caller supplies the actual rows and handles empty or failed reads.
  * Hit area: shared ListRow targets and ShowMore control.
  * Keyboard: row actions and continuation keep their native focus behavior.
- * Long content: row text is excerpted and the full item opens from the row.
+ * Long content: a row's text is clamped to two lines and the full item opens from the row.
  * Theme: page surface and semantic text roles.
- * Responsive: rows fill the available reading column.
- * Verification: MemoryOverviewPage tests and fixture walkthrough.
+ * Responsive: the kind, place and time move into the line under the text below `sm`.
+ * Verification: ChangesTable and MemoryOverviewPage tests; the rendered overview.
  */
-export function ChangesTable({ title, rows, label, onOpen }: {
+export function ChangesTable({ title, rows, label, chart, today, onOpen }: {
   title: string;
   rows: readonly ChangeRow[];
   label: string;
+  /** The changes as a chart, between the heading and the rows: one section, one heading (owner, 2026-11-30). */
+  chart?: ReactNode;
+  /** The researcher's today (YYYY-MM-DD), for 今天 and 昨天. */
+  today: string;
   onOpen: (target: Exclude<ChangeRow["target"], { kind: "files" }>) => void;
 }) {
   const { visible, remaining, more } = useShowMore(rows, { first: TABLE_FIRST, step: 12, resetKey: `${label}|${rows.length}|${rows[0]?.key ?? ""}` });
   return (
     <ChartCard title={title} meta={rows.length} className="rounded-none border-0 bg-transparent p-0">
+      {chart && <div className="mb-2">{chart}</div>}
       <List label={label}>
-        {visible.map((row) => (
-          <ListRow
-            key={row.key}
-            title={<span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.title), 120)}</span>}
-            leading={<MarkGlyph node={{ type: "memory", subtype: null, state: row.state }} glyph={row.glyph} />}
-            meta={row.meta}
-            titleProps={{ "data-overview-row": "" }}
-            {...(row.target.kind === "files"
-              ? { to: "/app/files", leaves: true }
-              : { onOpen: () => onOpen(row.target as Exclude<ChangeRow["target"], { kind: "files" }>) })}
-          />
-        ))}
+        {changeGroups(visible).flatMap((group) => [
+          ...(group.day ? [
+            // The day's heading, inside the one list so a reader of the list hears every change in order, and a sighted reader sees where a day begins.
+            <li key={`day:${group.day}`} role="presentation" className="mt-5 border-b border-border px-2 pb-2 text-caption text-text-3 first:mt-0">{dayHeading(group.day, today)}</li>,
+          ] : []),
+          ...group.rows.map((row) => (
+            <ListRow
+              key={row.key}
+              title={<span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.title), 160)}</span>}
+              meta={row.excerpt || row.word ? (
+                <>
+                  {row.excerpt && <span className="line-clamp-2 max-w-measure">{memoryExcerpt(breath(row.excerpt), 200)}</span>}
+                  {/* On a phone the columns would crush the text: what happened, where and when go under it. */}
+                  {row.word && <span className="block text-text-3 sm:hidden">{[row.word, row.place, row.at ? formatClock(row.at) : ""].filter(Boolean).join(" · ")}</span>}
+                </>
+              ) : undefined}
+              leading={<MarkGlyph node={{ type: "memory", subtype: null, state: row.state }} glyph={row.glyph} />}
+              trailing={row.word ? (
+                <span className="flex items-center gap-4 text-caption text-text-3 max-sm:hidden">
+                  <Tag>{row.word}</Tag>
+                  <span className="w-32 truncate text-right">{row.place}</span>
+                  <span className="w-10 text-right tabular-nums">{row.at ? formatClock(row.at) : ""}</span>
+                </span>
+              ) : undefined}
+              titleProps={{ "data-overview-row": "" }}
+              {...(row.target.kind === "files"
+                ? { to: "/app/files", leaves: true }
+                : { onOpen: () => onOpen(row.target as Exclude<ChangeRow["target"], { kind: "files" }>) })}
+            />
+          )),
+        ])}
       </List>
       <ShowMore remaining={remaining} unit="条" onMore={more} />
     </ChartCard>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MapNode } from "@/lib/memoryMapClient";
-import { YOU_HUB, packSky, brightnessOf, encodingWords, familyCounts, familyOf, freshnessWord, isRecentlyRecalled, replayStart } from "./starModel";
+import { YOU_HUB, packSky, brightnessOf, familyCounts, familyOf, isRecentlyRecalled, replayStart } from "./starModel";
 
 const memory = (id: string, extra: Partial<MapNode> = {}): MapNode => ({ id: `memory:${id}`, type: "memory", subtype: "project_fact", label: id, weight: 0.5, at: "2026-10-01T00:00:00.000Z", state: "current", freshness: 0.8, ...extra });
 const you: MapNode = { id: YOU_HUB, type: "you", label: "你" };
@@ -24,27 +24,13 @@ describe("families and the legend", () => {
     ]);
     expect(counts).toEqual([{ family: "fact", word: "项目事实", count: 13 }, { family: "decision", word: "决定", count: 1 }]);
   });
-
-  it("names an encoding only when the picture has it", () => {
-    expect(encodingWords([you], NOW)).toEqual([]);
-    expect(encodingWords([memory("a")], NOW)).toEqual(["一格一条，越亮越新、越常用到"]);
-    expect(encodingWords([memory("a", { recalledAt: "2026-10-29T00:00:00.000Z" }), memory("b", { state: "replaced" })], NOW, true))
-      .toEqual(["一格一条，越亮越新、越常用到", "光点飞向最近被想起的", "线上的流光是它们的关联", "灰色是已被替代"]);
-  });
 });
 
-describe("brightness and its words", () => {
+describe("brightness", () => {
   it("draws what was replaced dark and what has no word at an even middle", () => {
     expect(brightnessOf(memory("a", { state: "replaced" }))).toBe(0);
     expect(brightnessOf({ type: "document" })).toBe(0.7);
     expect(brightnessOf(memory("a", { freshness: 2 }))).toBe(1);
-  });
-
-  it("says what happened, and never that a dim memory is gone", () => {
-    expect(freshnessWord(memory("a", { freshness: 0.9 }))).toBe("最近用到");
-    expect(freshnessWord(memory("a", { freshness: 0.5 }))).toBe("有一阵没用到");
-    expect(freshnessWord(memory("a", { freshness: 0.1 }))).toContain("仍然记着");
-    expect(freshnessWord({ type: "document" })).toBe("");
   });
 
   it("a recall sends a spark for three days, an old statement never", () => {

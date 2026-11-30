@@ -20,10 +20,6 @@ export const FAMILY_TONE: Readonly<Record<StarFamily, string>> = {
   person: "entity", note: "document", about: "about", preference: "preference", correction: "correction", fact: "fact", decision: "decision", method: "method", document: "document", entity: "entity",
 };
 
-/** The short code beside a kind's word round the ring. */
-const FAMILY_CODE: Readonly<Record<StarFamily, string>> = {
-  person: "PEOPLE", note: "NOTES", about: "ABOUT", preference: "PREFS", correction: "FIXES", fact: "FACTS", decision: "DECIDE", method: "METHODS", document: "SOURCES", entity: "CONCEPTS",
-};
 
 const LINE_TONE: Readonly<Partial<Record<MapEdge["type"], string>>> = { replaces: "line-replaces", conflicts: "line-conflicts", "rests-on": "line-rests" };
 const LINE_STRENGTH: Readonly<Partial<Record<MapEdge["type"], number>>> = { replaces: 0.85, conflicts: 0.85, "rests-on": 0.42 };
@@ -61,7 +57,7 @@ export function memoryRingSpec(nodes: readonly MapNode[], edges: readonly MapEdg
   };
   const used = new Set(marks.map(segmentOf));
   const segments: RingSegment[] = by === "kind"
-    ? STAR_FAMILY_ORDER.filter((family) => used.has(family)).map((family) => ({ id: family, label: STAR_FAMILIES[family].word, code: FAMILY_CODE[family], tone: FAMILY_TONE[family] }))
+    ? STAR_FAMILY_ORDER.filter((family) => used.has(family)).map((family) => ({ id: family, label: STAR_FAMILIES[family].word, tone: FAMILY_TONE[family] }))
     : [
       ...nodes.filter((node) => node.type === "project" && used.has(node.id)).map((node) => ({ id: node.id, label: node.label, tone: "hub" })),
       ...(used.has(PERSONAL) ? [{ id: PERSONAL, label: "不属于项目", tone: "you" }] : []),
@@ -149,7 +145,7 @@ export function ringHeat(log: readonly RingLogEntry[], now: number): RingHeatRow
   return [...rows.values()].sort((left, right) => rank(left.word) - rank(right.word));
 }
 
-export interface RingFigure { label: string; value: number | null; unit: string; note: string }
+export interface RingFigure { label: string; value: number | null; unit: string }
 
 /** The map's sources each figure is counted from (`MemoryMap.missing` names a source that did not answer). */
 const MEMORY_SOURCES = ["records", "native-memory", "capsule-notes"];
@@ -174,13 +170,13 @@ export function ringFigures(
   const held = new Set(ringMarks(nodes).map((node) => node.id));
   const documents = documentTypes ? documentTypes.reduce((sum, item) => sum + item.count, 0) : count(nodes.filter((node) => familyOf(node) === "document" && node.type !== "memory"));
   return [
-    { label: "现行的记忆", value: memoriesRead ? count(memories) : null, unit: "条", note: "图里正在生效的" },
-    { label: "近 7 天被想起", value: memoriesRead ? nodes.filter((node) => familyOf(node) && within(timeOf(node.recalledAt), 7)).length : null, unit: "条", note: "对话里用到过" },
-    { label: "近 30 天记下", value: memoriesRead ? events.filter((event) => event.change === "created" && within(timeOf(event.at), 30)).length : null, unit: "条", note: "都来自你说过的话" },
+    { label: "现行的记忆", value: memoriesRead ? count(memories) : null, unit: "条" },
+    { label: "近 7 天被想起", value: memoriesRead ? nodes.filter((node) => familyOf(node) && within(timeOf(node.recalledAt), 7)).length : null, unit: "条" },
+    { label: "近 30 天记下", value: memoriesRead ? events.filter((event) => event.change === "created" && within(timeOf(event.at), 30)).length : null, unit: "条" },
     // A relation may come from any source (a memory's, a document's, the knowledge graph's): with any of them unread, the count is unknown.
-    { label: "关联", value: missing.length === 0 ? edges.filter((edge) => edge.type !== "belongs-to" && held.has(edge.from) && held.has(edge.to)).length : null, unit: "条", note: "记忆之间的连线" },
-    { label: "已被替代", value: memoriesRead ? nodes.filter((node) => node.state === "replaced").length : null, unit: "条", note: "留着来龙去脉" },
-    { label: "资料", value: documentsRead ? documents : null, unit: "份", note: "记忆依据的文件" },
+    { label: "关联", value: missing.length === 0 ? edges.filter((edge) => edge.type !== "belongs-to" && held.has(edge.from) && held.has(edge.to)).length : null, unit: "条" },
+    { label: "已被替代", value: memoriesRead ? nodes.filter((node) => node.state === "replaced").length : null, unit: "条" },
+    { label: "资料", value: documentsRead ? documents : null, unit: "份" },
   ];
 }
 

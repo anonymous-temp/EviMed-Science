@@ -64,8 +64,6 @@ const PICK_PX = 14;
 const SPARK_S = 1.5;
 const MAX_SPARKS = 48;
 const NO_FRAME: RingFrame = { left: 0, right: 0, top: 0, bottom: 0 };
-/** Where ink grows denser than its pigment: the page's own ink (`--n-900`). */
-const INK_DARK = new THREE.Color("#24211e");
 const LABEL = "pointer-events-none whitespace-nowrap text-caption text-text";
 const HIT_LABEL = "pointer-events-none max-w-56 truncate rounded border border-faint bg-star-panel px-2 py-0.5 text-caption text-text";
 
@@ -243,6 +241,15 @@ export class RingScene {
     return colour;
   }
 
+  #inkColour: THREE.Color | null = null;
+  #inkTone(): THREE.Color {
+    if (!this.#inkColour) {
+      this.#inkColour = new THREE.Color();
+      try { this.#inkColour.setStyle(getComputedStyle(this.#host).getPropertyValue("--text").trim() || "black"); } catch { this.#inkColour.set("black"); }
+    }
+    return this.#inkColour;
+  }
+
   /** How a mark meets the ground: light adds to the night; ink, premultiplied, lies on the paper (its shaders cap the alpha, `INK`). */
   #marks(): Partial<THREE.ShaderMaterialParameters> {
     return this.#ink ? { blending: THREE.NormalBlending, premultipliedAlpha: true, defines: { INK: "" } } : { blending: THREE.AdditiveBlending };
@@ -254,8 +261,9 @@ export class RingScene {
    */
   #shade(out: THREE.Color, base: THREE.Color, k: number): THREE.Color {
     if (!this.#ink) return out.copy(base).multiplyScalar(k);
-    out.copy(this.#tone("ground")).lerp(base, 0.12 + 0.88 * Math.min(1, Math.max(0, k)));
-    return k > 1 ? out.lerp(INK_DARK, Math.min(0.45, (k - 1) * 0.25)) : out;
+    out.copy(this.#tone("ground")).lerp(base, 0.3 + 0.7 * Math.min(1, Math.max(0, k)));
+    // Past one, toward the page's own ink (`--text`).
+    return k > 1 ? out.lerp(this.#inkTone(), Math.min(0.45, (k - 1) * 0.25)) : out;
   }
 
   /** A field of faint stars behind everything: the same ones every time. */

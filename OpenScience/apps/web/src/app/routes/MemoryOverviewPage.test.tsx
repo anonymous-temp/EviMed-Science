@@ -55,11 +55,6 @@ const learnedMethod = (id: string, title: string, at: string): WebMethod => ({
   id, projectId: null, revision: 1, name: `method-${id}`, title, description: "", whenToUse: "", status: "approved", statusReason: null, origin: "inferred", counts: null,
   promotion: { status: "approved", reasons: [], missing: [] }, body: "", createdAt: at, updatedAt: at,
 });
-/** The page's one sentence: its text is broken up by the links that are its numbers, so it is read whole. */
-const sentence = async () => {
-  await waitFor(() => expect(document.querySelector("[data-headline]")).not.toBeNull());
-  return document.querySelector<HTMLElement>("[data-headline]")!;
-};
 const band = () => screen.getByRole("region", { name: "记忆胶囊的四个数字" });
 const tile = (label: string) => within(band()).getByRole("link", { name: new RegExp(`^${label} `, "u") });
 const tileValue = (label: string) => tile(label).querySelector("[data-stat-value]")!.textContent;
@@ -111,24 +106,19 @@ describe("总览 as a data page", () => {
     expect(tile("做法")).toHaveTextContent("近 30 天 +2");
   });
 
-  it("says in one sentence what is the tiles' numbers, each number a link to the list it counts, with no package in it counted as a memory", async () => {
+  it("says each number once, in the tiles, with no package counted as a memory and no sentence repeating them (owner, 2026-11-30)", async () => {
     reads.fetchMemoryProfile.mockResolvedValue({
       records: [], groups: {}, activeCount: 7, pendingCount: 4,
       pending: Array.from({ length: 4 }, (_unused, index) => ({ id: `held-${index}`, text: `待核对 ${index}`, at: "2026-10-12T02:00:00.000Z", state: "pending", reason: "instruction_origin_uncertain" })),
     });
     open();
     await ready();
-    const text = await sentence();
-    expect(text).toHaveTextContent("记住了 7 条关于你的事，另有 4 条待核对，学会了 2 种做法；最近一次在 10月8日。");
-    expect(within(text).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["7", "/app/memory?tab=self"], ["4", "/app/memory?tab=self"], ["2", "/app/memory?tab=methods"],
-    ]);
+    expect(document.querySelector("[data-headline]")).toBeNull();
     expect(tile("关于你")).toHaveTextContent("4 条待核对");
     expect(tile("关于你").className).not.toMatch(/grid-cols/);
     expect(tile("关于你")).toHaveClass("pr-8");
-    // The headline's numbers are the tiles': nothing on the page counts the received packs as something remembered.
+    // Nothing on the page counts the received packs as something remembered.
     expect([tileValue("关于你"), tileValue("做法")]).toEqual(["7", "2"]);
-    for (const link of within(text).getAllByRole("link")) expect(link).toHaveClass("underline");
   });
 
   it("puts the capsule controls in the overview header and uses the four numbers as the list entries", async () => {
@@ -145,17 +135,23 @@ describe("总览 as a data page", () => {
     expect(screen.getByRole("button", { name: "记忆设置" })).toBeInTheDocument();
   });
 
-  it("draws the changes as a chart and, behind it, a table of the same changes whose rows open the drawer of what they are", async () => {
+  it("draws the changes as one section — the chart, then the same changes by day — whose rows open the drawer of what they are", async () => {
     const user = userEvent.setup();
     reads.fetchMemoryProfile.mockResolvedValue({ records: [plainRecord({ id: "p2", kind: "decision", summary: "主要结局取卒中和系统性栓塞", value: "主要结局取卒中和系统性栓塞" })], groups: {}, activeCount: 1, pendingCount: 0 });
     open();
     await ready();
-    expect(screen.getByRole("heading", { name: "变化" })).toBeInTheDocument();
+    // One heading for the chart and the rows.
+    expect(screen.queryByRole("heading", { name: "变化" })).toBeNull();
     const list = await screen.findByRole("list", { name: "最近变化" });
-    // The newest first; a row says what happened, when and where.
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("李主任的工作方式 b收下 · 10月10日 · 收到的");
-    expect(within(list).getAllByRole("listitem")[2]).toHaveTextContent("检索截止到今年九月");
-    expect(within(list).getAllByRole("listitem")[2]).toHaveTextContent("记下 · 10月8日 · 阿司匹林一级预防");
+    // The newest first, under the day they happened; a row says what it is, then what happened and where.
+    expect(within(list).getByText(/^10月10日/u)).toBeInTheDocument();
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent("李主任的工作方式 b");
+    expect(rows[0]).toHaveTextContent("收下");
+    expect(rows[0]).toHaveTextContent("收到的");
+    expect(rows[2]).toHaveTextContent("检索截止到今年九月");
+    expect(rows[2]).toHaveTextContent("记下");
+    expect(rows[2]).toHaveTextContent("阿司匹林一级预防");
     await user.click(within(list).getByRole("button", { name: "主要结局取卒中和系统性栓塞" }));
     expect(where()).toContain("open=record%3Ap2");
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -191,8 +187,7 @@ describe("总览 as a data page", () => {
     await user.click(within(toolbar).getByRole("button", { name: "近 30 天" }));
     await waitFor(() => expect(where()).toContain("range=30d"));
     await waitFor(() => expect(count()).toBeLessThan(before));
-    expect(within(screen.getByRole("heading", { name: "变化" }).closest("section")!).getByText("近 30 天")).toBeInTheDocument();
-    // The numbers are the capsule's, whatever the range: the tiles and the sentence did not move.
+    // The numbers are the capsule's, whatever the range: the tiles did not move.
     expect(tileValue("关于你")).toBe("7");
   });
 
@@ -257,7 +252,7 @@ describe("总览 as a data page", () => {
 });
 
 describe("the relations and topics", () => {
-  const panel = () => screen.queryByRole("tablist", { name: "关系与主题" });
+  const panel = () => screen.queryByRole("tablist", { name: "记忆的视图" });
 
   it("keeps a readable sparse topic list without a GPU, even below twelve memories", async () => {
     reads.fetchMemoryMap.mockResolvedValue(manyMemories(11, 5));
@@ -282,14 +277,13 @@ describe("the relations and topics", () => {
     reads.fetchMemoryMap.mockResolvedValue(manyMemories(12, 3));
     open();
     await ready();
-    const switcher = await screen.findByRole("tablist", { name: "关系与主题" });
-    // The card's heading is its conclusion, and the switch is at the heading's end.
-    const card = switcher.closest("section")!;
-    expect(within(card).getByRole("heading")).toHaveTextContent("12 件现行的记忆");
+    const switcher = await screen.findByRole("tablist", { name: "记忆的视图" });
+    // The views are the row over the picture, with nothing written beside them.
+    expect(within(switcher.closest("section")!).queryByRole("heading")).toBeNull();
     expect(within(switcher).getByRole("tab", { name: "关系" })).toHaveAttribute("aria-selected", "true");
     await user.click(within(switcher).getByRole("tab", { name: "主题" }));
     expect(where()).toContain("explore=topics");
-    expect(within(await screen.findByRole("tablist", { name: "关系与主题" })).getByRole("tab", { name: "主题" })).toHaveAttribute("aria-selected", "true");
+    expect(within(await screen.findByRole("tablist", { name: "记忆的视图" })).getByRole("tab", { name: "主题" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByRole("list", { name: "主题排行" })).toBeInTheDocument();
   });
 
@@ -298,7 +292,7 @@ describe("the relations and topics", () => {
     open("?preview=memory%3Amissing");
     await ready();
     const preview = await screen.findByRole("complementary", { name: "记忆预览" });
-    expect(within(preview).getByText("选择星环中的内容。")).toBeInTheDocument();
+    expect(within(preview).getByText("选择一条记忆")).toBeInTheDocument();
     expect(within(preview).queryByRole("button", { name: "查看详情" })).toBeNull();
   });
 
@@ -307,19 +301,18 @@ describe("the relations and topics", () => {
     reads.fetchMemoryMap.mockResolvedValue({ ...grouped, facets: { ...grouped.facets, topics: [{ id: "t1", label: "写作习惯", weight: 6, trend: 1, members: [] }] } });
     open();
     await ready();
-    const switcher = await screen.findByRole("tablist", { name: "关系与主题" });
+    const switcher = await screen.findByRole("tablist", { name: "记忆的视图" });
     expect(within(switcher).getByRole("tab", { name: "主题" })).toHaveAttribute("aria-selected", "true");
     expect(await screen.findByText("写作习惯")).toBeInTheDocument();
   });
 });
 
 describe("a part that could not be read", () => {
-  it("says so in place of its number and never draws a zero: a failed methods read leaves the other four tiles and their sentence", async () => {
+  it("says so in place of its number and never draws a zero: a failed methods read leaves the other tiles", async () => {
     reads.listAllMethods.mockRejectedValue(new Error("down"));
     open();
     await waitFor(() => expect(within(band()).getAllByText("暂时读不到")).toHaveLength(1));
     expect(tileValue("关于你")).toBe("7");
-    expect(await sentence()).toHaveTextContent("记住了 7 条关于你的事；最近一次在 10月8日。");
     expect(within(band()).queryByRole("link", { name: /^做法 / })).toBeNull();
   });
 
@@ -341,8 +334,6 @@ describe("a part that could not be read", () => {
     expect(tileValue("做法")).toBe("2");
     expect(screen.getByRole("link", { name: "查看关于你" })).toHaveAttribute("href", "/app/memory?tab=self");
     expect(screen.getByRole("link", { name: "查看知识" })).toHaveAttribute("href", "/app/files");
-    expect(document.querySelector("[data-headline]")).not.toBeNull();
-    expect(await sentence()).toHaveTextContent("学会了 2 种做法");
   });
 });
 

@@ -3,7 +3,7 @@ import type { ReceivedCapsule } from "@/lib/memoryClient";
 import type { MapDay, MapEvent, MapNode } from "@/lib/memoryMapClient";
 import type { WebMethod } from "@/lib/methodsClient";
 import {
-  aboutYouCount, changeEvents, changeRows, chosenExplore, defaultExplore, exploreOffered, exploreViews, growthOf, knowledgeCount, lastChangeDay, lookTableRows, narrowChanges, needsLook, overviewHeadline,
+  aboutYouCount, changeEvents, changeRows, chosenExplore, defaultExplore, exploreOffered, exploreViews, growthOf, knowledgeCount, lookTableRows, narrowChanges, needsLook,
   rangeFrom, readable, receivedCounts, recentCount, relationCount, rememberedCount, withinRange, type ChangeEvent, type OverviewDoc,
 } from "./memoryOverviewModel";
 
@@ -136,13 +136,10 @@ describe("the changes", () => {
     expect(many.weeks[0]!.start).toBe("2026-08-31");
   });
 
-  it("counts the changes of the last thirty days, today included, by a test; and says the last day something was remembered or learned", () => {
+  it("counts the changes of the last thirty days, today included, by a test", () => {
     const all = [change("noted", "2026-09-13", { about: true }), change("noted", "2026-09-12", { about: true }), change("learned", "2026-10-12"), change("received", "2026-10-13"), change("forgotten", "2026-10-14")];
     expect(recentCount(all, "2026-10-12")).toBe(2);
     expect(recentCount(all, "2026-10-12", (entry) => entry.lane === "noted" && entry.about)).toBe(1);
-    // A pack taken in, a document added and a memory forgotten are changes of the chart and not 「最近一次」 after 「记住了」 and 「学会了」.
-    expect(lastChangeDay(all)).toBe("2026-10-12");
-    expect(lastChangeDay([change("received", "2026-10-13")])).toBeNull();
   });
 });
 
@@ -187,25 +184,6 @@ describe("the table behind the charts", () => {
     const look = needsLook({ nodes: [memory("a", { state: "check", reason: "conflict", label: "回答先给结论" }), memory("b", { state: "check", reason: "source-changed", label: "引用写到页码" })], summary: { ...doc().summary, needsLook: 2 } });
     expect(lookTableRows(look.rows, "").map((row) => [row.title, row.meta, row.state])).toEqual([["回答先给结论", "和另一条说法不一致", "check"], ["引用写到页码", "依据的资料有更新", "check"]]);
     expect(lookTableRows(look.rows, "页码").map((row) => row.title)).toEqual(["引用写到页码"]);
-  });
-});
-
-describe("the sentence over the page", () => {
-  const links = { about: "/a", methods: "/m" };
-  const text = (parts: ReturnType<typeof overviewHeadline>) => parts?.map((part) => (typeof part === "string" ? part : String(part.n))).join("");
-
-  it("says what was remembered and learned, each number a link to the list it counts, and when it last changed", () => {
-    const parts = overviewHeadline({ about: 23, pending: 4, methods: 8, last: "10月24日" }, links)!;
-    expect(text(parts)).toBe("记住了 23 条关于你的事，另有 4 条待核对，学会了 8 种做法；最近一次在 10月24日。");
-    expect(parts.filter((part) => typeof part !== "string").map((part) => [(part as { n: number }).n, (part as { to: string }).to])).toEqual([[23, "/a"], [4, "/a"], [8, "/m"]]);
-  });
-
-  it("leaves out a clause whose part could not be read or holds nothing — never a 「0」 — and says nothing for a capsule that is empty", () => {
-    expect(text(overviewHeadline({ about: null, methods: 3, last: "10月1日" }, links))).toBe("学会了 3 种做法；最近一次在 10月1日。");
-    expect(text(overviewHeadline({ about: 10, methods: 0, last: null }, links))).toBe("记住了 10 条关于你的事。");
-    expect(text(overviewHeadline({ about: 0, pending: 4, methods: 0, last: null }, links))).toBe("有 4 条待核对。");
-    expect(overviewHeadline({ about: 0, methods: 0, last: null }, links)).toBeNull();
-    expect(overviewHeadline({ about: null, methods: null, last: null }, links)).toBeNull();
   });
 });
 
