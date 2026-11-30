@@ -2235,6 +2235,10 @@ test("a start refused for cleanup shows a cover that says so and offers no allow
   assert.deepEqual(cleanupFindings({ ...cover, cover: "正在打开", quotaButtons: ["查看额度"] }, null), [
     "chat@desktop: a start refused for cleanup does not say it is cleaning up (cover: “正在打开”)", "chat@desktop: a start refused for cleanup offers 查看额度"]);
   assert.deepEqual(cleanupFindings(cover, cover), ["chat@desktop: after the wait, a cleanup that did not finish raises no alert"]);
+  // The runtime came up from elsewhere during the wait: the conversation rightly opened; the cover was judged, the alert is said, not failed.
+  assert.deepEqual(cleanupFindings(cover, up), []);
+  assert.deepEqual(cleanupNotices(cover, up), ["chat@desktop: the runtime came up during the wait, so a cleanup that did not finish could not be shown"]);
+  assert.deepEqual(cleanupNotices(cover, cover), []);
   assert.deepEqual(cleanupFindings(cover, { ...cover, alertButtons: ["重试"], quotaButtons: ["查看用量"] }), [
     "chat@desktop: the alert of a cleanup that did not finish has no 查看已有成果", "chat@desktop: the alert of a cleanup that did not finish offers 查看用量"]);
 });

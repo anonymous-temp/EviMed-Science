@@ -273,6 +273,7 @@ const WALK_TABLES = {
       {"view":"chat@desktop","rule":"not-observable","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the production walk's account is an operator's (statistics and the context ring are drawn by design) and its conversation has run no tool (no chip to count); the fixture walk judges both"},
       {"view":"chat@phone","rule":"not-observable","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the production walk's account is an operator's (statistics and the context ring are drawn by design) and its conversation has run no tool (no chip to count); the fixture walk judges both"},
       {"view":"chat@desktop","contains":"the runtime was already up, so a start refused for cleanup could not be shown","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the owner's runtime was running when the production walk reached the conversation, so the refused start is not shown there (the fixture walk shows it); data, not a defect"},
+      {"view":"chat@desktop","contains":"the runtime came up during the wait, so a cleanup that did not finish could not be shown","profiles":["owner"],"owner":"controller","until":"2026-12-31","why":"the walk account's runtime came up from another page during the probe's two-minute wait (seen after a release that changed the runtime image), so the conversation rightly opened and the late alert cannot be shown; the cover was judged, and the fixture walk shows the alert"},
       {"view":"calculation-history","rule":"not-walked","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"},
       {"view":"evidence-matrix","rule":"not-walked","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"},
       {"view":"files-reader","rule":"not-walked","profiles":["owner"],"owner":"controller","until":"2026-12-01","why":"the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"},
@@ -3146,8 +3147,13 @@ export function cleanupProbe() {
  * needed and the page rightly kept the conversation. The cover itself is held by the page's own tests.
  * @param {ReturnType<typeof cleanupProbe>} early @returns {string[]} notices
  */
-export function cleanupNotices(early) {
-  return early.booted && !early.cover ? ["chat@desktop: the runtime was already up, so a start refused for cleanup could not be shown"] : [];
+export function cleanupNotices(early, late = null) {
+  if (early.booted && !early.cover) return ["chat@desktop: the runtime was already up, so a start refused for cleanup could not be shown"];
+  // The account's runtime came up from elsewhere during the wait (a release that changed the runtime image reaps every runtime, and
+  // the walk's other pages start it again): the page rightly opened the conversation, so the alert of a cleanup that did not finish
+  // cannot be exercised here (production walk of evimed-496003646d2e-1, 2026-11-30). The cover itself was judged.
+  if (late?.booted && !late.cover) return ["chat@desktop: the runtime came up during the wait, so a cleanup that did not finish could not be shown"];
+  return [];
 }
 
 /**
@@ -3162,7 +3168,7 @@ export function cleanupFindings(early, late) {
   if (cleanupNotices(early).length) return failures;
   if (!early.cover?.includes("正在清理上一次任务的运行环境")) failures.push(`chat@desktop: a start refused for cleanup does not say it is cleaning up (cover: “${early.cover ?? "none"}”)`);
   if (early.quotaButtons.length) failures.push(`chat@desktop: a start refused for cleanup offers ${early.quotaButtons.join(", ")}`);
-  if (late) {
+  if (late && !(late.booted && !late.cover)) {
     if (!late.alertButtons) failures.push("chat@desktop: after the wait, a cleanup that did not finish raises no alert");
     else {
       for (const wanted of ["重试", "查看已有成果"]) if (!late.alertButtons.includes(wanted)) failures.push(`chat@desktop: the alert of a cleanup that did not finish has no ${wanted}`);
@@ -4032,7 +4038,7 @@ async function walkCleanupCover(context, base, waitMs) {
       }
     }
     const address = globalConversationAddress(probe);
-    return { failures: [...cleanupFindings(early, late), ...(address.valid ? [] : [`chat@desktop: the global entry did not open the default conversation (${address.loadedRoute})`])], notices: cleanupNotices(early), read: { early, late, loadedRoute: address.loadedRoute } };
+    return { failures: [...cleanupFindings(early, late), ...(address.valid ? [] : [`chat@desktop: the global entry did not open the default conversation (${address.loadedRoute})`])], notices: cleanupNotices(early, late), read: { early, late, loadedRoute: address.loadedRoute } };
   } finally {
     await probe.close().catch(() => {});
   }

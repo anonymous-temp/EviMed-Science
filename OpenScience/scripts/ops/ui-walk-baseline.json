@@ -67,6 +67,16 @@
       "why": "the owner's runtime was running when the production walk reached the conversation, so the refused start is not shown there (the fixture walk shows it); data, not a defect"
     },
     {
+      "view": "chat@desktop",
+      "contains": "the runtime came up during the wait, so a cleanup that did not finish could not be shown",
+      "profiles": [
+        "owner"
+      ],
+      "owner": "controller",
+      "until": "2026-12-31",
+      "why": "the walk account's runtime came up from another page during the probe's two-minute wait (seen after a release that changed the runtime image), so the conversation rightly opened and the late alert cannot be shown; the cover was judged, and the fixture walk shows the alert"
+    },
+    {
       "view": "calculation-history",
       "rule": "not-walked",
       "profiles": [
