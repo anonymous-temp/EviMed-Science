@@ -48,6 +48,8 @@ const NOTEBOOK_MAX_BYTES = 4 * 1024 * 1024;
 const FILE_MAX_BYTES = 256 * 1024;
 const RESULTS_MAX_BYTES = 2 * 1024 * 1024;
 const TITLE_MAX = 4000;
+/** How often a closed, tracked research looks for recorded changes of its sources: a retraction is rare news, an hour is soon enough. */
+const WATCH_CHECK_MS = 60 * 60_000;
 const NOTE_MAX = 4000;
 
 /** @param {any} run */
@@ -130,6 +132,8 @@ export class ResearchTeams {
     this.log = log;
     /** @type {NodeJS.Timeout | null} */ this.timer = null;
     /** @type {Promise<void> | null} */ this.ticking = null;
+    /** When each closed, tracked research last looked for changes, in this process. @type {Map<string, number>} */
+    this.watchChecked = new Map();
   }
 
   start() {
@@ -523,6 +527,9 @@ export class ResearchTeams {
   async #watch(project, document) {
     const payload = document.payload;
     if (payload.watch?.enabled !== true) return;
+    const checked = this.watchChecked.get(payload.id) ?? 0;
+    if (this.now().getTime() - checked < WATCH_CHECK_MS) return;
+    this.watchChecked.set(payload.id, this.now().getTime());
     const view = await this.#view(project, payload.id, payload);
     const identifiers = [...new Set(view.findings.flatMap((finding) => finding.sources.map((/** @type {any} */ source) => source.id)))].slice(0, 200);
     const changes = identifiers.length ? await this.sourceChanges(identifiers, payload.watch.lastAt ?? payload.statusAt).catch(() => []) : [];

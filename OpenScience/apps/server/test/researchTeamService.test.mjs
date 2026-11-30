@@ -219,6 +219,9 @@ test("持续跟踪: a recorded change to a cited source opens a closed research 
     assert.deepEqual(w.calls.changes.at(-1).identifiers, ["doi:10.1/trial"]);
     w.state.changes = ["doi:10.1/trial: retraction (2026-12-01)"];
     await w.teams.tick();
+    assert.equal(w.docs.get(team.id).payload.status, "finished", "a tracked research looks for changes once an hour, not at every pass");
+    w.state.now += 60 * 60_000;
+    await w.teams.tick();
     const { payload } = w.docs.get(team.id);
     assert.equal(payload.status, "active");
     assert.equal(payload.reason, "source_changed");
@@ -241,6 +244,7 @@ test("持续跟踪 off leaves a closed research closed; on, its interval opens i
     await w.teams.tick();
     assert.equal(w.docs.get(team.id).payload.status, "finished");
     await w.teams.setWatch(w.project, team.id, true);
+    w.state.now += 60 * 60_000;
     await w.teams.tick();
     assert.equal(w.docs.get(team.id).payload.reason, "scheduled_update");
   } finally { await w.close(); }
