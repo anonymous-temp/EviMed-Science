@@ -206,7 +206,7 @@ import { assertSpendWithinLimits, readUsageEvents, summarizeUsage } from "./usag
 import { UsageLedger, usageUncertainMetricFamily } from "./usageLedger.mjs";
 import { createLateUsageAttribution } from "./lateUsageAttribution.mjs";
 import { accountUsageRuns } from "./accountUsageRuns.mjs";
-import { NotificationService, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
+import { MEMORY_IMPORT_INVITATION, NotificationService, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
 import { createNotificationRoutes } from "./notificationRoutes.mjs";
 import { withdrawProjectDerivedMemory } from "./derivedMemory.mjs";
 import { createLearningRoutes } from "./learningRoutes.mjs";
@@ -1428,6 +1428,13 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     report: (line) => process.stderr.write(`${line}\n`),
     // The conversation a memory came out of is named from the run ledger, which is composed further down.
     conversationTitles: (userId, refs) => nativeConversationTitles(userId, refs) });
+  // A new account starts with an empty memory, and the page that fills it from another assistant is one it has no reason to open (owner,
+  // 2026-11-30, cold start): at a sign-in into an account whose memory holds nothing, its inbox is told once where that page is.
+  store.onSignedIn = async (/** @type {any} */ user) => {
+    if (!notificationService || !nativeMemoryOverlay.configured || !nativeMemory.configured) return;
+    if ((await nativeMemoryOverlay.files(user.id)).size > 0) return;
+    await notificationService.create(user.id, MEMORY_IMPORT_INVITATION);
+  };
   const pasteRangeIndex = createPasteRangeIndex();
   const nativeMemoryWorker = new NativeMemoryWorker({
     pasteRangeIndex,
@@ -1729,7 +1736,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // turn, no restart). The list is the account's, so no project is named: every project's runtime of the account. Asked at request
       // time: the manager is composed further down, and a manager that does not have the refresh (package `mount`'s `refreshCapsuleMethods`)
       // answers nothing.
-      onActivationChanged: ({ userId }) => /** @type {any} */ (runtimeManager).refreshCapsuleMethods?.({ userId }) })
+      onActivationChanged: ({ userId }) => /** @type {any} */ (runtimeManager).refreshCapsuleMethods?.({ userId }),
+      // What became of an outside agent's staged conversation: it leaves the memory page once the engine has taken it in.
+      admissions: nativeMemoryOverlay })
     : null;
   if (capsuleService) packOutcomes = createReceivedPackOutcomes({ capsules: capsuleService });
   // The password derivation's gate is the process's one, and its limits are the deployment's (review C4e).

@@ -40,7 +40,7 @@ export function StarCover({ entries, sender }: { entries: ReadonlyArray<{ id: st
   }, [sky, spec]);
   if (!allowed || lost || entries.length < SHOWN_FROM) return null;
   return (
-    <section data-theme="dark" data-chart="stars" className="relative isolate h-64 overflow-hidden rounded-card border border-border bg-star-ground text-text">
+    <section data-chart="stars" className="relative isolate h-64 overflow-hidden rounded-card border border-border bg-star-ground text-text">
       <StarBoundary onFailed={() => setLost(true)}>
         <Suspense fallback={null}>
           <RingCanvas

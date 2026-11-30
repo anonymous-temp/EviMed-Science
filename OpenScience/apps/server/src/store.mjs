@@ -157,6 +157,17 @@ function sessionKey(sessionId) {
   return createHash("sha256").update(String(sessionId)).digest("hex");
 }
 
+/**
+ * What the composition root asked to hear of a sign-in (`store.onSignedIn`): told after the session exists, never awaited, and never able to
+ * fail the sign-in — the memory-import invitation of a new account rides on it (server.mjs).
+ * @param {any} store @param {any} user
+ */
+function signedIn(store, user) {
+  const hook = store.onSignedIn;
+  if (typeof hook !== "function") return;
+  try { Promise.resolve(hook(user)).catch(() => {}); } catch { /* a listener never fails a sign-in */ }
+}
+
 function sessionTtlMs(config) {
   const ttl = Math.floor(Number(config.sessionTtlMs));
   if (!Number.isFinite(ttl) || ttl <= 0) {
@@ -287,6 +298,8 @@ async function writeJsonState(config, file, value) {
 
 export class InMemoryStore {
   constructor(config) {
+    /** Told of each sign-in after its session exists (`signedIn`); the composition root sets it. @type {((user: any) => unknown) | null} */
+    this.onSignedIn = null;
     this.config = config;
     this.sessions = new Map();
     this.users = new Map();
@@ -378,6 +391,7 @@ export class InMemoryStore {
       shouldUseSecureCookies(req, this.config),
       Math.max(1, Math.floor(ttlMs / 1000)),
     );
+    signedIn(this, user);
     return session;
   }
 
@@ -1253,6 +1267,7 @@ export class PostgresStore extends InMemoryStore {
       shouldUseSecureCookies(req, this.config),
       Math.max(1, Math.floor(ttlMs / 1000)),
     );
+    signedIn(this, user);
     return session;
   }
 

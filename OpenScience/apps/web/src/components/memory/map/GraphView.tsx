@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EChartsType } from "echarts/core";
 import { Button } from "@/components/ui/Button";
-import { ChartCard } from "@/components/ui/ChartCard";
+import { LocateFixed } from "lucide-react";
+import { IconButton } from "@/components/ui/IconButton";
+import { ExploreFrame, type ExploreSwitch } from "@/components/memory/overview/ExploreFrame";
 import { useColorScheme } from "@/lib/colorScheme";
 import type { MapEdge, MapNode, MemoryMap } from "@/lib/memoryMapClient";
 import { MapChart } from "@/components/charts/MapChart";
 import { edgeWords, graphOption, isHideableEdge } from "@/components/charts/map/graphOption";
 import { layoutGraph } from "@/components/charts/map/layout";
 import { mapPalette } from "@/components/charts/map/palette";
-import { relationTitle, type NarrowedMap } from "./mapModel";
+import type { NarrowedMap } from "./mapModel";
 
 /** What the reader can press on the canvas, in one place: a mark is opened, a double press centres the map on it. */
 export interface GraphActions {
@@ -80,18 +82,18 @@ export function Legend({ nodes, hidden, onToggle }: {
 
 /**
  * The relation graph, in one card: the marks as laid out once for the whole document (so narrowing never moves a mark) and the picture the
- * library draws from them. The card's heading says what it holds, its legend names only the shapes and colours in it, and `meta` is where the
- * page puts the switch to the topics. A line pressed on the canvas is read out below it with the one thing the researcher may say about it.
+ * library draws from them. The card's head row is the one every view of 总览 shares (the views, then 回正); its legend names only the shapes
+ * and colours in it. A line pressed on the canvas is read out below it with the one thing the researcher may say about it.
  */
-export function GraphView({ doc, narrowed, selected, actions, onHideEdge, meta }: {
+export function GraphView({ doc, narrowed, selected, actions, onHideEdge, views }: {
   doc: Pick<MemoryMap, "nodes" | "edges" | "truncated">;
   narrowed: NarrowedMap;
   selected: string | null;
   actions: GraphActions;
   /** 「这条关联不对」 on a line: it stays out of this person's map. Absent where the page cannot keep that word. */
   onHideEdge?: (edge: MapEdge) => Promise<void>;
-  /** At the heading's end: the switch between the graph and the topics. */
-  meta?: ReactNode;
+  /** The views of 总览's picture, as the head row's tabs. */
+  views?: ExploreSwitch;
 }) {
   const scheme = useColorScheme();
   const compact = useCompact();
@@ -142,13 +144,9 @@ export function GraphView({ doc, narrowed, selected, actions, onHideEdge, meta }
   };
 
   return (
-    <ChartCard
-      title={relationTitle(narrowed.nodes)}
-      legend={<Legend nodes={narrowed.nodes} hidden={hidden} onToggle={toggleShape} />}
-      meta={<div className="flex items-center gap-2"><Button size="sm" variant="text" data-text-action="view" onClick={home}>回正</Button>{meta}</div>}
-      footnote={doc.truncated.nodes > 0 ? `还有 ${doc.truncated.nodes} 个标记折叠在“一组”里，点一组可以打开它的列表。` : undefined}
-    >
+    <ExploreFrame label="记忆之间的关系" views={views} controls={<IconButton size="sm" icon={LocateFixed} label="回正" onClick={home} />}>
       <div className="space-y-2">
+        <Legend nodes={narrowed.nodes} hidden={hidden} onToggle={toggleShape} />
         <MapChart
           kind="relations" option={option} chart={chart} height={compact ? 440 : GRAPH_HEIGHT} on={on}
           label={`记忆、资料和项目之间的关系图，共 ${drawn.nodes.length} 个标记，列表在下方。`}
@@ -167,6 +165,6 @@ export function GraphView({ doc, narrowed, selected, actions, onHideEdge, meta }
           </div>
         )}
       </div>
-    </ChartCard>
+    </ExploreFrame>
   );
 }

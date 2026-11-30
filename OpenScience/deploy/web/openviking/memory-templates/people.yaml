@@ -41,6 +41,12 @@ description: |
   origin in the wording. An assistant suggestion or a document claim alone is not a first-person
   fact, preference or project state; it remains in the source conversation. A user opinion stays
   labelled "User believes:" in NOTES, never promoted to a rule or objective project stage.
+  An identifier the user gives for something they are reading, checking or using in their own work
+  (a trial registration number, a PMID or DOI, a dataset accession) is their own statement about
+  that work, not material: keep it verbatim with what they said they would do with it, in one dated
+  line, even when the rest of the turn is a general question. For example, "我在看 NCT01234567 这个
+  试验，主要终点该怎么理解？" keeps "用户在看试验 NCT01234567，关心主要终点怎么解读（<date>）".
+  Only what the document itself claims stays in the conversation.
 
   # How to decide what to write (the same rules apply to every memory type)
   Keep anything that could improve an answer next month or in another conversation, or that the user would not want to repeat. Uncertainty favors keeping. Write useful context in the first conversation; do not wait for repetition or a special request to remember it.

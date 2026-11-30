@@ -157,6 +157,8 @@ it("opens a digest, the frontier daily and a memory where each lives, without de
       { ...review, id: "safety", noticeType: "notify", title: "相关安全公告", source: { type: "system", id: "frontier-safety:item1" }, actions: [{ id: "open", label: "查看公告", style: "primary" }], readAt: at(1) },
       { ...review, id: "memory", noticeType: "notify", title: "一条记忆被改写", body: "",
         source: { type: "memory", id: "rec_1" }, actions: [{ id: "open", label: "查看", style: "primary" }], readAt: at(1) },
+      { ...review, id: "memory-import", noticeType: "notify", title: "把你在其他 AI 里的记忆带过来", body: "",
+        source: { type: "memory", id: "import" }, actions: [{ id: "open", label: "去导入", style: "neutral" }], readAt: at(1) },
       { ...review, id: "geo", noticeType: "notify", title: "DeepSeek 把玛仕度肽说成每天注射一次", body: "", severity: "safety",
         source: { type: "geo", id: "geo_1/answers/snap_1" }, actions: [{ id: "open", label: "打开", style: "primary" }], readAt: at(1) },
       { ...review, id: "geo-bad", noticeType: "notify", title: "一条来路不明的通知", body: "",
@@ -172,6 +174,8 @@ it("opens a digest, the frontier daily and a memory where each lives, without de
   expect(screen.getByRole("link", { name: "资料变更待处理" })).toHaveAttribute("href", `/app/geo/geo_1?signal=gs_${'a'.repeat(64)}`);
   expect(screen.getByRole("link", { name: "今日前沿 · 9月23日" })).toHaveAttribute("href", "/app/frontier?view=daily&day=2026-09-23&from=push");
   expect(screen.getByRole("link", { name: "一条记忆被改写" })).toHaveAttribute("href", "/app/memory?record=rec_1");
+  // A new account's one memory invitation opens the import on the overview.
+  expect(screen.getByRole("link", { name: "把你在其他 AI 里的记忆带过来" })).toHaveAttribute("href", "/app/memory/overview?import=1");
   expect(screen.getByRole("link", { name: "本周医学进展" })).toHaveAttribute("href", "/app/frontier?view=weekly&week=2026-09-21&from=push");
   expect(screen.getByRole("link", { name: "相关安全公告" })).toHaveAttribute("href", "/app/frontier?item=item1&from=push");
   expect(api.resolveInboxItem).not.toHaveBeenCalled();

@@ -1,17 +1,17 @@
 {
-  "version": "3.1.0",
+  "version": "3.2.1",
   "artifacts": {
     "dsh-theme.json": "sha256:0cd1086d9874bbfc0e19c081279435be3a0fdc75459ea63b72bea36f919ba3dc",
-    "dtcg/base.tokens.json": "sha256:c928dc4eedcf9b94cc8d2dd595059d97b34b4e7eb70f498fe225cc31a7c49b00",
-    "dtcg/dark.tokens.json": "sha256:b23fae003f05a88718858f3d97f9714168f7accf9c3e381597d87d6e2be3659b",
-    "dtcg/evimed.resolver.json": "sha256:61ea94091bc4cf45c310a3a87f88215613f4be742f1b89d7cc28523d62bcf49e",
-    "dtcg/light.tokens.json": "sha256:3c7c192a57f0e66fd475d437e8e5b320fef3a31ea05ce05e341e0878b14c8218",
-    "dtcg/motion-full.tokens.json": "sha256:2d64c22123a74da1b47ca9eb60efd74ae72d7a222703760130ea4a43303cbd65",
-    "dtcg/motion-reduced.tokens.json": "sha256:c1bad2c4acbc1eb51dc46b319f1f755793d8e3b6bb7faefd2ca6d32a06cb9d15",
+    "dtcg/base.tokens.json": "sha256:7b2cab9efcdd442893b79e297856fea5a6983070e2d4438e1219aac2e2cd5bf1",
+    "dtcg/dark.tokens.json": "sha256:42765a246574935e30539ee0be4d3315947dc9d82f7319e8f415f5c401e4c443",
+    "dtcg/evimed.resolver.json": "sha256:17a44023a3b8957958ea320d860d12cc6345fb5e73aa7a4817131ec3d8f6da0f",
+    "dtcg/light.tokens.json": "sha256:4cf87daccbd88ce79f7a0d9ccc4e4a53eba899aa026836a38d90db8cb925a5ae",
+    "dtcg/motion-full.tokens.json": "sha256:ec0352cb521ea171f97957455f7da794ac9179d7769bba560d7b3a859178a8c3",
+    "dtcg/motion-reduced.tokens.json": "sha256:3f2d68845604e35bcef43d96bd895878a01463e43518f923e9e0741ed28632f7",
     "echarts-theme.json": "sha256:0fa398e198859ea6b681756e1a0dbe302d6b6618b1c600292a8260adb32d2d37",
-    "element-plus.css": "sha256:9f1f477c90a94d607ce5b171f84e17944c88645e439984b9fd688eb92e609fe8",
+    "element-plus.css": "sha256:cb1515fe7204c9793fe48af72eb623ce3e04d5dc154deb004726aa71c5203de0",
     "figma-tokens.json": "sha256:0923d2c031b7d2b78a62898253ab80888dfb02edefd4f386973184971152af0e",
-    "tailwind-preset.js": "sha256:d33069c24e83afc8958d7734ec08976b2bae5ac11ef096c8ebe8f25ae819df5a",
-    "tokens.css": "sha256:2c61b9f2eb215ba48ed44bcb207e6a66cc811a9f3b7fd2dd65d978378958463e"
+    "tailwind-preset.js": "sha256:e1ab0fc2a350fc830e7020469f45184d96d1d87b8b942b4319d5620090d25ad0",
+    "tokens.css": "sha256:accb7a1d7cb4c2a9465d03a50ea4366a2ef3e313de6b1004093bf6376b262e95"
   }
 }

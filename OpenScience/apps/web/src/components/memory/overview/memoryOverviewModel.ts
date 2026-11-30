@@ -7,7 +7,6 @@ import { OTHER_PROJECT_LABEL } from "@/components/memory/memoryItems";
 import type { ReceivedCapsule } from "@/lib/memoryClient";
 import type { MapEdge, MapNode, MapOpen, MapReason, MemoryMap } from "@/lib/memoryMapClient";
 import { methodTitle, type WebMethod } from "@/lib/methodsClient";
-import type { NotePart } from "@/components/ui/Note";
 
 /**
  * What the dashboard of 记忆胶囊 draws, decided before any component is asked (the way `mapModel.ts` does for the relation graph).
@@ -142,6 +141,8 @@ export interface ChangeEvent {
   about: boolean;
   /** The memory's state, for the table's glyph. */
   state: MapNode["state"];
+  /** When it happened, where the source says (a memory's change, a method learned, a pack taken in); null for a day's documents. */
+  at?: string | null;
 }
 
 /**
@@ -169,14 +170,14 @@ export function changeEvents(
     if (!day) continue;
     out.push({
       lane: kind === "noted" ? "noted" : "forgotten", day, title: event.text || node?.label || null, open: kind === "noted" ? node?.open ?? null : null,
-      id: event.ref, projectId: node?.projectId ?? null, about: node ? isAboutYou(node) : false, state: node?.state ?? "current",
+      id: event.ref, projectId: node?.projectId ?? null, about: node ? isAboutYou(node) : false, state: node?.state ?? "current", at: event.at,
     });
   }
   for (const method of methods) {
     if (method.status !== "approved") continue;
     const at = learnedAt(method);
     const day = at ? dayOf(at) : null;
-    if (day) out.push({ lane: "learned", day, title: methodTitle(method), open: { kind: "method", id: method.id }, id: `method:${method.id}`, projectId: null, about: false, state: "current" });
+    if (day) out.push({ lane: "learned", day, title: methodTitle(method), open: { kind: "method", id: method.id }, id: `method:${method.id}`, projectId: null, about: false, state: "current", at });
   }
   for (const bucket of doc.buckets.series) {
     for (let index = 0; index < (Number(bucket.document) || 0); index += 1) {
@@ -185,7 +186,7 @@ export function changeEvents(
   }
   for (const pack of received) {
     const day = pack.importedAt ? dayOf(pack.importedAt) : null;
-    if (day) out.push({ lane: "received", day, title: pack.title, open: null, id: `pack:${pack.id}`, projectId: null, about: false, state: "current" });
+    if (day) out.push({ lane: "received", day, title: pack.title, open: null, id: `pack:${pack.id}`, projectId: null, about: false, state: "current", at: pack.importedAt });
   }
   return out.sort((left, right) => left.day.localeCompare(right.day) || LANES.indexOf(left.lane) - LANES.indexOf(right.lane));
 }
@@ -262,16 +263,6 @@ export function recentCount(events: readonly ChangeEvent[], today: string, test:
   return events.filter((event) => event.day >= from && event.day <= today && test(event)).length;
 }
 
-/**
- * The latest day something was remembered or learned, in the researcher's zone, or null. A pack taken in, a document added and a memory forgotten are
- * changes of the chart and are not what 「最近一次」 says after 「记住了」 and 「学会了」.
- */
-export function lastChangeDay(events: readonly ChangeEvent[]): string | null {
-  return events.reduce<string | null>((latest, event) => (
-    (event.lane === "noted" || event.lane === "learned") && (latest === null || event.day > latest) ? event.day : latest
-  ), null);
-}
-
 // ------------------------------------------------------------------------------------------------ the table
 
 /** One row of 「最近变化」. */
@@ -279,8 +270,15 @@ export interface ChangeRow {
   key: string;
   lane: Lane;
   title: string;
+  /** What the memory says, under the title, when the title is not already it (a topic over its statements). */
+  excerpt?: string | null;
   /** 「记下 · 10月24日 · 关于你」: the word of the change, its day, where it sits. */
   meta: string;
+  /** The change's word (记下, 学会, 资料…), its day (YYYY-MM-DD, the group it is listed under), its time, and where it sits. */
+  word?: string;
+  day?: string | null;
+  at?: string | null;
+  place?: string;
   /** The mark in front of the row: the lane's own shape (or the memory's, for a memory that needs a look), and the state that tints it. */
   glyph: string;
   state: MapNode["state"];
@@ -302,7 +300,22 @@ function whereOf(event: ChangeEvent, projectName: (id: string | null) => string 
  * The changes as the rows of the table behind the chart, newest first. Documents added on one day are one row (the knowledge base has days, not
  * titles, to give); a change whose press has nowhere to go (a memory forgotten opens the forgotten list, a memory with no drawer) is still a row.
  */
-export function changeRows(events: readonly ChangeEvent[], { projectName, formatDay: sayDay }: { projectName: (id: string | null) => string | null; formatDay: (day: string) => string }): ChangeRow[] {
+/** A title that is only the start of the text it stands for (a cut excerpt, or the text without its stop). */
+function startsText(title: string, text: string): boolean {
+  const bare = (value: string) => value.replace(/[\s。．.！!？?；;，,…]+$/u, "").trim();
+  const head = bare(title);
+  return head.length > 0 && bare(text).startsWith(head);
+}
+
+/**
+ * The rows of 最近变化, newest first. `bodyOf` gives what a change's memory or method says in full (the page has the records and the
+ * methods): a title that is only the start of it becomes the whole of it, and a title that names a topic keeps the statements under it.
+ */
+export function changeRows(events: readonly ChangeEvent[], { projectName, formatDay: sayDay, bodyOf }: {
+  projectName: (id: string | null) => string | null;
+  formatDay: (day: string) => string;
+  bodyOf?: (event: ChangeEvent) => string | null;
+}): ChangeRow[] {
   const rows: ChangeRow[] = [];
   const documents = new Map<string, number>();
   for (const event of events) if (event.lane === "documents") documents.set(event.day, (documents.get(event.day) ?? 0) + 1);
@@ -315,6 +328,7 @@ export function changeRows(events: readonly ChangeEvent[], { projectName, format
       seen.add(event.day);
       rows.push({
         key: `documents:${event.day}`, lane: "documents", title: `放进 ${documents.get(event.day)} 份资料`, meta: [word, sayDay(event.day), place].filter(Boolean).join(" · "),
+        word, day: event.day, at: null, place, excerpt: null,
         glyph: LANE_GLYPHS.documents, state: "current", target: { kind: "files" },
       });
       return;
@@ -323,8 +337,12 @@ export function changeRows(events: readonly ChangeEvent[], { projectName, format
       : event.lane === "forgotten" ? { kind: "forgotten" }
         : event.open ? { kind: "drawer", open: event.open } : null;
     if (!target) return;
+    const named = event.title ?? `${word}了一件事`;
+    const body = bodyOf?.(event)?.trim() || null;
+    const whole = body !== null && startsText(named, body);
     rows.push({
-      key: `${event.lane}:${event.id}:${index}`, lane: event.lane, title: event.title ?? `${word}了一件事`, meta: [word, sayDay(event.day), place].filter(Boolean).join(" · "),
+      key: `${event.lane}:${event.id}:${index}`, lane: event.lane, title: whole ? body : named, excerpt: whole || !body || body === named ? null : body,
+      meta: [word, sayDay(event.day), place].filter(Boolean).join(" · "), word, day: event.day, at: event.at ?? null, place,
       glyph: LANE_GLYPHS[event.lane], state: event.lane === "forgotten" ? "replaced" : event.state ?? "current", target,
     });
   });
@@ -335,44 +353,8 @@ export function changeRows(events: readonly ChangeEvent[], { projectName, format
 export function lookTableRows(rows: readonly LookRow[], query: string): ChangeRow[] {
   const text = query.trim().toLowerCase();
   return rows.filter((row) => !text || row.title.toLowerCase().includes(text)).flatMap((row): ChangeRow[] => (row.open
-    ? [{ key: row.id, lane: "noted", title: row.title, meta: row.reason, glyph: glyphOf(row.node), state: row.node.state, target: { kind: "drawer", open: row.open } }]
+    ? [{ key: row.id, lane: "noted", title: row.title, excerpt: row.reason, meta: row.reason, glyph: glyphOf(row.node), state: row.node.state, target: { kind: "drawer", open: row.open } }]
     : []));
-}
-
-// ------------------------------------------------------------------------------------------------ the sentence
-
-/** What the headline says, each number only when its part was read. `null`: that read failed or the part is empty, and the sentence leaves it out. */
-export interface HeadlineFacts {
-  /** 关于你, a project's memories included (`rememberedCount`). */
-  about: number | null;
-  /** Statements held out of answers while their source is checked; separate from the active count. */
-  pending?: number | null;
-  methods: number | null;
-  /** The latest day anything changed, said as a list says it (「10月24日」); null when unknown. */
-  last: string | null;
-}
-
-/** Where each number of the headline leads: the list it counts. */
-export interface HeadlineLinks { about: string; methods: string }
-
-/**
- * The one sentence over the page: what the capsule holds, each number a link to the list it counts, and when it last changed. 「记住了 23 条关于你的事，
- * 另有 4 条待核对，学会了 8 种做法；最近一次在 10月24日。」 A clause whose part could not be read or holds nothing is left out — never a 「0」 — and received packs
- * are never counted as memories. `null` when nothing is left to say: an account with nothing has a recipe, not a sentence of zeros.
- */
-export function overviewHeadline(facts: HeadlineFacts, links: HeadlineLinks): NotePart[] | null {
-  const clauses: NotePart[][] = [];
-  const about: NotePart[] = [];
-  if (facts.about) about.push("记住了 ", { n: facts.about, to: links.about, label: `${facts.about} 条关于你的事，看全部` }, " 条关于你的事");
-  if (facts.pending) about.push(facts.about ? "，另有 " : "有 ", { n: facts.pending, to: links.about, label: `${facts.pending} 条待核对，看全部` }, " 条待核对");
-  if (about.length) clauses.push(about);
-  if (facts.methods) clauses.push(["学会了 ", { n: facts.methods, to: links.methods, label: `${facts.methods} 种做法，看全部` }, " 种做法"]);
-  if (clauses.length === 0) return null;
-  const parts: NotePart[] = [];
-  clauses.forEach((clause, index) => { if (index > 0) parts.push("，"); parts.push(...clause); });
-  if (facts.last) parts.push(`；最近一次在 ${facts.last}`);
-  parts.push("。");
-  return parts;
 }
 
 /** The chart's heading words and the day a range begins, for the meta line of its card. */
@@ -444,4 +426,16 @@ export function withinRange<T extends Pick<OverviewDoc, "nodes" | "edges">>(doc:
   });
   const kept = new Set(nodes.map((node) => node.id));
   return { ...doc, nodes, edges: (doc.edges as MapEdge[]).filter((edge) => kept.has(edge.from) && kept.has(edge.to)) };
+}
+
+/** The rows under their day, in the rows' own order; rows with no day (what needs a look) are one group with no day. */
+export function changeGroups(rows: readonly ChangeRow[]): Array<{ day: string | null; rows: ChangeRow[] }> {
+  const groups: Array<{ day: string | null; rows: ChangeRow[] }> = [];
+  for (const row of rows) {
+    const day = row.day ?? null;
+    const last = groups.at(-1);
+    if (last && last.day === day) last.rows.push(row);
+    else groups.push({ day, rows: [row] });
+  }
+  return groups;
 }

@@ -52,6 +52,9 @@ export const BOARD_SOURCES = Object.freeze({
 });
 
 const DAY_MS = 86_400_000;
+/** The dashboard lists at most this many waiting proposals, reading at most this many pages of candidates to find them. */
+const PENDING_SHOWN = 50;
+const PENDING_PAGES = 10;
 
 /** @param {unknown} value @returns {number} */
 function instantMs(value) {
@@ -195,12 +198,25 @@ export async function memoryBoard({ memorySettings, nativeMemory = null, learnin
   /** @type {any[]} */
   const pending = [];
   if (capsules?.documents) {
-    const notes = await capsules.documents.list(user.id, "fact", { limit: 50, filter: { status: "candidate" } });
-    for (const note of notes.items ?? []) {
-      if (privateByDefault(note) || note.payload?.transfer || (projectId && note.projectId !== projectId)) continue;
-      if (note.projectId && nativeMemory.memoryContexts && (await nativeMemory.memoryContexts.forProject({ id:note.projectId, userId:user.id })).kind !== 'owned') continue;
-      const admission = await nativeMemory.overlay.admission(user.id, note.id, note.revision);
-      if (admission?.state === "completed") continue;
+    // A confirmed episode stays a candidate document (confirming again reports its progress), so the newest fifty candidates can all be
+    // finished ones: the pages are read on, up to a bound, until fifty still wait.
+    /** @type {{ note: any, admission: any }[]} */
+    const notes = [];
+    /** @type {string | null} */
+    let cursor = null;
+    for (let page = 0; page < PENDING_PAGES && notes.length < PENDING_SHOWN; page += 1) {
+      const read = await capsules.documents.list(user.id, "fact", { limit: 50, cursor, filter: { status: "candidate" } });
+      for (const note of read.items ?? []) {
+        if (privateByDefault(note) || note.payload?.transfer || (projectId && note.projectId !== projectId)) continue;
+        if (note.projectId && nativeMemory.memoryContexts && (await nativeMemory.memoryContexts.forProject({ id:note.projectId, userId:user.id })).kind !== 'owned') continue;
+        const admission = await nativeMemory.overlay.admission(user.id, note.id, note.revision);
+        if (admission?.state === "completed") continue;
+        notes.push({ note, admission });
+      }
+      cursor = read.nextCursor ?? null;
+      if (!cursor) break;
+    }
+    for (const { note, admission } of notes.slice(0, PENDING_SHOWN)) {
       pending.push({ ...(admission ? { admission: { state: admission.state, taskId: admission.taskId, recordIds: admission.recordIds } } : {}), type: "note", id: note.id, capsuleId: note.payload.capsuleId, kind: note.payload.factKind, summary: note.payload.externalSession
           ? `待确认的外部会话（${note.payload.externalSession.messages?.length ?? 0} 条消息）` : note.payload.content,
         revision: note.revision, source: "inferred", sourceLabel: BOARD_SOURCES.inferred, createdAt: note.createdAt });

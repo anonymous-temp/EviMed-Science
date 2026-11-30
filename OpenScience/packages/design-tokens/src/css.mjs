@@ -20,6 +20,7 @@ import {
   CHART_COLORS,
   CHART_OWN,
   CHART_SERIES,
+  STAR_COLORS,
   CHART_STROKES,
   CJK_PUNCT_FACES,
   CJK_PUNCT_RANGE,
@@ -141,7 +142,6 @@ function staticDeclarations() {
   CHART_COLORS.diverging.forEach((value, index) => lines.push(declaration(`diverging-${index}`, value)))
   lines.push(declaration('chart-missing', CHART_COLORS.missing))
   for (const [level, value] of Object.entries(CHART_COLORS.severity)) lines.push(declaration(`severity-${level}`, value))
-  for (const [name, value] of Object.entries(CHART_COLORS.star)) lines.push(declaration(`star-${name}`, value))
   for (const [kind, { fg, bg }] of Object.entries(STUDY_TYPE_BADGES)) {
     lines.push(declaration(`study-${kind}-fg`, fg))
     lines.push(declaration(`study-${kind}-bg`, bg))
@@ -169,6 +169,8 @@ function themeDeclarations() {
     }
     lines.push(declaration('chart-own', CHART_OWN[scheme]))
     CHART_SERIES[scheme].forEach((value, index) => lines.push(declaration(`series-${index + 1}`, value)))
+    // 记忆星环 by scheme: a card that sets `data-theme` (主动科研's fixed night scene) takes the night set inside it.
+    for (const [name, value] of Object.entries(STAR_COLORS[scheme])) lines.push(declaration(`star-${name}`, value))
     lines.push('}')
     lines.push('')
   }

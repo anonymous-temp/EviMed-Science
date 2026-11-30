@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { breath, memoryText } from "@/components/memory/memoryNative";
@@ -11,6 +10,13 @@ import { memoryExcerpt } from "@/lib/memoryText";
 import type { WebMethod } from "@/lib/methodsClient";
 
 type Detail = { key: string; state: "loading" | "ready" | "missing" | "failed"; text?: string };
+
+/** A memory's label is often its text cut short, or the text with its full stop: then the text is said once, not as a heading and again under it. */
+const bare = (text: string) => text.replace(/[\s。．.！!？?；;，,…]+$/u, "").trim();
+function repeats(title: string, text: string): boolean {
+  const head = bare(title);
+  return head.length > 0 && bare(text).startsWith(head.replace(/…$/u, ""));
+}
 
 /**
  * Anatomy: selected mark, its readable content, related marks and a full-detail action.
@@ -74,18 +80,21 @@ export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpe
 
   return (
     <aside aria-label="记忆预览" className="min-w-0 border-l border-border pl-6" aria-live="polite">
-      <div className="flex items-center gap-2 text-caption text-text-3"><Sparkles size={16} aria-hidden="true" />记忆预览</div>
       {node ? (
-        <div className="mt-8 space-y-5">
+        <div className="space-y-5">
           <div>
             <p className="text-caption text-text-3">{[markKindWord(node), project].filter(Boolean).join(" · ")}</p>
-            <h2 className="mt-2 break-words text-section font-semibold text-text">{title}</h2>
-            {description && description !== title && <p data-prose="" className="mt-3 break-words text-ui leading-6 text-text-2">{description}</p>}
+            {description && repeats(title ?? "", description)
+              ? <h2 data-prose="" className="mt-2 break-words text-ui font-normal leading-6 text-text">{description}</h2>
+              : <>
+                <h2 className="mt-2 break-words text-ui font-normal leading-6 text-text">{title}</h2>
+                {description && <p data-prose="" className="mt-2 break-words text-ui leading-6 text-text-2">{description}</p>}
+              </>}
             {read?.state === "loading" && <p role="status" className="mt-3 text-caption text-text-3">正在读取内容</p>}
             {read?.state === "missing" && <p className="mt-3 text-caption text-text-3">这条内容已不存在。</p>}
             {read?.state === "failed" && <div className="mt-3 text-caption text-text-3">暂时读不到完整内容。<Button size="sm" variant="text" data-text-action="view" onClick={() => setAttempt((value) => value + 1)}>重试</Button></div>}
           </div>
-          {node.open && read?.state !== "missing" && <Button variant="secondary" onClick={() => onOpen(node)}>查看详情</Button>}
+          {node.open && read?.state !== "missing" && <Button size="sm" variant="secondary" onClick={() => onOpen(node)}>查看详情</Button>}
           {related.length > 0 && (
             <section className="border-t border-border pt-4">
               <h3 className="text-caption font-semibold text-text-2">相连的内容</h3>
@@ -95,7 +104,7 @@ export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpe
             </section>
           )}
         </div>
-      ) : <p className="mt-8 text-ui text-text-3">选择星环中的内容。</p>}
+      ) : <p className="text-ui text-text-3">选择一条记忆</p>}
     </aside>
   );
 }

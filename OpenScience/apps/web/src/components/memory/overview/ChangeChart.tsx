@@ -20,7 +20,7 @@ const LANE = 34;
  * the table under the chart narrows to it, and pressing the cell again lets go. The chart and the table are one selection, and the same changes
  * are the table's rows, which is what a reader without a canvas gets.
  */
-export function ChangeChart({ state, growth, events, timeZone, words, selectedWeek, onOpenEvent, onSelectWeek, onRetry, errorMessage, emptyText }: {
+export function ChangeChart({ bare = false, state, growth, events, timeZone, words, selectedWeek, onOpenEvent, onSelectWeek, onRetry, errorMessage, emptyText }: {
   state: "loading" | "error" | "content";
   growth: Growth | null;
   events: readonly ChangeEvent[];
@@ -35,6 +35,8 @@ export function ChangeChart({ state, growth, events, timeZone, words, selectedWe
   errorMessage?: string;
   /** What the chart says when nothing changed inside what is selected. */
   emptyText: string;
+  /** Inside the 最近变化 section, which carries the heading and the range: the chart alone, its empty sentence in its place. */
+  bare?: boolean;
 }) {
   const scheme = useColorScheme();
   const option = useMemo(() => (growth && growth.shape !== "none"
@@ -43,27 +45,29 @@ export function ChangeChart({ state, growth, events, timeZone, words, selectedWe
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [growth, events, timeZone, selectedWeek, scheme]);
   const content = growth && growth.shape !== "none" ? growth : null;
+  const chart = content && (
+    <MapChart
+      kind="growth" option={option} height={AXIS + content.lanes.length * LANE}
+      on={{
+        click: (params: { data?: { event?: number; value?: number[] } }) => {
+          const dot = params?.data?.event;
+          if (typeof dot === "number") { const picked = events[dot]; if (picked) onOpenEvent(picked); return; }
+          const cell = params?.data?.value?.[0];
+          const week = typeof cell === "number" ? content.weeks[cell] : undefined;
+          if (week) onSelectWeek(week.start);
+        },
+      }}
+      label={growthLabel(content, words)}
+      unpainted={`变化，${words}。`}
+    />
+  );
+  if (bare) return chart ?? (state === "content" ? <p data-chart-empty="" className="py-4 text-ui text-text-3">{emptyText}</p> : null);
   return (
     <ChartCard
       title="变化" meta={words}
       state={state === "content" && !content ? "empty" : state} emptyText={emptyText} errorMessage={errorMessage} onRetry={onRetry} height={176}
     >
-      {content && (
-        <MapChart
-          kind="growth" option={option} height={AXIS + content.lanes.length * LANE}
-          on={{
-            click: (params: { data?: { event?: number; value?: number[] } }) => {
-              const dot = params?.data?.event;
-              if (typeof dot === "number") { const picked = events[dot]; if (picked) onOpenEvent(picked); return; }
-              const cell = params?.data?.value?.[0];
-              const week = typeof cell === "number" ? content.weeks[cell] : undefined;
-              if (week) onSelectWeek(week.start);
-            },
-          }}
-          label={growthLabel(content, words)}
-          unpainted={`变化，${words}。`}
-        />
-      )}
+      {chart}
     </ChartCard>
   );
 }

@@ -10,7 +10,7 @@
  *
  * @module @evimed/design-tokens/contrast
  */
-import { CHART_COLORS, CHART_OWN, COLOR_ROLES, COLOR_ROLES_MORE_CONTRAST, colorRole, resolveColor } from './index.mjs'
+import { CHART_COLORS, CHART_OWN, COLOR_ROLES, COLOR_ROLES_MORE_CONTRAST, STAR_COLORS, colorRole, resolveColor } from './index.mjs'
 
 /**
  * sRGB hex → relative luminance (WCAG 2.1 §relative luminance).
@@ -236,7 +236,27 @@ export function contrastFailures() {
       ({ rule, ratio }) =>
         `${rule.scheme}: ${rule.what} — --${rule.name} (${rule.color}) on --${rule.bg} is ${ratio.toFixed(2)}:1, needs ${rule.min}:1`,
     )
-  return [...roles, ...data, ...sharedWithGraphic(), ...staleNotes()]
+  return [...roles, ...data, ...starFailures(), ...sharedWithGraphic(), ...staleNotes()]
+}
+
+/**
+ * 记忆星环's marks on the ring's own ground, each scheme: a cell, a line, a spark or the centre is a graphic that carries meaning (its kind,
+ * its relation), so it holds 3:1 (WCAG 1.4.11) — in the day set as in the night one. The ground and the glass of the panels are not marks.
+ * @param {typeof STAR_COLORS} [sets] the table to read; the real one by default
+ * @returns {string[]}
+ */
+export function starFailures(sets = STAR_COLORS) {
+  /** @type {string[]} */
+  const failures = []
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    const set = sets[scheme]
+    for (const [name, value] of Object.entries(set)) {
+      if (name === 'ground' || name === 'panel') continue
+      const ratio = contrastRatio(value, set.ground)
+      if (ratio < 3) failures.push(`${scheme}: 记忆星环 mark --star-${name} (${value}) on --star-ground (${set.ground}) is ${ratio.toFixed(2)}:1, needs 3:1`)
+    }
+  }
+  return failures
 }
 
 /**

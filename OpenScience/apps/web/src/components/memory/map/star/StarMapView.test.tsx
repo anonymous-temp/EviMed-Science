@@ -1,5 +1,5 @@
-// 「记忆星环」's card around the canvas: the legend, the controls, the list a keyboard walks and the way out when the picture cannot be drawn. The canvas itself needs WebGL and is
-// walked in a browser; here it is a stand-in that records what it was told.
+// 「记忆星环」 around the canvas: the views row and its controls, the list a keyboard walks and the way out when the picture cannot be drawn. The canvas itself needs WebGL
+// and is walked in a browser; here it is a stand-in that records what it was told.
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,29 +44,19 @@ beforeEach(() => { stand.props = null; stand.explode = false; vi.clearAllMocks()
 afterEach(cleanup);
 
 describe("the memory ring's card", () => {
-  it("says what it holds as a sentence, and names the picture for a screen reader", async () => {
+  it("writes nothing over the picture — no heading, legend or hint — and names it for a screen reader (owner, 2026-11-30)", async () => {
     draw();
-    expect(screen.getByRole("heading", { name: "2 件现行的记忆" })).toBeInTheDocument();
     expect(await screen.findByRole("img", { name: /记忆星环：2 件现行的记忆/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByRole("group", { name: /图例/ })).toBeNull();
+    expect(screen.queryByText(/悬停|一格一条|点一格/u)).toBeNull();
   });
 
-  it("counts each kind in its legend, and a press hides that kind from the picture", async () => {
+  it("names each kind round the ring with its own word and no code beside it: the ring is its own legend", async () => {
     draw();
     await screen.findByRole("img", { name: /记忆星环/ });
-    const legend = screen.getByRole("group", { name: /图例/ });
-    const fact = within(legend).getByRole("button", { name: /项目事实 1/ });
-    expect(within(legend).getByRole("button", { name: /纠正 1/ })).toBeInTheDocument();
-    await userEvent.click(fact);
-    expect(fact).toHaveAttribute("aria-pressed", "false");
-    // The replaced statement is of the same kind, so it goes with it.
-    await waitFor(() => expect([...((stand.props?.view as { shown: Set<string> }).shown)].sort()).toEqual(["memory:b"]));
-  });
-
-  it("names only the encodings the picture has", async () => {
-    draw([memory("a")]);
-    await screen.findByRole("img", { name: /记忆星环/ });
-    expect(screen.getByText("一格一条，越亮越新、越常用到")).toBeInTheDocument();
-    expect(screen.queryByText(/已被替代/)).not.toBeInTheDocument();
+    const segments = (stand.props?.spec as { segments: Array<{ id: string; label: string; code?: string }> }).segments;
+    expect(segments.map((segment) => [segment.label, segment.code ?? null])).toEqual([["纠正", null], ["项目事实", null]]);
   });
 
   it("stops every motion on one press, and starts it again on another", async () => {
@@ -78,15 +68,23 @@ describe("the memory ring's card", () => {
     expect(stand.props?.moving).toBe(true);
   });
 
-  it("segments the ring by kind, and by project on a press, each memory keeping its kind's colour", async () => {
+  it("keeps the page's row to pause and full screen; full screen adds 类型 / 项目, and by project each memory keeps its kind's colour", async () => {
     draw();
     await screen.findByRole("img", { name: /记忆星环/ });
+    expect(screen.getByRole("button", { name: "全屏" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "按项目分段" })).toBeNull();
     const ids = () => (stand.props?.spec as { segments: Array<{ id: string }> }).segments.map((segment) => segment.id);
     expect(ids()).toEqual(["correction", "fact"]);
-    await userEvent.click(screen.getByRole("button", { name: "按项目分段" }));
+    // Full screen, as the browser says it.
+    const section = screen.getByRole("region", { name: "记忆星环" });
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => section });
+    document.dispatchEvent(new Event("fullscreenchange"));
+    await userEvent.click(await screen.findByRole("button", { name: "按项目分段" }));
     expect(ids()).toEqual(["project:none"]);
     expect((stand.props?.spec as { cells: Array<{ tone: string }> }).cells.map((cell) => cell.tone).sort()).toEqual(["correction", "fact", "fact"]);
     expect(screen.getByRole("button", { name: "按类型分段" })).toHaveAttribute("aria-pressed", "true");
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => null });
+    document.dispatchEvent(new Event("fullscreenchange"));
   });
 
   it("sends a spark to a memory written or recalled after the page opened, and none for what was there", async () => {
@@ -131,14 +129,13 @@ describe("the memory ring's card", () => {
 });
 
 
-it("people and notes keep separate legend labels and open their own record from the keyboard", async () => {
+it("people and notes keep separate segment names and open their own record from the keyboard", async () => {
   const person = memory("person-a", { subtype: "person", label: "人物甲", weight: 0.9 });
   const note = memory("note-a", { subtype: "note", label: "其他记忆甲" });
   const { onOpen } = draw([person, note]);
   await screen.findByRole("img", { name: /记忆星环/ });
-  const legend=screen.getByRole("group",{name:/图例/});
-  expect(within(legend).getByRole("button",{name:/人物 1/})).toBeInTheDocument();
-  expect(within(legend).getByRole("button",{name:/其他记忆 1/})).toBeInTheDocument();
+  const labels = (stand.props?.spec as { segments: Array<{ label: string }> }).segments.map((segment) => segment.label);
+  expect(labels).toEqual(expect.arrayContaining(["人物", "其他记忆"]));
   screen.getByRole("listbox",{name:/星环里的记忆/}).focus();
   await userEvent.keyboard("{ArrowDown}{Enter}");
   expect(onOpen).toHaveBeenLastCalledWith(expect.objectContaining({subtype:"person",open:{kind:"record",id:"person-a"}}));

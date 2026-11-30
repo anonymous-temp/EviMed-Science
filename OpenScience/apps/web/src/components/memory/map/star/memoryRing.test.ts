@@ -30,8 +30,9 @@ describe("the ring of a memory", () => {
 
   it("by kind: a segment for each kind it holds, in the legend's order, with the centre the person", () => {
     const spec = memoryRingSpec(NODES, EDGES, { by: "kind", now: NOW });
-    expect(spec.segments.map((segment) => [segment.id, segment.label, segment.code])).toEqual([
-      ["preference", "偏好", "PREFS"], ["correction", "纠正", "FIXES"], ["fact", "项目事实", "FACTS"], ["document", "资料", "SOURCES"],
+    // Named by its word alone: no code beside it (owner, 2026-11-30).
+    expect(spec.segments.map((segment) => [segment.id, segment.label, segment.code ?? null])).toEqual([
+      ["preference", "偏好", null], ["correction", "纠正", null], ["fact", "项目事实", null], ["document", "资料", null],
     ]);
     expect(spec.centre).toEqual({ label: "林舟", tone: "you" });
     expect(spec.cells.find((cell) => cell.id === "memory:old")).toMatchObject({ segment: "fact", state: "replaced", bright: 0 });

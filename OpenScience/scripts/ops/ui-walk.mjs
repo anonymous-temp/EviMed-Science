@@ -2692,9 +2692,8 @@ export function memoryOverviewFindings(current, read) {
   const sentence = { about: said(/(\d+)\s*条关于你的事/u), methods: said(/学会了\s*(\d+)\s*种做法/u) };
   if (!unread) {
     const holds = (value("关于你") ?? 0) + (value("做法") ?? 0);
-    if (!read.headline) {
-      if (holds > 0) failures.push(`${current}: the tiles count ${value("关于你")} memories and ${value("做法")} methods and the page has no sentence over them`);
-    } else {
+    // The tiles carry the numbers (owner, 2026-11-30: no sentence repeating them); a page that does say them in a sentence says the tiles' numbers.
+    if (read.headline) {
       const check = (word, said, expected) => { if ((said?.[0] ?? 0) !== expected) failures.push(`${current}: the sentence says ${said?.[0] ?? 0} ${word} and the tile counts ${expected}`); };
       check("memories", sentence.about, value("关于你") ?? 0);
       check("methods", sentence.methods, value("做法") ?? 0);

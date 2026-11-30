@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useColorScheme } from "@/lib/colorScheme";
 import type { RingHit, RingSpec } from "./ringModel";
 import { RingScene, type RingFrame, type RingView } from "./ringScene";
 
@@ -19,7 +20,8 @@ export type RingDescribe = (hit: Exclude<RingHit, null>) => { title: string; fac
 /**
  * A ring picture's canvas, in its own chunk with three.js (each card loads it lazily). React holds a scene and hands it the spec and the
  * view when they change: the frames are the scene's own and no render of the page draws one. The tooltip moves by its style for the same
- * reason.
+ * reason. The scene reads its colours and its light-or-ink drawing from the card once (`RingScene`), so a flip of the page's theme builds a
+ * new one and hands it what the old one held.
  */
 export default function RingCanvas({ handle, spec, view, moving, frame, label, describe, onOpen, onLost }: {
   handle: Ref<RingHandle>;
@@ -41,6 +43,10 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
   const [hovered, setHovered] = useState<RingHit>(null);
   const callbacks = useRef({ describe, onOpen, onLost });
   useEffect(() => { callbacks.current = { describe, onOpen, onLost }; }, [describe, onOpen, onLost]);
+  // What a scene built anew is handed: the newest of each, whichever theme it is built for.
+  const held = useRef({ spec, view, moving, frame });
+  useEffect(() => { held.current = { spec, view, moving, frame }; }, [spec, view, moving, frame]);
+  const scheme = useColorScheme();
 
   useEffect(() => {
     if (!host.current) return undefined;
@@ -60,8 +66,13 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
       return undefined;
     }
     scene.current = made;
-    return () => { scene.current = null; made.dispose(); };
-  }, []);
+    const now = held.current;
+    made.setFrame(now.frame);
+    made.setData(now.spec);
+    made.setView(now.view);
+    made.setMoving(now.moving);
+    return () => { scene.current = null; setHovered(null); made.dispose(); };
+  }, [scheme]);
 
   useEffect(() => { scene.current?.setData(spec); }, [spec]);
   useEffect(() => { scene.current?.setView(view); }, [spec, view]);

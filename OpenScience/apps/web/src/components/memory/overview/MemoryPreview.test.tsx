@@ -63,5 +63,7 @@ it("does not show a slower earlier selection after the reader selects another re
   resolveFirst({ records: [plainRecord({ id: "one", value: "第一条的旧正文" })] });
   await Promise.resolve();
   expect(screen.queryByText("第一条的旧正文")).toBeNull();
-  expect(screen.getByRole("heading", { name: "第二条" })).toBeInTheDocument();
+  // The label is the start of the text: the text is said once, as the heading.
+  expect(screen.getByRole("heading", { name: "第二条的正文" })).toBeInTheDocument();
+  expect(screen.getAllByText(/第二条/u)).toHaveLength(1);
 });
