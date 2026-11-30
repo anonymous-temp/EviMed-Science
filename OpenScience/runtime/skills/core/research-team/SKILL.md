@@ -1,6 +1,6 @@
 ---
 name: research-team
-description: Use when the conversation is a research project run by a team (its context names a research directory research/rt-…), or when the person asks to verify a published result, to run a study on their own dataset, or to test one question with several independent kinds of evidence. Every number comes from a recorded run, every analysis is re-run in a fresh directory, and a reviewer who sees only the record reads the result.
+description: Use when the context names a research directory research/rt-… (a research project run by a team), or to verify a published result, study a supplied dataset or test one question with several kinds of evidence. Numbers come only from recorded runs, re-run in a fresh directory; a reviewer reads only the record.
 ---
 
 # Research team
