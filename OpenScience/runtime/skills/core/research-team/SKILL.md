@@ -50,7 +50,7 @@ Exploring the data before the plan is allowed and is labelled as exploration.
 
 **2. Data (data).** Register every file an analysis reads with `notebook.py data --path … --source …` (the source is
 where it came from: a DOI and table number, a registry record, the person's upload). For the person's own tables, use
-`dataset_semantics` to state what the columns mean.
+`mcp__evimed__dataset_semantics` to state what the columns mean.
 
 **3. Analysis (stats).** Numbers come only from executed code:
 
@@ -58,7 +58,7 @@ where it came from: a DOI and table number, a registry record, the person's uplo
   `notebook.py run --dir … --id R1 --script <dir>/analysis/x.py --input <dir>/data/y.csv --results <dir>/runs/R1/results.json --purpose "…"`.
   A run is never rewritten: a corrected analysis is a new id. Fix every random seed. Read only files you pass as
   `--input`, because the re-run copies only those.
-- A platform calculation (`research_calculate`: `meta.dl`, `faers.signals`, `design.*`, …): save the finished job's
+- A platform calculation (`mcp__evimed__research_calculate`: `meta.dl`, `faers.signals`, `design.*`, …): save the finished job's
   machine values to a JSON file and record it with `notebook.py engine --id R2 --engine meta.dl --job <jobId> --results …`.
 
 **4. Findings.** One finding per claim, in `finding.json`, recorded with `notebook.py finding`:
@@ -83,7 +83,7 @@ analysis as a new run, and record the finding again under its id. Settle each fi
 the criterion the plan stated, not a new one.
 
 **6. Writing (writer).** Write the report as a template, `<dir>/report.template.md`, with every result number as a
-reference `{{n:alias.key|f2}}`, then render it with `research_calculate` `action=render`, naming each alias as
+reference `{{n:alias.key|f2}}`, then render it with `mcp__evimed__research_calculate` `action=render`, naming each alias as
 `{"resultsPath": "<dir>/runs/R1/results.json", "receiptPath": "<dir>/runs/R1/receipt.json"}` (omit receiptPath for an
 engine run), into a new file `<dir>/report.md`; record it with `notebook.py deliver --path <dir>/report.md --template …
 --title …`; `deliver` lists any decimal in the report that no recorded run holds, so fix those before you go on. A number
@@ -105,12 +105,12 @@ render again, or record a `decision` saying why not. Then `notebook.py close --s
 
 - *Does a published meta-analysis still hold?* Take each included study's data from the paper's tables, forest plot or
   the trial's registry results; reproduce the published pooled estimate first. Then look for trials published after
-  the review's search date (`clinical_trial_search`, `literature_search`) and for retractions and corrections
-  (`literature_search` returns PubMed's publication types, which name a retracted publication); add and remove,
+  the review's search date (`mcp__evimed__clinical_trial_search`, `mcp__evimed__literature_search`) and for retractions and corrections
+  (`mcp__evimed__literature_search` returns PubMed's publication types, which name a retracted publication); add and remove,
   recompute, and report what moved and by how much.
-- *Does a publication match its registration?* `clinical_trial_snapshot` gives the registered outcomes, analysis and
+- *Does a publication match its registration?* `mcp__evimed__clinical_trial_snapshot` gives the registered outcomes, analysis and
   sample size; compare each with the publication and record every difference as a finding.
-- *Pre-submission check of the person's manuscript.* Every reference is found as a real record (`literature_search`
+- *Pre-submission check of the person's manuscript.* Every reference is found as a real record (`mcp__evimed__literature_search`
   by title or DOI); every number that can
   be recomputed from what the paper reports is recomputed; the reporting checklist for its design is answered.
 
