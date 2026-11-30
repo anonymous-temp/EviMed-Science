@@ -5,7 +5,7 @@
 //
 //   node evals/general-tasks/runner/run.mjs --tree <OpenScience checkout> --arm B|A|C --out <dir>
 //        [--cases G01,G05 | --set all|general|medical] [--repeat 1] [--timeout-min 15] [--port 48841] [--pg-port 55657]
-//        [--variant normal,classifier-timeout,web-search-off,web-off] [--data-dir DIR] [--seed-from <sealed seed dir>] [--redo] [--no-judge] [--keep-data] [--wait-memory-tools] [--seed-methods FILE]
+//        [--variant normal,classifier-timeout,web-search-off,web-off] [--data-dir DIR] [--seed-from <sealed seed dir>] [--redo] [--no-judge] [--keep-data] [--wait-memory-tools] [--seed-methods FILE] [--suite DIR]
 //
 // Arms: B and C run the tree as it is (B = the tree before the course correction, C = the corrected tree: the arm is a label);
 // A is the native control: the seven switchable first-party socket plugins off (OPEN_SCIENCE_RUNTIME_DISABLED_SOCKET_PLUGINS),
@@ -186,7 +186,9 @@ async function main() {
   const tree = { path: treeOs, commit: git('rev-parse', 'HEAD'), branch: git('rev-parse', '--abbrev-ref', 'HEAD'), dirty: git('status', '--porcelain', '--untracked-files=no').length > 0 };
   const outDir = path.resolve(args.out);
   await fs.mkdir(`${outDir}/records`, { recursive: true });
-  const cases = JSON.parse(await fs.readFile(path.join(SUITE, 'cases.json'), 'utf8')).cases;
+  // Another suite's cases and fixtures (`--suite evals/research-team`): the same harness, the same cells.
+  const suite = args.suite ? path.resolve(args.suite) : SUITE;
+  const cases = JSON.parse(await fs.readFile(path.join(suite, 'cases.json'), 'utf8')).cases;
   const plan = buildPlan(cases, { ids: args.cases ? String(args.cases).split(',').map((s) => s.trim()) : null, set: args.set, arm, variants: args.variant ? String(args.variant).split(',').map((s) => s.trim()) : null });
   // Normal profile first: the harness restarts only when the profile changes.
   plan.sort((a, b) => (a.profile === 'normal' ? 0 : 1) - (b.profile === 'normal' ? 0 : 1));
@@ -226,7 +228,8 @@ async function main() {
         }
         // The cell's conversation: the first case's turns, then the continuing cases' turns after them.
         const turns = unit.cases.flatMap((c) => c.turns);
-        const spec = { id: unit.id, family: unit.cases[0].family, inputs: unit.cases[0].inputs ?? [], turns, manual_trigger: unit.cases.find((c) => c.manual_trigger)?.manual_trigger, seed_methods: unit.cases[0].seed_methods };
+        const spec = { id: unit.id, family: unit.cases[0].family, inputs: unit.cases[0].inputs ?? [], turns, manual_trigger: unit.cases.find((c) => c.manual_trigger)?.manual_trigger, seed_methods: unit.cases[0].seed_methods,
+          ...(unit.cases[0].research_team ? { researchTeam: unit.cases[0].research_team } : {}) };
         const timeoutMin = Math.max(args.timeoutMin, ...unit.cases.map((c) => c.timeout_min ?? 0));
         log(`run ${name} (${turns.length} turn(s), timeout ${timeoutMin} min/turn)`);
         const t0 = Date.now();
@@ -235,7 +238,7 @@ async function main() {
         await fs.mkdir(cellDir, { recursive: true });
         let record;
         try {
-          record = await runCell({ api: new Api(harness.base), spec, seedMethods: args.seedMethods, waitMemoryTools: args.waitMemoryTools, fixtureRoot: path.join(SUITE, 'fixtures'), dataDir, outDir: cellDir, timeoutMs: timeoutMin * 60_000, log });
+          record = await runCell({ api: new Api(harness.base), spec, seedMethods: args.seedMethods, waitMemoryTools: args.waitMemoryTools, fixtureRoot: path.join(suite, 'fixtures'), dataDir, outDir: cellDir, timeoutMs: timeoutMin * 60_000, log });
         } catch (error) {
           record = { schema: 1, cell: unit.id, error: String(error?.stack ?? error).slice(0, 2000), turns: [], infra: true };
           log(`  cell failed: ${String(error?.message ?? error)}`);
@@ -246,7 +249,7 @@ async function main() {
         });
         await fs.writeFile(file, JSON.stringify(record, null, 1));
         if (!args.keepData && record.projectDir) await fs.rm(record.projectDir, { recursive: true, force: true }).catch(() => {});
-        if (!args.noJudge) judge(args, outDir, name);
+        if (!args.noJudge && suite === SUITE) judge(args, outDir, name);
         summarize(outDir);
         log(`done ${name} in ${Math.round((Date.now() - t0) / 1000)}s`);
       }

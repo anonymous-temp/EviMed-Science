@@ -25,12 +25,6 @@ export function runLive(runId: string | null | undefined, polledLive: boolean, o
   return state === null ? polledLive : state === "running";
 }
 
-/** A goal round's mode in the queue, from the stream where it is open and from the round's own record otherwise. */
-export function roundModeOf(run: { id: string; status: string }, observed: ObservedRun | null): "running" | "done" | "failed" | "ended" {
-  const status = streamState(run.id, observed) ?? run.status;
-  return status === "running" ? "running" : status === "succeeded" ? "done" : status === "failed" ? "failed" : "ended";
-}
-
 /** Whether the stream has just told the page that the run on screen is over, which is the page's cue to read the records again. */
 export function streamEnded(observed: ObservedRun | null): boolean {
   return Boolean(observed?.connected && observed.state && observed.state !== "running");

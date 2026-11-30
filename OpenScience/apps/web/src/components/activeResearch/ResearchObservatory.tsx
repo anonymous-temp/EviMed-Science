@@ -13,6 +13,10 @@ import { previewScene, researchScene } from "./haloflux/haloFluxScene";
 import { ResearchRing } from "./ResearchRing";
 import { AGENT_WORD, callStateWord } from "./researchRing";
 import { emptyObservation, ROOT_AGENT, rootStage, STAGES, stageCounts, useResearchObservation, type ObservedCall, type Observation, type StageKey } from "@/lib/researchObservation";
+import { memberLabel, memberOfCall, TEAM_MEMBERS, type TeamMemberId } from "@/lib/researchTeamMembers";
+
+/** The research team on show above the picture: each member with what the notebook holds of them. */
+export interface ObservatoryTeam { members: ReadonlyArray<{ id: string; label: string; holds: string; entries: number; last: string | null }> }
 
 const RUN_WORD: Record<string, string> = {
   running: workStateLabel("running"), succeeded: workStateLabel("done"), failed: workStateLabel("failed"), canceled: workStateLabel("stopped"), cancelled: workStateLabel("stopped"),
@@ -68,8 +72,10 @@ async function readRun(runId: string): Promise<WebAgentRun | null> {
  * Responsive: the picture scales with its width, and under 760 px it keeps its size and scrolls sideways (the scene is a tab stop then); the feed and the inspector stack under 1024 px.
  * Verification: ResearchObservatory.test.tsx, researchObservation.test.ts.
  */
-export function ResearchObservatory({ runId, title, onOpenFile, onObserved, standbyActions, resume }: {
+export function ResearchObservatory({ runId, title, onOpenFile, onObserved, standbyActions, resume, team }: {
   runId: string | null; title?: string; onOpenFile?: (path: string, runId: string, position: ObservationPosition) => void;
+  /** A research team's members: the console then shows the team at work and attributes every operation to one of them. */
+  team?: ObservatoryTeam;
   /**
    * What the run's stream says about it, whenever that changes, and null once the stream is gone (the run on screen changed, or the
    * observatory left): the page's one account of whether the run is going is the stream's while it is open (`runLive`).
@@ -80,8 +86,8 @@ export function ResearchObservatory({ runId, title, onOpenFile, onObserved, stan
   resume?: ObservationPosition;
 }) {
   const [view, setView] = useState<ObservationView>(resume?.view ?? "flow");
-  if (!runId) return <StandbyObservatory actions={standbyActions} view={view} setView={setView} />;
-  return <ObservatoryRun key={runId} runId={runId} title={title} view={view} setView={setView} resume={resume} onOpenFile={onOpenFile} onObserved={onObserved} />;
+  if (!runId) return <StandbyObservatory actions={standbyActions} view={view} setView={setView} team={team} />;
+  return <ObservatoryRun key={runId} runId={runId} title={title} view={view} setView={setView} resume={resume} onOpenFile={onOpenFile} onObserved={onObserved} team={team} />;
 }
 
 /**
@@ -90,21 +96,22 @@ export function ResearchObservatory({ runId, title, onOpenFile, onObserved, stan
  */
 interface PictureChoice { view: ObservationView; setView: (value: ObservationView) => void }
 
-function StandbyObservatory({ actions, view, setView }: PictureChoice & { actions?: ReactNode }) {
+function StandbyObservatory({ actions, view, setView, team }: PictureChoice & { actions?: ReactNode; team?: ObservatoryTeam }) {
   const [presenting, setPresenting] = useState(false);
   const idle = emptyObservation();
   return <section aria-label="研究观测" className="obs" data-observatory="empty">
     <header className="obs-head"><div className="obs-head-main"><span className="obs-live"><i aria-hidden="true" />STANDBY</span>
       <div className="min-w-0"><p className="obs-kicker">研究观测舱</p><h2 className="obs-title">等待研究启动</h2></div></div>
       <div className="obs-head-side"><span className="obs-clock" aria-hidden="true">{elapsedClock(null)}</span></div></header>
+    <TeamStrip team={team ?? standbyTeam()} model={idle} live={false} />
     <ResearchPresentation view={view} setView={setView} expanded={presenting} setExpanded={setPresenting} scene={previewScene()}>
       <ResearchPicture model={idle} counts={stageCounts(idle)} live={false} />
     </ResearchPresentation>
-    {actions && <div className="obs-recipe"><p className="obs-recipe-line">写下研究目标，AI 会自己检索、阅读、分析、撰写，一轮轮推进直到完成。</p><div className="obs-recipe-actions">{actions}</div></div>}
+    {actions && <div className="obs-recipe"><p className="obs-recipe-line">提出一个课题，课题组先写定方案，再取数、分析、独立重跑核对，最后成稿送审。每个数字都能追到算出它的数据和代码。</p><div className="obs-recipe-actions">{actions}</div></div>}
   </section>;
 }
 
-function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, resume }: PictureChoice & { resume?: ObservationPosition; runId: string; title?: string; onOpenFile?: (path: string, runId: string, position: ObservationPosition) => void; onObserved?: (observed: ObservedRun | null) => void }) {
+function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, resume, team }: PictureChoice & { resume?: ObservationPosition; runId: string; title?: string; onOpenFile?: (path: string, runId: string, position: ObservationPosition) => void; onObserved?: (observed: ObservedRun | null) => void; team?: ObservatoryTeam }) {
   const [presenting, setPresenting] = useState(resume?.expanded === true && view === "halo");
   const [agent, setAgent] = useState(resume?.member ?? "all");
   const [selected, setSelected] = useState<string | null>(resume?.callId ?? null);
@@ -171,7 +178,10 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
   const visible = agent === "all" ? model.calls : model.calls.filter(call => call.agent === agent);
   const pinned = visible.find(call => call.id === selected);
   const chosen = pinned ?? visible[0] ?? null;
-  const memberName = (id: string) => id === ROOT_AGENT ? "主研究员" : model.agents.get(id)?.label || "协作成员";
+  const memberName = (id: string) => id === ROOT_AGENT ? (team ? "课题秘书" : "主研究员") : model.agents.get(id)?.label || "协作成员";
+  // With a team, every operation is a member's: by the tool it called and, for a delegated session, the name the team gave it.
+  const teamMemberOf = (call: ObservedCall) => memberOfCall({ tool: call.tool, input: call.input, agentLabel: call.agent === ROOT_AGENT ? null : model.agents.get(call.agent)?.label ?? null });
+  const whoOf = (call: ObservedCall) => (team ? memberLabel(teamMemberOf(call)) : memberName(call.agent));
   const presented = new Set([...(run?.presentedFiles ?? []), ...(run?.artifacts ?? [])]);
   const scene = researchScene({
     title: heading, status, clock: elapsedClock(elapsed), live, active: live && connected && !waitingOnModel, waiting: waitingOnModel,
@@ -180,8 +190,9 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
     deliverables: progress?.deliverables ?? [],
     files: { written: files, presented: files.filter(file => presented.has(file)), unverified: files.filter(file => run?.unverifiedArtifacts?.includes(file)) },
     pinned: pinned ?? null, startedMs: Number.isFinite(startedMs) ? startedMs : null, endedMs: Number.isFinite(finishedMs) ? finishedMs : null, now,
+    ...(team ? { team: { memberOf: teamMemberOf, members: TEAM_MEMBERS.filter(member => member.id !== "pi").map(member => ({ id: member.id, label: member.label })) } } : {}),
   });
-  const inspector = <Inspector call={chosen} who={chosen ? memberName(chosen.agent) : ""} />;
+  const inspector = <Inspector call={chosen} who={chosen ? whoOf(chosen) : ""} />;
   const openOutput = (file: string) => {
     onOpenFile?.(file, runId, { view, expanded: presenting, member: agent, callId: pinned?.id ?? null });
     setPresenting(false);
@@ -207,13 +218,14 @@ function ObservatoryRun({ runId, title, onOpenFile, onObserved, view, setView, r
       <Metric label="结论核对" value={claims ? `${claims.verified}/${claims.total}` : "—"} sub={claims ? "条已核对" : ""} />
       <Metric label="消耗" value={cost === null ? "—" : (formatLingdou(cost) || "—").replace(" 灵豆", "")} sub={cost === null ? "" : "灵豆"} />
     </dl>
+    {team && <TeamStrip team={team} model={model} live={live} memberOf={teamMemberOf} />}
     <ResearchPresentation view={view} setView={setView} expanded={presenting} setExpanded={setPresenting} scene={scene}>
       <ResearchPicture model={model} counts={counts} live={live} onSelectCall={selectRingCall} onSelectMember={selectMember} />
     </ResearchPresentation>
     {view === "flow" && model.thought && live && <p className="obs-thought" aria-live="off"><span className="obs-thought-tag">思考</span><span className="obs-thought-text">{model.thought}</span><i aria-hidden="true" /></p>}
     {view === "flow" && progress && progress.deliverables.length > 0 && <ul className="obs-tasks" aria-label="研究任务">{progress.deliverables.map(item => <li key={item.id} className={`t-${item.status}`}><span className="min-w-0 truncate">{item.title}</span><b>{DELIVERABLE_STATUS_LABEL[item.status]}</b></li>)}</ul>}
     {view === "flow" && <OperationsFeed model={model} live={live} agent={agent} visible={visible} chosen={chosen} inspector={inspector}
-        memberName={memberName} onSelectMember={selectMember} onSelectCall={setSelected} />}
+        memberName={memberName} whoOf={whoOf} onSelectMember={selectMember} onSelectCall={setSelected} />}
     {outputList}
   </section>;
 }
@@ -312,9 +324,9 @@ function ResearchLine({ model, counts, live }: { model: Observation; counts: Rec
   </div>;
 }
 
-function OperationsFeed({ model, live, agent, visible, chosen, inspector, memberName, onSelectMember, onSelectCall }: {
+function OperationsFeed({ model, live, agent, visible, chosen, inspector, memberName, whoOf, onSelectMember, onSelectCall }: {
   model: Observation; live: boolean; agent: string; visible: ObservedCall[]; chosen: ObservedCall | null;
-  inspector: ReactNode; memberName: (id: string) => string;
+  inspector: ReactNode; memberName: (id: string) => string; whoOf: (call: ObservedCall) => string;
   onSelectMember: (id: string) => void; onSelectCall: (id: string) => void;
 }) {
   const members = [...model.agents.values()].filter(item => !item.root);
@@ -327,7 +339,7 @@ function OperationsFeed({ model, live, agent, visible, chosen, inspector, member
         <p className="obs-section-label">实时动态{live && <span className="obs-blink" aria-hidden="true">▍</span>}</p>
         <div className="obs-chips" role="group" aria-label="按成员查看">
           <button type="button" data-text-action="filter" aria-pressed={agent === "all"} onClick={() => onSelectMember("all")}>全部</button>
-          <button type="button" data-text-action="filter" aria-pressed={agent === ROOT_AGENT} onClick={() => onSelectMember(ROOT_AGENT)}>主研究员</button>
+          <button type="button" data-text-action="filter" aria-pressed={agent === ROOT_AGENT} onClick={() => onSelectMember(ROOT_AGENT)}>{memberName(ROOT_AGENT)}</button>
           {members.map(member => <button key={member.id} type="button" data-text-action="filter" aria-pressed={agent === member.id} onClick={() => onSelectMember(member.id)} aria-label={`${member.label || "协作成员"} · ${AGENT_WORD[member.state]}`}>
             <i className={`obs-dot s-${member.state}`} aria-hidden="true" />{(member.label || "协作成员").slice(0, 10)}
           </button>)}
@@ -338,7 +350,7 @@ function OperationsFeed({ model, live, agent, visible, chosen, inspector, member
           <time className="obs-line-time">{formatClock(call.at) || "--:--"}</time>
           <span className={`obs-tag g-${call.stage ?? "none"}`}>{call.stage ? STAGES.find(stage => stage.key === call.stage)?.label : "操作"}</span>
           <span className="obs-line-text"><b>{call.label}</b>{call.detail && <span> {call.detail}</span>}</span>
-          <span className="obs-line-who">{memberName(call.agent)}</span>
+          <span className="obs-line-who">{whoOf(call)}</span>
           <span className="obs-line-state">{call.state === "running" ? "…" : call.state === "error" ? "✕" : "✓"}{call.durationMs !== undefined && call.state !== "running" ? ` ${formatDuration(call.durationMs)}` : ""}</span>
         </button>
       </li>)}</ol> : <p className="obs-quiet">{live ? "等待第一个研究操作" : "这次执行没有研究操作"}</p>}
@@ -380,4 +392,41 @@ function Payload({ title, text, pending }: { title: string; text: string | null;
     {text === null ? <p className="obs-quiet">{pending}</p> : <pre>{long ? `${text.slice(0, 1200)}…` : text || "（空）"}</pre>}
     {long && <details><summary>展开全部</summary><pre>{text}</pre></details>}
   </div>;
+}
+
+/** The team before any research: every member, nothing yet. */
+function standbyTeam(): ObservatoryTeam {
+  return { members: TEAM_MEMBERS.map(member => ({ ...member, entries: 0, last: null })) };
+}
+
+/**
+ * The research team at work: each member with what they hold, how much of this round is theirs and what they did last. A
+ * member whose operation is under way is lit. The person leads and is first; their last line is the notebook's.
+ */
+function TeamStrip({ team, model, live, memberOf }: { team: ObservatoryTeam; model: Observation; live: boolean; memberOf?: (call: ObservedCall) => TeamMemberId }) {
+  const round = new Map<string, { calls: number; last: ObservedCall | null; running: boolean }>();
+  if (memberOf) {
+    // Newest first, so the first call a member is seen with is their latest.
+    for (const call of model.calls) {
+      const id = memberOf(call);
+      const seen = round.get(id) ?? { calls: 0, last: null, running: false };
+      seen.calls += 1;
+      seen.last ??= call;
+      seen.running ||= live && call.state === "running";
+      round.set(id, seen);
+    }
+  }
+  return <section aria-label="课题组" className="obs-team">
+    <div className="obs-team-head"><p className="obs-section-label">课题组</p>{live && <p className="obs-team-live">{[...round.values()].some(item => item.running) ? `${[...round.entries()].filter(([, item]) => item.running).map(([id]) => memberLabel(id)).join("、")}正在工作` : "正在推进"}</p>}</div>
+    <ul className="obs-team-list">{team.members.map(member => {
+      const now = round.get(member.id);
+      const last = now?.last ? `${now.last.label}${now.last.detail ? ` ${now.last.detail}` : ""}` : member.last;
+      return <li key={member.id} className={`obs-member${now?.running ? " on" : ""}${now?.calls || member.entries ? " seen" : ""}${member.id === "pi" ? " pi" : ""}`}>
+        <p className="obs-member-name"><i aria-hidden="true" />{member.label}</p>
+        <p className="obs-member-holds">{member.holds}</p>
+        <p className="obs-member-count">{member.id === "pi" ? (member.entries ? `${member.entries} 条决定` : "等你定夺") : `本轮 ${now?.calls ?? 0} · 记录 ${member.entries}`}</p>
+        {last && <p className="obs-member-last" title={last}>{last}</p>}
+      </li>;
+    })}</ul>
+  </section>;
 }

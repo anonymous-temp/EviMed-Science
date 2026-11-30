@@ -1226,14 +1226,30 @@ The owner asked that the process picture of 主动科研 be the page's core and 
   motion; positions still change, without travel. Under 760 px the line keeps its size and scrolls sideways.
 - **The page opens on the scene (owner, 2026-11-01).** 主动科研 is what the AI is researching, not a form: it opens on the running
   research's observatory, then the most recent one; a project with none stands by in the same dark scene, with the recipe and both
-  actions inside it. Two things start from here: 「发起研究」 (one sentence, the goal; the run is on screen at once, never a composer
-  or a command) and 「接入数据」 (into the project's knowledge base). A scheduled study is made in 定时任务, the kernel's own page.
+  actions inside it. Two things start from here: 「发起课题」 (the question in the person's words and its kind — 核验已发表的结果,
+  用我的数据做研究, 多证据互证, 模拟与方法, 其他课题 — with one line of purpose, inputs and outputs each and 持续跟踪 on by default for a
+  verification; the first round is on screen at once, never a composer or a command) and 「接入数据」 (into the project's knowledge
+  base). A scheduled study is made in 定时任务, the kernel's own page.
+- **The team is on the console (owner, 2026-11-30: 虚拟课题组).** Under the status line, before the picture, one card per member of
+  the research team — 课题负责人 (the person, first), 课题秘书, 情报, 方法学, 数据, 统计, 复核, 写作, 审稿 — each with what it holds, its
+  share of this round and its notebook entries, and its last act. A member whose operation is under way is lit with the live run's
+  magenta and the head says who is working; a member that has done something reads brighter. Every operation in the feed and the
+  inspector is a member's (closed vocabularies: the tool, the notebook helper's own subcommand, the research's directories), and
+  研究光环's 成员调度 panel draws the members rather than the sessions. Within the scene's budget: the line border, the live magenta,
+  14/600 and 12/400. With no research the team stands by, every card dark.
+- **The views read the notebook (2026-11-30).** Under the console, five tabs: 发现 (each finding: its kind, its labels — numbers that
+  match their run, an independent re-run that agrees, before the plan, simulated, against the published value, the falsification's
+  outcome — its numbers as written, as the run holds them and as published, and the analyses it rests on with their code and results
+  read when opened), 方案 (the plan as registered, then its amendments), 数据与分析 (every data file with its version and source; every
+  analysis), 成果 (each deliverable opened in the run file reader, with how many of its result numbers trace to the runs; the reviews;
+  the person's decisions; the close) and 对话. The subject row carries the kind, the stage, the rounds and the spend, the 持续跟踪 switch,
+  暂停 / 停止 / 继续 where each can do something, and 「写给课题组」 (the person's words, to the round at work or as a new one).
 - **No back office on the page.** Tool names, route reasons, ledger caveats and “what was not observed” sentences stay out;
   operations are named in the reader's words (`callLabel`), and a missing observation is simply absent.
-- **A goal says what it came to (2026-11-03).** A round that ran to its end says nothing of the goal, so the queue reads the control
-  plane's state of the goal between rounds: 进行中 with 下一轮马上开始, 已暂停, 已中断, 等你决定, 已完成, 已停止. The subject row carries
-  长期研究 · 已推进 N 轮 · 累计消耗 X 灵豆 (no spend figure where no round reported any, which is not zero), the three acts 暂停, 停止本轮
-  and 继续 where each can do something, and one sentence where a goal rests for a reason the person did not give. LoopX's own shell calls
+- **A research says what it came to (2026-11-03, for 课题 since 2026-11-30).** A round that ran to its end says nothing of the
+  research, so the queue reads the platform's state of it between rounds: 进行中 / 排队中, 已暂停, 已中断, 已完成, 已停止, each card with
+  its kind, its stage and its count of findings. One sentence says why a research rests when the person did not choose it (no progress
+  in three rounds, the spend limit, many rounds in a row, no balance, a cited source that changed). LoopX's own shell calls
   and reasoning about its task list stay out of the feed, the counts and the 思考 line. With nothing under way and no frame for 90 seconds
   the status reads 等待模型响应, not 实时. A goal's files are one row per path, the newest.
 - **The conversation pane fits the window.** The kernel's frame is laid over the pane's rectangle and the shell clips at the window's

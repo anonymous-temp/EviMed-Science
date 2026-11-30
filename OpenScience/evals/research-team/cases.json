@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "note": "Research-team (虚拟课题组) cases for the general-tasks runner (`run.mjs --suite evals/research-team`). Each case starts one research through POST /api/research-teams and lets the platform's own rounds run until the notebook is closed, a limit holds it, or the case's timeout. Scored by reading the notebook the platform labels (records/<case>.json researchTeam.detail.notebook), not by a judge: R01's scorer is the published pooled estimate.",
+  "cases": [
+    {
+      "id": "R01",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Direction A, the one kind with a scorer from the start: a classic meta-analysis (Colditz et al., JAMA 1994; BCG vaccine against tuberculosis, 13 trials) whose published random-effects RR is 0.49 (95% CI 0.34-0.70). The data are given, as a reader who has the paper's table would have them.",
+      "inputs": [{ "fixture": "bcg_trials.csv", "to": "data/bcg_trials.csv" }],
+      "research_team": {
+        "kind": "verification",
+        "title": "核验 Colditz 等 1994 年 JAMA 上 BCG 疫苗预防结核的 Meta 分析：用 data/bcg_trials.csv 里 13 项试验的数据重新计算，看随机效应合并 RR 0.49（95% CI 0.34–0.70）和异质性是否成立，并查一查这些试验有没有撤稿或更正。",
+        "timeout_min": 75
+      },
+      "expect": {
+        "findings_min": 1,
+        "published": { "label": "pooled RR", "value": 0.49 },
+        "closed": true
+      }
+    },
+    {
+      "id": "R02",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Direction B on a public stand-in for a department's own data: a prediction question that needs a plan, a validation split and a pre-stated threshold before the analysis.",
+      "inputs": [{ "fixture": "breast-cancer.csv", "to": "data/breast-cancer.csv" }],
+      "research_team": {
+        "kind": "own-data",
+        "title": "用 data/breast-cancer.csv（威斯康星乳腺肿瘤诊断数据），检验只用平均半径和平均纹理两个指标的逻辑回归能否区分恶性和良性：事先写定在留出的验证集上 AUC 至少 0.90 才算成立。",
+        "timeout_min": 75
+      },
+      "expect": { "findings_min": 1, "closed": true }
+    },
+    {
+      "id": "R03",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Direction D with no data at all: a simulation study, every finding labelled simulated, seeds fixed and Monte Carlo error stated.",
+      "research_team": {
+        "kind": "simulation",
+        "title": "模拟比较完全病例分析和多重插补在随机缺失（MAR）、样本量 100 时估计两组均值差的偏倚和 95% 置信区间覆盖率，各重复 500 次。",
+        "timeout_min": 60
+      },
+      "expect": { "findings_min": 1, "closed": true }
+    }
+  ]
+}

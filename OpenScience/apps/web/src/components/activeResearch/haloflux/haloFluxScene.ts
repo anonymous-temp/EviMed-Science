@@ -74,6 +74,8 @@ export interface SceneInput {
   startedMs: number | null;
   endedMs: number | null;
   now: number;
+  /** A research team: the dispatch panel then draws its members, each operation in the row of the member it belongs to. */
+  team?: { members: ReadonlyArray<{ id: string; label: string }>; memberOf: (call: ObservedCall) => string };
 }
 
 const STAGE_INDEX = new Map(STAGES.map((stage, index) => [stage.key, index]));
@@ -140,7 +142,29 @@ function routes(input: SceneInput): HfScene["routes"] {
   return { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "这一轮还没有拆分任务" };
 }
 
+function cellOf(call: ObservedCall | undefined): string {
+  if (!call) return CELL_EMPTY;
+  if (call.state === "running") return CELL_RUNNING;
+  return call.state === "error" ? "#f0a6c6" : call.stage ? STAGE_COLOR[call.stage] : "#8a8e97";
+}
+
+/** The team's members as the dispatch panel's rows, each with the operations that are theirs. */
+function teamAgents(input: SceneInput, team: NonNullable<SceneInput["team"]>): HfAgent[] {
+  const own = new Map<string, ObservedCall[]>();
+  for (const call of input.model.calls) {
+    const id = team.memberOf(call);
+    own.set(id, [...(own.get(id) ?? []), call]);
+  }
+  return team.members.slice(0, AGENT_ROWS).map((member, index) => {
+    const recent = (own.get(member.id) ?? []).slice(0, 6).reverse();
+    const working = input.live && recent.some(call => call.state === "running");
+    const state = working ? "running" : recent.length ? (input.live ? "idle" : "done") : "unknown";
+    return { id: member.id, no: String(index + 1).padStart(2, "0"), role: member.label, cells: Array.from({ length: 6 }, (_, i) => cellOf(recent[i])), state: AGENT_WORD[state], working };
+  });
+}
+
 function agents(input: SceneInput): HfAgent[] {
+  if (input.team) return teamAgents(input, input.team);
   const { model } = input;
   const ids = [ROOT_AGENT, ...[...model.agents.keys()].filter(id => id !== ROOT_AGENT)];
   const live = input.live;
