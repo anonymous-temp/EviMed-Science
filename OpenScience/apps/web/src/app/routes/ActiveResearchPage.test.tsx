@@ -95,7 +95,7 @@ describe("active research: the research team", () => {
     const user = userEvent.setup();
     const started = summary({ id: "rt-bbbbbbbbbbbbbb", kind: "own-data", kindLabel: "用我的数据做研究", status: "active", latestRun: { id: "run-1", status: "running", startedAt: "2026-11-30T10:00:00Z", finishedAt: null } });
     teamMocks.getResearchTeam.mockResolvedValue(detail({ id: "rt-bbbbbbbbbbbbbb" }));
-    teamMocks.startResearchTeam.mockRejectedValueOnce(new WebApiError("network", 0, "network")).mockImplementationOnce(async () => {
+    teamMocks.startResearchTeam.mockRejectedValueOnce(new WebApiError("network", { status: 0, code: "network" })).mockImplementationOnce(async () => {
       teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [started] });
       return started;
     });
