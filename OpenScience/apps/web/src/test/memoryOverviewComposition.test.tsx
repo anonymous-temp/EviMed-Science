@@ -99,7 +99,8 @@ function draw() {
 const loaded = () => waitFor(() => {
   expect(document.querySelectorAll("section[aria-label='记忆胶囊的四个数字'] > div > *")).toHaveLength(4);
   expect(document.querySelectorAll("section[aria-label='记忆胶囊的四个数字'] [aria-hidden='true'].animate-pulse")).toHaveLength(0);
-  expect(document.querySelector("[data-headline], [data-empty]")).not.toBeNull();
+  // The page has rows of changes, or the one recipe of an account with nothing (since 2026-11-30 no sentence over the tiles).
+  expect(document.querySelector("[data-overview-row], [data-empty]")).not.toBeNull();
 }, { timeout: 4_000 });
 
 /** What the walk's probe reads of the drawn page, rebuilt from the same markers (the probe does it in a browser; the judge is the same). */
@@ -169,7 +170,7 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.clearAllMocks(); });
 describe.each(ACCOUNTS)("总览 of %s", (_name, arrange, tablists, toolbars) => {
   beforeEach(arrange);
 
-  it("is a data page of the framework with its band, its one toolbar row and its sentence over its body, in order", async () => {
+  it("is a data page of the framework with its band and its one toolbar row over its body, in order", async () => {
     const { container } = draw();
     await loaded();
     expect(entry).toMatchObject({ template: "T4", budget: "data" });
@@ -219,7 +220,7 @@ describe.each(ACCOUNTS)("总览 of %s", (_name, arrange, tablists, toolbars) => 
     expect(shapes.length, shapes.join(", ")).toBeLessThanOrEqual(2);
   });
 
-  it("is a page the walk's own judge reads as right: the tiles in order, the sentence their numbers, a table behind them or one recipe", async () => {
+  it("is a page the walk's own judge reads as right: the tiles in order, a table behind them or one recipe", async () => {
     const { container } = draw();
     await loaded();
     const read = probeRead(container);

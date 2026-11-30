@@ -87,7 +87,7 @@ export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpe
             {description && repeats(title ?? "", description)
               ? <h2 data-prose="" className="mt-2 break-words text-ui font-normal leading-6 text-text">{description}</h2>
               : <>
-                <h2 className="mt-2 break-words text-ui font-semibold leading-6 text-text">{title}</h2>
+                <h2 className="mt-2 break-words text-ui font-normal leading-6 text-text">{title}</h2>
                 {description && <p data-prose="" className="mt-2 break-words text-ui leading-6 text-text-2">{description}</p>}
               </>}
             {read?.state === "loading" && <p role="status" className="mt-3 text-caption text-text-3">正在读取内容</p>}

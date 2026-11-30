@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { ChartCard } from "@/components/ui/ChartCard";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { ShowMore, useShowMore } from "@/components/ui/ShowMore";
-import { Tag } from "@/components/ui/Tag";
 import { MarkGlyph } from "@/components/memory/map/MarkGlyph";
 import { formatClock, formatDay } from "@/lib/format";
 import { memoryExcerpt } from "@/lib/memoryText";
@@ -77,7 +76,7 @@ export function ChangesTable({ title, rows, label, chart, today, onOpen }: {
               leading={<MarkGlyph node={{ type: "memory", subtype: null, state: row.state }} glyph={row.glyph} />}
               trailing={row.word ? (
                 <span className="flex items-center gap-4 text-caption text-text-3 max-sm:hidden">
-                  <Tag>{row.word}</Tag>
+                  <span className="w-8 text-text-2">{row.word}</span>
                   <span className="w-32 truncate text-right">{row.place}</span>
                   <span className="w-10 text-right tabular-nums">{row.at ? formatClock(row.at) : ""}</span>
                 </span>

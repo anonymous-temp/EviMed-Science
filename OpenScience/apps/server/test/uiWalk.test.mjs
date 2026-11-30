@@ -3025,7 +3025,8 @@ test("总览's sentence is held to its tiles, the navigation to the tiles, and a
   assert.deepEqual(memoryOverviewFindings(at, read({}, "记住了 8 条关于你的事，学会了 2 种做法。")).failures, [`${at}: the sentence says 8 memories and the tile counts 7`]);
   assert.deepEqual(memoryOverviewFindings(at, read({}, "记住了 7 条关于你的事。")).failures, [`${at}: the sentence says 0 methods and the tile counts 2`]);
   assert.deepEqual(memoryOverviewFindings(at, read({}, "学会了 2 种做法。")).failures, [`${at}: the sentence says 0 memories and the tile counts 7`]);
-  assert.deepEqual(memoryOverviewFindings(at, read({}, null)).failures, [`${at}: the tiles count 7 memories and 2 methods and the page has no sentence over them`]);
+  // Since 2026-11-30 the tiles carry the numbers and the page has no sentence over them: none is no finding.
+  assert.deepEqual(memoryOverviewFindings(at, read({}, null)).failures, []);
   // A link of the navigation that carries a number carries its tile's.
   assert.deepEqual(memoryOverviewFindings(at, { ...read(), tabs: ["总览", "关于你5", "做法2", "收到的1"] }).failures, [`${at}: the 关于你 link says 5 and its tile 7`]);
   assert.deepEqual(memoryOverviewFindings(at, { ...read(), tabs: ["总览", "关于你7", "做法2", "收到的"] }).failures, [`${at}: the 收到的 link says 0 and its tile 1`], "a link that carries none says nothing is in it");
