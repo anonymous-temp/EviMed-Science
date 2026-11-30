@@ -103,8 +103,10 @@ describe("research observatory", () => {
     const user = userEvent.setup();
     const view = render(<ResearchObservatory runId={null} />);
     await user.click(screen.getByRole("tab", { name: "研究光环" }));
-    expect(screen.getByText("研究开始后，每一步操作会出现在这里")).toBeInTheDocument();
+    expect(screen.getAllByText("等待课题启动").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/研究开始后|会在这里|会出现在这里/)).not.toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "研究动态" })).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "研究仪表" })).toHaveAttribute("tabindex", "0");
     mocks.list.mockResolvedValue([record("one", "实时研究", { status: "running", finishedAt: null, durationMs: undefined })]);
     view.rerender(<ResearchObservatory runId="one" resume={{ view: "halo", expanded: false, member: "all", callId: null }} />);
     await screen.findByText("实时研究");

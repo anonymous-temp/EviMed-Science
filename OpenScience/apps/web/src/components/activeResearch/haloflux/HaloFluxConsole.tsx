@@ -174,16 +174,17 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
         </div>
         {onExit && <button type="button" ref={exitRef} className="hf-btn" onClick={onExit}><Minimize2 size={16} aria-hidden="true" />退出全屏</button>}
       </div>
-      <div className="hf-ov hf-status"><div className="big">{scene.status.big}</div><div className="sm">{scene.status.small}</div></div>
+      <div className="hf-ov hf-status"><div className="big">{scene.status.big}</div>{scene.status.small && <div className="sm">{scene.status.small}</div>}</div>
     </div>
-    <section className="hf-panels" aria-label="研究仪表">
+    {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- on a phone the gauges scroll sideways, and a region that scrolls must be reachable by the keyboard. */}
+    <div className="hf-panels" role="group" aria-label="研究仪表" tabIndex={0}>
       <div className="hf-p"><h3>研究动态 / INVESTIGATION FEED</h3>
         {scene.feed.length ? <ol className="hf-feed" aria-label="研究动态">{scene.feed.map(line => <li key={line.id} data-failed={line.failed}>
           <span className="hf-n">{line.n}</span><span className={`hf-vb ${line.tone}`}>{line.verb}</span>{line.text}
-        </li>)}</ol> : <p className="hf-quiet">{scene.preview ? "研究开始后，每一步操作会出现在这里" : "等待第一个研究操作"}</p>}
+        </li>)}</ol> : !scene.preview && <p className="hf-quiet">等待第一个研究操作</p>}
       </div>
       <div className="hf-p"><h3>模型推理 / REASONING</h3><canvas ref={adv} aria-hidden="true" />
-        <div className="hf-btns" aria-label={scene.captions.reasoning} role="img">
+        <div className="hf-btns" aria-label={scene.captions.reasoning || "模型推理"} role="img">
           <span data-on={scene.reasoning.mode === "think"}>推理</span><span data-on={scene.reasoning.mode === "call"}>操作</span><span data-on={scene.reasoning.mode === "idle"}>空闲</span>
         </div>
         <div className="cap">{scene.reasoning.thought || scene.captions.reasoning}</div>
@@ -191,7 +192,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       <div className="hf-p"><h3>操作工作区 / WORKSPACE</h3>
         {scene.code.length ? <div className="hf-code">{scene.code.map((line, i) => <div key={line.id}>
           <span className="ln">{line.n}</span><CodeText line={line} typed={i === scene.code.length - 1 ? typedLast : null} />
-        </div>)}</div> : <p className="hf-quiet">{scene.preview ? "每一步的输入与结果会在这里写出" : "等待第一个研究操作"}</p>}
+        </div>)}</div> : !scene.preview && <p className="hf-quiet">等待第一个研究操作</p>}
       </div>
       <div className="hf-p"><h3>操作与结果 / RESULTS</h3><canvas ref={diff} aria-hidden="true" /><div className="cap">{scene.captions.results}</div></div>
       <div className="hf-p"><h3>研究任务 / TASKS</h3>
@@ -201,7 +202,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
             <span className="nm">{row.name}<span className="sr-only">：{routeWord(row.cells, scene.routes.head)}</span></span>
             {row.cells.map((cell, i) => <span key={i} aria-hidden="true"><span className={`hf-chip ${cell}`}>{scene.routes.head[i + 1]}</span></span>)}
           </div>)}
-        </div> : <p className="hf-quiet">{scene.routes.caption}</p>}
+        </div> : scene.routes.caption && <p className="hf-quiet">{scene.routes.caption}</p>}
         {scene.routes.rows.length > 0 && <div className="cap">{scene.routes.caption}</div>}
       </div>
       <div className="hf-p"><h3>运行信号 / SIGNALS</h3><canvas ref={val} aria-hidden="true" /><div className="cap">{scene.captions.signals}</div></div>
@@ -210,11 +211,11 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
           <span className="id">{agent.no}</span><span className="rl">{agent.role}</span>
           <span className="cells" aria-hidden="true">{agent.cells.map((color, i) => <i key={i} style={{ background: color }} />)}</span>
           <span className="st" data-working={agent.working}>{agent.state}</span>
-        </li>)}</ul> : <p className="hf-quiet">{scene.captions.dispatch}</p>}
+        </li>)}</ul> : scene.captions.dispatch && <p className="hf-quiet">{scene.captions.dispatch}</p>}
         {scene.agents.length > 0 && <div className="cap">{scene.captions.dispatch}</div>}
       </div>
       <div className="hf-p"><h3>阶段索引 / STAGE INDEX</h3><canvas ref={idx} aria-hidden="true" /><div className="cap">{scene.captions.index}</div></div>
-    </section>
+    </div>
   </div>;
 }
 

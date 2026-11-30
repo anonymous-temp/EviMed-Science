@@ -10,7 +10,7 @@ import { canonicalRsiJson } from '../../../apps/server/src/rsiCampaignBundle.mjs
 import { rsiClosureSettings } from '../../../apps/server/src/rsiClosureSettings.mjs';
 import { computeRsiDependencyClosure } from '../../../apps/server/src/rsiDependencyClosure.mjs';
 import { parseRsiPolicyCandidate } from '../../../apps/server/src/rsiServingAdapters.mjs';
-import { RSI_CAMPAIGN_SURFACES } from '../../../packages/domain/src/rsiCampaign.mjs';
+import { RSI_CAMPAIGN_SURFACES, rsiCampaignMonth } from '../../../packages/domain/src/rsiCampaign.mjs';
 import { alphaLedger, runCampaign, signedEvaluatorReceipt } from '../campaign_runner.mjs';
 import { evaluatorReceiptPayload, finalizerEvidencePayload } from '../evaluator.mjs';
 import { finalizeCampaign } from '../finalize.mjs';
@@ -271,7 +271,10 @@ test('the one evaluator recomputes what the runner reports for a module campaign
 });
 
 test('the same command as every other surface: evaluator.mjs signs a module campaign\'s receipt the runner accepts, and refuses it the finalizer\'s input', async () => {
-  const fixture = await moduleFixture('frontier-edit'), store = memoryCampaignStore(), now = tickingClock(), environment = runnerEnvironment({ store, now });
+  // The receipt command signs at the lab's own clock, so this campaign is one the wall clock is still inside: built and run from now,
+  // for the Beijing month two days ahead (a fixed month broke this test at that month's end, 2026-11-30T16:00Z).
+  const wall = new Date().toISOString(), month = rsiCampaignMonth(new Date(Date.now() + 2 * 86400000).toISOString());
+  const fixture = await moduleFixture('frontier-edit', { month, now: wall }), store = memoryCampaignStore(), now = tickingClock(wall), environment = runnerEnvironment({ store, now });
   const awaiting = await run(fixture, environment), dir = nextDir(), tool = fileURLToPath(new URL('../evaluator.mjs', import.meta.url));
   await mkdir(dir, { recursive: true });
   const key = generateEvaluatorKey(), path = (name) => join(dir, name);

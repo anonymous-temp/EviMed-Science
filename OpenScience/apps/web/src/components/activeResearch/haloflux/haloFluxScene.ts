@@ -216,10 +216,11 @@ export function previewScene(): HfScene {
   return {
     preview: true, title: "等待课题启动", subtitle: "研究观测舱 · STANDBY",
     kpis: [dash("requests", "模型调用"), dash("tokens", "Token 吞吐"), dash("ops", "研究操作"), dash("sources", "文献纳入"), dash("claims", "结论核对"), dash("cost", "消耗")],
-    status: { big: "等待课题启动", small: "研究开始后实时显示每一步" },
-    callouts: [], feed: [], code: [], routes: { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "研究开始后显示任务" }, agents: [],
+    // An instrument with no signal says so once, in the status; its panels stay empty rather than explain themselves.
+    status: { big: "等待课题启动", small: "" },
+    callouts: [], feed: [], code: [], routes: { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "" }, agents: [],
     reasoning: { mode: "idle", thought: "" }, ops: [], window: null, live: false, stageNow: -1, stageCounts: STAGES.map(() => 0),
-    captions: { reasoning: "等待课题启动", results: "还没有研究操作", signals: "等待课题启动", index: "7 个阶段", dispatch: "等待课题启动" },
+    captions: { reasoning: "", results: "", signals: "", index: "7 个阶段", dispatch: "" },
     words: null, energy: 0, pulse: null,
   };
 }

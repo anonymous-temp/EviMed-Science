@@ -11,6 +11,10 @@ import { harnessArmsIssues } from '../harness_campaign.mjs';
 import { runToVerdict, runnerEnvironment } from '../profiles/benign_fixture.mjs';
 import { GOOD, IMAGE, IMPROVEMENT, generator } from '../profiles/harness_fixture.mjs';
 
+// A campaign of month 2026-11 is built inside that month: its deadline is the month's end in Beijing, so a wall-clock build after
+// 2026-11-30T16:00Z is refused as campaign_time_invalid (the tests broke at that instant).
+const BUILT_AT = '2026-11-02T00:00:00.000Z';
+
 // The Python exporter and registrar write what this consumer reads: synthetic bench-driver/3 result folders, through
 // export_harness_arms.py and register_round.py (python3 -I), into the assembler, the runner, the evaluator and the statistics.
 const tools = fileURLToPath(new URL('../../public-benchmarks/tools/', import.meta.url));
@@ -88,7 +92,7 @@ test('what the exporter and the registrar write is a campaign the lab assembles,
   assert.deepEqual(Object.keys(development.arms).sort(), ['aa', 'baseline', GOOD.arm].sort());
   assert.equal(development.arms[GOOD.arm].harness.digest, GOOD.harness.digest, 'Python and JS digest the same patch the same way');
   const round = JSON.parse(await readChecked(join(scratch, 'registration.json')));
-  const built = await buildHarnessCampaign({ development, confirmation: JSON.parse(await readChecked(join(out, 'confirmation.json'))), registration: round, confirmationGold: goldFile, improvement: IMPROVEMENT, month: '2026-11', pilotRationale: 'Synthetic.' });
+  const built = await buildHarnessCampaign({ development, confirmation: JSON.parse(await readChecked(join(out, 'confirmation.json'))), registration: round, confirmationGold: goldFile, improvement: IMPROVEMENT, month: '2026-11', now: BUILT_AT, pilotRationale: 'Synthetic.' });
   assert.equal(built.supply.developmentChoice.frozen.arm, GOOD.arm);
   const { completed } = await runToVerdict({ manifest: built.manifest, inputs: built.inputs }, { dir: join(scratch, 'verdict') });
   assert.equal(completed.qualification, 'qualified', JSON.stringify(completed.checkpoint?.evaluation?.reasons ?? completed).slice(0, 300));
@@ -98,10 +102,10 @@ test('what the exporter and the registrar write is a campaign the lab assembles,
   const improvementPath = join(out, 'improvement.json'), improvementText = JSON.stringify(IMPROVEMENT);
   await writeFile(improvementPath, improvementText);
   await writeFile(`${improvementPath}.sha256`, `${createHash('sha256').update(improvementText).digest('hex')}  improvement.json\n`);
-  const unnamed = cli(['--preview', '--development', join(out, 'development.json'), '--registration', inputs.registration, '--month', '2026-11']);
+  const unnamed = cli(['--preview', '--development', join(out, 'development.json'), '--registration', inputs.registration, '--month', '2026-11', '--now', BUILT_AT]);
   assert.equal(unnamed.status, 1);
   assert.match(unnamed.stderr, /campaign_improvement_missing/);
-  const common = ['--registration', inputs.registration, '--improvement', improvementPath, '--month', '2026-11'];
+  const common = ['--registration', inputs.registration, '--improvement', improvementPath, '--month', '2026-11', '--now', BUILT_AT];
   const assembled = cli(['--development', join(out, 'development.json'), '--confirmation', join(out, 'confirmation.json'), '--confirmation-gold', join(out, 'confirmation.gold.json'), ...common,
     '--out-dir', join(out, 'cli'), '--pilot-rationale', 'Synthetic.']);
   assert.equal(assembled.status, 0, assembled.stderr);
@@ -224,13 +228,13 @@ test('a judged export is digested records the lab joins, and the judge it names 
   assert.equal(development.judged.cost.settledCny, 0);
   const round = JSON.parse(await readChecked(registration));
   const verdicts = { development: await readChecked(join(dir, 'dev-export', 'development.verdicts.jsonl')), confirmation: await readChecked(join(dir, 'conf-export', 'confirmation.verdicts.jsonl')) };
-  const built = await buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development, confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', pilotRationale: 'Synthetic.' });
+  const built = await buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development, confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', now: BUILT_AT, pilotRationale: 'Synthetic.' });
   assert.equal(built.supply.developmentChoice.frozen.arm, GOOD.arm);
   assert.equal(built.supply.judge.calls, development.judged.calls + confirmation.judged.calls);
   const { completed } = await runToVerdict({ manifest: built.manifest, inputs: built.inputs }, { dir: join(dir, 'verdict') });
   assert.equal(completed.qualification, 'qualified', JSON.stringify(completed.checkpoint?.evaluation?.reasons ?? completed).slice(0, 300));
   // A record changed after the export is not the file the export digested.
-  await assert.rejects(buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development.replace('0.', '0.1'), confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', pilotRationale: 'x' }), { message: 'campaign_judge_verdicts_changed' });
+  await assert.rejects(buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development.replace('0.', '0.1'), confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', now: BUILT_AT, pilotRationale: 'x' }), { message: 'campaign_judge_verdicts_changed' });
   // A judge that is not Claude is refused by the exporter before a record is written, even in a registration written by hand.
   const hostile = join(dir, 'registration-deepseek.json');
   await writeFile(hostile, JSON.stringify({ ...round, judge: { ...round.judge, id: 'deepseek-v4-pro', provider: 'deepseek', model: 'deepseek-v4-pro' } }));
@@ -304,7 +308,7 @@ test('a judged BixBench export assembles under judged-verdicts, and below the pr
   const round = JSON.parse(await readChecked(registration));
   assert.equal(round.judge.callsRequired, (8 * 3 + 7 * 3 * 2) * 2);
   const verdicts = { development: await readChecked(join(dir, 'dev-export', 'development.verdicts.jsonl')), confirmation: await readChecked(join(dir, 'conf-export', 'confirmation.verdicts.jsonl')) };
-  const built = await buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development, confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', pilotRationale: 'Synthetic.' });
+  const built = await buildHarnessCampaign({ development, confirmation, registration: round, developmentVerdicts: verdicts.development, confirmationVerdicts: verdicts.confirmation, improvement: IMPROVEMENT, month: '2026-11', now: BUILT_AT, pilotRationale: 'Synthetic.' });
   assert.equal(built.supply.directional, true, '7 capsules are below the procedure\'s 25 groups');
   assert.equal(built.supply.judge.calls, development.judged.calls + confirmation.judged.calls);
   const { completed } = await runToVerdict({ manifest: built.manifest, inputs: built.inputs }, { dir: join(dir, 'verdict') });
@@ -315,5 +319,5 @@ test('a judged BixBench export assembles under judged-verdicts, and below the pr
   const asCode = python('register_round.py', ['--round', 'rsi2-test', '--family', 'bixbench', '--benchmark', 'bixbench', '--scorer', 'bixbench-deterministic', '--pools', pools, '--failure-slice', 'imaging',
     '--development-rows', '8', '--confirmation-rows', '7', '--candidates-max', '1', '--out', codeRegistration]);
   assert.equal(asCode.status, 0, asCode.stderr);
-  await assert.rejects(buildHarnessCampaign({ development, confirmation, registration: JSON.parse(await readChecked(codeRegistration)), improvement: IMPROVEMENT, month: '2026-11', pilotRationale: 'x' }), { message: /^(harness_arms_rows_invalid|campaign_source_invalid|harness_confirmation_gold_missing|harness_confirmation_not_sealed)$/ });
+  await assert.rejects(buildHarnessCampaign({ development, confirmation, registration: JSON.parse(await readChecked(codeRegistration)), improvement: IMPROVEMENT, month: '2026-11', now: BUILT_AT, pilotRationale: 'x' }), { message: /^(harness_arms_rows_invalid|campaign_source_invalid|harness_confirmation_gold_missing|harness_confirmation_not_sealed)$/ });
 });
