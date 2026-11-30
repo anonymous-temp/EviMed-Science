@@ -15,6 +15,7 @@ import {
   CHART_COLORS,
   CHART_OWN,
   CHART_SERIES,
+  STAR_COLORS,
   CHART_STROKES,
   COLOR_RAMPS,
   COLOR_ROLE_ALIASES,
@@ -495,6 +496,7 @@ export function dtcgFiles() {
     ),
     own: dtcgColorToken(CHART_OWN[scheme], 'ours, in every comparison'),
     series: Object.fromEntries(CHART_SERIES[scheme].map((value, index) => [String(index + 1), dtcgColorToken(value)])),
+    star: Object.fromEntries(Object.entries(STAR_COLORS[scheme]).map(([name, value]) => [name, dtcgColorToken(value)])),
   })
   /** @param {'full' | 'reduced'} setting */
   const motion = (setting) => {

@@ -25,7 +25,7 @@ const FAMILY_BG: Readonly<Record<StarFamily, string>> = {
  *
  * Anatomy: head with the title and controls, kinds, 24-hour activity, log, figures.
  * States: empty log and quiet day say so in one line each.
- * Theme: the ring's night window; its tokens answer for the dark ground.
+ * Theme: the ring's own: night light in the dark scheme, ink on paper in the light one, the page's roles either way.
  * Responsive: full screen only, on a screen wide enough for the ring between the columns.
  */
 export function MemoryRingPanels({ nodes, edges, events, missing, documentTypes, now, counts, hidden, onToggle, title, controls, meta, onOpen }: {

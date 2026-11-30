@@ -245,6 +245,15 @@ describe("总览 as a data page", () => {
     await user.click(within(body).getByRole("button", { name: "从其他 AI 导入" }));
     expect(await screen.findByRole("dialog", { name: "从其他 AI 导入" })).toBeInTheDocument();
   });
+
+  it("opens the import where a new account's inbox invitation lands, and forgets the address so a reload does not open it again", async () => {
+    reads.fetchMemoryMap.mockResolvedValue(ownerFirstDay());
+    reads.listAllMethods.mockResolvedValue([]);
+    reads.fetchReceivedCapsules.mockResolvedValue([]);
+    open("?import=1");
+    expect(await screen.findByRole("dialog", { name: "从其他 AI 导入" })).toBeInTheDocument();
+    await waitFor(() => expect(where()).toBe("/app/memory/overview"));
+  });
 });
 
 describe("the relations and topics", () => {

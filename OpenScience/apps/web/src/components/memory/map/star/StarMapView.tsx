@@ -57,8 +57,9 @@ function useInset(card: RefObject<HTMLElement | null>, part: RefObject<HTMLEleme
  * between them the relations the document holds, with light travelling along them; and a spark from the centre to a memory a conversation
  * was handed lately, or the moment one is written or recalled while the page is open.
  *
- * A dark window in either scheme, by `data-theme="dark"` on the card: inside it every token already answers for the dark ground, so its controls
- * are the page's own. Every cell hands its selection to the overview, which shows its preview or opens its drawer. The page's selection decides
+ * It follows the page's theme (owner, 2026-11-30: 「能有个浅色模式吗，不然匹配不上主题色」): a night window in the dark scheme, ink on the page's
+ * paper in the light one — the `--star-*` tokens answer for either ground, and the ring's painter draws light on the one and ink on the other —
+ * so its controls and its words are the page's own in both. Every cell hands its selection to the overview, which shows its preview or opens its drawer. The page's selection decides
  * what is shown and the search what is lit, as for the relation graph; which kinds the legend has turned off is this card's own. Full screen, the
  * card becomes the instrument the owner asked for: the kinds down the left, the last day's activity and the memory's log on the right, the
  * figures along the bottom, the document read again each minute.
@@ -73,7 +74,7 @@ function useInset(card: RefObject<HTMLElement | null>, part: RefObject<HTMLEleme
  * Hit area: cells, segments and shared buttons own their interactive targets.
  * Keyboard: one listbox supports arrows, Home, End, Enter and Escape.
  * Long content: legend, log and controls wrap or scroll within the window.
- * Theme: fixed dark scientific canvas using the star palette and dark semantic roles.
+ * Theme: follows the page: night light in the dark scheme, ink on paper in the light one, the star palette per scheme and the page's roles.
  * Responsive: beside the legend from 760 px, under it below; full screen uses the viewport height, and its panels from 1100 px.
  * Verification: StarMapView tests, memoryRing tests and browser checks of WebGL, controls and fallback.
  */
@@ -219,7 +220,7 @@ export function StarMapView({ layoutDoc, narrowed, selected, actions, meta, onUn
   );
 
   return (
-    <section ref={card} data-theme="dark" data-chart="stars" aria-label="记忆星环" className="relative isolate min-w-0 overflow-hidden rounded-card border border-border bg-star-ground text-text" style={{ height: full ? "100vh" : "clamp(460px, 62vh, 660px)" }}>
+    <section ref={card} data-chart="stars" aria-label="记忆星环" className="relative isolate min-w-0 overflow-hidden rounded-card border border-border bg-star-ground text-text" style={{ height: full ? "100vh" : "clamp(460px, 62vh, 660px)" }}>
       <StarBoundary onFailed={onUnavailable}>
         <Suspense fallback={<div role="img" aria-label={title} className="absolute inset-0" />}>
           <RingCanvas

@@ -550,8 +550,8 @@ function actionHref(item: InboxItem, action: InboxAction): string | null {
   // A share (flywheel F17): a delivery opens the preview-and-try page; its withdrawal and a take-down open the memory page, where the
   // pack's shelf says what happened.
   if (item.source.type === "share") return shareNoticeHref(item.source);
-  // A memory's confirm, correct and delete controls are on its own page.
-  if (item.source.type === "memory") return `/app/memory?record=${encodeURIComponent(item.source.id)}`;
+  // A memory's confirm, correct and delete controls are on its own page; the invitation of a new account opens the import there.
+  if (item.source.type === "memory") return item.source.id === "import" ? "/app/memory/overview?import=1" : `/app/memory?record=${encodeURIComponent(item.source.id)}`;
   // A 循证 GEO notice names the page it is about: `<geoId>/<tab>[/<item>]`.
   if (item.source.type === "geo") {
     const signal = geoSignalHref(item.source.id);

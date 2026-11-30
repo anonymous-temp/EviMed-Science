@@ -377,6 +377,36 @@ test("a note an outside agent proposed is listed apart as waiting for the resear
   assert.deepEqual(refused.forgotten.map((entry) => entry.id), [second.id]);
 });
 
+test("an outside agent's staged conversation waits on the page as the person's own words, and leaves it once the engine took it in", async () => {
+  // 2026-11-30: `/episodes` keeps the whole transcript in a candidate that stays a candidate after it is confirmed (confirming again is how
+  // the agent reads the admission), so the memory page listed a finished episode as 待确认 forever, as the raw transcript with the agent's
+  // turns and an English session line.
+  const documents = productDocumentsDouble();
+  /** @type {Map<string, { state: string }>} */
+  const ledger = new Map();
+  const service = new CapsuleService(/** @type {any} */ (documents), { admissions: { admission: async (_user, id, revision) => ledger.get(`${id}@${revision}`) ?? null } });
+  await service.ownCapsule(USER, { create: true });
+  const messages = [
+    { id: "s:0", role: "user", parts: [{ type: "text", text: "我对青霉素过敏" }], sender: "user" },
+    { id: "s:1", role: "assistant", parts: [{ type: "text", text: "好的，已经记下" }], sender: "assistant" },
+  ];
+  const episode = await service.note(USER, "project_1", { factKind: "project_fact", content: "External session s: abc\nuser: 我对青霉素过敏\nassistant: 好的，已经记下", origin: "inferred", review: true, externalSession: { sessionId: "s", messages } });
+  const waiting = await service.mine(USER);
+  assert.deepEqual(waiting.candidates.map((entry) => [entry.id, entry.payload.content]), [[episode.id, "我对青霉素过敏"]], "the person's words, not the transcript");
+  assert.equal((await documents.get(USER, "fact", episode.id)).payload.content.startsWith("External session"), true, "the stored document is unchanged");
+
+  ledger.set(`${episode.id}@${episode.revision}`, { state: "pending" });
+  assert.equal((await service.mine(USER)).candidates.length, 1, "still on its way in");
+  ledger.set(`${episode.id}@${episode.revision}`, { state: "completed" });
+  assert.deepEqual((await service.mine(USER)).candidates, [], "taken in: it waits for nothing");
+  ledger.set(`${episode.id}@${episode.revision}`, { state: "cancelled" });
+  assert.deepEqual((await service.mine(USER)).candidates, [], "refused: nothing to confirm either");
+
+  // An episode with no words of the person's says so, in the page's language.
+  const silent = await service.note(USER, "project_1", { factKind: "project_fact", content: "External session t: def\nassistant: 你好", origin: "inferred", review: true, externalSession: { sessionId: "t", messages: [messages[1]] } });
+  assert.deepEqual((await service.mine(USER)).candidates.map((entry) => [entry.id, entry.payload.content]), [[silent.id, "外部会话（1 条消息，没有本人的话）"]]);
+});
+
 // 2026-10-10 review C-3: a received pack's title, author label and entries were put into the trial block raw, so a
 // pack could close <evimed-capsule-trial> early and speak outside it, or open a platform block of its own.
 test("a received pack's text cannot close the trial block or open a platform block", async () => {

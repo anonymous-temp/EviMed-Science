@@ -229,3 +229,22 @@ test('the pending episode list does not expose captured human or assistant turns
   assert.equal(board.pending[0].summary,'待确认的外部会话（1 条消息）');
   assert.doesNotMatch(JSON.stringify(board),/Original private conversation text/);
 });
+
+test('the pending list reads past finished episodes until the ones that still wait, within its bound', async () => {
+  // 2026-11-30: a confirmed episode stays a candidate document, so the newest fifty candidates could all be finished ones and an older
+  // episode that still waited dropped off the dashboard.
+  const { memorySettings, nativeMemory } = memoryDouble([]);
+  const finished = Array.from({ length: 60 }, (_, index) => ({ id: `done-${index}`, revision: 1, payload: { status: 'candidate', content: 'x', externalSession: { messages: [] } } }));
+  const waiting = { id: 'waiting', revision: 1, payload: { status: 'candidate', content: 'y', externalSession: { messages: [{ sender: 'user' }] } } };
+  const all = [...finished, waiting];
+  const reads = [];
+  const capsules = { documents: { list: async (_user, _kind, { limit, cursor }) => {
+    reads.push(cursor ?? null);
+    const from = cursor ? Number(cursor) : 0;
+    return { items: all.slice(from, from + limit), nextCursor: from + limit < all.length ? String(from + limit) : null };
+  } } };
+  nativeMemory.overlay = { ...nativeMemory.overlay, admission: async (_user, id) => (id.startsWith('done-') ? { state: 'completed' } : null) };
+  const board = await memoryBoard({ memorySettings, nativeMemory, capsules }, { id: 'u1' });
+  assert.deepEqual(board.pending.map((item) => item.id), ['waiting']);
+  assert.deepEqual(reads, [null, '50'], 'the second page holds the one that waits');
+});

@@ -92,12 +92,16 @@ function methodHeading(content) {
 export class CapsuleService {
   /** @param {import('./productStore.mjs').ProductDocuments} documents
    *  @param {{indexing?:any,strictIndex?:boolean,scanner?:import('./capsuleScan.mjs').CapsuleScanner|null,
-   *    onActivationChanged?: ((change: { userId: string, capsuleId: string, change: "enabled" | "disabled" }) => Promise<unknown> | unknown) | null}} [options]
+   *    onActivationChanged?: ((change: { userId: string, capsuleId: string, change: "enabled" | "disabled" }) => Promise<unknown> | unknown) | null,
+   *    admissions?: { admission: (userId: string, candidateId: string, revision: number) => Promise<{ state: string } | null> } | null}} [options]
    *  `onActivationChanged` is told that the capsules in force changed, so a runtime that mounted the old ones can take the new
-   *  (`RuntimeManager.refreshCapsuleMethods`): the list is the account's, so it is every project's runtime of that account. */
-  constructor(documents, { indexing = null, strictIndex = false, scanner = null, onActivationChanged = null } = {}) {
+   *  (`RuntimeManager.refreshCapsuleMethods`): the list is the account's, so it is every project's runtime of that account.
+   *  `admissions` is the native memory overlay's admission ledger: an outside agent's staged conversation is shown until the
+   *  engine has taken it in, and never after (`mine`). */
+  constructor(documents, { indexing = null, strictIndex = false, scanner = null, onActivationChanged = null, admissions = null } = {}) {
     this.documents = documents;
     this.indexing = indexing;
+    this.admissions = admissions;
     /** The automatic scan a received pack passes before it takes effect. */
     this.scanner = scanner;
     this.onActivationChanged = onActivationChanged;
@@ -249,9 +253,33 @@ export class CapsuleService {
       // researcher confirms them, and nowhere else visible to them. The memory page lists them with 待确认 and 确认 / 不要 — the
       // entry's own status paths (`updateEntry`: approved, retired). Apart from `entries` so that whatever counts the notes in
       // force (the map, the growth card) is not counting a proposal.
-      candidates: await read("candidate"),
+      candidates: await this.#waiting(userId, await read("candidate")),
       forgotten: await read("retired"),
     };
+  }
+
+  /**
+   * The candidates that still wait for the person. An outside agent's staged conversation (`/episodes`, `payload.externalSession`)
+   * stays a candidate document after it is confirmed, because confirming it again is how the agent reads the admission's progress;
+   * so one the engine has taken in (or refused) is no longer waiting and is not listed. One that waits reads as the person's own
+   * words — what confirming it hands the engine — and never as the stored transcript with the agent's turns and its session line.
+   * Without the admission ledger (no native memory) nothing is dropped.
+   * @param {string} userId @param {any[]} entries
+   */
+  async #waiting(userId, entries) {
+    const shown = [];
+    for (const entry of entries) {
+      const session = entry.payload?.externalSession;
+      if (!session) { shown.push(entry); continue; }
+      const admission = this.admissions ? await this.admissions.admission(userId, entry.id, entry.revision).catch(() => null) : null;
+      if (admission && ["completed", "cancelled"].includes(admission.state)) continue;
+      const messages = Array.isArray(session.messages) ? session.messages : [];
+      const said = messages.filter((/** @type {any} */ message) => message?.sender === "user")
+        .map((/** @type {any} */ message) => String(message?.parts?.[0]?.text ?? "").trim()).filter(Boolean);
+      const content = said.length ? said.join("\n") : `外部会话（${messages.length} 条消息，没有本人的话）`;
+      shown.push({ ...entry, payload: { ...entry.payload, content } });
+    }
+    return shown;
   }
 
   /**

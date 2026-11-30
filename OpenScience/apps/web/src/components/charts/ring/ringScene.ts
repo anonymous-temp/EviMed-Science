@@ -21,6 +21,11 @@ import {
  *   place with no ray, a label sits where the model says, and a frame of panels round the ring (full screen) only moves its centre.
  * - **One bloom, brightness is the signal.** Cells, sparks and flowing light are additive and their colour is their brightness, so the bloom
  *   lifts exactly what is bright; a dim memory has no halo with no second material.
+ * - **Light or ink, by the card's own scheme.** The colours are the `--star-*` tokens as the card resolves them, so a card inside a fixed
+ *   night scene (主动科研) keeps the night set while the memory ring follows the page. On a night ground the marks are light (additive, one
+ *   bloom, a sky); on the day's paper light cannot show, so the same marks are ink (normal blending, premultiplied, alpha capped, no bloom,
+ *   no sky): bright becomes dense, dim becomes faint, the sparks are the page's accent. The scheme is read once; the holder builds a new
+ *   scene when the page's theme flips (`RingCanvas`).
  * - **Motion is data or it is off.** Light flows along a link that says something, a spark flies only to a cell that was recalled or is
  *   working, a cloud breathes faster only round a member at work. Every motion — flow, drift, sparks, flashes, the replay — runs on the
  *   scene's own clock, which `setMoving(false)` stops (WCAG 2.2.2): the picture keeps what it shows and draws a frame only for a change it is
@@ -59,6 +64,8 @@ const PICK_PX = 14;
 const SPARK_S = 1.5;
 const MAX_SPARKS = 48;
 const NO_FRAME: RingFrame = { left: 0, right: 0, top: 0, bottom: 0 };
+/** Where ink grows denser than its pigment: the page's own ink (`--n-900`). */
+const INK_DARK = new THREE.Color("#24211e");
 const LABEL = "pointer-events-none whitespace-nowrap text-caption text-text";
 const HIT_LABEL = "pointer-events-none max-w-56 truncate rounded border border-faint bg-star-panel px-2 py-0.5 text-caption text-text";
 
@@ -73,9 +80,9 @@ function ringNameElement() {
 const LABEL_CHARS = 10;
 const shortLabel = (text: string) => ([...text].length > LABEL_CHARS ? `${[...text].slice(0, LABEL_CHARS - 1).join("")}…` : text);
 
-/** A token as a literal: a shader cannot read `var()`. */
-function tokenColour(name: string): THREE.Color {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(`--star-${name}`).trim();
+/** A token as a literal, as the card resolves it (a card may set its own scheme): a shader cannot read `var()`. */
+function tokenColour(element: Element, name: string): THREE.Color {
+  const value = getComputedStyle(element).getPropertyValue(`--star-${name}`).trim();
   const colour = new THREE.Color();
   try { colour.setStyle(value || "white"); } catch { colour.set("white"); }
   return colour;
@@ -83,17 +90,23 @@ function tokenColour(name: string): THREE.Color {
 
 const HALO_VERTEX = `attribute float size; attribute float alpha; attribute vec3 tint; varying float vAlpha; varying vec3 vTint; uniform float ratio;
   void main(){ vAlpha = alpha; vTint = tint; gl_PointSize = size * ratio; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+/** `INK` (the day's paper) caps the alpha: light adds up past one, ink cannot be denser than the pigment. */
+const INK_CAP = `
+#ifdef INK
+  a = min(a, 0.9);
+#endif
+`;
 const HALO_FRAGMENT = `varying float vAlpha; varying vec3 vTint;
-  void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = (exp(-d * d * 9.0) + exp(-d * d * 2.2) * 0.45) * vAlpha; if (a < 0.003) discard; gl_FragColor = vec4(vTint * a, a); }`;
+  void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; float a = (exp(-d * d * 9.0) + exp(-d * d * 2.2) * 0.45) * vAlpha; if (a < 0.003) discard;${INK_CAP}gl_FragColor = vec4(vTint * a, a); }`;
 /** A link's own light: a resting glow, and while it flows a bright band that travels from its start to its end. */
 const LINK_VERTEX = `attribute vec3 tint; attribute float along; attribute float seed; attribute float lit; attribute float flow; uniform float time;
   varying vec3 vTint; varying float vAlpha;
   void main(){ float band = flow > 0.5 ? pow(max(0.0, sin(6.2831853 * (along * 1.2 - time * 0.32 + seed))), 14.0) : 0.0;
     vAlpha = lit * (0.32 + 1.9 * band); vTint = tint; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const LINK_FRAGMENT = `varying vec3 vTint; varying float vAlpha; void main(){ gl_FragColor = vec4(vTint * vAlpha, vAlpha); }`;
+const LINK_FRAGMENT = `varying vec3 vTint; varying float vAlpha; void main(){ float a = vAlpha;${INK_CAP}gl_FragColor = vec4(vTint * a, a); }`;
 const THREAD_VERTEX = `attribute vec3 tint; attribute float alpha; varying vec3 vTint; varying float vAlpha;
   void main(){ vTint = tint; vAlpha = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const THREAD_FRAGMENT = `varying vec3 vTint; varying float vAlpha; void main(){ gl_FragColor = vec4(vTint * vAlpha, vAlpha); }`;
+const THREAD_FRAGMENT = `varying vec3 vTint; varying float vAlpha; void main(){ float a = vAlpha;${INK_CAP}gl_FragColor = vec4(vTint * a, a); }`;
 
 interface Cell {
   spec: RingCell;
@@ -115,6 +128,8 @@ interface Spark { points: Point[]; start: number; colour: THREE.Color; target: n
 
 export class RingScene {
   readonly #host: HTMLElement;
+  /** Drawn on the day's paper: marks are ink, not light (see the header). */
+  readonly #ink: boolean;
   readonly #on: RingCallbacks;
   readonly #renderer: THREE.WebGLRenderer;
   readonly #labels = new CSS2DRenderer();
@@ -177,6 +192,8 @@ export class RingScene {
 
   constructor(host: HTMLElement, callbacks: RingCallbacks) {
     this.#host = host;
+    this.#ink = !/dark/.test(getComputedStyle(host).colorScheme || "dark");
+    this.#bloomOn = !this.#ink;
     this.#on = callbacks;
     this.#renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
     this.#renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -189,9 +206,10 @@ export class RingScene {
     this.#camera.position.set(0, 0, 1000);
     this.#scene.add(this.#ring);
     this.#ring.add(this.#content);
-    this.#addSky();
+    // Stars on paper would be grey dust: the sky is the night's.
+    if (!this.#ink) this.#addSky();
 
-    const additive = { transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending };
+    const additive = { transparent: true, depthWrite: false, depthTest: false, ...this.#marks() };
     this.#halo = new THREE.ShaderMaterial({ ...additive, uniforms: { ratio: { value: this.#renderer.getPixelRatio() } }, vertexShader: HALO_VERTEX, fragmentShader: HALO_FRAGMENT });
     this.#linkMaterial = new THREE.ShaderMaterial({ ...additive, uniforms: { time: { value: 0 } }, vertexShader: LINK_VERTEX, fragmentShader: LINK_FRAGMENT });
     this.#threadMaterial = new THREE.ShaderMaterial({ ...additive, vertexShader: THREAD_VERTEX, fragmentShader: THREAD_FRAGMENT });
@@ -221,8 +239,23 @@ export class RingScene {
 
   #tone(name: string): THREE.Color {
     let colour = this.#tones.get(name);
-    if (!colour) { colour = tokenColour(name); this.#tones.set(name, colour); }
+    if (!colour) { colour = tokenColour(this.#host, name); this.#tones.set(name, colour); }
     return colour;
+  }
+
+  /** How a mark meets the ground: light adds to the night; ink, premultiplied, lies on the paper (its shaders cap the alpha, `INK`). */
+  #marks(): Partial<THREE.ShaderMaterialParameters> {
+    return this.#ink ? { blending: THREE.NormalBlending, premultipliedAlpha: true, defines: { INK: "" } } : { blending: THREE.AdditiveBlending };
+  }
+
+  /**
+   * A cell's colour at a strength `k` (its brightness times its focus and flash; 1 is the plain mark). Light: the hue scaled, past one toward
+   * white. Ink: from the paper (a faint mark) to the pigment at one, and past one darker, toward the page's ink.
+   */
+  #shade(out: THREE.Color, base: THREE.Color, k: number): THREE.Color {
+    if (!this.#ink) return out.copy(base).multiplyScalar(k);
+    out.copy(this.#tone("ground")).lerp(base, 0.12 + 0.88 * Math.min(1, Math.max(0, k)));
+    return k > 1 ? out.lerp(INK_DARK, Math.min(0.45, (k - 1) * 0.25)) : out;
   }
 
   /** A field of faint stars behind everything: the same ones every time. */
@@ -255,7 +288,7 @@ export class RingScene {
 
   /** The instrument round the ring: guide circles, the tick ring, a dashed outer circle and the sweep. Drawn once. */
   #addInstrument() {
-    const dim = this.#tone("hub").clone().multiplyScalar(0.22);
+    const dim = this.#ink ? this.#tone("ground").clone().lerp(this.#tone("hub"), 0.32) : this.#tone("hub").clone().multiplyScalar(0.22);
     const circle = (radius: number, colour: THREE.Color, opacity: number, dashed = false) => {
       const points = Array.from({ length: 241 }, (_, i) => new THREE.Vector3(...polar((i / 240) * TAU, radius), 0));
       const geometry = new THREE.BufferGeometry().setFromPoints(points);
@@ -280,7 +313,7 @@ export class RingScene {
     // The sweep: a soft wedge that turns while something is under way.
     const wedge = new THREE.CircleGeometry(RING.cell - 0.02, 48, Math.PI / 2 - 0.5, 0.5);
     const tint = this.#tone("hub");
-    const sweep = new THREE.Mesh(wedge, new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.06, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const sweep = new THREE.Mesh(wedge, new THREE.MeshBasicMaterial({ color: tint, transparent: true, opacity: this.#ink ? 0.08 : 0.06, depthWrite: false, blending: this.#ink ? THREE.NormalBlending : THREE.AdditiveBlending }));
     sweep.visible = false;
     this.#sweep = sweep;
     this.#ring.add(sweep);
@@ -318,7 +351,7 @@ export class RingScene {
     this.#byId = new Map(this.#cells.map((cell) => [cell.spec.id, cell]));
     const bar = new THREE.PlaneGeometry(1, 1);
     bar.translate(0, 0.5, 0);
-    const mesh = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, toneMapped: false }), Math.max(1, this.#cells.length));
+    const mesh = new THREE.InstancedMesh(bar, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, depthTest: false, blending: this.#ink ? THREE.NormalBlending : THREE.AdditiveBlending, toneMapped: false }), Math.max(1, this.#cells.length));
     mesh.count = this.#cells.length;
     mesh.frustumCulled = false;
     this.#cellMesh = mesh;
@@ -440,7 +473,7 @@ export class RingScene {
       const theta = unitHash(salt, 2) * TAU;
       return {
         cell: -1, cluster: -1, base: new THREE.Vector3(Math.cos(theta) * radius, Math.sin(theta) * radius, (unitHash(salt, 3) - 0.5) * RING.core * 1.6),
-        swirl: 0, speed: 0, wobble: 0.004, size: 2 + unitHash(salt, 7) * 3.5, colour: this.#tone(spec.centre.tone).clone().lerp(new THREE.Color(1, 1, 1), 0.5),
+        swirl: 0, speed: 0, wobble: 0.004, size: 2 + unitHash(salt, 7) * 3.5, colour: this.#tone(spec.centre.tone).clone().lerp(this.#ink ? this.#tone("ground") : new THREE.Color(1, 1, 1), this.#ink ? 0.25 : 0.5),
       };
     });
     this.#coreHalo = this.#points(this.#core.length + 1);
@@ -631,7 +664,7 @@ export class RingScene {
       const old = cell.spec.state === "replaced";
       const bright = old ? 0.28 : 0.25 + 0.75 * cell.spec.bright;
       const base = old ? replaced : cell.spec.state === "error" ? this.#tone("correction") : cell.colour;
-      colour.copy(base).multiplyScalar(cell.visible ? bright * cell.lit * (1 + cell.flash * 1.6) : 0);
+      this.#shade(colour, base, cell.visible ? bright * cell.lit * (1 + cell.flash * 1.6) : 0);
       const [x, y] = polar(cell.angle, RING.cell);
       position.set(x, y, 0);
       rotation.setFromAxisAngle(axis, -cell.angle);
@@ -894,7 +927,8 @@ export class RingScene {
       const seen = cell ? (cell.visible ? 1 : 0) : 1;
       const lit = cell ? cell.lit : 1;
       const breath = live ? 0.75 + 0.25 * Math.sin(t * 4 + particle.swirl) : 1;
-      cloud.attributes.alpha.setX(index, seen * Math.min(1, (cell ? 0.2 + 0.5 * cell.spec.bright : 0.5) * Math.min(lit, 1.6) * breath * (cell?.spec.state === "replaced" ? 0.3 : 1)));
+      // Ink piles up where light only brightens: a cloud on paper is a wash at half the density.
+      cloud.attributes.alpha.setX(index, seen * (this.#ink ? 0.5 : 1) * Math.min(1, (cell ? 0.2 + 0.5 * cell.spec.bright : 0.5) * Math.min(lit, 1.6) * breath * (cell?.spec.state === "replaced" ? 0.3 : 1)));
     });
     for (const name of ["position", "tint", "size", "alpha"]) cloud.attributes[name].needsUpdate = true;
     this.#threadPairs.forEach(([a, b], i) => {
@@ -920,13 +954,13 @@ export class RingScene {
       halo.attributes.position.setXYZ(index, x, particle.base.y, z);
       halo.attributes.tint.setXYZ(index, particle.colour.r, particle.colour.g, particle.colour.b);
       halo.attributes.size.setX(index, particle.size);
-      halo.attributes.alpha.setX(index, 0.3 + 0.2 * Math.sin(t * 1.7 + index));
+      halo.attributes.alpha.setX(index, (this.#ink ? 0.6 : 1) * (0.3 + 0.2 * Math.sin(t * 1.7 + index)));
     });
     const last = this.#core.length;
     halo.attributes.position.setXYZ(last, 0, 0, 0);
     halo.attributes.tint.setXYZ(last, tone.r, tone.g, tone.b);
     halo.attributes.size.setX(last, Math.max(36, this.#radius * 0.32));
-    halo.attributes.alpha.setX(last, 0.55 + 0.12 * Math.sin(t * 1.3));
+    halo.attributes.alpha.setX(last, (this.#ink ? 0.45 : 1) * (0.55 + 0.12 * Math.sin(t * 1.3)));
     for (const name of ["position", "tint", "size", "alpha"]) halo.attributes[name].needsUpdate = true;
   }
 
@@ -1018,9 +1052,9 @@ export class RingScene {
     if (k >= 1) this.stopReplay();
   }
 
-  /** The first sixty frames on screen say whether this machine holds the picture; if not it gives up the bloom and the density, once. */
+  /** The first sixty frames on screen say whether this machine holds the picture; if not it gives up the bloom (ink has none) and the density, once. */
   #watchSpeed() {
-    if (!this.#bloomOn || this.#speedKnown) return;
+    if (this.#speedKnown) return;
     if (this.#sampled === 0) this.#sampleStart = performance.now();
     this.#sampled += 1;
     if (this.#sampled < 60) return;

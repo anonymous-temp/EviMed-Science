@@ -23,7 +23,7 @@ const WORDS: Readonly<Record<ExploreView, string>> = { star: "星环", graph: "�
  * Hit area: each picture and the shared toolbar own their controls.
  * Keyboard: the ring's listbox, graph links and topic rows keep their own behavior.
  * Long content: each view handles its own labels and detail access.
- * Theme: the ring uses its dark canvas; other views use shared semantic roles.
+ * Theme: the ring follows the page (night light or ink on paper); the other views use the shared semantic roles.
  * Responsive: the overview decides whether a mark opens a preview or a drawer.
  * Verification: overview, graph, topics and ring component tests.
  */

@@ -392,6 +392,19 @@ function routineCompletion(notice) {
 }
 
 /**
+ * The one notice a new account's inbox gets about its memory (owner, 2026-11-30, cold start): the account remembers nothing yet, and what
+ * another assistant knows of the person can be brought over in a minute — the memory page's 「从其他 AI 导入」, which this opens
+ * (`source.memory = "import"`). Sent at a sign-in while the account's memory is empty, once: its idempotency key names it.
+ */
+export const MEMORY_IMPORT_INVITATION = Object.freeze({
+  noticeType: "notify", severity: "info", idempotencyKey: "memory-import-invitation",
+  title: "把你在其他 AI 里的记忆带过来",
+  body: "复制一句提问给你以前用的 AI 助手，把它的回答贴回来，你勾选过的内容才会记下。之后的对话就不用再重复介绍自己。",
+  actions: Object.freeze([Object.freeze({ id: "open", label: "去导入", style: "neutral" })]),
+  source: Object.freeze({ type: "memory", id: "import" }),
+});
+
+/**
  * The inbox item a finished run produces, grouped by project and day.
  *
  * Routine completions — finished, with nothing touching clinical safety —

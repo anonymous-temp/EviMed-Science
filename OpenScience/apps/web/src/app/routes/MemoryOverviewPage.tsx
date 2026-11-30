@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { Brain, X } from "lucide-react";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
@@ -99,6 +99,15 @@ function Overview() {
   const labels = useProjectLabels();
   const { selection, search, setExplore, narrow, clear, drawer, preview } = useOverviewSelection();
   const [header, setHeader] = useState<HeaderDrawer | null>(null);
+  // `?import=1`, where a new account's inbox invitation lands: the import opens, and the address forgets it so a reload does not open it again.
+  const [address, setAddress] = useSearchParams();
+  useEffect(() => {
+    if (address.get("import") !== "1") return;
+    setHeader({ kind: "import" });
+    const next = new URLSearchParams(address);
+    next.delete("import");
+    setAddress(next, { replace: true });
+  }, [address, setAddress]);
   const map = useMemoryMap({ projectId: selection.project, range: "all", focus: null, depth: 1 }, MAP_INCLUDE_DASHBOARD);
   const received = useCapsuleData(fetchReceivedCapsules);
   const profile = useCapsuleData(fetchMemoryProfile);
