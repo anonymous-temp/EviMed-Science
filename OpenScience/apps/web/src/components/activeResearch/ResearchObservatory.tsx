@@ -434,7 +434,7 @@ function TeamStrip({ team, model, live, memberOf }: { team: ObservatoryTeam; mod
         <p className="obs-member-name"><i aria-hidden="true" />{member.label}</p>
         <p className="obs-member-holds">{member.holds}</p>
         {(member.id === "pi" || memberOf || member.entries > 0) && <p className="obs-member-count">{member.id === "pi" ? (member.entries ? `${member.entries} 条决定` : "等你定夺") : `${memberOf ? `本轮 ${now?.calls ?? 0} · ` : ""}记录 ${member.entries}`}</p>}
-        {last && <p className="obs-member-last" title={last}>{last}</p>}
+        {last && <p className="obs-member-last">{last}</p>}
       </li>;
     })}</ul>
   </section>;

@@ -9,6 +9,7 @@ import { memberLabel } from "@/lib/researchTeamMembers";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { FactList } from "@/components/ui/FactList";
 import { Section } from "@/components/ui/Section";
+import { List, ListRow } from "@/components/ui/ListRow";
 import { Tag, type TagTone } from "@/components/ui/Tag";
 
 const at = (value: string | null | undefined) => [formatDay(value), formatClock(value)].filter(Boolean).join(" ");
@@ -52,7 +53,7 @@ export function FindingsView({ team, projectId }: { team: ResearchTeamDetail; pr
   const { findings, runs } = team.notebook;
   const runOf = (id: string) => runs.find(run => run.runId === id) ?? null;
   if (!findings.length) {
-    return <p className="text-ui text-text-2">还没有发现。课题组写定方案、跑完分析后，每条发现会列在这里，并附上算出它的数据、代码和独立重跑的结果。</p>;
+    return <p className="text-ui text-text-2">还没有发现</p>;
   }
   return <Section title="发现" count={`${team.notebook.counts.verified} / ${findings.length} 条已核对`}>
     <ol className="space-y-3">{findings.map(finding => <li key={finding.id} className="rounded-card border border-border p-4">
@@ -115,7 +116,7 @@ function RunLine({ run, projectId, teamId }: { run: NotebookRun; projectId: stri
  */
 export function PlanView({ team }: { team: ResearchTeamDetail }) {
   const { plan, question } = team.notebook;
-  if (!plan) return <p className="text-ui text-text-2">方案还没写定。方法学会在动手分析之前，写下要检验的假设、什么结果说明错了，以及怎样判断分析回答了问题。</p>;
+  if (!plan) return <p className="text-ui text-text-2">方案还没写定</p>;
   const list = (items: string[]) => (items.length ? <ul className="list-disc space-y-1 pl-5">{items.map(item => <li key={item}>{item}</li>)}</ul> : "—");
   return <div className="space-y-6">
     <Section title="研究方案" count={plan.registeredAt ? `${at(plan.registeredAt)} 写定` : undefined}>
@@ -144,14 +145,11 @@ export function PlanView({ team }: { team: ResearchTeamDetail }) {
  */
 export function DataRunsView({ team, projectId }: { team: ResearchTeamDetail; projectId: string }) {
   const { data, runs } = team.notebook;
-  if (!data.length && !runs.length) return <p className="text-ui text-text-2">还没有登记数据或运行分析。每份用到的数据都会记下版本和来源，每次分析都会留下代码和结果。</p>;
+  if (!data.length && !runs.length) return <p className="text-ui text-text-2">还没有数据和分析</p>;
   return <div className="space-y-6">
     {data.length > 0 && <Section title="数据" count={data.length}>
-      <ul className="divide-y divide-faint">{data.map(item => <li key={item.id} className="py-2">
-        <p className="text-ui text-text">{fileName(item.path)}</p>
-        <p className="text-caption text-text-3">{[item.rows !== null ? `${item.rows} 行` : null, item.columns.length ? `${item.columns.length} 列` : null, `版本 ${short(item.sha256)}`, item.source].filter(Boolean).join(" · ")}</p>
-        {item.note && <p className="text-caption text-text-2">{item.note}</p>}
-      </li>)}</ul>
+      <List divided>{data.map(item => <ListRow key={item.id} title={fileName(item.path)}
+        meta={[item.rows !== null ? `${item.rows} 行` : null, item.columns.length ? `${item.columns.length} 列` : null, `版本 ${short(item.sha256)}`, item.source, item.note].filter(Boolean).join(" · ")} />)}</List>
     </Section>}
     {runs.length > 0 && <Section title="分析" count={runs.length}>
       <div className="space-y-2">{runs.map(run => <RunLine key={run.id} run={run} projectId={projectId} teamId={team.id} />)}</div>
@@ -167,7 +165,7 @@ export function DataRunsView({ team, projectId }: { team: ResearchTeamDetail; pr
 export function OutputsView({ team, projectId }: { team: ResearchTeamDetail; projectId: string }) {
   const { deliverables, reviews, decisions, close } = team.notebook;
   const fromPi = decisions.filter(item => item.by === "pi");
-  if (!deliverables.length && !reviews.length && !fromPi.length) return <p className="text-ui text-text-2">还没有成果。报告里的数字会从分析结果直接填入，写完后由审稿独立看过，再交给你。</p>;
+  if (!deliverables.length && !reviews.length && !fromPi.length) return <p className="text-ui text-text-2">还没有成果</p>;
   return <div className="space-y-6">
     {deliverables.length > 0 && <Section title="成果" count={deliverables.length}>
       <ul className="space-y-3">{[...deliverables].reverse().map(item => <li key={item.id} className="rounded-card border border-border p-4">
