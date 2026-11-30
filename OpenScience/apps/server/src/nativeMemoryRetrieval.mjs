@@ -27,7 +27,9 @@
  *    abstention questions through on the large stores, 0.7 dropped 13% of the answers on the small ones); the decision model's
  *    probability that a memory is related does at one cut (`J24`, `judgeSites.mjs`, 0.7), and the other decision model measured, 百炼's
  *    `decision-model-preview`, does not. It is asked of semantic candidates only: a memory that contains the very words searched for is
- *    the page's literal match and stays. Unavailable, unconfigured or unsure, nothing is dropped and the ranked order stands, as before.
+ *    the page's literal match and stays. Where J24 does not settle — TypeSafe answers HTTP 451 to the Beijing host — the composition root
+ *    asks DeepSeek Flash the same question (`nativeMemoryRecallDecision.mjs`, as accurate on the same heads); with no decision at all
+ *    nothing is dropped and the ranked order stands, as before.
  *
  * @module nativeMemoryRetrieval
  */

@@ -403,6 +403,7 @@ const FALLBACK_RULES = {
   OPEN_SCIENCE_GEO_PROBE_TIMEOUT_MS: ["eq", "geoProbeTimeoutMs", "clamped under the tool-call ceiling; the 360000 compose said was never honoured"],
   OPEN_SCIENCE_OPENVIKING_REQUEST_TIMEOUT_MS: ["eq", "openVikingRequestTimeoutMs", ON_THE_DISPATCH_PATH],
   OPEN_SCIENCE_MEMORY_RERANK_TIMEOUT_MS: ["eq", "memoryRerankTimeoutMs", ON_THE_DISPATCH_PATH],
+  OPEN_SCIENCE_MEMORY_RECALL_DECISION_TIMEOUT_MS: ["eq", "memoryRecallDecisionTimeoutMs", ON_THE_DISPATCH_PATH],
   OPEN_SCIENCE_LLM_ROUTING_TIMEOUT_MS: ["eq", "llmRoutingTimeoutMs", "classification runs before a run starts; longer holds the dispatch while the provider hangs"],
   // Quotas: what one account may store, send or read. Higher is laxer, lower
   // refuses real use; the number is a product decision either way.

@@ -3160,6 +3160,12 @@ export function loadConfig(overrides = {}) {
       overrides.memoryRerankTimeoutMs ?? process.env.OPEN_SCIENCE_MEMORY_RERANK_TIMEOUT_MS
       ?? depsVersions.openviking?.rerank?.timeoutMs ?? 3_000,
     ),
+    // The memory search's decision when J24 does not settle (`nativeMemoryRecallDecision.mjs`): one DeepSeek Flash call over the
+    // search's semantic head. Off, a search J24 did not decide leaves out nothing; the timeout bounds what that call adds to a search.
+    memoryRecallDecisionEnabled: overrides.memoryRecallDecisionEnabled ?? boolEnv("OPEN_SCIENCE_MEMORY_RECALL_DECISION_ENABLED", true),
+    memoryRecallDecisionTimeoutMs: Number(
+      overrides.memoryRecallDecisionTimeoutMs ?? process.env.OPEN_SCIENCE_MEMORY_RECALL_DECISION_TIMEOUT_MS ?? 8_000,
+    ),
     memoryIndexPollMs: Number(
       overrides.memoryIndexPollMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_POLL_MS ?? 1_000,
     ),

@@ -648,6 +648,9 @@ services:
       OPEN_SCIENCE_MEMORY_RERANK_MODEL:
       OPEN_SCIENCE_MEMORY_RERANK_API_BASE:
       OPEN_SCIENCE_MEMORY_RERANK_TIMEOUT_MS:
+      # The memory search's decision when J24 does not settle (DeepSeek Flash); value-less so the code defaults (on, 8000) apply.
+      OPEN_SCIENCE_MEMORY_RECALL_DECISION_ENABLED:
+      OPEN_SCIENCE_MEMORY_RECALL_DECISION_TIMEOUT_MS:
       # The semantic half of the memory page's search and the recall tool keep
       # index hits at or above this score (0–1); value-less so the code default (0.75)
       # applies when unset.

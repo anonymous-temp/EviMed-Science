@@ -256,6 +256,7 @@ import { MemorySettingsStore, memoryPausedFor } from "./memorySettings.mjs";
 import { migrateMemorySettings } from "./memorySettingsPersistence.mjs";
 import { MemoryIndexProvider, selectedMemoryIndexProvider } from "./memoryIndexProvider.mjs";
 import { MemoryRerank } from "./memoryRerank.mjs";
+import { createRecallDecision } from "./nativeMemoryRecallDecision.mjs";
 import { OpenVikingClient } from "./openVikingClient.mjs";
 import { ProductDocuments, ProductJobs } from "./productStore.mjs";
 import { FeedbackEvents, deliverableSubjectId } from "./feedbackEvents.mjs";
@@ -1423,6 +1424,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // commit) and finds the other lines that say what a line the person forgot said (`nativeMemoryRejections.mjs`, `nativeMemoryForgetEverywhere.mjs`).
   const rejectionJudge = createRejectionJudge({ config, usageLedger });
   const preferenceJudge = createPreferenceJudge({ config, usageLedger });
+  const recallDecision = createRecallDecision({ config, usageLedger });
   const nativeMemory = new NativeMemoryStore({ sourceEnvelopeEnabled: config.memorySourceEnvelopeEnabled, personMergeEnabled: config.memoryPersonMergeEnabled, personAliasHintEnabled: config.memoryPersonAliasHintEnabled, profileNameDedupeEnabled: config.memoryProfileNameDedupeEnabled, preferenceReconcileEnabled: config.memoryPreferenceReconcileEnabled, preferenceJudge, standingInstructionsEnabled: config.memoryStandingInstructionsEnabled, peopleAcrossProjectsEnabled: config.memoryPeopleAcrossProjectsEnabled, forgetTargetsEnabled: config.memoryForgetTargetsEnabled, sessions: openVikingSessions, overlay: nativeMemoryOverlay, memoryContexts: nativeMemoryContexts, rejectionJudge,
     report: (line) => process.stderr.write(`${line}\n`),
     // The conversation a memory came out of is named from the run ledger, which is composed further down.
@@ -1478,13 +1480,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // A memory search (the page's box and the agent API's recall) orders its candidates with the same reranker and leaves out the
   // semantic ones the decision model finds unrelated to the question (J24, calibrated on labelled recall questions; uncalibrated,
   // disabled or unanswered, nothing is left out). `nativeMemoryRetrieval.mjs`.
+  // When J24 does not settle — Jev unreachable (TypeSafe answers HTTP 451 to the Beijing host since 2026-11-30), switched off or
+  // unsure — the same question goes to DeepSeek Flash, which matched Jev on the same labelled heads (`nativeMemoryRecallDecision.mjs`).
   nativeMemory.rerank = memoryRerank;
   nativeMemory.recallDecision = async (userId, query, memories) => {
     const decision = await judgeService.judge("J24", { query: query.slice(0, 2_000), memories: memories.map((memory) => ({ id: memory.id.slice(0, 128), text: memory.text.slice(0, 1_200) })) },
       { userId, projectId: "default", module: "memory-recall" });
     const items = decision.outcome === "settled" && Array.isArray(decision.value?.items) ? decision.value.items : null;
-    if (!items || items.length !== memories.length || items.some((item, index) => item.id !== memories[index].id.slice(0, 128))) return null;
-    return items.map((item) => item.related === true);
+    if (items && items.length === memories.length && items.every((item, index) => item.id === memories[index].id.slice(0, 128))) return items.map((item) => item.related === true);
+    return recallDecision.decide(userId, query, memories);
   };
   // Which component ranks the capsule's facts, and whether it can be reached. The facts themselves stay in the control-plane
   // database whichever provider is selected.
@@ -7149,6 +7153,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (pathname === "/api/ops/metrics" && (req.method === "GET" || req.method === "HEAD")) {
         await sendOperatorMetrics(req, res, {
           judgeService,
+          recallDecision,
           openViking: { engine: openVikingEngine, modelCaller: openVikingModelCaller, nativeMemoryWorker, knowledge: knowledgeStatus },
           config,
           store,
@@ -10543,7 +10548,7 @@ function addHistogramMetric(lines, name, help, series) {
   }
 }
 
-async function operatorMetricsText({ webVitals = null, judgeService = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
+async function operatorMetricsText({ webVitals = null, judgeService = null, recallDecision = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
   const readiness = await readinessStatus(config, store, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, memoryIndexProvider, frontier, review, geo, vcr, credits, judgeService, capsuleService, openViking, researchDb);
   const memory = process.memoryUsage();
   const cpu = process.resourceUsage();
@@ -10642,6 +10647,14 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, open
       "counter", [
         { value: rerankCounts.succeeded, labels: { outcome: "succeeded", code: "none" } },
         ...Object.entries(rerankCounts.failed).map(([code, value]) => ({ value, labels: { outcome: "failed", code } })),
+      ]);
+  }
+  if (recallDecision?.counts) {
+    addMetric(lines, "open_science_memory_recall_decisions_total",
+      "Memory searches J24 did not settle that DeepSeek Flash decided, since process start: decided named the related memories, failed decided nothing and the search left out nothing.",
+      "counter", [
+        { value: recallDecision.counts.decided, labels: { outcome: "decided" } },
+        { value: recallDecision.counts.failed, labels: { outcome: "failed" } },
       ]);
   }
   addMetric(lines, "open_science_process_uptime_seconds", "EviMed Web API process uptime.", "gauge", {
