@@ -2627,6 +2627,25 @@ export function loadConfig(overrides = {}) {
       staleMs: Number(process.env.OPEN_SCIENCE_RESEARCH_GOAL_STALE_MS ?? 48 * 60 * 60_000),
       tickMs: Number(process.env.OPEN_SCIENCE_RESEARCH_GOAL_TICK_MS ?? 30_000),
     },
+    // 「虚拟课题组」 on 主动科研 (researchTeamService.mjs): a 课题's rounds, driven by its notebook. On with PostgreSQL.
+    researchTeamEnabled: overrides.researchTeamEnabled ?? boolEnv("OPEN_SCIENCE_RESEARCH_TEAM_ENABLED", true),
+    researchTeamLimits: overrides.researchTeamLimits ?? {
+      // How long after a round ends the next goes out: long enough for the run's own completion (files, usage) to land first.
+      roundGapMs: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_ROUND_GAP_MS ?? 10_000),
+      // Rounds in a row that added nothing to the notebook before a 课题 is paused and the person told. 0 is off.
+      maxQuietRounds: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_MAX_QUIET_ROUNDS ?? 3),
+      // What one 课题 may spend since a person last took it up before it is paused. A bound on work gone wrong, not on work. 0 is off.
+      maxCny: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_MAX_CNY ?? 50),
+      // Rounds since a person last took it up before it stops to be looked at, whatever they added. 0 is off.
+      maxRounds: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_MAX_ROUNDS ?? 40),
+      // A round the platform or the provider ended is taken up again this many times, each after the wait at its place.
+      reviveAttempts: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_REVIVE_ATTEMPTS ?? 3),
+      reviveBackoffMs: [30_000, 300_000, 900_000],
+      // 持续跟踪: how often a closed 课题 with tracking on is opened again to look for new evidence. 0 is off; a recorded
+      // retraction or correction of a cited source opens it at once either way.
+      watchIntervalMs: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_WATCH_INTERVAL_MS ?? 30 * 24 * 60 * 60_000),
+      tickMs: Number(process.env.OPEN_SCIENCE_RESEARCH_TEAM_TICK_MS ?? 15_000),
+    },
     searchTopicsEnabled: overrides.searchTopicsEnabled ?? boolEnv("OPEN_SCIENCE_SEARCH_TOPICS_ENABLED", false),
     // The kernel's ask-user tool, for every runtime of the deployment. On unless the deployment says otherwise
     // (2026-10-12): a person is in the conversation, and 「分析一下我的数据」 with nothing uploaded should be asked about,

@@ -1,0 +1,431 @@
+/**
+ * 「虚拟课题组」: a long piece of research done by a team the person leads, kept in one notebook.
+ *
+ * The unit of the research is a finding, not a conversation or a paper: a statement bound to the run that computed it (the
+ * data version, the code and the output), checked by a program and re-run in a fresh directory. A report, an evidence card or
+ * a manuscript is a layout of findings. The notebook is where the team writes all of it, one line of JSON per entry, in the
+ * project's workspace (`research/<id>/notebook.jsonl`), and nowhere else: any round can start from it, a release that kills a
+ * round loses nothing but the round, and the page reads the same file the model wrote.
+ *
+ * The members are named by what they hold, not by a persona. 复核 is a program (`notebook.py rerun`, the number trace below);
+ * 审稿 is a session that sees only the notebook and the deliverable; 统计's numbers come only from recorded runs; the person
+ * is the one who leads. Who wrote an entry is a closed field (`by`), so the page can say what each member did without
+ * reading any prose.
+ *
+ * Hidden knowledge:
+ *
+ * - **Facts are recorded by the tool, labels are computed here.** `notebook.py` hashes files, executes scripts, looks a
+ *   finding's number up at its key in its run's results and records what it found. Whether that is ✓ or ⚠, whether a
+ *   finding is reproduced, exploratory or contradicted, and what stage the work is at, is decided only by `notebookView`,
+ *   which both the control plane and the page call. A label never withholds anything (principles 4 and 13).
+ * - **A plan written after the analysis is still a plan, and says so.** A run that predates the first plan is exploratory;
+ *   a finding that rests on one carries that label. Nothing refuses the run.
+ * - **Disagreeing with a published number is a result, not an error.** `agrees: false` on a number with a published value
+ *   is the verification finding itself.
+ * - **The stage is derived, never declared.** It follows the data dependency of the work (no plan → no confirmatory
+ *   analysis; no run → nothing to check; no deliverable → nothing to review) and is a label on progress, not a phase the
+ *   model is told to enter (principle 12).
+ * - **Done is the notebook's `close`, which the tool accepts only after a finding, a deliverable and a review of it.**
+ *
+ * Pure, browser-safe, no I/O.
+ * @module @evimed/domain/researchTeam
+ */
+
+import { numericTraceFindings, outputNumbers } from './numericTraceability.mjs'
+
+export const RESEARCH_TEAM_DOCUMENT_KIND = 'research-team'
+export const RESEARCH_NOTEBOOK_VERSION = 1
+/** Where a 课题's files live in the project's workspace. */
+export const RESEARCH_TEAM_ROOT = 'research'
+export const RESEARCH_NOTEBOOK_FILE = 'notebook.jsonl'
+/** A 课题's id, as the control plane mints it. */
+export const RESEARCH_TEAM_ID_PATTERN = /^rt-[a-z0-9]{8,24}$/
+
+/** @param {string} id */
+export function researchTeamDir(id) {
+  return `${RESEARCH_TEAM_ROOT}/${id}`
+}
+
+/** @param {string} id */
+export function researchNotebookPath(id) {
+  return `${researchTeamDir(id)}/${RESEARCH_NOTEBOOK_FILE}`
+}
+
+/**
+ * The kinds of research a team takes on, by what the experiment is. `purpose` and `inputs` are task guidance the start
+ * dialog shows (the 2026-10-20 ruling admits a short purpose, inputs and outputs); `example` fills its box.
+ */
+export const RESEARCH_TEAM_KINDS = Object.freeze([
+  Object.freeze({
+    id: 'verification', label: '核验已发表的结果',
+    purpose: '重新取数、重新计算一篇已发表的研究，看结论现在还成不成立；加入之后发表的新研究，去掉撤稿的。',
+    inputs: '论文、DOI 或 PMID', outputs: '核验报告，以及更新后的结果',
+    example: '核验 EMPA-REG OUTCOME 之后关于 SGLT2 抑制剂降低心衰住院风险的 Meta 分析，现在加入新试验后结论是否仍然成立',
+  }),
+  Object.freeze({
+    id: 'own-data', label: '用我的数据做研究',
+    purpose: '从你接入的病例、处方或登记数据出发，先写定方案和判定标准，再分析。',
+    inputs: '数据文件或数据库表', outputs: '研究报告、可复现代码和计算结果',
+    example: '用接入的住院病例数据，比较两种抗凝方案出院后 90 天的出血风险',
+  }),
+  Object.freeze({
+    id: 'triangulation', label: '多证据互证',
+    purpose: '同一个问题分别用遗传、药物警戒、临床试验和表达数据去检验，看是否指向同一个结论。',
+    inputs: '一个具体的因果问题', outputs: '各条证据的结果和综合判断',
+    example: '用孟德尔随机化、FAERS 不良事件和已发表试验，分别检验 GLP-1 受体激动剂与胰腺炎风险的关系',
+  }),
+  Object.freeze({
+    id: 'simulation', label: '模拟与方法',
+    purpose: '用模拟比较方法、估算样本量或搜索试验设计，结果全部标明是模拟。',
+    inputs: '要比较的方法或设计条件', outputs: '模拟研究报告和代码',
+    example: '模拟比较三种处理缺失数据的方法在小样本队列中的偏倚和覆盖率',
+  }),
+  Object.freeze({
+    id: 'open', label: '其他课题',
+    purpose: '数据公开、实验能在电脑上完成的其他研究问题。',
+    inputs: '研究问题和可用的资料', outputs: '研究报告和可复现的分析',
+    example: '',
+  }),
+])
+export const RESEARCH_TEAM_KIND_IDS = Object.freeze(RESEARCH_TEAM_KINDS.map((kind) => kind.id))
+
+/** The members, by what each holds. `holds` is what the page says of them. */
+export const RESEARCH_TEAM_MEMBERS = Object.freeze([
+  Object.freeze({ id: 'pi', label: '课题负责人', holds: '你：定题、取舍、拍板' }),
+  Object.freeze({ id: 'secretary', label: '课题秘书', holds: '排计划、分工、记录进度' }),
+  Object.freeze({ id: 'intel', label: '情报', holds: '检索文献、试验登记和新发表的证据' }),
+  Object.freeze({ id: 'methods', label: '方法学', holds: '在分析之前写定方案和“什么结果说明错了”' }),
+  Object.freeze({ id: 'data', label: '数据', holds: '登记每份数据的版本、来源和字段' }),
+  Object.freeze({ id: 'stats', label: '统计', holds: '写代码、跑分析，数字只从运行结果来' }),
+  Object.freeze({ id: 'verify', label: '复核', holds: '由程序独立重跑，逐个核对数字' }),
+  Object.freeze({ id: 'writer', label: '写作', holds: '从记录生成报告，数字由程序填入' }),
+  Object.freeze({ id: 'reviewer', label: '审稿', holds: '不看过程，只看记录和成品，独立提意见' }),
+])
+export const RESEARCH_TEAM_MEMBER_IDS = Object.freeze(RESEARCH_TEAM_MEMBERS.map((member) => member.id))
+const MEMBER_SET = new Set(RESEARCH_TEAM_MEMBER_IDS)
+
+/** What a notebook line may be. */
+export const NOTEBOOK_ENTRY_KINDS = Object.freeze(['question', 'plan', 'data', 'run', 'finding', 'check', 'deliverable', 'review', 'decision', 'note', 'close'])
+const ENTRY_KIND_SET = new Set(NOTEBOOK_ENTRY_KINDS)
+/** Who writes each kind when the entry does not say (`by`). */
+const DEFAULT_AUTHOR = Object.freeze({
+  question: 'pi', plan: 'methods', data: 'data', run: 'stats', finding: 'stats', check: 'verify', deliverable: 'writer',
+  review: 'reviewer', decision: 'secretary', note: 'secretary', close: 'secretary',
+})
+
+/** What kind of evidence a finding is. Beyond 「原文里有这句话」: computed, re-run, simulated, predicted, and nothing found. */
+export const FINDING_KINDS = Object.freeze([
+  Object.freeze({ id: 'computed', label: '计算得出' }),
+  Object.freeze({ id: 'reproduced', label: '复现已发表结果' }),
+  Object.freeze({ id: 'simulated', label: '模拟' }),
+  Object.freeze({ id: 'prediction', label: '事先登记的预测' }),
+  Object.freeze({ id: 'null', label: '阴性结果' }),
+  Object.freeze({ id: 'literature', label: '文献结论' }),
+])
+export const FINDING_KIND_IDS = Object.freeze(FINDING_KINDS.map((kind) => kind.id))
+
+/** What a pre-stated falsification came to. */
+export const FALSIFICATION_OUTCOMES = Object.freeze({ supported: '未被推翻', refuted: '被推翻', inconclusive: '无法判定' })
+/** What re-running a recorded analysis in a fresh directory came to. */
+export const RERUN_OUTCOMES = Object.freeze({ identical: '重跑结果完全一致', within_tolerance: '重跑结果在容差内一致', differs: '重跑结果不一致', failed: '重跑失败' })
+
+/** The work in the order its data dependency gives it. `next` is what the model is told is left; `label` is the page's. */
+export const RESEARCH_STAGES = Object.freeze([
+  Object.freeze({ id: 'plan', label: '写方案', next: 'Write the plan with notebook.py plan before touching the outcome data: question, hypotheses, target quantity, design, data, methods, what result would show it wrong, and the success criterion.' }),
+  Object.freeze({ id: 'data', label: '准备数据', next: 'Get the data the plan names and register every file with notebook.py data.' }),
+  Object.freeze({ id: 'analysis', label: '分析', next: 'Run the planned analyses with notebook.py run (or research_calculate for an engine method) and record each finding with notebook.py finding, its numbers bound to a run.' }),
+  Object.freeze({ id: 'verify', label: '复核', next: 'Re-run every analysis a finding rests on with notebook.py rerun, and settle each finding\'s falsification outcome.' }),
+  Object.freeze({ id: 'write', label: '撰写', next: 'Write the report as a template with {{n:alias.key|format}} references, render it with research_calculate action=render from the runs\' results, and record it with notebook.py deliver.' }),
+  Object.freeze({ id: 'review', label: '审稿', next: 'Hand the notebook and the deliverable to a reviewer sub-agent that sees nothing else, record its review with notebook.py review, answer what it found, then notebook.py close.' }),
+  Object.freeze({ id: 'update', label: '更新证据', next: 'Check whether the evidence changed since the research was closed: studies published after the last search, retractions or corrections of cited sources. Recompute what changed as new runs, record the findings again, render and review the report again and close; if nothing changed, record a note of what was checked and close.' }),
+  Object.freeze({ id: 'done', label: '完成', next: 'The research is closed. Answer the person if they wrote.' }),
+])
+/** @type {Map<string, number>} */
+const STAGE_INDEX = new Map(RESEARCH_STAGES.map((stage, index) => [stage.id, index]))
+
+/** The 课题's own states, as the control plane keeps them. */
+export const RESEARCH_TEAM_STATES = Object.freeze({
+  active: '进行中', paused: '已暂停', stopped: '已停止', finished: '已完成', interrupted: '已中断', waiting: '等你决定',
+})
+
+const LIMITS = Object.freeze({ entries: 2000, text: 4000, numbers: 40, list: 40 })
+
+/** @param {unknown} value @returns {value is Record<string, any>} */
+const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+/** @param {unknown} value @param {number} [max] */
+const text = (value, max = LIMITS.text) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
+/** @param {unknown} value @param {number} [max] */
+const texts = (value, max = LIMITS.list) => (Array.isArray(value) ? value.map((item) => text(item, 600)).filter(Boolean).slice(0, max) : typeof value === 'string' && value.trim() ? [text(value, 600)] : [])
+/** @param {unknown} value */
+const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
+/** @param {unknown} value */
+const iso = (value) => (typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null)
+/** @param {unknown} value */
+const hash = (value) => (typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) ? value : null)
+/** @param {unknown} value */
+const relativePath = (value) => {
+  const raw = text(value, 512)
+  if (!raw || raw.startsWith('/') || raw.includes('\\') || raw.split('/').some((part) => part === '' || part === '.' || part === '..')) return null
+  return raw
+}
+
+/**
+ * One notebook line as the rest of this module reads it, or null for a line that is not an entry. Every field is
+ * re-read from the raw value; nothing the line carries beyond its kind's fields reaches a reader.
+ * @param {unknown} raw
+ */
+export function normalizeEntry(raw) {
+  if (!isRecord(raw) || raw.v !== RESEARCH_NOTEBOOK_VERSION || !ENTRY_KIND_SET.has(raw.kind)) return null
+  const id = text(raw.id, 40)
+  const at = iso(raw.at)
+  if (!id || !at) return null
+  const kind = /** @type {string} */ (raw.kind)
+  const by = MEMBER_SET.has(raw.by) ? raw.by : DEFAULT_AUTHOR[/** @type {keyof typeof DEFAULT_AUTHOR} */ (kind)]
+  const base = { id, at, kind, by }
+  switch (kind) {
+    case 'question': return { ...base, text: text(raw.text), type: RESEARCH_TEAM_KIND_IDS.includes(raw.type) ? raw.type : 'open' }
+    case 'plan': return {
+      ...base, question: text(raw.question), hypotheses: texts(raw.hypotheses), target: text(raw.target, 1200), design: text(raw.design, 1200),
+      data: texts(raw.data), methods: texts(raw.methods), falsification: texts(raw.falsification), successCriterion: text(raw.successCriterion, 1200),
+      published: Array.isArray(raw.published) ? raw.published.filter(isRecord).slice(0, LIMITS.numbers).map((item) => ({ label: text(item.label, 200), value: finite(item.value), source: text(item.source, 300) })).filter((item) => item.label && item.value !== null) : [],
+      amends: text(raw.amends, 40) || null, reason: text(raw.reason, 1200) || null, sha256: hash(raw.sha256),
+    }
+    case 'data': return {
+      ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), bytes: finite(raw.bytes), rows: finite(raw.rows), columns: texts(raw.columns, 200),
+      source: text(raw.source, 600), note: text(raw.note, 1200),
+    }
+    case 'run': return {
+      ...base, runId: text(raw.runId, 40), interpreter: text(raw.interpreter, 20) || null, engine: text(raw.engine, 60) || null, jobId: text(raw.jobId, 160) || null,
+      script: relativePath(raw.script), scriptSha256: hash(raw.scriptSha256),
+      inputs: Array.isArray(raw.inputs) ? raw.inputs.filter(isRecord).slice(0, LIMITS.list).map((item) => ({ path: relativePath(item.path), sha256: hash(item.sha256) })).filter((item) => item.path) : [],
+      results: isRecord(raw.results) ? { path: relativePath(raw.results.path), sha256: hash(raw.results.sha256) } : null,
+      receipt: relativePath(raw.receipt), exitCode: finite(raw.exitCode), durationMs: finite(raw.durationMs), exploratory: raw.exploratory === true,
+      purpose: text(raw.purpose, 600), values: finite(raw.values), args: texts(raw.args).map((item) => item.slice(0, 400)),
+    }
+    case 'finding': return {
+      ...base, findingId: text(raw.findingId, 40), statement: text(raw.statement, 2000), findingKind: FINDING_KIND_IDS.includes(raw.findingKind) ? raw.findingKind : 'computed',
+      numbers: Array.isArray(raw.numbers) ? raw.numbers.filter(isRecord).slice(0, LIMITS.numbers).map((item) => ({
+        label: text(item.label, 200), value: finite(item.value), run: text(item.run, 40) || null, key: text(item.key, 300) || null,
+        found: finite(item.found), matches: typeof item.matches === 'boolean' ? item.matches : null,
+        published: finite(item.published), agrees: typeof item.agrees === 'boolean' ? item.agrees : null, source: text(item.source, 300),
+      })).filter((item) => item.label) : [],
+      runs: texts(raw.runs, LIMITS.list).map((item) => item.slice(0, 40)),
+      sources: Array.isArray(raw.sources) ? raw.sources.filter(isRecord).slice(0, LIMITS.list).map((item) => ({ id: text(item.id, 200), title: text(item.title, 400) })).filter((item) => item.id) : [],
+      falsification: isRecord(raw.falsification) ? { criterion: text(raw.falsification.criterion, 1200), outcome: Object.hasOwn(FALSIFICATION_OUTCOMES, raw.falsification.outcome) ? raw.falsification.outcome : 'inconclusive' } : null,
+      supersedes: text(raw.supersedes, 40) || null,
+    }
+    case 'check': return {
+      ...base, check: raw.check === 'rerun' ? 'rerun' : text(raw.check, 40), run: text(raw.run, 40) || null,
+      outcome: Object.hasOwn(RERUN_OUTCOMES, raw.outcome) ? raw.outcome : 'failed', compared: finite(raw.compared),
+      differences: Array.isArray(raw.differences) ? raw.differences.filter(isRecord).slice(0, 20).map((item) => ({ key: text(item.key, 300), original: finite(item.original), rerun: finite(item.rerun) })) : [],
+      inputsChanged: raw.inputsChanged === true, results: isRecord(raw.results) ? { path: relativePath(raw.results.path), sha256: hash(raw.results.sha256) } : null,
+    }
+    case 'deliverable': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), title: text(raw.title, 300), template: relativePath(raw.template), versionId: text(raw.versionId, 80) || null }
+    case 'review': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), of: text(raw.of, 40) || null, issues: finite(raw.issues), summary: text(raw.summary, 2000) }
+    case 'decision': case 'note': return { ...base, text: text(raw.text) }
+    case 'close': return { ...base, summary: text(raw.summary, 2000) }
+    default: return null
+  }
+}
+
+/**
+ * The notebook's text as entries, oldest first, and how many lines were not entries (a reader says so rather than
+ * hiding a half-written line).
+ * @param {string} source
+ */
+export function parseNotebook(source) {
+  const entries = []
+  let skipped = 0
+  for (const line of String(source ?? '').split('\n')) {
+    if (!line.trim()) continue
+    if (entries.length >= LIMITS.entries) { skipped += 1; continue }
+    let value
+    try { value = JSON.parse(line) } catch { skipped += 1; continue }
+    const entry = normalizeEntry(value)
+    if (entry) entries.push(entry)
+    else skipped += 1
+  }
+  return { entries, skipped }
+}
+
+/** @param {any} number */
+function numberLabel(number) {
+  if (number.matches === true) return { state: 'bound', label: '对得上运行结果' }
+  if (number.matches === false) return { state: 'mismatch', label: '与运行结果不一致' }
+  return { state: 'unbound', label: '没有对应的运行结果' }
+}
+
+/**
+ * Everything the notebook says, with every label decided. `reopenedAt` is when the platform or the person opened a closed
+ * research again (an update for new evidence, a note from the person): only a close after it closes the work again.
+ * @param {readonly any[]} entries normalized, oldest first
+ * @param {{ reopenedAt?: string | null }} [options]
+ */
+export function notebookView(entries, { reopenedAt = null } = {}) {
+  const list = Array.isArray(entries) ? entries : []
+  const question = list.find((entry) => entry.kind === 'question') ?? null
+  const plans = list.filter((entry) => entry.kind === 'plan')
+  const firstPlanAt = plans[0]?.at ?? null
+  const data = list.filter((entry) => entry.kind === 'data')
+  const runs = list.filter((entry) => entry.kind === 'run')
+  const checks = list.filter((entry) => entry.kind === 'check')
+  // A deliverable recorded again as it is revised is one deliverable: its latest entry, with how many versions it went through.
+  /** @type {Map<string, any>} */
+  const deliverableByPath = new Map()
+  for (const entry of list) {
+    if (entry.kind !== 'deliverable') continue
+    const key = entry.path ?? entry.id
+    deliverableByPath.set(key, { ...entry, versions: Number(deliverableByPath.get(key)?.versions ?? 0) + 1 })
+  }
+  const deliverables = [...deliverableByPath.values()].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  const reviews = list.filter((entry) => entry.kind === 'review')
+  const close = [...list].reverse().find((entry) => entry.kind === 'close') ?? null
+  /** @type {Map<string, any>} */
+  const runById = new Map()
+  for (const run of runs) if (run.runId) runById.set(run.runId, run)
+  /** The latest re-run of each run. */
+  /** @type {Map<string, any>} */
+  const rerunOf = new Map()
+  for (const check of checks) if (check.check === 'rerun' && check.run) rerunOf.set(check.run, check)
+
+  const runViews = runs.map((run) => {
+    const rerun = rerunOf.get(run.runId) ?? null
+    // Before the first plan, or with no plan at all: what an analysis is when nothing said in advance what it was for.
+    const exploratory = run.exploratory === true || !firstPlanAt || Date.parse(run.at) < Date.parse(firstPlanAt)
+    return { ...run, exploratory, rerun: rerun ? { outcome: rerun.outcome, label: RERUN_OUTCOMES[/** @type {keyof typeof RERUN_OUTCOMES} */ (rerun.outcome)], at: rerun.at, differences: rerun.differences, inputsChanged: rerun.inputsChanged } : null }
+  })
+  const runView = new Map(runViews.map((run) => [run.runId, run]))
+
+  // A finding recorded again under its id replaces the earlier one; `supersedes` names an earlier id it replaces.
+  /** @type {Map<string, any>} */
+  const latestFinding = new Map()
+  const superseded = new Set()
+  for (const entry of list) {
+    if (entry.kind !== 'finding') continue
+    const key = entry.findingId || entry.id
+    latestFinding.set(key, entry)
+    if (entry.supersedes) superseded.add(entry.supersedes)
+  }
+  const findings = [...latestFinding.entries()].filter(([key]) => !superseded.has(key)).map(([key, finding]) => {
+    const numbers = finding.numbers.map((/** @type {any} */ number) => ({ ...number, ...numberLabel(number),
+      ...(number.published !== null ? { publishedLabel: number.agrees === true ? '与发表值一致' : number.agrees === false ? '与发表值不同' : '未与发表值比较' } : {}) }))
+    const used = [...new Set([...finding.runs, ...numbers.map((/** @type {any} */ number) => number.run).filter(Boolean)])]
+    const usedRuns = used.map((id) => runView.get(id)).filter(Boolean)
+    const missingRuns = used.filter((id) => !runById.has(id))
+    const reruns = usedRuns.map((run) => run.rerun?.outcome ?? null)
+    const reproduced = usedRuns.length > 0 && reruns.every((outcome) => outcome === 'identical' || outcome === 'within_tolerance')
+    const rerunFailed = reruns.some((outcome) => outcome === 'differs' || outcome === 'failed')
+    const computedKind = finding.findingKind !== 'literature' && finding.findingKind !== 'null'
+    /** @type {{ id: string, tone: 'ok' | 'warn' | 'info', label: string }[]} */
+    const labels = []
+    if (numbers.length) {
+      const bound = numbers.filter((/** @type {any} */ number) => number.state === 'bound').length
+      labels.push(bound === numbers.length ? { id: 'numbers', tone: 'ok', label: `${numbers.length} 个数字对得上运行结果` } : { id: 'numbers', tone: 'warn', label: `${numbers.length - bound} 个数字没对上运行结果` })
+    } else if (computedKind) {
+      labels.push({ id: 'numbers', tone: 'warn', label: '没有绑定到运行结果的数字' })
+    }
+    if (usedRuns.length) {
+      labels.push(reproduced ? { id: 'rerun', tone: 'ok', label: '独立重跑一致' } : rerunFailed ? { id: 'rerun', tone: 'warn', label: '独立重跑不一致' } : { id: 'rerun', tone: 'info', label: '待独立重跑' })
+    }
+    if (missingRuns.length) labels.push({ id: 'missing-run', tone: 'warn', label: `引用了记录里没有的运行 ${missingRuns.join('、')}` })
+    if (usedRuns.some((run) => run.exploratory)) labels.push({ id: 'exploratory', tone: 'info', label: '方案写定之前的探索' })
+    if (finding.findingKind === 'simulated') labels.push({ id: 'simulated', tone: 'info', label: '模拟结果，不是真实数据' })
+    const published = numbers.filter((/** @type {any} */ number) => number.published !== null)
+    if (published.length) {
+      const agreeing = published.filter((/** @type {any} */ number) => number.agrees === true).length
+      labels.push(agreeing === published.length ? { id: 'published', tone: 'ok', label: '与发表值一致' } : { id: 'published', tone: 'info', label: `${published.length - agreeing} 个数与发表值不同` })
+    }
+    if (finding.falsification) {
+      const outcome = finding.falsification.outcome
+      // A hypothesis the data refuted is a result like any other, never a defect of the finding: it carries no warning.
+      labels.push({ id: 'falsification', tone: outcome === 'supported' ? 'ok' : 'info', label: `证伪检验：${FALSIFICATION_OUTCOMES[/** @type {keyof typeof FALSIFICATION_OUTCOMES} */ (outcome)]}` })
+    }
+    return {
+      id: key, entryId: finding.id, at: finding.at, by: finding.by, statement: finding.statement, kind: finding.findingKind,
+      kindLabel: FINDING_KINDS.find((item) => item.id === finding.findingKind)?.label ?? '计算得出',
+      numbers, runs: used, sources: finding.sources, falsification: finding.falsification, labels,
+      verified: labels.every((label) => label.tone !== 'warn') && (!usedRuns.length || reproduced),
+    }
+  })
+
+  const latestDeliverable = [...deliverables].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1) ?? null
+  const reviewed = latestDeliverable ? reviews.some((review) => Date.parse(review.at) >= Date.parse(latestDeliverable.at)) : false
+  const reopened = reopenedAt && Number.isFinite(Date.parse(reopenedAt)) ? Date.parse(reopenedAt) : null
+  const closedBefore = Boolean(close) && reopened !== null && Date.parse(close?.at ?? '') < reopened
+  const complete = Boolean(close) && !closedBefore && findings.length > 0 && Boolean(latestDeliverable) && reviewed
+    && Date.parse(close?.at ?? '') >= Date.parse(latestDeliverable?.at ?? '')
+  const pendingRerun = findings.some((finding) => finding.runs.some((id) => !runView.get(id)?.rerun))
+  /** @type {string} */
+  const stage = complete ? 'done'
+    : closedBefore && !pendingRerun ? 'update'
+    : plans.length === 0 ? 'plan'
+      : runs.length === 0 && data.length === 0 && findings.length === 0 ? 'data'
+        : findings.length === 0 ? 'analysis'
+          : pendingRerun || findings.some((finding) => finding.falsification === null && finding.kind !== 'literature') ? 'verify'
+            : !latestDeliverable ? 'write'
+              : 'review'
+  const members = RESEARCH_TEAM_MEMBERS.map((member) => {
+    const own = list.filter((entry) => entry.by === member.id)
+    const last = own.at(-1) ?? null
+    return { id: member.id, label: member.label, holds: member.holds, entries: own.length, lastAt: last?.at ?? null, last: last ? entrySummary(last) : null }
+  })
+  const plan = plans.at(-1) ?? null
+  return {
+    question: question ? { text: question.text, type: question.type, at: question.at } : null,
+    plan: plan ? { ...plan, registeredAt: firstPlanAt, amendments: plans.slice(1).map((item) => ({ id: item.id, at: item.at, amends: item.amends, reason: item.reason })) } : null,
+    data, runs: runViews, findings, checks, deliverables, reviews,
+    decisions: list.filter((entry) => entry.kind === 'decision' || entry.kind === 'note'),
+    close: close ? { at: close.at, summary: close.summary } : null,
+    stage, stageLabel: RESEARCH_STAGES[STAGE_INDEX.get(stage) ?? 0].label, complete, members,
+    counts: { entries: list.length, findings: findings.length, verified: findings.filter((finding) => finding.verified).length, runs: runs.length, data: data.length, deliverables: deliverables.length, reviews: reviews.length },
+  }
+}
+
+/**
+ * One entry as a line on the page: closed words for the kind, the entry's own short field after them.
+ * @param {any} entry
+ */
+export function entrySummary(entry) {
+  const clip = (/** @type {string} */ value, max = 80) => (value.length > max ? `${value.slice(0, max - 1)}…` : value)
+  switch (entry?.kind) {
+    case 'question': return `提出课题：${clip(entry.text)}`
+    case 'plan': return entry.amends ? `修订方案：${clip(entry.reason ?? '')}` : '写定研究方案'
+    case 'data': return `登记数据：${entry.path ?? ''}`
+    case 'run': return `完成分析 ${entry.runId}${entry.purpose ? `：${clip(entry.purpose, 60)}` : ''}`
+    case 'finding': return `记录发现：${clip(entry.statement)}`
+    case 'check': return `重跑 ${entry.run ?? ''}：${RERUN_OUTCOMES[/** @type {keyof typeof RERUN_OUTCOMES} */ (entry.outcome)] ?? ''}`
+    case 'deliverable': return `生成成果：${entry.title || entry.path || ''}`
+    case 'review': return `完成审稿${entry.issues !== null ? `，提出 ${entry.issues} 条意见` : ''}`
+    case 'decision': return `决定：${clip(entry.text)}`
+    case 'note': return clip(entry.text)
+    case 'close': return '课题完成'
+    default: return ''
+  }
+}
+
+/**
+ * What the next round is told is left: the stage's instruction, in the model's language. A finished notebook has none.
+ * @param {ReturnType<typeof notebookView>} view
+ */
+export function nextStep(view) {
+  return RESEARCH_STAGES[STAGE_INDEX.get(view.stage) ?? 0].next
+}
+
+/**
+ * The numbers a deliverable states, traced to what the 课题's runs output. The caller (the control plane) reads the report
+ * and the runs' results files; the rule is the platform's one numeric trace (`numericTraceability.mjs`): a result number
+ * in a sentence that cites the literature is the literature's and is not counted.
+ * @param {{ reportText: string, outputFiles: readonly { path: string, text: string }[] }} input
+ */
+export function deliverableNumbers({ reportText, outputFiles }) {
+  // A number written with digit-group separators (357,347 · 357 347 · 357 347) is one number, not two: a format, read as such.
+  const normalized = String(reportText ?? '').replace(/\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
+  const { findings, metrics } = numericTraceFindings({ reportText: normalized, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
+  const untraced = metrics.mismatched + metrics.unsupported
+  return {
+    stated: metrics.stated, verified: metrics.verified, untraced,
+    lines: findings.slice(0, 20).map((finding) => ({ line: finding.line, numbers: finding.numbers, verdict: finding.verdict })),
+    label: metrics.stated === 0 ? '没有需要核对的结果数字' : untraced === 0 ? `${metrics.stated} 个结果数字都对得上运行结果` : `${untraced} 个结果数字对不上运行结果`,
+    tone: metrics.stated > 0 && untraced === 0 ? 'ok' : untraced > 0 ? 'warn' : 'info',
+  }
+}

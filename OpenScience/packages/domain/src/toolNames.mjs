@@ -270,6 +270,9 @@ export const ROOT_VISIBLE_MCP_BASE_NAMES = Object.freeze([
   'open_access_full_text',
   'guideline_search',
   'clinical_trial_search',
+  // A registry record read whole, with its registered and reported endpoints: what a verification of a publication
+  // against its registration reads (research team, 2026-11-30; model-chosen, never forced).
+  'clinical_trial_snapshot',
   'biomedical_source_search',
   'drug_label_search',
   'pharmacy_reference_search',

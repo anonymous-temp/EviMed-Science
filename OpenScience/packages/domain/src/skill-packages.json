@@ -1531,6 +1531,16 @@
     },
     {
       "schemaVersion": 1,
+      "id": "core/research-team",
+      "name": "research-team",
+      "origin": "core",
+      "source": {"kind":"release"},
+      "digest": "sha256:1ed6e9e6269607a110072e5a618474095b5987d3de37ade05d1c9720cca7891b",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [{"path":"notebook.py","sha256":"76bfaad0dfafa88e6955e3e8bfad517ae0d3cc053f4a60111b1abab8d747c90a"}]
+    },
+    {
+      "schemaVersion": 1,
       "id": "core/stats-integrity",
       "name": "stats-integrity",
       "origin": "core",

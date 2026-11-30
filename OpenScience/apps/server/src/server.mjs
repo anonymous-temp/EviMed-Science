@@ -355,10 +355,11 @@ import { OpenListSourceConnector } from "./openListSourceConnector.mjs";
 import { runUsageKeys } from "./runUsage.mjs";
 import { researchDbCredentialsFromConfig } from "./researchDbCredentials.mjs";
 import { createResearchDbPublisher } from "./researchDbPublish.mjs";
-import { RESEARCH_GOAL_ROUTE, researchGoalBlock, researchGoalPrompt } from "./researchGoal.mjs";
 import { ResearchGoals } from "./researchGoalService.mjs";
-import { createResearchGoalRoutes } from "./researchGoalRoutes.mjs";
 import { researchGoalMetricFamilies } from "./researchGoalMetrics.mjs";
+import { researchTeamMetricFamilies } from "./researchTeamMetrics.mjs";
+import { ResearchTeams } from "./researchTeamService.mjs";
+import { createResearchTeamRoutes } from "./researchTeamRoutes.mjs";
 import { ScheduleWakes } from "./scheduleWake.mjs";
 import { scheduleWakeMetricFamilies } from "./scheduleWakeMetrics.mjs";
 import { researchDbMetricFamilies } from "./researchDbMetrics.mjs";
@@ -4359,6 +4360,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let scheduleWakes = null;
   /** 主动科研's long research goals (`researchGoalService.mjs`); composed further down, once what it acts through exists. @type {ResearchGoals | null} */
   let researchGoals = null;
+  /** 「虚拟课题组」 (`researchTeamService.mjs`); composed with the goals, below. @type {ResearchTeams | null} */
+  let researchTeams = null;
   agentRuns = new AgentRunStore(researchSessions, {
     ledgerRotationEnabled: config.agentRunLedgerRotationEnabled,
     onLedgerRotation: (project, segments) => securityAudit(config, "run_ledger.rotate", "completed", {
@@ -4667,6 +4670,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // an evaluation harness says so at dispatch (`automated`).
       // A goal's round: a person's stop, and the guard over rounds without progress and over the goal's spend. Never throws.
       await researchGoals?.observeRound(project, run);
+      // A 课题's round: its notebook decides the next one. Never throws.
+      await researchTeams?.observeRound(project, run);
       if (notificationService && runFinishedReachesInbox(run, {
         internalProject: internalFor(project.userId, project.id),
         automated: automatedRun(run),
@@ -7104,7 +7109,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await personalLibraryRoutes(req, res)) return;
       if (await library.routes(req, res)) return;
       if (await researchDbRoutes(req, res)) return;
-      if (await researchGoalRoutes(req, res)) return;
+      if (await researchTeamRoutes(req, res)) return;
       if (await evidenceUpkeepRoutes(req, res)) return;
       if (await evidenceZoneRoutes(req, res)) return;
       if (await evidencePublishRoutes(req, res)) return;
@@ -7881,7 +7886,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // A question, dispatched as a run.
       //
       //   POST /api/agent-runs/dispatch
-      //     { sessionId, dispatchId?, text, automated?: boolean, line?: "answer" | "<capability id>", timeBudgetMinutes?: integer, researchGoal?: boolean }
+      //     { sessionId, dispatchId?, text, automated?: boolean, line?: "answer" | "<capability id>", timeBudgetMinutes?: integer }
       //   202 { data: run }   run.estimatedMinutes says how long it usually takes (C3); where it went is the ledger's machine reason
       //   400 invalid_agent_run — an unknown field; a `line` that is neither `answer` nor a public
       //       capability id; a `line` on a conversation already bound to a capability; a `timeBudgetMinutes`
@@ -7895,12 +7900,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // classifier: `answer` pins the answer line (「改为普通问答」), an id pins
       // that capability; the run records `choice:<line>`.
       //
-      // `researchGoal` is 主动科研's 「发起研究」: the text is the person's goal, the answer line takes it, the kernel gets the skill's own gesture and the run's
-      // context asks for a sustained LoopX goal (`researchGoal.mjs`); the run is listed by their own sentence. Recorded as `research-goal`.
+      // (主动科研's research is a research team since 2026-11-30, started through /api/research-teams: no field of this route starts it.)
       if (pathname === "/api/agent-runs/dispatch" && req.method === "POST") {
         const ctx = await context(req, res);
         const body = assertObject(await readJson(req, config.maxJsonBytes), "agent run dispatch");
-        const unknown = Object.keys(body).filter((field) => !["sessionId", "dispatchId", "text", "automated", "line", "timeBudgetMinutes", "researchGoal"].includes(field));
+        const unknown = Object.keys(body).filter((field) => !["sessionId", "dispatchId", "text", "automated", "line", "timeBudgetMinutes"].includes(field));
         if (unknown.length > 0) {
           throw new HttpError(400, "invalid_agent_run", `Unknown agent run field(s): ${unknown.sort().join(", ")}.`);
         }
@@ -7910,12 +7914,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         if (body.automated != null && typeof body.automated !== "boolean") {
           throw new HttpError(400, "invalid_agent_run", "automated must be a boolean.");
         }
-        if (body.researchGoal != null && typeof body.researchGoal !== "boolean") {
-          throw new HttpError(400, "invalid_agent_run", "researchGoal must be a boolean.");
-        }
-        const researchGoal = body.researchGoal === true;
-        if (researchGoal && body.line != null) throw new HttpError(400, "invalid_agent_run", "A research goal takes no line.");
-        if (researchGoal && config.loopxEnabled === false) throw new HttpError(409, "research_goal_unavailable", "Long research is not available on this deployment.");
         // Context for the run's clock, never a limit: refused for this request when it is not minutes in range.
         if (body.timeBudgetMinutes != null && !runTimeBudgetMinutes(body.timeBudgetMinutes)) {
           throw new HttpError(400, "invalid_agent_run", `timeBudgetMinutes must be a whole number of minutes from ${RUN_TIME_BUDGET_MINUTES.min} to ${RUN_TIME_BUDGET_MINUTES.max}.`);
@@ -7951,7 +7949,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         // public capability. A choice is an instruction, not a hint: it
         // replaces the router and the classifier outright, and is recorded as
         // `choice:<line>` so the ledger and the reader both see it was chosen.
-        const chosenLine = chosenDispatchLine(researchGoal ? "answer" : body.line, boundSession, routableAgents);
+        const chosenLine = chosenDispatchLine(body.line, boundSession, routableAgents);
         // Routing is a judgement about what deliverable the request commissions,
         // and a word list cannot make it. Deciding by regex first sent six real
         // requests for a clinical evidence review to other pipelines because
@@ -7991,9 +7989,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
               // So when the classifier never got to decide, the ledger says so:
               // a batch cannot be read afterwards if a timed-out routing and a
               // genuinely open-domain question leave the same record.
-              reason: researchGoal
-                ? RESEARCH_GOAL_ROUTE
-                : chosenLine
+              reason: chosenLine
                 ? "choice:answer"
                 : classifierTrace.failure
                   ? classifierFailureReason("unrouted:open-domain", classifierTrace.failure)
@@ -8035,7 +8031,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           // class of the GEO brief stored as 「你说的」 (2026-09-26 audit, M-2).
           const promptText = typeof repairText === "string" && repairText.trim()
             ? `${repairText}\n\n<evimed-repair>${dispatchedRun.id}</evimed-repair>`
-            : researchGoal ? researchGoalPrompt(text) : text;
+            : text;
           let resident;
           try {
             resident = await residentProfiles.forDispatch(ctx.user.id, {
@@ -8095,7 +8091,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             // The capsule a 「试用一次」 conversation is trying reaches it through
             // the capsule plugin at its first step (memorySessions.mjs), for a
             // dispatch and a conversation typed in the kernel's own surface alike.
-            system: researchGoal ? `${prepared.system}${researchGoalBlock()}` : prepared.system,
+            system: prepared.system,
             routedCapability: prepared.routedCapability,
             memoryContext: prepared.memoryContext,
             agent: routedSpecialist?.runtimeAgent ?? session.runtimeAgent ?? answerAgent?.runtimeAgent ?? null,
@@ -8114,7 +8110,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         }, { memoryInput: !automated && ctx.user.id === ctx.project.userId && (config.memoryHumanSegmentsEnabled || config.memoryClinicalSegmentsEnabled || config.memoryAccountPresentationEnabled || config.frontierSourcedInterestsEnabled)
           ? humanInputReceipt(text) : null });
         const run = pluginService ? await pluginService.withAdmission(ctx.project, dispatch) : await dispatch();
-        if (researchGoal) await researchGoals?.register(ctx.project, { sessionId: body.sessionId }).catch(() => {});
         sendJson(res, 202, { data: run });
         return;
       }
@@ -9215,6 +9210,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const pauseRecurringWork = () => {
     recurringWorkStarted = false;
     void researchGoals?.stop();
+    void researchTeams?.stop();
     void scheduleWakes?.stop();
     evolutionRetention?.stop();
     rsiOnline?.worker.stop();
@@ -9310,7 +9306,84 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     limits: config.researchGoalLimits,
     log: (line) => process.stderr.write(`${line}\n`),
   }) : null;
-  const researchGoalRoutes = createResearchGoalRoutes({ store, goals: researchGoals });
+  // A round of a 课题: on the answer line the conversation is on, the research team's context beside it. The first round and a note are
+  // the person's own words and are attended; a round the platform starts is automated (it teaches nothing), and all are charged to the
+  // researcher, so the allowance is asked first.
+  /** @param {any} project @param {{ sessionId: string, text: string, route: string, question: string, system: string, attended: boolean, dispatchId: string }} round */
+  async function dispatchResearchTeamRound(project, round) {
+    const user = await store.userById(project.userId);
+    const answerAgent = (await agentRegistry).get(OPEN_DOMAIN_ANSWER_AGENT_ID);
+    const ledger = await agentRuns.list(project);
+    const replay = ledger.find((run) => run.dispatchId === round.dispatchId);
+    if (replay) return replay;
+    // A round the platform sends asks for its P90; the person's own question or note, for a P50 like any turn they type.
+    if (credits) await credits.service.assertBalanceForStart(project.userId, answerAgent?.id ?? null, round.attended ? {} : { unattended: true });
+    if (!(await researchSessions.get(project, round.sessionId))) await researchSessions.put(project, round.sessionId, { mode: "open-domain" });
+    if (round.attended) readDispatchedTurn(project, { sessionId: round.sessionId, dispatchId: round.dispatchId, text: round.text });
+    const dispatch = () => agentRuns.dispatch(project, {
+      sessionId: round.sessionId, dispatchId: round.dispatchId, waitForRoom: true, ...(round.attended ? {} : { automated: true }), question: round.question,
+      effectiveAgentId: answerAgent?.id ?? null, effectiveAgentVersion: answerAgent?.version ?? null,
+      effectiveRuntimeAgent: answerAgent?.runtimeAgent ?? null, effectiveRouteReason: round.route,
+    }, async (/** @type {any} */ session, /** @type {any} */ dispatchedRun) => {
+      const resident = await residentProfiles.forDispatch(project.userId, { projectId: project.id, sessionId: session.sessionId, attended: round.attended });
+      const prepared = await prepareOwnedResearchContext(project, session, { query: round.text, resident, specialists: [], attended: round.attended, routedSpecialist: null }, dispatchedRun);
+      await runtimeManager.startWhenRoom(project);
+      await runtimeManager.dispatchPrompt(project, session.sessionId, {
+        recordPromptActor: (/** @type {any} */ request) => recordExtensionPromptActor(user, project, request),
+        text: round.text,
+        system: `${prepared.system}${round.system}`,
+        routedCapability: prepared.routedCapability,
+        memoryContext: prepared.memoryContext,
+        agent: session.runtimeAgent ?? answerAgent?.runtimeAgent ?? null,
+        model: `deepseek/${config.deepseekModel}`,
+        runId: dispatchedRun.id,
+        requestId: dispatchedRun.kernelRequestIds?.at(-1),
+        strictContext: true,
+        unattended: !round.attended,
+      });
+      await acknowledgeResident(project, dispatchedRun, resident);
+    }, { memoryInput: round.attended && (config.memoryHumanSegmentsEnabled || config.memoryClinicalSegmentsEnabled || config.memoryAccountPresentationEnabled || config.frontierSourcedInterestsEnabled)
+      ? humanInputReceipt(round.text) : null });
+    return pluginService ? pluginService.withAdmission(project, dispatch) : dispatch();
+  }
+  researchTeams = productDocuments && productDatabase && config.researchTeamEnabled !== false ? new ResearchTeams({
+    documents: productDocuments, database: productDatabase, agentRuns, store,
+    dispatchRound: dispatchResearchTeamRound,
+    // The person's own words to a round at work: a correction, by the road every correction takes.
+    steerRound: async (project, run, text) => {
+      const requestId = randomId("req_");
+      await agentRuns.recordCorrection(project, run.id, requestId, text);
+      const user = await store.userById(project.userId);
+      await runtimeManager.dispatchPrompt(project, run.sessionId, {
+        recordPromptActor: (/** @type {any} */ request) => recordExtensionPromptActor(user, project, request),
+        // Wrapped as every correction is, so a compaction keeps it and memory reads it as the researcher's own words.
+        text: `<evimed-correction>${text}</evimed-correction>`, runId: run.id, requestId, mode: "steer", strictContext: true,
+        // As the correction route says it: a round the platform sent stays a turn nobody attends; the person's own round does not.
+        unattended: run.automated === true,
+      });
+    },
+    cancelRound: async (project, run) => {
+      await runtimeManager.cancelRuntimeSession(project, run.sessionId).catch(() => {});
+      return agentRuns.cancelRun(project, run.id, { by: "user" });
+    },
+    // 持续跟踪: what was recorded for a cited source since the 课题 last looked, as short sentences for the update round.
+    sourceChanges: sourceChanges?.getMany ? async (identifiers, since) => {
+      const floor = Date.parse(String(since ?? "")) || 0;
+      /** @type {string[]} */
+      const found = [];
+      for (const [identifier, fact] of await sourceChanges.getMany([...identifiers])) {
+        for (const change of fact.changes ?? []) {
+          if (Date.parse(change.firstSeenAt ?? "") > floor) found.push(`${identifier}: ${change.kind}${change.date ? ` (${change.date})` : ""}`);
+        }
+      }
+      return found;
+    } : undefined,
+    notify: notificationService ? (userId, item) => notificationService.create(userId, item) : undefined,
+    claimingAllowed: () => !maintenanceService || maintenanceService.claimingAllowed(),
+    limits: config.researchTeamLimits,
+    log: (line) => process.stderr.write(`${line}\n`),
+  }) : null;
+  const researchTeamRoutes = createResearchTeamRoutes({ store, teams: researchTeams, maxJsonBytes: config.maxJsonBytes });
   scheduleWakes = productDatabase && config.scheduleWakeEnabled !== false ? new ScheduleWakes({
     database: productDatabase,
     runtimes: runtimeManager.scheduleWakeFace(),
@@ -9344,6 +9417,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       nativeMemoryWorker.start();
       sourceDeletion?.start();
       researchGoals?.start();
+      researchTeams?.start();
       scheduleWakes?.start();
       openVikingEngine?.start();
       sourceWorker?.start();
@@ -9636,6 +9710,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       await capsuleCleanupRun;
       if (researchDbCleanupTimer) clearInterval(researchDbCleanupTimer);
       await researchGoals?.stop();
+      await researchTeams?.stop();
       await scheduleWakes?.stop();
       await researchDbCleanupRun;
       // The pass that publishes the official packs at start writes into the database and the data directory: let it end first.
@@ -11206,6 +11281,7 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
   for (const family of researchDbMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // What the control plane did about long research goals, by event (researchGoalMetrics.mjs).
   for (const family of researchGoalMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
+  for (const family of researchTeamMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of scheduleWakeMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of schedulerRetirementMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // Model requests booked uncertain, by why (usageLedger.mjs): a burst is a

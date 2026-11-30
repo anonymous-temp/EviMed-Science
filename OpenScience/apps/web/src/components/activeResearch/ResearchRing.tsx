@@ -77,7 +77,7 @@ export function ResearchRing({ model, live, counts, onSelectCall, onSelectMember
         const call = model.calls.find(item => item.id === hit.id);
         if (!call) return null;
         const stage = STAGES.find(item => item.key === call.stage)?.label ?? "操作";
-        const member = call.agent === ROOT_AGENT ? "主研究员" : model.agents.get(call.agent)?.label || "协作成员";
+        const member = call.agent === ROOT_AGENT ? "课题秘书" : model.agents.get(call.agent)?.label || "协作成员";
         return { title: call.label, facts: [stage, member, callStateWord(call.state), formatDuration(call.durationMs) || "—"] };
       }
       case "cluster": {
@@ -89,7 +89,7 @@ export function ResearchRing({ model, live, counts, onSelectCall, onSelectMember
         return stage ? { title: stage.label, facts: [counts[stage.key] ? `${counts[stage.key]} 次` : "—"] } : null;
       }
       case "centre":
-        return { title: "主研究员", facts: current ? [live ? `正在${current.label}` : current.label] : [] };
+        return { title: "课题秘书", facts: current ? [live ? `正在${current.label}` : current.label] : [] };
     }
   };
 

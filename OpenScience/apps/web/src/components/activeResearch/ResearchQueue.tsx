@@ -5,7 +5,8 @@ export type QueueMode = "running" | "queued" | "done" | "failed" | "paused" | "w
 export interface QueueEntry {
   key: string;
   title: string;
-  kind: "长期" | "定时";
+  /** The kind of research: 「核验已发表的结果」, 「用我的数据做研究」 …. */
+  kind: string;
   mode: QueueMode;
   /** 「每天 09:00」, 「最近一轮 10:42」. */
   meta: string;

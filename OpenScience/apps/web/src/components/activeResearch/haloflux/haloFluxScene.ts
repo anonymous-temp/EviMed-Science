@@ -74,6 +74,8 @@ export interface SceneInput {
   startedMs: number | null;
   endedMs: number | null;
   now: number;
+  /** A research team: the dispatch panel then draws its members, each operation in the row of the member it belongs to. */
+  team?: { members: ReadonlyArray<{ id: string; label: string }>; memberOf: (call: ObservedCall) => string };
 }
 
 const STAGE_INDEX = new Map(STAGES.map((stage, index) => [stage.key, index]));
@@ -140,7 +142,36 @@ function routes(input: SceneInput): HfScene["routes"] {
   return { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "这一轮还没有拆分任务" };
 }
 
+/** Who did an operation: the team member it belongs to when a team is on show, else the session that made it. */
+function whoDid(input: SceneInput, call: ObservedCall): string {
+  if (!input.team) return input.memberName(call.agent);
+  const id = input.team.memberOf(call);
+  return input.team.members.find(member => member.id === id)?.label ?? input.memberName(call.agent);
+}
+
+function cellOf(call: ObservedCall | undefined): string {
+  if (!call) return CELL_EMPTY;
+  if (call.state === "running") return CELL_RUNNING;
+  return call.state === "error" ? "#f0a6c6" : call.stage ? STAGE_COLOR[call.stage] : "#8a8e97";
+}
+
+/** The team's members as the dispatch panel's rows, each with the operations that are theirs. */
+function teamAgents(input: SceneInput, team: NonNullable<SceneInput["team"]>): HfAgent[] {
+  const own = new Map<string, ObservedCall[]>();
+  for (const call of input.model.calls) {
+    const id = team.memberOf(call);
+    own.set(id, [...(own.get(id) ?? []), call]);
+  }
+  return team.members.slice(0, AGENT_ROWS).map((member, index) => {
+    const recent = (own.get(member.id) ?? []).slice(0, 6).reverse();
+    const working = input.live && recent.some(call => call.state === "running");
+    const state = working ? "running" : recent.length ? (input.live ? "idle" : "done") : "unknown";
+    return { id: member.id, no: String(index + 1).padStart(2, "0"), role: member.label, cells: Array.from({ length: 6 }, (_, i) => cellOf(recent[i])), state: AGENT_WORD[state], working };
+  });
+}
+
 function agents(input: SceneInput): HfAgent[] {
+  if (input.team) return teamAgents(input, input.team);
   const { model } = input;
   const ids = [ROOT_AGENT, ...[...model.agents.keys()].filter(id => id !== ROOT_AGENT)];
   const live = input.live;
@@ -183,12 +214,12 @@ function words(input: SceneInput): HfScene["words"] {
 export function previewScene(): HfScene {
   const dash = (key: string, label: string): HfKpi => ({ key, label, value: "—", sub: "", ratio: null });
   return {
-    preview: true, title: "等待研究启动", subtitle: "研究观测舱 · STANDBY",
+    preview: true, title: "等待课题启动", subtitle: "研究观测舱 · STANDBY",
     kpis: [dash("requests", "模型调用"), dash("tokens", "Token 吞吐"), dash("ops", "研究操作"), dash("sources", "文献纳入"), dash("claims", "结论核对"), dash("cost", "消耗")],
-    status: { big: "等待研究启动", small: "研究开始后实时显示每一步" },
+    status: { big: "等待课题启动", small: "研究开始后实时显示每一步" },
     callouts: [], feed: [], code: [], routes: { head: ["任务", "规划", "进行", "完成"], rows: [], caption: "研究开始后显示任务" }, agents: [],
     reasoning: { mode: "idle", thought: "" }, ops: [], window: null, live: false, stageNow: -1, stageCounts: STAGES.map(() => 0),
-    captions: { reasoning: "等待研究启动", results: "还没有研究操作", signals: "等待研究启动", index: "7 个阶段", dispatch: "等待研究启动" },
+    captions: { reasoning: "等待课题启动", results: "还没有研究操作", signals: "等待课题启动", index: "7 个阶段", dispatch: "等待课题启动" },
     words: null, energy: 0, pulse: null,
   };
 }
@@ -247,14 +278,14 @@ export function researchScene(input: SceneInput): HfScene {
     status: {
       big: deliverables.length ? (done === deliverables.length ? `${done} / ${done} 项任务完成` : `${done} / ${deliverables.length} 项任务 · ${deliverables.length - done} 待完成`)
         : total ? `${formatApproxCount(total)} 项研究操作${stageLabel ? ` · ${stageLabel}` : ""}` : live ? "等待第一个研究操作" : "这一轮没有研究操作",
-      small: `主研究员${members ? ` · ${members} 位协作成员` : ""} · ${input.status}`,
+      small: `课题秘书${members ? ` · ${members} 位协作成员` : ""} · ${input.status}`,
     },
     callouts: pinned ? [callout(pinned)] : newestFirst.slice(0, CALLOUTS).map(callout),
     feed: newestFirst.slice(0, FEED_LINES).map((call, index) => {
       const stage = call.stage ? STAGES[STAGE_INDEX.get(call.stage) ?? 0] : null;
       return {
         id: call.id, n: pad(position(index)), verb: stage ? stage.code.toLowerCase() : "op", tone: call.stage ? TONE[call.stage] : "qa",
-        text: `${call.label}${call.detail ? ` ${call.detail}` : ""} · ${input.memberName(call.agent)}`, failed: call.state === "error",
+        text: `${call.label}${call.detail ? ` ${call.detail}` : ""} · ${whoDid(input, call)}`, failed: call.state === "error",
       };
     }).reverse(),
     code: newestFirst.slice(0, CODE_LINES).map((call, index) => ({

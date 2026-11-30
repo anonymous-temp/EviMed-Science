@@ -33,7 +33,7 @@ describe("HaloFlux console scene", () => {
     expect(scene.code.map(line => [line.name, line.fn, line.arg, line.result, line.running])).toEqual([
       ["命中", "检索知识库", "“query 1”", "已完成", false], ["原文", "获取全文", "", "", true],
     ]);
-    expect(scene.status).toEqual({ big: "2 项研究操作 · 阅读", small: "主研究员 · 1 位协作成员 · 实时" });
+    expect(scene.status).toEqual({ big: "2 项研究操作 · 阅读", small: "课题秘书 · 1 位协作成员 · 实时" });
     expect(scene.reasoning.mode).toBe("call");
     expect(scene.stageNow).toBe(2);
     expect(scene.ops.map(op => [op.stage, op.state])).toEqual([[1, "done"], [2, "running"]]);

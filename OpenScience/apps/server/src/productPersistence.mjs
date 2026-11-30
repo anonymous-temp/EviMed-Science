@@ -7,6 +7,8 @@ export const PRODUCT_KINDS = Object.freeze([
   "notification", "preferences", "plugin", "price-list",
   // One long research goal: what the control plane keeps about it between its rounds (`researchGoalService.mjs`).
   "research-goal", "patient-matching-task", "patient-matching-continuation", "patient-matching-lifecycle",
+  // One 「虚拟课题组」 research: what the platform decides about it between its rounds (`researchTeamService.mjs`); the research is its notebook.
+  "research-team",
   // The candidates one project is mounting under trial. One row per project,
   // written only by an evaluation identity, read by every launch of that
   // project. Its own kind rather than a field on `method`, because it is a
@@ -101,6 +103,7 @@ CREATE INDEX IF NOT EXISTS product_documents_project_idx ON evimed_product.docum
   (user_id,project_id,kind) WHERE deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS product_documents_project_fk_idx ON evimed_product.documents(user_id,project_id);
 CREATE INDEX IF NOT EXISTS product_documents_research_goal_idx ON evimed_product.documents(updated_at) WHERE kind='research-goal' AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS product_documents_research_team_idx ON evimed_product.documents(updated_at) WHERE kind='research-team' AND deleted_at IS NULL;
 CREATE INDEX IF NOT EXISTS product_documents_payload_idx ON evimed_product.documents USING gin(payload jsonb_path_ops) WHERE deleted_at IS NULL;
 DO $programme_retired_documents$
 BEGIN

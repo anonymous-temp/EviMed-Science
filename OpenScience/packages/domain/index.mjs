@@ -617,6 +617,35 @@ export {
   titleTokens,
 } from './src/referenceResolution.mjs'
 
+// researchTeam — 「虚拟课题组」: the notebook a research team writes in the workspace, its vocabularies (kinds of research,
+// members by what they hold, entry and finding kinds) and the one reading of it the control plane and the page share.
+export {
+  FALSIFICATION_OUTCOMES,
+  FINDING_KINDS,
+  FINDING_KIND_IDS,
+  NOTEBOOK_ENTRY_KINDS,
+  RERUN_OUTCOMES,
+  RESEARCH_NOTEBOOK_FILE,
+  RESEARCH_NOTEBOOK_VERSION,
+  RESEARCH_STAGES,
+  RESEARCH_TEAM_DOCUMENT_KIND,
+  RESEARCH_TEAM_ID_PATTERN,
+  RESEARCH_TEAM_KINDS,
+  RESEARCH_TEAM_KIND_IDS,
+  RESEARCH_TEAM_MEMBERS,
+  RESEARCH_TEAM_MEMBER_IDS,
+  RESEARCH_TEAM_ROOT,
+  RESEARCH_TEAM_STATES,
+  deliverableNumbers,
+  entrySummary,
+  nextStep,
+  normalizeEntry,
+  notebookView,
+  parseNotebook,
+  researchNotebookPath,
+  researchTeamDir,
+} from './src/researchTeam.mjs'
+
 // numericTraceability — 3 exports
 export {
   numericTraceFindings,

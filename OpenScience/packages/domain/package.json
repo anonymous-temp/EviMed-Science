@@ -18,6 +18,7 @@
     "./method-records": "./src/methodRecords.mjs",
     "./research-tools": "./src/researchToolDisplay.mjs",
     "./runtime-inventory": "./src/runtimeInventory.mjs",
+    "./research-team": "./src/researchTeam.mjs",
     "./result-provenance": "./src/resultProvenance.mjs",
     "./skill-display": "./src/skillDisplay.mjs",
     "./platform-skill-policy": "./src/platformSkillPolicy.mjs",

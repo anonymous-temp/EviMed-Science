@@ -40,16 +40,26 @@ describe("research observatory", () => {
       return () => {};
     });
   });
+  // Reading the round: 研究流程, the second view since the live picture opens first (2026-11-30).
+  const FLOW = { view: "flow" as const, expanded: false, member: "all", callId: null };
   const flush = async (frames: RunStreamEvent[]) => { await act(async () => { emit(frames); await new Promise(resolve => setTimeout(resolve, 200)); }); };
 
+  it("opens on the live picture, 研究光环, with 研究流程 one tab away", async () => {
+    mocks.list.mockResolvedValue([record("one", "第一项研究")]);
+    render(<ResearchObservatory runId="one" />);
+    const tabs = await screen.findAllByRole("tab");
+    expect(tabs.map(tab => tab.textContent)).toEqual(expect.arrayContaining(["研究光环", "研究流程"]));
+    expect(screen.getByRole("tab", { name: "研究光环" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("region", { name: "实时动态" })).not.toBeInTheDocument();
+  });
   it("waits for a selection, then shows one run at a time", async () => {
     mocks.list.mockResolvedValue([record("one", "第一项研究"), record("two", "第二项研究")]);
-    const view = render(<ResearchObservatory runId={null} />);
-    expect(screen.getByText("等待研究启动")).toBeInTheDocument();
+    const view = render(<ResearchObservatory resume={FLOW} runId={null} />);
+    expect(screen.getByText("等待课题启动")).toBeInTheDocument();
     expect(screen.queryByText(/写下研究目标/)).not.toBeInTheDocument();
-    view.rerender(<ResearchObservatory runId="one" />);
+    view.rerender(<ResearchObservatory resume={FLOW} runId="one" />);
     expect(await screen.findByText("第一项研究")).toBeInTheDocument();
-    view.rerender(<ResearchObservatory runId="two" />);
+    view.rerender(<ResearchObservatory resume={FLOW} runId="two" />);
     expect(screen.queryByText("第一项研究")).not.toBeInTheDocument();
     expect(await screen.findByText("第二项研究")).toBeInTheDocument();
   });
@@ -57,7 +67,7 @@ describe("research observatory", () => {
     const user = userEvent.setup();
     const openFile = vi.fn();
     mocks.list.mockResolvedValue([record("one", "归档演示", { outputFiles: ["outputs/report.md"], presentedFiles: ["outputs/report.md"] })]);
-    render(<ResearchObservatory runId="one" onOpenFile={openFile} />);
+    render(<ResearchObservatory resume={FLOW} runId="one" onOpenFile={openFile} />);
     await screen.findByText("归档演示");
     await flush([
       frame(1, "run/event", { sessionId: "root", event: { type: "tool/call", callId: "a", tool: "web_search", input: { query: "first query" } } }),
@@ -70,10 +80,10 @@ describe("research observatory", () => {
     // The flow view's feed gives way to the console's own panels, all read from the round, in the reader's words.
     expect(screen.queryByRole("region", { name: "实时动态" })).not.toBeInTheDocument();
     const feed = console_.getByRole("list", { name: "研究动态" });
-    expect(within(feed).getAllByRole("listitem").map(item => item.textContent)).toEqual(["001search网页搜索 “first query” · 主研究员", "002read阅读网页 · 主研究员"]);
+    expect(within(feed).getAllByRole("listitem").map(item => item.textContent)).toEqual(["001search网页搜索 “first query” · 课题秘书", "002read阅读网页 · 课题秘书"]);
     expect(console_.getByText("网页搜索", { selector: ".fn" }).parentElement).toHaveTextContent("命中 = 网页搜索(“first query”) → first result");
     expect(console_.getByText("SEARCH · 网页搜索")).toBeInTheDocument(); // the operation pinned in the flow view stays the callout
-    expect(console_.getByRole("list", { name: "成员调度" })).toHaveTextContent("主研究员");
+    expect(console_.getByRole("list", { name: "成员调度" })).toHaveTextContent("课题秘书");
     expect(console_.getByLabelText("研究任务")).toHaveTextContent("report.md");
     expect(screen.getByRole("group", { name: "研究光环" }).textContent).not.toMatch(/web_search|web_read/);
     // Full screen is upstream's whole console: the title names the dialog, the counters lead, Escape returns.
@@ -110,7 +120,7 @@ describe("research observatory", () => {
   it("does not let an older initial record overwrite the terminal refresh", async () => {
     let resolveInitial: (value: unknown) => void = () => {};
     mocks.list.mockImplementationOnce(() => new Promise(resolve => { resolveInitial = resolve; })).mockResolvedValue([record("one", "已结束记录")]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await flush([frame(1, "run/state", { state: "succeeded" })]);
     expect(await screen.findByText("已结束记录")).toBeInTheDocument();
     await act(async () => { resolveInitial([{ ...record("one", "过期记录"), status: "running" }]); });
@@ -118,13 +128,13 @@ describe("research observatory", () => {
   });
   it("reads an archived execution when it is absent from the active shelf", async () => {
     mocks.list.mockImplementation(async (options?: { archived?: boolean }) => options?.archived ? [record("one", "归档研究")] : []);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     expect(await screen.findByText("归档研究")).toBeInTheDocument();
     expect(mocks.list).toHaveBeenCalledWith({ archived: true });
   });
   it("counts what the run reported and leaves an unreported count unknown", async () => {
     mocks.list.mockResolvedValue([record("one", "研究")]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await screen.findByText("研究");
     const hud = screen.getByText("模型调用").closest("dl") as HTMLElement;
     expect(within(hud).getAllByText("—").length).toBe(6);
@@ -143,7 +153,7 @@ describe("research observatory", () => {
   it("shows a live run's operations, each with its input and result, and filters them by member", async () => {
     const user = userEvent.setup();
     mocks.list.mockResolvedValue([record("one", "研究", { status: "running", finishedAt: null, durationMs: null })]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await screen.findByText("研究");
     await act(async () => { connection(true); });
     await flush([
@@ -165,7 +175,7 @@ describe("research observatory", () => {
     await user.click(within(feed).getByRole("button", { name: /写入文件/ }));
     expect(within(inspector).getByText(/print\(1\)/)).toBeInTheDocument();
     expect(within(inspector).getByText("等待结果")).toBeInTheDocument();
-    await user.click(within(feed).getByRole("button", { name: "主研究员" }));
+    await user.click(within(feed).getByRole("button", { name: "课题秘书" }));
     expect(within(feed).queryByText("文献检索")).not.toBeInTheDocument();
     await user.click(within(feed).getByRole("button", { name: /证据分析/ }));
     expect(within(feed).getByText("文献检索")).toBeInTheDocument();
@@ -174,7 +184,7 @@ describe("research observatory", () => {
   it("selects operations and filters members through the research ring, then falls back on context loss", async () => {
     ring.allowed = true;
     mocks.list.mockResolvedValue([record("one", "研究", { status: "running", finishedAt: null, durationMs: null })]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await screen.findByTestId("research-ring");
     expect(screen.queryByLabelText(/研究流程图/)).not.toBeInTheDocument();
     expect(ring.pulse).not.toHaveBeenCalled();
@@ -200,7 +210,7 @@ describe("research observatory", () => {
     expect(within(feed).getByRole("button", { name: /写入文件/, pressed: true })).toBeInTheDocument();
     expect(within(inspector).getByText("写入文件")).toBeInTheDocument();
     expect(within(inspector).getByText(/analysis\/run.py/)).toBeInTheDocument();
-    expect(ring.props?.describe({ kind: "cell", id: "root:a" })?.facts).toEqual(["撰写", "主研究员", expect.any(String), "—"]);
+    expect(ring.props?.describe({ kind: "cell", id: "root:a" })?.facts).toEqual(["撰写", "课题秘书", expect.any(String), "—"]);
 
     await flush([
       frame(5, "run/event", { sessionId: "root", event: { type: "tool/result", callId: "a", tool: "write", status: "completed" } }),
@@ -216,7 +226,7 @@ describe("research observatory", () => {
 
   it("shows a stationary research ring in standby when the renderer is available", async () => {
     ring.allowed = true;
-    render(<ResearchObservatory runId={null} />);
+    render(<ResearchObservatory resume={FLOW} runId={null} />);
     expect(await screen.findByTestId("research-ring")).toHaveAccessibleName("研究流程：等待第一个操作");
     expect(ring.props?.moving).toBe(false);
     expect(screen.queryByLabelText(/研究流程图/)).not.toBeInTheDocument();
@@ -224,7 +234,7 @@ describe("research observatory", () => {
 
   it("keeps the goal machinery out of the feed and out of the thinking line", async () => {
     mocks.list.mockResolvedValue([record("one", "研究", { status: "running", finishedAt: null, durationMs: null })]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await screen.findByText("研究");
     await act(async () => { connection(true); });
     await flush([
@@ -252,7 +262,7 @@ describe("research observatory", () => {
     const start = async () => {
       vi.useFakeTimers({ now: new Date("2026-11-03T10:00:00Z") });
       mocks.list.mockResolvedValue([record("one", "研究", { status: "running", startedAt: "2026-11-03T09:59:00Z", finishedAt: null, durationMs: null })]);
-      render(<ResearchObservatory runId="one" />);
+      render(<ResearchObservatory resume={FLOW} runId="one" />);
       await quiet(10);
       await act(async () => { connection(true); });
     };
@@ -287,7 +297,7 @@ describe("research observatory", () => {
   it("collapses a long result while keeping its beginning visible", async () => {
     const user = userEvent.setup();
     mocks.list.mockResolvedValue([record("one", "研究")]);
-    render(<ResearchObservatory runId="one" />);
+    render(<ResearchObservatory resume={FLOW} runId="one" />);
     await screen.findByText("研究");
     await flush([frame(1, "run/event", { sessionId: "root", event: { type: "tool/result", callId: "a", tool: "read", status: "completed", output: `开始${"x".repeat(1300)}结束` } })]);
     expect(screen.getByText(/^开始x+…$/)).toBeInTheDocument();
@@ -297,7 +307,7 @@ describe("research observatory", () => {
   it("opens what the run handed over", async () => {
     const user = userEvent.setup(); const open = vi.fn();
     mocks.list.mockResolvedValue([record("one", "研究", { outputFiles: ["deliverables/report.docx", "../escape.txt"] })]);
-    render(<ResearchObservatory runId="one" onOpenFile={open} />);
+    render(<ResearchObservatory resume={FLOW} runId="one" onOpenFile={open} />);
     await user.click(await screen.findByRole("button", { name: "report.docx" }));
     expect(open).toHaveBeenCalledWith("deliverables/report.docx", "one", { view: "flow", expanded: false, member: "all", callId: null });
     expect(screen.queryByText("escape.txt")).not.toBeInTheDocument();

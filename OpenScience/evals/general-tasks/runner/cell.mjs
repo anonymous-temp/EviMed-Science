@@ -207,6 +207,17 @@ export async function runCell({ api, spec, fixtureRoot, dataDir, outDir, timeout
   let before = await workspaceManifest(workspace);
   record.workspaceBefore = before;
 
+  // A research team (`research_team` in the case): started through the page's own route, then driven by the platform's rounds
+  // until its notebook is closed or something holds it; the person's part is only what the case scripts as notes.
+  if (spec.researchTeam) {
+    record.researchTeam = await runResearchTeam({ api, spec, projectId, projectDir, outDir, log });
+    record.outputs = { status: 0 };
+    await api.call('POST', '/api/commands/stop_runtime', {});
+    record.finishedAt = new Date().toISOString();
+    record.wallMs = Date.now() - t0;
+    return record;
+  }
+
   const sessions = new Map();
   const sessionFor = async (index) => {
     if (!sessions.has(index)) {
@@ -287,6 +298,49 @@ export async function runCell({ api, spec, fixtureRoot, dataDir, outDir, timeout
   record.finishedAt = new Date().toISOString();
   record.wallMs = Date.now() - t0;
   return record;
+}
+
+/**
+ * One research team, end to end: the start, every round the platform sends, and what the notebook came to. Each round's
+ * transcript and the research directory are kept.
+ */
+async function runResearchTeam({ api, spec, projectId, projectDir, outDir, log }) {
+  const team = spec.researchTeam;
+  const started = await api.call('POST', `/api/research-teams?projectId=${encodeURIComponent(projectId)}`, {
+    title: team.title, kind: team.kind ?? 'open', watch: team.watch === true, requestId: `rq${randomBytes(8).toString('hex')}`,
+  });
+  if (started.status !== 202) throw new Error(`research team start ${started.status} ${started.raw.slice(0, 400)}`);
+  const id = started.json.data.id;
+  const deadline = Date.now() + (team.timeout_min ?? 90) * 60_000;
+  const notes = [...(team.notes ?? [])];
+  let detail = null;
+  let lastLine = '';
+  while (Date.now() < deadline) {
+    await sleep(15_000);
+    const read = await api.call('GET', `/api/research-teams/${id}?projectId=${encodeURIComponent(projectId)}`);
+    if (read.status !== 200) continue;
+    detail = read.json.data;
+    const line = `${detail.status}/${detail.stage} rounds=${detail.rounds} findings=${detail.counts.findings} verified=${detail.counts.verified} runs=${detail.counts.runs} cny=${detail.spendCny}`;
+    if (line !== lastLine) { log(`  team ${line}`); lastLine = line; }
+    // A scripted note from the lead, once the research has reached the round it names.
+    if (notes.length && detail.rounds >= (notes[0].after_round ?? 1) && detail.status === 'active') {
+      const note = notes.shift();
+      const sent = await api.call('POST', `/api/research-teams/${id}/note?projectId=${encodeURIComponent(projectId)}`, { text: note.text });
+      log(`  note to the team: ${sent.status}`);
+    }
+    if (detail.status !== 'active' && !(detail.latestRun && RUNNING.has(String(detail.latestRun.status)))) break;
+  }
+  const timedOut = detail?.status === 'active';
+  if (timedOut) await api.call('POST', `/api/research-teams/${id}/stop?projectId=${encodeURIComponent(projectId)}`, {});
+  for (const round of detail?.roundList ?? []) {
+    const lines = await readTranscript(projectDir, round.id);
+    if (!lines) continue;
+    await fs.mkdir(`${outDir}/transcripts`, { recursive: true });
+    await fs.writeFile(`${outDir}/transcripts/${round.id}.jsonl.gz`, zlib.gzipSync(lines.map((l) => JSON.stringify(l)).join('\n')));
+  }
+  const dir = `${projectDir}/workspace/research/${id}`;
+  if (fsSync.existsSync(dir)) await fs.cp(dir, `${outDir}/research`, { recursive: true }).catch(() => {});
+  return { id, timedOut, detail };
 }
 
 /** Poll for the memory a preference turn should have left (extraction is asynchronous). */

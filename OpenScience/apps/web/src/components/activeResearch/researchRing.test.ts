@@ -65,7 +65,7 @@ describe("research ring spec", () => {
       { id: "link:worker", from: "worker", to: "centre", tone: "line-relates", strength: 0.5, flow: true },
       { id: "link:idle", from: "idle", to: "centre", tone: "line-relates", strength: 0.5, flow: false },
     ]);
-    expect(running.centre).toEqual({ label: "主研究员", tone: "you" });
+    expect(running.centre).toEqual({ label: "课题秘书", tone: "you" });
     expect(running.particlesPerCell).toBe(2);
     expect(running.live).toBe(true);
 

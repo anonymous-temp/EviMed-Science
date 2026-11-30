@@ -19,8 +19,8 @@ export interface ObservationPosition {
 }
 
 const VIEWS = [
-  { value: "flow" as const, label: "研究流程" },
   { value: "halo" as const, label: "研究光环" },
+  { value: "flow" as const, label: "研究流程" },
 ];
 
 /**

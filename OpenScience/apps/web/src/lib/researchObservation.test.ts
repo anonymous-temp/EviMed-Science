@@ -207,3 +207,20 @@ describe("what reads LoopX's own output", () => {
     expect(model.calls).toHaveLength(1);
   });
 });
+
+describe("the research team's notebook helper in the feed", () => {
+  it("reads as what it records, with the run or file it names, never the command line", async () => {
+    const { notebookCall } = await import("./researchObservation");
+    expect(notebookCall("bash", { command: 'python3 "$NB" status --dir research/rt-ab12cd34ef' })).toEqual({ label: "查看课题记录", stage: "plan", detail: "" });
+    expect(notebookCall("bash", { command: 'python3 "$NB" run --dir research/rt-ab12cd34ef --id R1 --script research/rt-ab12cd34ef/analysis/meta.py --results x.json --purpose "随机效应合并"' }))
+      .toEqual({ label: "运行分析", stage: "analyze", detail: "R1 · 随机效应合并" });
+    expect(notebookCall("bash", { command: "python3 notebook.py rerun --dir research/rt-ab12cd34ef --run R2" })).toEqual({ label: "独立重跑", stage: "verify", detail: "R2" });
+    expect(notebookCall("bash", { command: 'python3 "$NB" deliver --dir research/rt-ab12cd34ef --path research/rt-ab12cd34ef/report.md' })?.detail).toBe("report.md");
+    expect(notebookCall("bash", { command: 'python3 "$NB" plan --dir research/rt-ab12cd34ef --file p.json --amend --reason "x"' })?.label).toBe("修订研究方案");
+    expect(notebookCall("bash", { command: "python3 analysis/meta.py" })).toBeNull();
+    expect(notebookCall("write", { path: "notebook.py" })).toBeNull();
+    expect(notebookCall("mcp__evimed__research_calculate", { action: "render", outputPath: "research/rt-ab12cd34ef/report.md" })).toEqual({ label: "填入运行结果", stage: "write", detail: "report.md" });
+    expect(notebookCall("subagent", { description: "审稿：独立审阅报告" })?.label).toBe("交给审稿");
+    expect(notebookCall("mcp__evimed__research_calculate", { action: "start" })).toBeNull();
+  });
+});
