@@ -9330,7 +9330,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       const user = await store.userById(project.userId);
       await runtimeManager.dispatchPrompt(project, run.sessionId, {
         recordPromptActor: (/** @type {any} */ request) => recordExtensionPromptActor(user, project, request),
-        text, runId: run.id, requestId, mode: "steer", strictContext: true,
+        // Wrapped as every correction is, so a compaction keeps it and memory reads it as the researcher's own words.
+        text: `<evimed-correction>${text}</evimed-correction>`, runId: run.id, requestId, mode: "steer", strictContext: true,
       });
     },
     cancelRound: async (project, run) => {

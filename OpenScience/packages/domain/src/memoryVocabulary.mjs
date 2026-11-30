@@ -63,6 +63,7 @@ export const PLATFORM_CONTEXT_TAGS = Object.freeze([
   // A 「试用一次」 conversation's borrowed capsule, in its dispatch context.
   { tag: 'evimed-capsule-trial', role: 'injected', emitters: ['apps/server/src/capsuleService.mjs'] },
   { tag: 'evimed-research-goal', role: 'injected', emitters: ['apps/server/src/researchGoal.mjs', 'apps/server/src/server.mjs'] },
+  { tag: 'evimed-research-team', role: 'injected', emitters: ['apps/server/src/researchTeamService.mjs'] },
   { tag: 'evimed-agenda', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
   { tag: 'evimed-budget', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },
   { tag: 'evimed-run', role: 'injected', emitters: ['packages/socket/plugins/run-policy.mjs'] },

@@ -32,15 +32,17 @@ const sourceRoot = path.join(serverRoot, "src");
 const USER_WORDS = [
   {
     file: "server.mjs",
-    text: 'typeof repairText === "string" && repairText.trim() ? `${repairText}\\n\\n<evimed-repair>${dispatchedRun.id}</evimed-repair>` : researchGoal ? researchGoalPrompt(text) : text',
-    count: 1,
-    why: "the chat route: what the researcher typed (a research goal with the skill's gesture in front of it), or the delivery gate's repair round under its own tag",
+    text: 'typeof repairText === "string" && repairText.trim() ? `${repairText}\\n\\n<evimed-repair>${dispatchedRun.id}</evimed-repair>` : text',
+    count: 2,
+    why: "the chat route and a question from a messaging channel: what the researcher typed, or the delivery gate's repair round under its own tag",
   },
   {
     file: "server.mjs",
-    text: 'typeof repairText === "string" && repairText.trim() ? `${repairText}\\n\\n<evimed-repair>${dispatchedRun.id}</evimed-repair>` : text',
+    text: "round.text",
     count: 1,
-    why: "a question from a messaging channel: what the researcher typed, or the delivery gate's repair round under its own tag",
+    why: "a research team's round: the researcher's own question (the first round) or note to the team, or 「继续推进这项课题。」 / 「检查这项课题的证据有没有更新。」, "
+      + "which they see in the research's conversation and which state nothing of theirs. What the model is told rides in the run's context under `evimed-research-team`, "
+      + "and a round the platform starts is automated, so it is never committed to memory",
   },
   {
     file: "server.mjs",

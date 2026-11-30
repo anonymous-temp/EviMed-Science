@@ -2,6 +2,8 @@
 /** @type {Readonly<Record<string,string>>} */
 const REQUIRED = Object.freeze({
   'core:domain-check': 'system',
+  // 主动科研's research team works by it in every round (2026-11-30): switched off, a 课题 would run without its method.
+  'core:research-team': 'system',
   'core:stats-integrity': 'system',
   'core:traceability-review': 'system',
   'evimed:open-domain-answer': 'system',
