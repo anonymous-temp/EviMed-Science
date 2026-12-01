@@ -30,8 +30,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argv = process.argv.slice(2);
 const option = (name, fallback = null) => { const index = argv.indexOf(name); return index < 0 ? fallback : argv[index + 1]; };
 const live = argv.includes('--live');
-const provider = option('--provider', 'jev');
-if (!['jev', 'bailian'].includes(provider)) throw new Error('Unknown evaluation provider');
+// The provider whose pins are measured: TypeSafe's Jev or Bailian's decision model (config.mjs `reviewJevSettings`), each at its own
+// block of deps-version.json; `jev` is the older name of `typesafe`.
+const provider = { jev: 'typesafe' }[option('--provider', 'typesafe')] ?? option('--provider', 'typesafe');
+if (!['typesafe', 'dashscope'].includes(provider)) throw new Error('Unknown evaluation provider');
 const sites = option('--site')?.split(',') ?? JUDGE_SITE_IDS.filter(site => site !== 'reply-check');
 if (sites.some(site => !JUDGE_SITE_IDS.includes(site))) throw new Error('Unknown judge site');
 const output = option('--output');
@@ -46,28 +48,11 @@ for (const name of (await fs.readdir(path.join(root, 'capabilities'))).sort()) {
     version: capability.version, runtimeAgent: `evimed-${capability.id}` });
 }
 const catalogDigest = createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
-const config = loadConfig({ requireDurableUsageLedger: false });
-if (provider === 'bailian') {
-  const keyFile = process.env.OPEN_SCIENCE_JUDGE_BAILIAN_API_KEY_FILE;
-  if (live && !keyFile) throw new Error('Bailian evaluation requires its API key file');
-  config.typesafeApiKey = keyFile ? (await fs.readFile(keyFile, 'utf8')).trim() : '';
-  config.reviewJevModel = 'decision-model-preview';
-  config.reviewJevApiBase = process.env.OPEN_SCIENCE_JUDGE_BAILIAN_API_BASE ?? 'https://trial.cn-beijing.maas.aliyuncs.com/compatible-mode/v1';
-}
-if (live && !config.typesafeApiKey) throw new Error('No judge key is configured');
-// Use the provider's documented batch ceiling without changing site questions.
-const meteredCall = async (deps, call) => {
-  if (provider !== 'bailian') return callJev(deps, call);
-  const entries = Object.entries(call.questions);
-  const combined = { answers: {}, model: config.reviewJevModel, cost: 0 };
-  for (let index = 0; index < entries.length; index += 16) {
-    const result = await callJev(deps, { ...call, questions: Object.fromEntries(entries.slice(index, index + 16)) });
-    Object.assign(combined.answers, result.answers);
-    combined.cost += result.cost;
-  }
-  return combined;
-};
-const judge = createJudgeService({ config, callImpl: meteredCall, calibrationMode: true });
+// The key is the provider's, from the file the server itself reads (OPEN_SCIENCE_DASHSCOPE_API_KEY_FILE or OPEN_SCIENCE_TYPESAFE_API_KEY_FILE).
+const config = loadConfig({ requireDurableUsageLedger: false, decisionProvider: provider });
+if (live && !config.decisionApiKey) throw new Error('No decision-model key is configured');
+// The client sends a request over the provider's question limit in parts (jevModel.mjs), so the site questions are measured unchanged.
+const judge = createJudgeService({ config, callImpl: callJev, calibrationMode: true });
 // `--incumbent` (or the older `--baseline flash`) also runs, for each case, the path the site replaces: the production class or pattern
 // itself, measured for latency and cost (incumbents.mjs). Without it Jev is measured alone.
 const incumbentOn = argv.includes('--incumbent') || option('--baseline') === 'flash';

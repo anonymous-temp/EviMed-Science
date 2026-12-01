@@ -1481,8 +1481,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // A memory search (the page's box and the agent API's recall) orders its candidates with the same reranker and leaves out the
   // semantic ones the decision model finds unrelated to the question (J24, calibrated on labelled recall questions; uncalibrated,
   // disabled or unanswered, nothing is left out). `nativeMemoryRetrieval.mjs`.
-  // When J24 does not settle — Jev unreachable (TypeSafe answers HTTP 451 to the Beijing host since 2026-11-30), switched off or
-  // unsure — the same question goes to DeepSeek Flash, which matched Jev on the same labelled heads (`nativeMemoryRecallDecision.mjs`).
+  // When J24 does not settle — the decision model unreachable, rate-limited, switched off or unsure — the same question goes to
+  // DeepSeek Flash, which matched the decision models on the same labelled heads (`nativeMemoryRecallDecision.mjs`).
   nativeMemory.rerank = memoryRerank;
   nativeMemory.recallDecision = async (userId, query, memories) => {
     const decision = await judgeService.judge("J24", { query: query.slice(0, 2_000), memories: memories.map((memory) => ({ id: memory.id.slice(0, 128), text: memory.text.slice(0, 1_200) })) },

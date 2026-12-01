@@ -4,7 +4,7 @@ import { priceUsage, priceListFor, REFERENCE_PRICE_LIST } from '../index.mjs'
 
 // Verified against https://api-docs.deepseek.com/zh-cn/quick_start/pricing/ on 2026-09-10.
 test('the versioned model reference prices match the current CNY table', () => {
-  assert.equal(REFERENCE_PRICE_LIST.version, 'evimed-reference-2026-11-05')
+  assert.equal(REFERENCE_PRICE_LIST.version, 'evimed-reference-2026-12-01')
   /** @type {[string, number, number][]} */
   const cases = [['deepseek-flash', 10, 5], ['deepseek-v4-flash', 10, 5], ['deepseek-v4-flash-vision-exp', 10, 5], ['deepseek-v4-pro', 36, 18]]
   for (const [model, peak, off] of cases) {
@@ -136,4 +136,13 @@ test('the candidate reranker is priced by the provider\'s token count at DashSco
   assert.equal(at(true, priceListFor('evimed-reference-2026-10-17')).priced, false, 'a list from before it was metered cannot price it')
   assert.equal(priceUsage({ resourceType: 'model', model: 'gte-rerank-v2', cacheMiss: 1_000_000, peak: true }).priced, false, 'a rerank model with no row is a visible gap')
   assert.deepEqual(REFERENCE_PRICE_LIST.model['deepseek-flash'], priceListFor('evimed-reference-2026-10-17')?.model['deepseek-flash'])
+})
+
+// https://www.alibabacloud.com/help/en/model-studio/decision-model-preview, read 2026-12-01: Beijing is limited-time free.
+test('Bailian\'s decision model is priced, at nothing, from the list that took it on, and by no list before', () => {
+  const usage = { resourceType: 'model', model: 'decision-model', cacheMiss: 1_000_000, output: 0, peak: true }
+  assert.deepEqual([priceUsage(usage).priced, priceUsage(usage).cost], [true, 0])
+  const november5 = priceListFor('evimed-reference-2026-11-05')
+  assert.ok(november5)
+  assert.equal(priceUsage(usage, november5).priced, false)
 })

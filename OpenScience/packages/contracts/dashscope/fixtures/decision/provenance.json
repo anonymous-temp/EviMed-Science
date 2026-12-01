@@ -1,0 +1,38 @@
+{
+  "dependency": "dashscope.decision",
+  "model": "decision-model",
+  "apiBase": "https://trial.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+  "observedAt": "2026-12-01T01:08:54.395Z",
+  "fixtures": {
+    "answer.json": {
+      "request": {
+        "method": "POST",
+        "path": "/systemone",
+        "questions": 2,
+        "model": "decision-model"
+      },
+      "status": 200,
+      "contentType": "application/json"
+    },
+    "over-limit.json": {
+      "request": {
+        "method": "POST",
+        "path": "/systemone",
+        "questions": 65,
+        "model": "decision-model"
+      },
+      "status": 400,
+      "contentType": "application/json"
+    },
+    "model-not-found.json": {
+      "request": {
+        "method": "POST",
+        "path": "/systemone",
+        "questions": 1,
+        "model": "decision-model-not-served"
+      },
+      "status": 404,
+      "contentType": "application/json"
+    }
+  }
+}

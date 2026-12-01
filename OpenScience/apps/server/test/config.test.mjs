@@ -963,12 +963,55 @@ test("the reranker defaults to the pins the index's own compatibility is recorde
   assert.equal(config.memoryRerankTimeoutMs, pins.openviking.rerank.timeoutMs);
 });
 
-test("Jev's model, gate and ceilings are the pin and nothing else, and it is on wherever its key is", async () => {
+test("the decision model is Bailian's by default: its pin, the DashScope key, its question limit, an endpoint the operator may name, and no reply-check pass", async () => {
+  const pins = JSON.parse(await readFile(path.join(repoRoot, "deps-version.json"), "utf8"));
+  const root = await mkdtemp(path.join(os.tmpdir(), "evimed-decision-config-"));
+  const saved = { provider: process.env.OPEN_SCIENCE_DECISION_PROVIDER, base: process.env.OPEN_SCIENCE_DECISION_API_BASE, reply: process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED };
+  try {
+    for (const name of ["OPEN_SCIENCE_DECISION_PROVIDER", "OPEN_SCIENCE_DECISION_API_BASE", "OPEN_SCIENCE_REVIEW_JEV_ENABLED"]) delete process.env[name];
+    const none = loadConfig({ rootDir: repoRoot, dashscopeApiKeyFile: path.join(root, "absent.api-key") });
+    assert.equal(none.decisionProvider, "dashscope");
+    assert.equal(none.reviewJevModel, pins.dashscope.decision.model);
+    assert.equal(none.reviewJevApiBase, pins.dashscope.decision.apiBase);
+    assert.equal(none.reviewJevMaxQuestions, 64);
+    assert.deepEqual(none.jevSites, pins.dashscope.decision.sites, "the sites decide on this model's own pins");
+    assert.equal(none.typesafeApiBase, pins.typesafe.review.apiBase, "the patient-matching fit keeps TypeSafe's endpoint");
+    assert.equal(none.jevEnabled, false, "no key, no decisions");
+    const keyFile = path.join(root, "dashscope.api-key");
+    await writeFile(keyFile, "test-dashscope-not-a-key\n", { mode: 0o600 });
+    const keyed = loadConfig({ rootDir: repoRoot, dashscopeApiKeyFile: keyFile });
+    assert.equal(keyed.decisionApiKey, "test-dashscope-not-a-key");
+    assert.equal(keyed.jevEnabled, true);
+    process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED = "true";
+    assert.equal(loadConfig({ rootDir: repoRoot, dashscopeApiKeyFile: keyFile }).reviewJevEnabled, false, "no measured support threshold on this provider");
+    delete process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED;
+    process.env.OPEN_SCIENCE_DECISION_API_BASE = "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/";
+    assert.equal(loadConfig({ rootDir: repoRoot }).reviewJevApiBase, "https://ws-test.cn-beijing.maas.aliyuncs.com/compatible-mode/v1");
+    process.env.OPEN_SCIENCE_DECISION_API_BASE = "";
+    assert.equal(loadConfig({ rootDir: repoRoot }).reviewJevApiBase, pins.dashscope.decision.apiBase, "empty reads as unset");
+    process.env.OPEN_SCIENCE_DECISION_API_BASE = "http://example.com/v1";
+    assert.throws(() => loadConfig({ rootDir: repoRoot }), /OPEN_SCIENCE_DECISION_API_BASE must be an https URL/);
+    delete process.env.OPEN_SCIENCE_DECISION_API_BASE;
+    process.env.OPEN_SCIENCE_DECISION_PROVIDER = "typesafe";
+    const typesafe = loadConfig({ rootDir: repoRoot, dashscopeApiKeyFile: keyFile });
+    assert.deepEqual([typesafe.decisionProvider, typesafe.reviewJevModel, typesafe.decisionApiKey, typesafe.reviewJevMaxQuestions], ["typesafe", pins.typesafe.review.model, "", null], "switched by hand, on TypeSafe's own pin and key");
+    process.env.OPEN_SCIENCE_DECISION_PROVIDER = "openai";
+    assert.throws(() => loadConfig({ rootDir: repoRoot }), /OPEN_SCIENCE_DECISION_PROVIDER must be dashscope or typesafe/);
+  } finally {
+    for (const [name, value] of [["OPEN_SCIENCE_DECISION_PROVIDER", saved.provider], ["OPEN_SCIENCE_DECISION_API_BASE", saved.base], ["OPEN_SCIENCE_REVIEW_JEV_ENABLED", saved.reply]]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("on TypeSafe, Jev's model, gate and ceilings are the pin and nothing else, and it is on wherever its key is", async () => {
   const pins = JSON.parse(await readFile(path.join(repoRoot, "deps-version.json"), "utf8"));
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-typesafe-config-"));
   const saved = { enabled: process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED, timeout: process.env.OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS };
   try {
-    const none = loadConfig({ rootDir: repoRoot });
+    const none = loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe" });
     assert.equal(none.reviewJevModel, pins.typesafe.review.model);
     assert.match(none.reviewJevModel, /^jev-\d+\.\d+\.\d+$/, "a version, never an alias");
     assert.equal(none.reviewJevApiBase, pins.typesafe.review.apiBase);
@@ -980,28 +1023,28 @@ test("Jev's model, gate and ceilings are the pin and nothing else, and it is on 
 
     const keyFile = path.join(root, "typesafe.api-key");
     await writeFile(keyFile, "apikey_test-typesafe\n", { mode: 0o600 });
-    const keyed = loadConfig({ rootDir: repoRoot, typesafeApiKeyFile: keyFile });
+    const keyed = loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe", typesafeApiKeyFile: keyFile });
     assert.equal(keyed.typesafeApiKey, "apikey_test-typesafe");
     assert.equal(keyed.typesafeApiKeySource, "file");
     assert.equal(keyed.reviewJevEnabled, true, "a key present turns it on");
     process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED = "false";
-    assert.equal(loadConfig({ rootDir: repoRoot, typesafeApiKeyFile: keyFile }).reviewJevEnabled, false, "the lever keeps the key and stops the calls");
+    assert.equal(loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe", typesafeApiKeyFile: keyFile }).reviewJevEnabled, false, "the lever keeps the key and stops the calls");
     delete process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED;
 
     // A key others can read is refused by name, and Jev stays off.
     const loose = path.join(root, "loose.api-key");
     await writeFile(loose, "apikey_test-typesafe\n", { mode: 0o644 });
-    const refused = loadConfig({ rootDir: repoRoot, typesafeApiKeyFile: loose });
+    const refused = loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe", typesafeApiKeyFile: loose });
     assert.equal(refused.typesafeApiKey, "");
     assert.equal(refused.typesafeApiKeyError, "typesafe_api_key_file_permissions");
     assert.equal(refused.reviewJevEnabled, false);
 
     process.env.OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS = "30000";
-    assert.equal(loadConfig({ rootDir: repoRoot }).reviewJevTimeoutMs, 30_000);
+    assert.equal(loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe" }).reviewJevTimeoutMs, 30_000);
     process.env.OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS = "";
-    assert.equal(loadConfig({ rootDir: repoRoot }).reviewJevTimeoutMs, 15_000, "empty reads as unset");
+    assert.equal(loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe" }).reviewJevTimeoutMs, 15_000, "empty reads as unset");
     process.env.OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS = "500";
-    assert.throws(() => loadConfig({ rootDir: repoRoot }), /OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS must be a whole number from 1000 to 120000/);
+    assert.throws(() => loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe" }), /OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS must be a whole number from 1000 to 120000/);
   } finally {
     for (const [name, value] of [["OPEN_SCIENCE_REVIEW_JEV_ENABLED", saved.enabled], ["OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS", saved.timeout]]) {
       if (value === undefined) delete process.env[name];
@@ -1011,7 +1054,7 @@ test("Jev's model, gate and ceilings are the pin and nothing else, and it is on 
   }
 });
 
-test("OPEN_SCIENCE_JEV_ENABLED is the one switch for every Jev site: on by default wherever the key is, off with it, and an empty value reads as unset", async () => {
+test("OPEN_SCIENCE_JEV_ENABLED is the one switch for every decision site: on by default wherever the key is, off with it, and an empty value reads as unset", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "evimed-jev-master-"));
   const saved = { master: process.env.OPEN_SCIENCE_JEV_ENABLED, reply: process.env.OPEN_SCIENCE_REVIEW_JEV_ENABLED, sites: process.env.OPEN_SCIENCE_JEV_DISABLED_SITES };
   try {
@@ -1020,8 +1063,8 @@ test("OPEN_SCIENCE_JEV_ENABLED is the one switch for every Jev site: on by defau
     delete process.env.OPEN_SCIENCE_JEV_DISABLED_SITES;
     const keyFile = path.join(root, "typesafe.api-key");
     await writeFile(keyFile, "apikey_test-typesafe\n", { mode: 0o600 });
-    const keyed = () => loadConfig({ rootDir: repoRoot, typesafeApiKeyFile: keyFile });
-    assert.equal(loadConfig({ rootDir: repoRoot }).jevEnabled, false, "no key, no Jev");
+    const keyed = () => loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe", typesafeApiKeyFile: keyFile });
+    assert.equal(loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe" }).jevEnabled, false, "no key, no Jev");
     assert.equal(keyed().jevEnabled, true, "a key present turns every site on");
     assert.equal(keyed().reviewJevEnabled, true);
     process.env.OPEN_SCIENCE_JEV_ENABLED = "";
@@ -1036,7 +1079,7 @@ test("OPEN_SCIENCE_JEV_ENABLED is the one switch for every Jev site: on by defau
     assert.equal(keyed().jevEnabled, true);
     // A test or an embedding caller can still say it outright.
     delete process.env.OPEN_SCIENCE_JEV_ENABLED;
-    assert.equal(loadConfig({ rootDir: repoRoot, typesafeApiKeyFile: keyFile, jevEnabled: false }).jevEnabled, false);
+    assert.equal(loadConfig({ rootDir: repoRoot, decisionProvider: "typesafe", typesafeApiKeyFile: keyFile, jevEnabled: false }).jevEnabled, false);
     // The per-site list and the master switch are separate levers.
     process.env.OPEN_SCIENCE_JEV_DISABLED_SITES = "J4";
     assert.deepEqual(keyed().jevDisabledSites, ["J4"]);

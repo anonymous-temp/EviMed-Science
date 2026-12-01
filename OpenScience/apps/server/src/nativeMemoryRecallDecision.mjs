@@ -4,11 +4,12 @@ import { callModelForControlPlane } from "./modelGateway.mjs";
  * The memory search's decision when the decision model cannot answer: DeepSeek Flash, through the control plane's model gateway, reads the
  * question and the search's semantic head and names the memories that bear on it (2026-11-30).
  *
- * Hidden knowledge: the decision of a memory search is J24 on Jev (`judgeSites.mjs`), and from 2026-11-30 TypeSafe answers HTTP 451 to the
- * Beijing production host, so there every J24 call falls back and the search would decide nothing. On the same labelled heads Flash
- * matched Jev — 115/116 against 116/116 on the dev-derived J24 corpus, 131/135 against 131/135 on 135 sealed questions over accumulated
- * stores (rca1130, plan §13.15) — at 1.3 s a question against Jev's 0.2 s. So the search asks J24 first and this when J24 did not settle;
- * where Jev is reachable this is never called.
+ * Hidden knowledge: the decision of a memory search is J24 on the judge port's decision model (`judgeSites.mjs`; Bailian's by default
+ * since 2026-12-01, TypeSafe's Jev before, which answers HTTP 451 to the Beijing production host since 2026-11-30). On the same labelled
+ * heads Flash matched them — 115/116 against 116/116 for both on the dev-derived J24 corpus; 131/135 on 135 sealed questions over
+ * accumulated stores against Jev's 131/135 and Bailian's 129/135 (rca1130, plan §13.15) — at 1.3 s a question against their 0.2–1.4 s.
+ * So the search asks J24 first and this only when J24 did not settle: a provider down, rate-limited (Bailian's workspace allows 2M tokens
+ * a minute) or unsure.
  *
  * Fails open like everything on the search's path: unconfigured, switched off, slow past its timeout, or an answer that is not a list of
  * the ids it was given, and it decides nothing (null), so nothing is left out. The call is the account's memory work (`memory-extraction`),

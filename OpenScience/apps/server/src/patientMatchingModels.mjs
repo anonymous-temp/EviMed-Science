@@ -217,7 +217,8 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
     async jevFit(/** @type {any} */ envelope) {
       try {
         const rows = candidates(envelope.input);
-        const endpoint = config.reviewJevApiBase ?? 'https://api.typesafe.ai/v1';
+        // Jev's rubric, so TypeSafe whatever provider the judge port is on (config.mjs `reviewJevSettings`).
+        const endpoint = config.typesafeApiBase ?? 'https://api.typesafe.ai/v1';
         const actor = await authorize(envelope, { destination: new URL(endpoint).origin, operation: 'priority' });
         if (!actor?.userId || actor.projectId !== envelope.scope.projectId || actor.userId !== envelope.scope.actorId) throw failure('patient_matching_model_access_denied');
         const assertModelAccess = async () => {
@@ -232,7 +233,7 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
             envelope.signal?.throwIfAborted();
             const row = rows[at];
             try {
-              const answer = await callJevImpl({ config: { ...config, reviewJevModel: profile.triageModel, reviewJevApiBase: endpoint }, usageLedger, fetchImpl, assertModelAccess }, { userId: actor.userId, projectId: actor.projectId, runId: actor.runId,
+              const answer = await callJevImpl({ config: { ...config, decisionProvider: 'typesafe', decisionApiKey: config.typesafeApiKey ?? '', reviewJevMaxQuestions: null, reviewJevModel: profile.triageModel, reviewJevApiBase: endpoint }, usageLedger, fetchImpl, assertModelAccess }, { userId: actor.userId, projectId: actor.projectId, runId: actor.runId,
                 purpose: 'kernel', operation: 'patient-matching-fit', module: 'patient-matching', taskId: envelope.input.taskId ?? null, state: { patient_note: envelope.input.query, trial_record: row.text }, questions, signal: envelope.signal });
               const value = answer.answers?.fit;
               if (value?.type !== 'score' || !Number.isFinite(value.score) || value.score < 0 || value.score > JEV_FIT_LEVELS.length - 1

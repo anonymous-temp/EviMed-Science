@@ -1659,41 +1659,64 @@ function reviewConfigured(overrides) {
 }
 
 /**
- * TypeSafe's Jev as the first pass of the reply check (reviewService.mjs;
- * plan 2026-09-22 §6, the owner's decision of 2026-09-24).
+ * The decision model behind the judge port (judgeService.mjs, the J sites) and the reply check's first pass (reviewService.mjs; plan
+ * 2026-09-22 §6, the owner's decision of 2026-09-24).
  *
- * - The model, its endpoint, its confidence gate and its two request ceilings
- *   are the pin (`typesafe.review` in deps-version.json) and nothing else. A
- *   gate is calibrated per version, so a model named from `.env` would carry
- *   a threshold nobody measured; a pin that is an alias, or no version at all,
- *   stops the process at start.
- * - On wherever a key is present, off without one. The lever turns it off
- *   with a key in place, and the reply check then asks the reviewer model
- *   about every sentence, as it did before Jev (principle 15: the reason is
- *   cost and latency, the counter is `open_science_review_jev_requests_total`).
- * - `OPEN_SCIENCE_JEV_ENABLED` (owner, 2026-10-10; default on) is the one switch
- *   for every Jev site at once, the reply check's included: off, the key stays
- *   mounted and each site takes the path it had before Jev. The per-site list
- *   (`OPEN_SCIENCE_JEV_DISABLED_SITES`) and the reply check's own lever stay as
- *   narrower switches under it.
- * - The timeout is how long a reply check waits for Jev before the reviewer
- *   takes every sentence. Jev answered in 0.2–1.3 s in the 2026-09-21 probes,
- *   so fifteen seconds is an outage, not a slow answer.
+ * - Two providers speak the same typed-question wire (`/systemone`): Bailian's decision model on DashScope (`dashscope.decision` in
+ *   deps-version.json) and TypeSafe's Jev (`typesafe.review`). `OPEN_SCIENCE_DECISION_PROVIDER` picks one, `dashscope` by default: the
+ *   owner's decision of 2026-12-01 (Jev was for measuring, Bailian is the platform's decision model, and switching is the owner's to do
+ *   by hand), and the production host in Beijing gets HTTP 451 from TypeSafe since 2026-11-30. Each provider's model, endpoint, request
+ *   ceilings and site pins are its own block of the pin file and nothing else: a threshold is measured on one model, so a site decides
+ *   only on the provider whose block calibrated it, and stands down to its original path on the other. A pin that is an alias for Jev,
+ *   or not a decision model for Bailian, stops the process at start.
+ * - The key is the provider's: the DashScope key the reranker and the reviewer use, or TypeSafe's. `OPEN_SCIENCE_DECISION_API_BASE`
+ *   replaces Bailian's endpoint (its documented host carries the workspace id, `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/
+ *   compatible-mode/v1`; the pin is the host that needs none). TypeSafe's endpoint is never configurable.
+ * - The reply check's first pass needs a measured support threshold, which only the TypeSafe block carries (`supportConfidence`): on
+ *   Bailian it is off and the reviewer reads every sentence, as before Jev. Under TypeSafe it is on wherever a key is present; the lever
+ *   turns it off with a key in place (principle 15: the reason is cost and latency, the counter is
+ *   `open_science_review_jev_requests_total`).
+ * - `OPEN_SCIENCE_JEV_ENABLED` (owner, 2026-10-10; default on) is the one switch for every site at once, the reply check's included:
+ *   off, the key stays mounted and each site takes the path it had before. The per-site list (`OPEN_SCIENCE_JEV_DISABLED_SITES`) and the
+ *   reply check's own lever stay as narrower switches under it. The names keep "Jev" from the port's first provider.
+ * - The timeout is how long a background site or the reply check waits before taking its original path. Both providers answer in
+ *   0.1–1.3 s, so fifteen seconds is an outage, not a slow answer.
  *
- * @param {Record<string, any>} overrides @param {boolean} keyPresent
+ * @param {Record<string, any>} overrides @param {{ typesafe: string, dashscope: string }} keys
  */
-function reviewJevSettings(overrides, keyPresent) {
-  const pin = depsVersions.typesafe?.review ?? {};
+function reviewJevSettings(overrides, keys) {
+  const provider = String(overrides.decisionProvider ?? (process.env.OPEN_SCIENCE_DECISION_PROVIDER || "dashscope")).trim();
+  if (!["dashscope", "typesafe"].includes(provider)) throw new Error("OPEN_SCIENCE_DECISION_PROVIDER must be dashscope or typesafe.");
+  const typesafePin = depsVersions.typesafe?.review ?? {};
+  const pin = provider === "typesafe" ? typesafePin : depsVersions.dashscope?.decision ?? {};
   const model = String(pin.model ?? "");
-  if (!/^jev-\d+\.\d+\.\d+$/.test(model)) {
+  if (provider === "typesafe" && !/^jev-\d+\.\d+\.\d+$/.test(model)) {
     throw new Error(`deps-version.json typesafe.review.model must be one Jev version (jev-X.Y.Z), got ${JSON.stringify(model)}.`);
   }
-  const threshold = Number(pin.supportConfidence);
+  if (provider === "dashscope" && !/^decision-model[a-z0-9.-]{0,48}$/.test(model)) {
+    throw new Error(`deps-version.json dashscope.decision.model must be a Bailian decision model, got ${JSON.stringify(model)}.`);
+  }
+  // Only the TypeSafe block carries a measured support threshold; without one the reply check's first pass is off.
+  const threshold = pin.supportConfidence === undefined ? null : Number(pin.supportConfidence);
   const maxRequestTokens = Number(pin.maxRequestTokens);
   const maxStateTokens = Number(pin.maxStateTokens);
-  if (!(threshold > 0 && threshold <= 1) || !Number.isSafeInteger(maxRequestTokens) || !Number.isSafeInteger(maxStateTokens) || maxStateTokens > maxRequestTokens) {
-    throw new Error("deps-version.json typesafe.review must carry supportConfidence in (0, 1] and the two request ceilings.");
+  const maxQuestions = pin.maxQuestions === undefined ? null : Number(pin.maxQuestions);
+  if ((threshold !== null && !(threshold > 0 && threshold <= 1)) || !Number.isSafeInteger(maxRequestTokens) || !Number.isSafeInteger(maxStateTokens) || maxStateTokens > maxRequestTokens
+    || (maxQuestions !== null && !(Number.isSafeInteger(maxQuestions) && maxQuestions >= 1))) {
+    throw new Error(`deps-version.json ${provider === "typesafe" ? "typesafe.review" : "dashscope.decision"} must carry the two request ceilings, and supportConfidence in (0, 1] and maxQuestions when it names them.`);
   }
+  let apiBase = String(pin.apiBase ?? "").replace(/\/+$/, "");
+  if (provider === "dashscope") {
+    // An empty value is "not set", as everywhere in .env.
+    apiBase = String(overrides.decisionApiBase ?? (process.env.OPEN_SCIENCE_DECISION_API_BASE || apiBase)).trim().replace(/\/+$/, "");
+    let parsed = null;
+    try { parsed = new URL(apiBase); } catch { parsed = null; }
+    if (!parsed || parsed.protocol !== "https:" && !(parsed.protocol === "http:" && ["127.0.0.1", "localhost"].includes(parsed.hostname)) || parsed.username || parsed.password || parsed.search || parsed.hash) {
+      throw new Error("OPEN_SCIENCE_DECISION_API_BASE must be an https URL with no credentials.");
+    }
+  }
+  const key = provider === "typesafe" ? keys.typesafe : keys.dashscope;
+  const keyPresent = Boolean(key);
   const timeoutValue = overrides.reviewJevTimeoutMs ?? (process.env.OPEN_SCIENCE_REVIEW_JEV_TIMEOUT_MS || 15_000);
   const timeoutMs = Number(timeoutValue);
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1_000 || timeoutMs > 120_000) {
@@ -1720,12 +1743,17 @@ function reviewJevSettings(overrides, keyPresent) {
   // Read once and folded into both flags below, so a consumer that reads only the reply check's flag cannot miss the master switch.
   const master = Boolean(overrides.jevEnabled ?? boolEnv("OPEN_SCIENCE_JEV_ENABLED", true));
   return {
-    reviewJevEnabled: master && Boolean(overrides.reviewJevEnabled ?? boolEnv("OPEN_SCIENCE_REVIEW_JEV_ENABLED", keyPresent)),
+    decisionProvider: provider,
+    decisionApiKey: key,
+    reviewJevEnabled: master && threshold !== null && Boolean(overrides.reviewJevEnabled ?? boolEnv("OPEN_SCIENCE_REVIEW_JEV_ENABLED", keyPresent)),
     reviewJevModel: model,
-    reviewJevApiBase: String(pin.apiBase ?? "").replace(/\/+$/, ""),
+    reviewJevApiBase: apiBase,
     reviewJevSupportConfidence: threshold,
     reviewJevMaxRequestTokens: maxRequestTokens,
     reviewJevMaxStateTokens: maxStateTokens,
+    reviewJevMaxQuestions: maxQuestions,
+    // TypeSafe's endpoint whatever the provider: the patient-matching fit (patientMatchingModels.mjs) is Jev's rubric and calls it alone.
+    typesafeApiBase: String(typesafePin.apiBase ?? "").replace(/\/+$/, ""),
     reviewJevTimeoutMs: timeoutMs,
     jevEnabled: master && keyPresent,
     jevDisabledSites: disabled,
@@ -3327,7 +3355,7 @@ export function loadConfig(overrides = {}) {
     // --- 灵豆 settlement: EviMed Science's usage in EviMed's currency (2026-09-26) ---
     ...evimedCreditsSettings(overrides),
     ...researchBillingSettings(overrides, evimedCreditsSettings(overrides)),
-    ...reviewJevSettings(overrides, Boolean(typesafeSecret.value)),
+    ...reviewJevSettings(overrides, { typesafe: typesafeSecret.value, dashscope: dashscopeSecret.value }),
     // The learning loop's own knobs.
     //
     // On by default since 2026-09-08, and the reason it was off is worth keeping

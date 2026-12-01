@@ -283,8 +283,9 @@ export function createJudgeService({
         : item,
     );
   const status = () => ({
+    provider: config.decisionProvider ?? "typesafe",
     model: config.reviewJevModel ?? null,
-    configured: Boolean(config.typesafeApiKey),
+    configured: Boolean(config.decisionApiKey ?? config.typesafeApiKey),
     // The master switch: false is every site standing down to its original path.
     enabled: config.jevEnabled !== false,
     sites: Object.fromEntries(
@@ -292,7 +293,7 @@ export function createJudgeService({
         id,
         {
           enabled:
-            Boolean(config.typesafeApiKey) &&
+            Boolean(config.decisionApiKey ?? config.typesafeApiKey) &&
             config.jevEnabled !== false &&
             (id === "reply-check"
               ? config.reviewJevEnabled === true
@@ -423,7 +424,7 @@ export function createJudgeService({
       disabled.has(site)
     )
       return finish("fallback", "judge_disabled");
-    if (!config.typesafeApiKey) return finish("fallback", "judge_unconfigured");
+    if (!(config.decisionApiKey ?? config.typesafeApiKey)) return finish("fallback", "judge_unconfigured");
     const circuit = circuits.get(site) ?? { failures: 0, until: 0 };
     if (circuit.until > now()) return finish("fallback", "judge_circuit_open");
     if (

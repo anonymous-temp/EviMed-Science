@@ -1,7 +1,13 @@
 import {jevTransport} from './jevTransport.mjs';
 /**
- * TypeSafe's Jev, called by the control plane: typed questions over a text
- * state, answered with probabilities, metered.
+ * The decision model, called by the control plane: typed questions over a
+ * text state, answered with probabilities, metered. Two providers speak this
+ * wire (`POST {apiBase}/systemone`): TypeSafe's Jev, whose name the module
+ * keeps, and Bailian's decision model on DashScope, the default since
+ * 2026-12-01 (`config.decisionProvider`, config.mjs `reviewJevSettings`). What
+ * Bailian does differently: it takes at most 64 questions a request (HTTP 400
+ * past it), so a larger request goes in parts of `reviewJevMaxQuestions`; an
+ * unknown model is 404 `model_not_found`; `usage` has `input_tokens` only.
  *
  * Hidden knowledge: what the wire does that its documentation does not say,
  * recorded off the live endpoint (`packages/contracts/typesafe/fixtures`):
@@ -141,6 +147,8 @@ function refusal(status, text, model) {
   const type = errorType(text);
   if (status === 401 || status === 403) return new JevError("jev_auth_failed", `Jev refused the key (HTTP ${status}${type ? ` ${type}` : ""}).`, { status });
   if (status === 400 && /unknown model/i.test(text)) return new JevError("jev_model_unknown", `Jev does not know the pinned model ${model} (HTTP 400).`, { status });
+  // Bailian's answer to a model it does not serve.
+  if (status === 404 && /"model_not_found"/.test(text)) return new JevError("jev_model_unknown", `The decision model ${model} is not served (HTTP 404).`, { status });
   if (status === 400 || status === 422) return new JevError("jev_request_invalid", `Jev refused the request (HTTP ${status}${type ? ` ${type}` : ""}).`, { status });
   if (status === 402) return new JevError("jev_payment_required", "Jev refused the request for payment (HTTP 402).", { status });
   if (status === 413) return new JevError("jev_request_too_large", "Jev refused the request as too large (HTTP 413).", { status });
@@ -173,7 +181,7 @@ async function boundedText(response) {
 }
 
 /**
- * Ask Jev once, with one retry for a transient failure.
+ * Ask the decision model, with one retry for a transient failure of each request.
  *
  * @param {{ config: Record<string, any>, usageLedger?: any, fetchImpl?: typeof fetch, retryDelayMs?: number, assertModelAccess?: ((caller:any, body:any)=>Promise<void>) | null }} deps
  * @param {{
@@ -183,9 +191,34 @@ async function boundedText(response) {
  * }} call
  * @returns {Promise<{ answers: Record<string, any>, model: string, usage: { inputTokens: number, outputTokens: number }, cost: number, priced: boolean, ms: number, attempts: number }>}
  */
-export async function callJev({ config, usageLedger = null, fetchImpl = jevTransport.fetch, retryDelayMs = JEV_RETRY_DELAY_MS, assertModelAccess = null }, call) {
-  const apiKey = String(config.typesafeApiKey ?? "");
-  if (!apiKey) throw new JevError("jev_unconfigured", "No TypeSafe key is configured.");
+export async function callJev(deps, call) {
+  const max = Number(deps.config?.reviewJevMaxQuestions) || 0;
+  const entries = Object.entries(call.questions ?? {});
+  if (!max || entries.length <= max) return callWhole(deps, call);
+  // More questions than the provider takes in one request: the same state goes with each part, the parts at once, each metered on
+  // its own; one part failing fails the call, as the one request would have.
+  const parts = [];
+  for (let at = 0; at < entries.length; at += max) parts.push(Object.fromEntries(entries.slice(at, at + max)));
+  const results = await Promise.all(parts.map((questions) => callWhole(deps, { ...call, questions })));
+  return {
+    answers: Object.assign({}, ...results.map((result) => result.answers)),
+    model: results[0].model,
+    usage: { inputTokens: results.reduce((sum, result) => sum + result.usage.inputTokens, 0), outputTokens: results.reduce((sum, result) => sum + result.usage.outputTokens, 0) },
+    cost: results.reduce((sum, result) => sum + result.cost, 0),
+    priced: results.every((result) => result.priced),
+    ms: Math.max(...results.map((result) => result.ms)),
+    attempts: Math.max(...results.map((result) => result.attempts)),
+  };
+}
+
+/**
+ * One request's worth of questions, with one retry for a transient failure.
+ * @param {Parameters<typeof callJev>[0]} deps @param {Parameters<typeof callJev>[1]} call
+ */
+async function callWhole({ config, usageLedger = null, fetchImpl = jevTransport.fetch, retryDelayMs = JEV_RETRY_DELAY_MS, assertModelAccess = null }, call) {
+  // A config loadConfig wrote names the chosen provider's key; one written by hand with only TypeSafe's (tests, older callers) is TypeSafe.
+  const apiKey = String(config.decisionApiKey ?? config.typesafeApiKey ?? "");
+  if (!apiKey) throw new JevError("jev_unconfigured", "No decision-model key is configured.");
   const model = String(config.reviewJevModel ?? "");
   const apiBase = String(config.reviewJevApiBase ?? "").replace(/\/+$/, "");
   if (!model || !apiBase) throw new JevError("jev_unconfigured", "No Jev model or endpoint is pinned.");
@@ -273,7 +306,7 @@ async function askOnce({ config, usageLedger, fetchImpl, assertModelAccess }, ca
       // The status line is the refusal: a body lost after it changes nothing.
       if (!response.ok) {
         refusedStatus = response.status;
-        recordProviderRefusal("typesafe", response.status);
+        recordProviderRefusal(config.decisionProvider === "dashscope" ? "dashscope" : "typesafe", response.status);
       }
       text = await boundedText(response);
     } catch (error) {

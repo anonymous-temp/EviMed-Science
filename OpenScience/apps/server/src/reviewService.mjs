@@ -367,7 +367,7 @@ export class ReviewService {
 
   /** Whether the reply check asks Jev first: the master switch and its own lever on, and its key present. */
   get jevEnabled() {
-    return Boolean(this.config.jevEnabled !== false && this.config.reviewJevEnabled && String(this.config.typesafeApiKey ?? ""));
+    return Boolean(this.config.jevEnabled !== false && this.config.reviewJevEnabled && String(this.config.decisionApiKey ?? this.config.typesafeApiKey ?? ""));
   }
 
   /** The schema, and runs a restart interrupted marked as such. */
@@ -1169,6 +1169,8 @@ export class ReviewService {
    */
   #jevReadiness() {
     if (this.jevEnabled) return { enabled: true, model: this.config.reviewJevModel, ...(this.jevLastError ? { warning: this.jevLastError } : {}) };
+    // The chosen decision model has no measured support threshold (only TypeSafe's pin carries one): off by design, not by fault.
+    if (this.config.decisionProvider === "dashscope") return { enabled: false, reason: "provider_unmeasured" };
     const keyError = this.config.typesafeApiKeyError ?? null;
     return {
       enabled: false,

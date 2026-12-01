@@ -185,7 +185,7 @@ const matchingEmbeddingOrigin = config => config.patientMatchingTrialIndexManife
   ? cloudOrigin((config.patientMatchingProfile ?? patientMatchingConfiguration(config)).embeddingApiBase) : null;
 export function vcrCloudDestinations(config) {
   // All configured model reviewers are included: a projected report may reach them too.
-  return [...new Set([config.deepseekBaseUrl, config.reviewApiBase, config.reviewJevApiBase, rerankOrigin(config), matchingEmbeddingOrigin(config)].filter(Boolean).map(cloudOrigin))].filter((/** @type {any} */ v) => v !== null);
+  return [...new Set([config.deepseekBaseUrl, config.reviewApiBase, config.reviewJevApiBase, config.typesafeApiBase, rerankOrigin(config), matchingEmbeddingOrigin(config)].filter(Boolean).map(cloudOrigin))].filter((/** @type {any} */ v) => v !== null);
 }
 
 /**

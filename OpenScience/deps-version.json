@@ -175,6 +175,123 @@
       "model": "qwen3.8-max-0902",
       "thinkingBudget": 16000
     },
+    "decision": {
+      "apiBase": "https://trial.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      "model": "decision-model",
+      "maxQuestions": 64,
+      "maxRequestTokens": 64000,
+      "maxStateTokens": 32000,
+      "sites": {
+        "J1": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J2": {
+          "threshold": 0.8,
+          "calibration": "calibrated",
+          "promptFingerprint": "7f7ce1ae269b4b6e640b886c75a71e16720d325c816f5c224e22c481c57c18a6",
+          "calibratedAt": "2026-12-01T01:11:14.917Z",
+          "evidence": "evals/judge-sites/J2/benefit-dashscope-2026-12-01.json",
+          "measured": 100,
+          "settled": 87,
+          "correct": 87,
+          "lower95": 0.9661523893183804,
+          "resultSha256": "b99d08c53f701301d05dce491411f0ef9e871505b1e4acc08ed77f76c082031d"
+        },
+        "J3": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated",
+          "evidence": "evals/judge-sites/J3/benefit-dashscope-2026-12-01.json"
+        },
+        "J4": {
+          "threshold": 0.7,
+          "calibration": "uncalibrated",
+          "evidence": "evals/judge-sites/J4/benefit-dashscope-2026-12-01.json"
+        },
+        "J5": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J6": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J7": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J8": {
+          "threshold": 0.9,
+          "calibration": "uncalibrated"
+        },
+        "J9": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J13": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J14": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J15": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J16": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J18": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J19": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J20": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J21": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J22": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "J23": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated",
+          "evidence": "evals/judge-sites/J23/benefit-dashscope-2026-12-01.json"
+        },
+        "J24": {
+          "threshold": 0.7,
+          "calibration": "calibrated",
+          "promptFingerprint": "1c1d140638782aab1097bb35b9e558ea0a06300e3f5fe21000116802f6626345",
+          "calibratedAt": "2026-12-01T01:11:14.917Z",
+          "evidence": "evals/judge-sites/J24/benefit-dashscope-2026-12-01.json",
+          "measured": 116,
+          "settled": 116,
+          "correct": 116,
+          "lower95": 0.9745053420426077,
+          "resultSha256": "9607752dd8e262040ab76ab6f83e6b7862c443f06f3bae323155cbf0ff2d508a"
+        },
+        "meta-evidence-role": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        },
+        "peer-review-checklist": {
+          "threshold": 0.8,
+          "calibration": "uncalibrated"
+        }
+      },
+      "notes": "Bailian's decision model (Model Studio, 'decision-model', the stable one beside 'decision-model-preview'): typed questions over a text state answered with probabilities, the same wire as TypeSafe's Jev (POST {apiBase}/systemone with model, state, questions; it generates no text). The judge port's provider by default since the owner's decision of 2026-12-01 (OPEN_SCIENCE_DECISION_PROVIDER, apps/server/src/config.mjs reviewJevSettings), called by the control plane only with the operator's DashScope key file; the runtime holds no key. Wire, recorded 2026-12-01 from the rented lab and from the production web container (packages/contracts/dashscope/fixtures/decision, replayed by packages/contracts/dashscope/decision.test.mjs): an answer carries model (the requested name echoed), request_id, answers (type, choice, confidence, probabilities per question; choice confidence is (k*p_max-1)/(k-1), as Jev's), usage.input_tokens only, and latency_ms; more than 64 questions is HTTP 400 ValidationError 'questions: N exceeds the limit of 64' (the preview's limit is 16), so a larger request is sent in parts of `maxQuestions` (jevModel.mjs); an unknown model is 404 model_not_found; a burst of large requests on the workspace host is 429 'Allocated quota exceeded'. The documented endpoint carries the workspace id ({WorkspaceId}.cn-beijing.maas.aliyuncs.com, OPEN_SCIENCE_DECISION_API_BASE); `apiBase` is the host that needs none, and both answered from production in 0.13-0.35 s. Model Studio names no dated snapshot of 'decision-model', so a change behind the name is seen only by re-measuring the sites. The two ceilings are Jev's, kept so batches are planned the same on either provider (Model Studio documents a 268,288-token context). Price: limited-time free in Beijing (the model page, 2026-10-11), priced 0 in evimed-reference-2026-12-01. `sites` are this model's own calibration pins, measured with evals/judge-sites/run.mjs --provider dashscope and written by write-benefit.mjs --provider dashscope (benefit-dashscope-<date>.json in each site's folder); a site without one stands down to its original path while this provider is chosen. There is no supportConfidence, so the reply check's Jev pass is off on this provider. Measured 2026-12-01 on the five sites calibrated for Jev, by the same benefit rule (two passes, the incumbents run beside it): J2 (project-switch intent, 87/87 settled in both passes, accuracy 0.98 against the classifier's 0.89) and J24 (the memory search's decision, 116/116 at the cut 0.7; on 135 sealed questions over accumulated stores 129/135 against Jev's 131/135, which is not part of the rule) are on; J3 (routing: 0.80 against the production classifier's 0.88), J4 (one false notice among 75 non-clinical sentences, the condition the site adds) and J23 (90/91 settled correct in one pass, lower95 0.949 under the 0.95 bar) take their original path, their records beside the others. Their thresholds were not moved to clear a single case."
+    },
     "notes": "The independent reviewer (plan 2026-09-22, tiered review): Qwen3.8-Max on DashScope's OpenAI-compatible chat endpoint, called by the control plane only (apps/server/src/reviewModel.mjs) with the operator's DashScope key file \u2014 the runtime holds no key. The snapshot is pinned, not the parent `qwen3.8-max`, because whatever the reviewer's findings are calibrated against is a version. Recorded on the live wire on 2026-09-23 (packages/contracts/dashscope/fixtures): `/models` lists `qwen3.8-max` and `qwen3.8-max-0902`; the dated alias `qwen3.8-max-2026-09-02` answers as `qwen3.8-max-0902`; an unknown snapshot is 404 `model_not_found`; thinking is on when `enable_thinking` is absent; `enable_thinking: false` and `thinking_budget` are honoured without streaming; strict `json_schema` is honoured with thinking on and off; reasoning tokens are counted in `completion_tokens` (`completion_tokens_details.reasoning_tokens`); cached prompt tokens are `prompt_tokens_details.cached_tokens`. With thinking off the model paraphrased an `evidence` field instead of copying it \u2014 the verbatim check lives in code (@evimed/domain reviewFindings). Price (the model's page, 2026-09-23): input \u00a512, output \u00a536, implicit-cache hit \u00a51.5 per million tokens, no night rate \u2014 REFERENCE_PRICE_LIST evimed-reference-2026-09-23. thinkingBudget 16000 (raised from 8000 the same day): both live editor passes over a real 64 KB package spent all 8,000 reasoning tokens, and the two answered differently \u2014 13 findings and no checklist, then 4 findings and all 19 checklist items; a 3-claim package spends 1.4\u20132.7k, so the ceiling only binds where it was binding."
   },
   "typesafe": {

@@ -323,7 +323,7 @@ const referencePrices20261104 = deepFreeze({
  * Historical lists stay unchanged; batch embedding and other regions are not priced by these rows.
  * @type {PriceList}
  */
-export const REFERENCE_PRICE_LIST = deepFreeze({
+const referencePrices20261105 = deepFreeze({
   ...referencePrices20261104,
   version: 'evimed-reference-2026-11-05',
   effectiveFrom: '2026-11-05T00:00:00.000Z',
@@ -334,6 +334,23 @@ export const REFERENCE_PRICE_LIST = deepFreeze({
     'jev-1.14.0': { cacheHit: 0.042, cacheMiss: 0.042, output: 0, offPeak: false, currency: 'USD' },
     'qwen3.7-text-embedding': { cacheHit: 0.5, cacheMiss: 0.5, output: 0, offPeak: false },
     'qwen3.7-text-rerank': { cacheHit: 0.5, cacheMiss: 0.5, output: 0, offPeak: false },
+  },
+})
+
+/**
+ * The 2026-11-05 rates plus Bailian's decision model, the judge port's provider from 2026-12-01 (`dashscope.decision` in
+ * deps-version.json): Beijing is "Limited-time free" on the model page (https://www.alibabacloud.com/help/en/model-studio/decision-model-preview,
+ * updated 2026-10-11, no per-token rate published), so its row is 0 until the console names a price, and the next list carries it.
+ * @type {PriceList}
+ */
+export const REFERENCE_PRICE_LIST = deepFreeze({
+  ...referencePrices20261105,
+  version: 'evimed-reference-2026-12-01',
+  effectiveFrom: '2026-12-01T00:00:00.000Z',
+  modelSource: `${referencePrices20261105.modelSource} · https://www.alibabacloud.com/help/en/model-studio/decision-model-preview`,
+  model: {
+    ...referencePrices20261105.model,
+    'decision-model': { cacheHit: 0, cacheMiss: 0, output: 0, offPeak: false },
   },
 })
 
@@ -368,7 +385,8 @@ const priceLists = deepFreeze({
   'evimed-reference-2026-09-28': referencePrices20260928,
   'evimed-reference-2026-10-17': referencePrices20261017,
   'evimed-reference-2026-11-04': referencePrices20261104,
-  'evimed-reference-2026-11-05': REFERENCE_PRICE_LIST,
+  'evimed-reference-2026-11-05': referencePrices20261105,
+  'evimed-reference-2026-12-01': REFERENCE_PRICE_LIST,
 })
 
 /**

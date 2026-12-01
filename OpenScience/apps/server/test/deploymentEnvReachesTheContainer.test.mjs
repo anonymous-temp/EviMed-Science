@@ -385,6 +385,10 @@ const operatorLevers = {
   // The one switch for every Jev site (2026-10-10): with it off the key stays mounted and each site takes the path it had before
   // Jev. A lever that does not arrive leaves every site judging while the operator believes none is.
   OPEN_SCIENCE_JEV_ENABLED: ["open-science-web"],
+  // The decision model's provider (2026-12-01: Bailian by default, TypeSafe by hand) and Bailian's endpoint: a provider switched in .env
+  // that never arrives leaves every site on the other one.
+  OPEN_SCIENCE_DECISION_PROVIDER: ["open-science-web"],
+  OPEN_SCIENCE_DECISION_API_BASE: ["open-science-web"],
   // The `evimed` login mode (fusion plan 2026-09-26 §9.2): the switch is how a
   // deployment lets the EviMed shell sign its researchers in, and the
   // introspection URL is the one setting the mode cannot default. A lever that

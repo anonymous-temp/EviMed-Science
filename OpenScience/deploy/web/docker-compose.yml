@@ -1068,6 +1068,10 @@ services:
       OPEN_SCIENCE_REVIEW_REPLY_CONCURRENCY:
       OPEN_SCIENCE_REVIEW_POLL_MS:
       OPEN_SCIENCE_REVIEW_REFERENCE_TIMEOUT_MS:
+      # The decision model of the judge sites and the reply check's first pass: dashscope (Bailian, the default) or typesafe (Jev).
+      # Value-less: unset keeps config.mjs's defaults (the provider dashscope, its endpoint the pin's).
+      OPEN_SCIENCE_DECISION_PROVIDER:
+      OPEN_SCIENCE_DECISION_API_BASE:
       # TypeSafe's Jev, the reply check's first pass (replyCheckJev.mjs): on
       # wherever its key file below is mounted. Value-less: unset keeps
       # config.mjs's defaults. The controller gets none of it — no runtime

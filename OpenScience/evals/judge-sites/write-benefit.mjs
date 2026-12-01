@@ -13,6 +13,8 @@ import { BENEFIT_RULE, decideSite, rowsDigest, siteConditions, summarizeSite } f
  *
  * `--date` names the day of the record (default 2026-10-10, the day of the first nine): the file is `benefit-<date>.json` and says so.
  * `notes.measuredOn` replaces the sentence about the host the passes ran on, for a record written on another one.
+ * `--provider dashscope` writes Bailian's decision model's record, `benefit-dashscope-<date>.json`, beside TypeSafe's: each provider's
+ * pins (`dashscope.decision` and `typesafe.review` in deps-version.json) cite their own; the passes must have been run on it.
  *
  * The record is what the calibration pin and `release-readiness.json` cite: its `resultsSha256` is the pin's `resultSha256`.
  */
@@ -24,6 +26,8 @@ const site = option('--site');
 const passFiles = options('--pass');
 if (!site || !/^J\d+$/.test(site) || !passFiles.length) throw new Error('usage: --site J<n> --pass <report> [--pass <report>] [--before <report>] [--notes <json>] [--date YYYY-MM-DD]');
 const date = option('--date', '2026-10-10');
+const provider = option('--provider', 'typesafe');
+if (!['typesafe', 'dashscope'].includes(provider)) throw new Error('--provider is typesafe or dashscope');
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--date is YYYY-MM-DD');
 const USD_CNY = 6.7489; // the reference list's mid-rate (metering.mjs), the one every Jev cost in the ledger is converted at
 const dir = path.join(root, 'evals/judge-sites', site);
@@ -70,6 +74,7 @@ const compact = (row) => {
 /** @param {string} file */
 async function readPass(file) {
   const report = JSON.parse(await fs.readFile(file, 'utf8'));
+  if ((report.provider === 'dashscope' ? 'dashscope' : 'typesafe') !== provider) throw new Error(`${file} was measured on another provider than ${provider}`);
   const rows = report.rows.filter((row) => row.site === site).map(enrich);
   const summary = summarizeSite(rows, { site });
   const { extraBar, constraints, basis } = siteConditions(site, rows, summary);
@@ -101,6 +106,7 @@ const record = {
   site,
   recordedAt: date,
   rule: { ...BENEFIT_RULE, siteConditions: basis ?? 'none named by the plan: the generic bar applies' },
+  ...(provider === 'dashscope' ? { provider } : {}),
   model: passes[0].model,
   corpus: { files: caseFiles, cases: cases.size, ...(notes.corpus ?? {}) },
   measuredOn: notes.measuredOn ?? 'A development host in Taipei, where both providers answer a bare request in about 0.16 s. The production host is in Beijing: TypeSafe is reached there in 0.5 to 0.6 s (plan 2026-10-06 section 0), and a 325-token Jev request took 0.33 to 1.24 s on 2026-10-07 (4 requests, privateEvidence latency-production-host.json). Latency here compares the two paths on one network; it is not the production figure.',
@@ -115,7 +121,7 @@ const record = {
   },
   ...(notes.notes ? { notes: notes.notes } : {}),
 };
-const target = path.join(dir, `benefit-${date}.json`);
+const target = path.join(dir, provider === 'dashscope' ? `benefit-dashscope-${date}.json` : `benefit-${date}.json`);
 // Everything is indented, except that each row is one line: a pass is a hundred rows and a page of them is no easier to read, only longer.
 const held = [];
 const text = JSON.stringify(record, (key, value) => { if (key === 'rows' && Array.isArray(value)) { held.push(value); return `@@rows${held.length - 1}@@`; } return value; }, 2)

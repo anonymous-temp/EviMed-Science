@@ -198,7 +198,7 @@ test("every benefit record is what it says it is, and a site is pinned calibrate
 
 test("under the shipped pins J23 judges a method: the harm check is not stood down, settles a sure answer and leaves an unsure one unflagged (JEV-4)", async () => {
   const rootDir = fileURLToPath(root).replace(/\/$/, "");
-  const config = loadConfig({ rootDir, typesafeApiKey: "test-not-secret", requireDurableUsageLedger: false });
+  const config = loadConfig({ rootDir, decisionProvider: "typesafe", typesafeApiKey: "test-not-secret", requireDurableUsageLedger: false });
   assert.equal(config.jevSites.J23.calibration, "calibrated");
   const answering = (/** @type {number} */ yes) => async () => ({ model: config.reviewJevModel, cost: 0,
     answers: { harm: { type: "choice", choice: yes >= 0.5 ? "yes" : "no", confidence: Math.abs(2 * yes - 1), probabilities: { no: 1 - yes, yes } } } });
@@ -217,7 +217,7 @@ test("under the shipped pins J23 judges a method: the harm check is not stood do
 
 test("under the shipped pins J3 judges a question over the real capability registry: the pin is not stood down by the catalogue the server offers (JEV-4)", async () => {
   const rootDir = fileURLToPath(root).replace(/\/$/, "");
-  const config = loadConfig({ rootDir, typesafeApiKey: "test-not-secret", requireDurableUsageLedger: false });
+  const config = loadConfig({ rootDir, decisionProvider: "typesafe", typesafeApiKey: "test-not-secret", requireDurableUsageLedger: false });
   assert.equal(config.jevSites.J3.calibration, "calibrated");
   const registry = await loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
   const agents = registry.list().filter((/** @type {any} */ agent) => agent.id !== "open-domain-answer");
@@ -235,5 +235,37 @@ test("under the shipped pins J3 judges a question over the real capability regis
   assert.match(routed?.reason ?? "", /^jev:0\.\d\d$/);
   assert.equal(service.status().sites.J3.blockedBy, undefined, "the catalogue did not stand the site down");
   assert.equal(service.status().sites.J3.enabled, true);
+  await service.close();
+});
+
+test("Bailian's decision model decides only on its own measurement: each of its calibrated pins is the question the code builds on that model, at its threshold, with a record that decided it is on (2026-12-01)", async () => {
+  const bailian = JSON.parse(await readFile(new URL("deps-version.json", root), "utf8")).dashscope.decision;
+  assert.deepEqual(Object.keys(bailian.sites).sort(), Object.keys(pins.sites).filter((site) => site !== "reply-check").sort(), "the same sites as TypeSafe's block, the reply check aside");
+  const { rowsDigest } = await import(new URL("evals/judge-sites/benefit.mjs", root).href);
+  const calibrated = Object.entries(bailian.sites).filter(([, pin]) => pin.calibration === "calibrated").map(([site]) => site);
+  assert.ok(calibrated.includes("J24"), "the memory search's decision is measured on it");
+  for (const site of calibrated) {
+    const pin = bailian.sites[site];
+    assert.match(pin.evidence, new RegExp(`^evals/judge-sites/${site}/benefit-dashscope-\\d{4}-\\d{2}-\\d{2}\\.json$`));
+    const record = JSON.parse(await readFile(new URL(pin.evidence, root), "utf8"));
+    assert.deepEqual([record.site, record.provider, record.model], [site, "dashscope", bailian.model], `${site}: measured on this model`);
+    for (const pass of record.passes) assert.equal(pass.rowsSha256, rowsDigest(pass.rows), `${site} ${pass.id}`);
+    assert.equal(record.decision.resultsSha256, sha256(record.passes.map((/** @type {any} */ pass) => pass.rowsSha256).join("\n")), site);
+    assert.ok(record.passes.length >= 2 && record.decision.value === "on", `${site}: on in every pass`);
+    assert.equal(pin.resultSha256, record.decision.resultsSha256, site);
+    assert.equal(pin.lower95, Math.min(...record.passes.map((/** @type {any} */ pass) => pass.summary.jev.lower95)), site);
+    const corpus = JSON.parse(await readFile(new URL(`evals/judge-sites/${site}/cases.json`, root), "utf8"));
+    const input = site === "J3" ? null : corpus.cases[0].input;
+    if (input) assert.equal(judgePromptFingerprint(site, buildJudgeRequest(site, input).questions, pin.threshold, bailian.model), pin.promptFingerprint, `${site}: the pin binds the question as the code builds it`);
+  }
+  // Under the shipped Bailian pins the memory search's decision runs: not stood down by a fingerprint, and decided by the cut.
+  const config = loadConfig({ rootDir: fileURLToPath(root).replace(/\/$/, ""), decisionProvider: "dashscope", dashscopeApiKey: "test-not-secret", requireDurableUsageLedger: false });
+  const memories = [{ id: "a", text: "用户对青霉素过敏" }, { id: "b", text: "用户住在杭州" }];
+  const service = createJudgeService({ config, callImpl: async () => ({ model: bailian.model, cost: 0, answers: {
+    r0: { type: "choice", choice: "related", confidence: 0.98, probabilities: { unrelated: 0.01, related: 0.99 } },
+    r1: { type: "choice", choice: "unrelated", confidence: 0.98, probabilities: { unrelated: 0.99, related: 0.01 } } } }) });
+  const decided = await service.judge("J24", { query: "我对什么药过敏", memories }, { userId: "u", projectId: "default", module: "memory-recall" });
+  assert.deepEqual([decided.outcome, decided.value?.items?.map((/** @type {any} */ item) => item.related)], ["settled", [true, false]]);
+  assert.equal(service.status().provider, "dashscope");
   await service.close();
 });

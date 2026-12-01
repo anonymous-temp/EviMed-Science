@@ -21,7 +21,7 @@ import { createMeter } from './incumbents.mjs';
  * OPEN_SCIENCE_JEV_ONLINE_TIMEOUT_MS) and the rest nothing.
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const base = loadConfig({ rootDir: root, requireDurableUsageLedger: false, typesafeApiKey: 'dummy-not-a-key' });
+const base = loadConfig({ rootDir: root, requireDurableUsageLedger: false, decisionProvider: 'typesafe', typesafeApiKey: 'dummy-not-a-key' });
 const registry = await loadAgentRegistry({ packageDirs: base.agentPackageDirs, capabilityDirs: base.capabilityDirs });
 const agents = registry.list().filter((agent) => agent.id !== 'open-domain-answer');
 const cases = JSON.parse(fs.readFileSync(path.join(root, 'evals/judge-sites/J3/cases.json'), 'utf8')).cases

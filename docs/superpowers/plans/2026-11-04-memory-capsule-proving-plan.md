@@ -1521,3 +1521,27 @@ Artifacts on `evimed-lab`: `/srv/evimed/runs/lx-l2-evolve-r3-p26b/` (`units/D01/
 **八、补救上线（11-30 17:55Z）**
 
 `evimed-40b7bed03951-1`（与主动科研的页面修复、RSI 测试时钟修复合发一次）：就绪 32/32，巡检 90 页 0 失败。线上新病人档案实测 12/12：自然语言问题都找到且只返回相关那一条（1.0–2.3 s），「我的车牌号是多少」「我的血型是什么」返回空，记忆页搜索框也由判定（J24 未判定 → Flash）收窄。
+
+### 13.16 12-01：判定模型换成百炼的 decision-model（业主：Jev 只做实验用）
+
+业主 12-01：「jev是让你做实验用的，你还是先接入百炼的，后期我会手动切换其余模型」。
+
+**一、接线（实测，不是读文档）**
+
+- 百炼决策模型和 Jev 同一套协议（`POST {apiBase}/systemone`，model + state + questions，答案带概率和置信度，不生成文字）。除了预览版 `decision-model-preview`，现在有正式版 `decision-model`，选正式版：预览版每次最多 16 个问题，正式版 64 个（第 65 个问题返回 400 `questions: 65 exceeds the limit of 64`）；未知模型 404 `model_not_found`；`usage` 只有 `input_tokens`；北京限时免费；工作空间限额 2M tokens/分钟（校准时并发 4 撞到过 429）。
+- 地址：文档写的是带工作空间 ID 的 `{WorkspaceId}.cn-beijing.maas.aliyuncs.com`，`trial.cn-beijing.maas.aliyuncs.com` 不需要工作空间 ID，两个都能用；生产 web 容器里用现有 DashScope key 直连，两条记忆的请求 0.13–0.35 s。
+- 代码：判定端口加 `OPEN_SCIENCE_DECISION_PROVIDER`（`dashscope` 默认 / `typesafe`），`OPEN_SCIENCE_DECISION_API_BASE` 可换百炼地址；每个提供方在 `deps-version.json` 里有自己的一套站点门槛（`dashscope.decision` / `typesafe.review`），门槛只对量过它的那个模型有效，换了提供方，没量过的站点自动走原路径。超过 64 个问题的请求按同一个 state 分批发。回复核查的第一道（Jev 的 supports 门槛 0.8）只有 TypeSafe 量过，百炼下关掉，每句都交给审稿模型（等于 451 以来生产上的实际状态）。病人匹配的 Jev 打分是另一套评分标准，自己调 TypeSafe，这次没动。
+
+**二、按平台同一条规则在百炼上重量了原来开着的五个站点**（两轮，原路径同时跑作对照；记录 `evals/judge-sites/<site>/benefit-dashscope-2026-12-01.json`）
+
+| 站点 | 百炼结果 | 结论 |
+|---|---|---|
+| J2 项目切换意图 | 两轮 87/87 判定全对，整体准确率 0.98（原分类器 0.89） | 开 |
+| J24 记忆检索判定 | 两轮 116/116，门槛 0.7（0.2–0.9 之间任何门槛都全对） | 开 |
+| J3 能力路由 | 最终路由准确率 0.80，原分类器 0.88 | 走原路径 |
+| J4 报告文字检查 | 75 句非临床句里误报 1 句（该站点要求 0 误报） | 走原路径 |
+| J23 方法危害检查 | 一轮 90/91、下界 0.949（线 0.95），另一轮 90/90 | 走原路径 |
+
+没有为了让某一个例子过线去挪门槛（J23 那一例置信 0.899，J4 那一例 0.93）。
+
+J24 另在封存集（135 题，累积记忆库）上量了：百炼 129/135，Jev 131/135，DeepSeek Flash 131/135；开发集三者都是 116/116。实验机上 J24 一次判定中位 0.6 s、p95 1.5 s。J24 判定不了（超时、限流、出错）时仍交给 DeepSeek Flash。

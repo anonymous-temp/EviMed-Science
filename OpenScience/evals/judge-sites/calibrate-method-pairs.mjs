@@ -9,7 +9,7 @@ import {buildJudgeRequest,judgePromptFingerprint} from '../../apps/server/src/ju
 import {lowerConfidenceBound} from './statistics.mjs';
 const output=process.argv[2];if(!output)throw Error('Private output path required');
 const corpusBytes=await fs.readFile(new URL('./J1/cases.json',import.meta.url));
-const corpus=JSON.parse(corpusBytes),config=loadConfig({requireDurableUsageLedger:false});
+const corpus=JSON.parse(corpusBytes),config=loadConfig({requireDurableUsageLedger:false,decisionProvider:'typesafe'});
 if(!config.typesafeApiKey||!config.deepseekApiKey)throw Error('Both deployment-owned key files are required');
 const usage=[];
 const ledger={async reserveModel(input){const row={id:input.id,purpose:input.purpose,operation:input.operation,model:input.model,estimatedCost:input.estimatedCost,status:'reserved'};usage.push(row);return{id:input.id};},async settleModel(user,id,result){Object.assign(usage.find(row=>row.id===id),{status:'settled',actualCost:result.actualCost,usage:result.usage});},async releaseModel(user,id,code){Object.assign(usage.find(row=>row.id===id),{status:'released',code});},async markUncertain(user,id,code){Object.assign(usage.find(row=>row.id===id),{status:'uncertain',code});}};

@@ -281,3 +281,48 @@ test('revocation during reservation prevents reviewer egress and releases the un
   assert.ok(ledger.calls.some(row=>row[0]==='release'));
   assert.ok(!ledger.calls.some(row=>row[0]==='uncertain'));
 });
+
+// Bailian's decision model on the same wire (recorded 2026-12-01, packages/contracts/dashscope-decision): the DashScope key, at most
+// 64 questions a request, `usage.input_tokens` alone, an unknown model a 404.
+const bailian = { ...config, typesafeApiKey: "", decisionProvider: "dashscope", decisionApiKey: "test-dashscope-not-a-key", reviewJevModel: "decision-model",
+  reviewJevApiBase: "https://trial.cn-beijing.example/compatible-mode/v1", reviewJevMaxQuestions: 2 };
+const choice = (/** @type {string} */ id) => ({ type: "choice", instructions: `Is ${id} related?`, criteria: { unrelated: "unrelated", related: "related" } });
+const bailianAnswer = (/** @type {string[]} */ ids, tokens = 100) => Response.json({ model: "decision-model", request_id: "r", latency_ms: 40,
+  answers: Object.fromEntries(ids.map((id) => [id, { type: "choice", choice: "related", confidence: 0.9, probabilities: { unrelated: 0.05, related: 0.95 } }])), usage: { input_tokens: tokens } });
+
+test("on Bailian the chosen provider's key goes in the header, and more questions than a request takes go in parts over the same state", async () => {
+  /** @type {any[]} */
+  const bodies = [];
+  const fetchImpl = /** @type {any} */ (async (/** @type {string} */ url, /** @type {any} */ init) => {
+    const body = JSON.parse(init.body);
+    bodies.push({ url, auth: init.headers.authorization, body });
+    return bailianAnswer(Object.keys(body.questions), 100);
+  });
+  const ledger = fakeLedger();
+  const questions = { a: choice("a"), b: choice("b"), c: choice("c"), d: choice("d"), e: choice("e") };
+  const result = await callJev({ config: bailian, usageLedger: ledger, fetchImpl }, { ...call, questions });
+  assert.deepEqual(bodies.map((sent) => Object.keys(sent.body.questions)), [["a", "b"], ["c", "d"], ["e"]]);
+  assert.ok(bodies.every((sent) => sent.url === "https://trial.cn-beijing.example/compatible-mode/v1/systemone" && sent.auth === "Bearer test-dashscope-not-a-key"));
+  assert.ok(bodies.every((sent) => JSON.stringify(sent.body.state) === JSON.stringify(call.state) && sent.body.model === "decision-model"));
+  assert.deepEqual(Object.keys(result.answers).sort(), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(result.usage, { inputTokens: 300, outputTokens: 0 });
+  assert.equal(result.model, "decision-model");
+  assert.equal(result.priced, true, "the decision model has a price row");
+  assert.equal(ledger.calls.filter(([kind]) => kind === "reserve").length, 3, "each part is metered on its own");
+  assert.equal(ledger.calls.filter(([kind]) => kind === "settle").length, 3);
+  // Within the limit it is one request.
+  bodies.length = 0;
+  await callJev({ config: bailian, fetchImpl }, { ...call, questions: { a: choice("a"), b: choice("b") } });
+  assert.equal(bodies.length, 1);
+});
+
+test("on Bailian a model it does not serve is named, and the refusal is counted against DashScope", async () => {
+  const before = providerRefusalCount("dashscope", 404);
+  const fetchImpl = /** @type {any} */ (async () => Response.json({ error: { message: "Model not exist.", type: "invalid_request_error", code: "model_not_found" } }, { status: 404 }));
+  await assert.rejects(callJev({ config: bailian, fetchImpl }, { ...call, questions: { a: choice("a") } }), (/** @type {any} */ error) => error.code === "jev_model_unknown");
+  assert.equal(providerRefusalCount("dashscope", 404), before + 1);
+  const before429 = providerRefusalCount("dashscope", 429);
+  const quota = /** @type {any} */ (async () => Response.json({ error: { message: "Allocated quota exceeded" } }, { status: 429 }));
+  await assert.rejects(callJev({ config: bailian, fetchImpl: quota, retryDelayMs: 0 }, { ...call, questions: { a: choice("a") } }), (/** @type {any} */ error) => error.code === "jev_rate_limited");
+  assert.equal(providerRefusalCount("dashscope", 429), before429 + 2, "both attempts of a rate-limited request are counted against DashScope");
+});
