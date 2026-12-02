@@ -3,9 +3,8 @@
  * cloud each segment keeps inside the ring, the curves between things and what a pointer is on. Every function is a plain function of
  * the spec, so all of it is tested without a browser; `ringScene.ts` only paints the answers.
  *
- * Two pictures use it — 记忆星环 (a person's memories, one cell each, a segment a kind or a project) and 主动科研's observatory (a run's
- * operations, a segment a stage, the members as clouds at the stage of their last call) — and each says what its parts mean in its own
- * adapter (`memoryRing.ts`, `researchRing.ts`).
+ * 记忆星环 uses it (a person's memories, one cell each, a segment a kind or a project) and says what its parts mean in its own adapter
+ * (`memoryRing.ts`). 主动科研's picture is the light ring (`components/activeResearch/haloflux`) since 2026-12-02.
  *
  * Geometry is in units of the ring: the cells stand on the circle of radius 1 and reach outwards; the clouds are inside it; the arcs,
  * the labels and the ticks are outside. Angles are measured clockwise from the top, so a segment list reads like a clock.

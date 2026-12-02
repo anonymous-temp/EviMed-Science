@@ -10,6 +10,12 @@
  * a factory over a host canvas, its timers run on the host's clock, the portrait rotation and the lighter particle load
  * come from mobile.html, and the ring's data vocabulary and beat energy can be set by the host. Every edit must apply
  * exactly as often as stated, so an upstream change that moves the code fails here instead of drawing something else.
+ *
+ * With `options.host` the stage draws real work instead of its own (主动科研, owner 2026-12-02: 「改成真进度」): no beat comes
+ * from its clock — each is the host's `pulse()` for an operation that started or settled —, the ring holds the host's cards (one
+ * per operation, `host.slots` / `host.renderSlot`) and turns only to where the host says (`host.ringTarget`), the host draws
+ * over the ring (`host.overlay`, the research's seven steps), the callout points where the host says, and the camera, the comet
+ * trickle and the random card refreshes are off.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -71,6 +77,20 @@ const EDITS = [
   ["unused locals", "let curves = [], runners = [], comets = [], cards = [], wedges = [], pulses = [];", "let curves = [], runners = [], comets = [], wedges = [], pulses = [];", 1],
   ["unused locals", "let webRot = 0, ringRot = 0, ringVel = 0, OSTEP = 0.0038;", "let webRot = 0, ringRot = 0, OSTEP = 0.0038;", 1],
   ["unused locals", "const HAZE_COL = ['196,180,252', '242,242,252', '190,222,222'];\n", "", 1],
+  // A host that draws real work: beats are its pulses, the ring is its cards and turns where it says.
+  ["host: no beat of the stage's own", "  if (beatT <= 0) { beatT += PATTERN[beatI++ % PATTERN.length] * 0.92 / C.tempo; sinceBeat = 0; beatN++; onBeat(); }",
+    "  if (beatT <= 0) { beatT += PATTERN[beatI++ % PATTERN.length] * 0.92 / C.tempo; if (!HOST) { sinceBeat = 0; beatN++; onBeat(); } }", 1],
+  ["host: the ring turns where the host says", "  if (rot.t >= rot.dur && rot.hold <= 0) ringMove();", "  if (!HOST && rot.t >= rot.dur && rot.hold <= 0) ringMove();", 1],
+  ["host: ring rotation", "  else { rot.hold -= dt; ringRot += 0.02 * dt; }",
+    "  else if (HOST) { const to = HOST.ringTarget(); ringRot = Math.abs(to - ringRot) > 1.5 ? to : ringRot + (to - ringRot) * Math.min(1, dt * 4); }\n  else { rot.hold -= dt; ringRot += 0.02 * dt; }", 1],
+  ["host: no random card refresh on a beat", "  for (let i = 0; i < Math.round(6 * C.dataFlicker); i++) pick(slots).c = null;\n  for (let i = 0; i < Math.round(2 * C.dataFlicker); i++) pick(slots).flash = rr(0.35, 0.7);",
+    "  if (!HOST) for (let i = 0; i < Math.round(6 * C.dataFlicker); i++) pick(slots).c = null;\n  if (!HOST) for (let i = 0; i < Math.round(2 * C.dataFlicker); i++) pick(slots).flash = rr(0.35, 0.7);", 1],
+  ["host: the ring's slots", "function buildCards() {\n  slots = [];", "function buildCards() {\n  if (HOST) { slots = HOST.slots(R, RO); Object.assign(rot, { from: 0, to: 0, t: 1, dur: 1, hold: 0 }); return; }\n  slots = [];", 1],
+  ["host: a slot's card", "function renderSlot(s) {\n  const band = RO - R, h = s.hpx;", "function renderSlot(s) {\n  if (HOST) { s.c = HOST.renderSlot(s, RO - R, rimW(), RING_SC); return; }\n  const band = RO - R, h = s.hpx;", 1],
+  ["host: no random re-render", "    if (!s.c || (regen > 0 && rnd() < 0.02)) { renderSlot(s); regen--; }", "    if (!s.c || (!HOST && regen > 0 && rnd() < 0.02)) { renderSlot(s); regen--; }", 1],
+  ["host: drawn over the ring", "  S.strokeStyle = 'rgba(230,233,240,.5)'; S.lineWidth = 0.6; S.stroke();\n  S.restore();\n}",
+    "  S.strokeStyle = 'rgba(230,233,240,.5)'; S.lineWidth = 0.6; S.stroke();\n  if (HOST) HOST.overlay(S, { R, RO, thV, thS, T, ringRot, env, W, H, rot: ROT });\n  S.restore();\n}", 1],
+  ["host: where the callout points", "  const a = -thS * 0.32;", "  const a = HOST ? HOST.calloutAngle(thV, thS) : -thS * 0.32;", 1],
 ];
 for (const [what, from, to, times] of EDITS) {
   const found = typeof from === "string" ? body.split(from).length - 1 : (body.match(new RegExp(from.source, from.flags.includes("g") ? from.flags : from.flags + "g")) ?? []).length;
@@ -84,10 +104,18 @@ const out = `/*! HALOFLUX by RYDER CODE / Ms MAIKEBAIs CAT (https://github.com/R
 /* eslint-disable */
 /**
  * @param {HTMLCanvasElement} stage
- * @param {{ lite?: boolean, callout?: HTMLElement | null }} [options]
+ * @param {{ lite?: boolean, callout?: HTMLElement | null, host?: {
+ *   slots: (R: number, RO: number) => Array<{ a: number, da: number, hpx: number, c: HTMLCanvasElement | null, flash: number }>,
+ *   renderSlot: (slot: any, band: number, rim: number, scale: number) => HTMLCanvasElement,
+ *   ringTarget: () => number,
+ *   overlay: (ctx: CanvasRenderingContext2D, geometry: { R: number, RO: number, thV: number, thS: number, T: number, ringRot: number, env: number, W: number, H: number, rot: boolean }) => void,
+ *   calloutAngle: (thV: number, thS: number) => number,
+ * } | null }} [options]
  */
 export function createHaloFlux(stage, options = {}) {
 const lite = !!options.lite, callout = options.callout || null;
+/** Real work drawn on the stage (see the header of scripts/dev/vendor-haloflux.mjs), or null for upstream's own. */
+const HOST = options.host || null;
 let T = 0;
 const queued = [];
 function schedule(fn, ms) { queued.push({ fn, at: T + ms / 1000 }); }
@@ -98,7 +126,9 @@ ${body}
 
 /* ---------- host interface (EviMed) ---------- */
 const CALM = { tempo: 0.6, ringSpeed: 0.6 };   // the wallpaper edition's calm defaults (wallpaper/project.json)
-const FULL = { tempo: C.tempo, ringSpeed: C.ringSpeed };
+const FULL = { tempo: C.tempo, ringSpeed: C.ringSpeed, runnerSpeed: C.runnerSpeed, webSpin: C.webSpin };
+// A host's stage has no movement of its own: no camera shots, no comets between beats.
+if (HOST) { C.camera = 0; C.cometTrickle = 0; }
 let energy = 1, energyTo = 1;
 return {
   /** Re-measures the canvas; dpr is the host's pixel ratio. */
@@ -111,7 +141,7 @@ return {
   pulse(kind) {
     if (!slots.length) return;
     sinceBeat = 0; beatN++; onBeat();
-    flashSlotAt(rr(-thV * 0.6, thV * 0.6));
+    if (!HOST) flashSlotAt(rr(-thV * 0.6, thV * 0.6));
     if (kind === 'deliver') for (let i = 0; i < 3; i++) schedule(spawnFlyBurst, i * 140);
   },
   draw(seconds) {
@@ -119,6 +149,8 @@ return {
     energy += (energyTo - energy) * Math.min(1, seconds * 1.5);
     C.tempo = CALM.tempo + (FULL.tempo - CALM.tempo) * energy;
     C.ringSpeed = CALM.ringSpeed + (FULL.ringSpeed - CALM.ringSpeed) * energy;
+    // A host's work sets the pace of the web: still when nothing is going, the author's when an operation is under way.
+    if (HOST) { C.runnerSpeed = FULL.runnerSpeed * (0.08 + 0.92 * energy); C.webSpin = FULL.webSpin * energy; }
     for (let i = queued.length - 1; i >= 0; i--) if (queued[i].at <= T) queued.splice(i, 1)[0].fn();
     drawStage(seconds);
   },

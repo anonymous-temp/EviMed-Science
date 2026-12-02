@@ -4,14 +4,23 @@ import { productRequest } from "./productClient";
  * 「虚拟课题组」 on 主动科研, as the control plane serves it (`/api/research-teams`). A 课题's notebook is read and labelled on the
  * server by `@evimed/domain`'s `notebookView`, so every ✓ and ⚠ the page shows is that one reading.
  */
-export type ResearchTeamStatus = "active" | "paused" | "stopped" | "finished" | "interrupted" | "waiting";
+export type ResearchTeamStatus = "starting" | "active" | "paused" | "stopped" | "finished" | "interrupted" | "waiting";
 export type LabelTone = "ok" | "warn" | "info";
 
-export interface ResearchTeamCounts { entries: number; findings: number; verified: number; runs: number; data: number; deliverables: number; reviews: number }
+export interface ResearchTeamCounts {
+  entries: number; findings: number; verified: number; runs: number; data: number; deliverables: number; reviews: number;
+  /** Runs that stand (a failed run tried again is an attempt of the later one), those re-run, and those whose re-run came out the same. */
+  analyses: number; rerun: number; reproduced: number;
+}
+/** One of the seven steps (`RESEARCH_STEPS`), as the notebook stands. */
+export interface ResearchTeamStep { id: string; label: string; code: string; state: "done" | "current" | "waiting"; count: number; summary: string }
 export interface ResearchTeamSummary {
   id: string;
   sessionId: string;
+  /** The question as it stands (修改研究问题 changes it). */
   title: string;
+  /** The person's name for it, when they gave one. */
+  name: string | null;
   kind: string;
   kindLabel: string;
   status: ResearchTeamStatus;
@@ -23,6 +32,7 @@ export interface ResearchTeamSummary {
   stageLabel: string;
   counts: ResearchTeamCounts;
   complete: boolean;
+  steps: ResearchTeamStep[];
   rounds: number;
   spendCny: number;
   latestRun: { id: string; status: string; startedAt: string | null; finishedAt: string | null } | null;
@@ -30,8 +40,9 @@ export interface ResearchTeamSummary {
 
 export interface NotebookLabel { id: string; tone: LabelTone; label: string }
 export interface NotebookNumber {
+  /** The number's own name (「风险比」). */
   label: string; value: number | null; run: string | null; key: string | null; found: number | null; matches: boolean | null;
-  published: number | null; agrees: boolean | null; source: string; state: "bound" | "mismatch" | "unbound"; publishedLabel?: string;
+  published: number | null; agrees: boolean | null; source: string; state: "bound" | "mismatch" | "unbound"; stateLabel: string; publishedLabel?: string;
 }
 export interface NotebookFinding {
   id: string; entryId: string; at: string; by: string; statement: string; kind: string; kindLabel: string;
@@ -44,6 +55,10 @@ export interface NotebookRun {
   script: string | null; inputs: { path: string; sha256: string | null }[]; results: { path: string | null; sha256: string | null } | null;
   receipt: string | null; exitCode: number | null; durationMs: number | null; exploratory: boolean; purpose: string; values: number | null; args: string[];
   rerun: { outcome: string; label: string; at: string; differences: { key: string; original: number | null; rerun: number | null }[]; inputsChanged: boolean } | null;
+  /** The run that stands for this failed one, when it was tried again. */
+  retriedBy: string | null;
+  /** Earlier failed attempts of this run. */
+  attempts: { runId: string; at: string; exitCode: number | null; durationMs: number | null }[];
 }
 export interface NotebookData { id: string; at: string; path: string | null; sha256: string | null; bytes: number | null; rows: number | null; columns: string[]; source: string; note: string }
 export interface NotebookPlan {
@@ -66,6 +81,8 @@ export interface NotebookViewModel {
   data: NotebookData[];
   runs: NotebookRun[];
   findings: NotebookFinding[];
+  /** Re-runs and other checks, as recorded. */
+  checks: { id: string; at: string; by: string; kind: "check"; check: string; run: string | null; outcome: string }[];
   deliverables: NotebookDeliverable[];
   reviews: NotebookReview[];
   decisions: { id: string; at: string; by: string; kind: string; text: string }[];
@@ -75,9 +92,26 @@ export interface NotebookViewModel {
   counts: ResearchTeamCounts;
   skipped: number; missing: boolean;
 }
+/** A file of the research: what it produced, what that rests on, or a record. `runId` is the round that wrote it, for the run file reader. */
+export interface ResearchFile {
+  path: string; name: string; runId: string | null;
+  role: "deliverable" | "presented" | "data" | "code" | "result" | "review" | "record";
+  title?: string; versions?: number; analysis?: string;
+}
+export interface NoteContext { kind: "finding" | "plan" | "deliverable" | "run" | "review"; id: string; label: string }
+/** Something the person said to the team, and what became of it. */
+export interface ResearchNote {
+  id: string; at: string; text: string; context: NoteContext | null; question?: boolean;
+  delivered: "steer" | "round"; runId: string | null;
+  recorded: { at: string; text: string } | null;
+  after: { amendments: number; runs: number; findings: number; deliverables: number };
+}
 export interface ResearchTeamDetail extends ResearchTeamSummary {
   notebook: NotebookViewModel;
   roundList: { id: string; status: string; route: string | null; startedAt: string | null; finishedAt: string | null; costCny: number }[];
+  outputs: { results: ResearchFile[]; basis: ResearchFile[]; records: ResearchFile[] };
+  notes: ResearchNote[];
+  questionChanges: { at: string; from: string }[];
 }
 export interface ResearchTeamList { available: boolean; teams: ResearchTeamSummary[] }
 
@@ -98,7 +132,18 @@ export function pauseResearchTeam(projectId: string, id: string) { return produc
 /** Answers 409 `agent_run_active` while a round is going. */
 export function resumeResearchTeam(projectId: string, id: string) { return productRequest<{ id: string; status: ResearchTeamStatus }>(one(id, projectId, "resume"), "POST"); }
 export function stopResearchTeam(projectId: string, id: string) { return productRequest<{ id: string; status: ResearchTeamStatus }>(one(id, projectId, "stop"), "POST"); }
-export function noteResearchTeam(projectId: string, id: string, text: string) { return productRequest<{ id: string; delivered: "steer" | "round" }>(one(id, projectId, "note"), "POST", { text }); }
+export function noteResearchTeam(projectId: string, id: string, text: string, context: NoteContext | null = null) {
+  return productRequest<{ id: string; delivered: "steer" | "round" }>(one(id, projectId, "note"), "POST", context ? { text, context } : { text });
+}
+/** 修改研究问题: the team is told and amends its plan. */
+export function changeResearchQuestion(projectId: string, id: string, text: string) { return productRequest<{ id: string; delivered: "steer" | "round" | null }>(one(id, projectId, "question"), "POST", { text }); }
+/** 改名; an empty name puts the question back as the name. */
+export function renameResearchTeam(projectId: string, id: string, name: string) { return productRequest<{ id: string; name: string | null }>(one(id, projectId, "rename"), "POST", { name }); }
+/** 重新开始: the old notebook is kept aside, the same question starts over in a new conversation. */
+export function restartResearchTeam(projectId: string, id: string) { return productRequest<ResearchTeamSummary>(one(id, projectId, "restart"), "POST"); }
+/** 删除: the files stay in the project's workspace; `restoreResearchTeam` undoes it. */
+export function deleteResearchTeam(projectId: string, id: string) { return productRequest<{ id: string; deleted: true }>(one(id, projectId), "DELETE"); }
+export function restoreResearchTeam(projectId: string, id: string) { return productRequest<ResearchTeamSummary>(one(id, projectId, "restore"), "POST"); }
 export function watchResearchTeam(projectId: string, id: string, enabled: boolean) { return productRequest<{ id: string; watch: ResearchTeamSummary["watch"] }>(one(id, projectId, "watch"), "POST", { enabled }); }
 /** A text file under the 课题's own directory: a script, a results file, the review. */
 export function readResearchTeamFile(projectId: string, id: string, path: string) {
