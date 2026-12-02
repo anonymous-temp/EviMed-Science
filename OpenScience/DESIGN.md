@@ -630,6 +630,20 @@ page framework — the components above, `PageShell`'s slots, `layoutRules.test.
     tools of the image, not a hand-kept list; a package that is installed and not on the page is a red
     test.
 
+Two more, adopted 2026-12-02 from the owner's screenshots of 主动科研 (「这种叠着好多行的……你不觉着丑吗」; 「依据这……一大行，除了开头有几个字母，
+全是空的」). Both had been broken before and both are what the page framework already offers:
+
+14. **At most three rows over a page's content: the header and two band rows.** A page's object and the work on it are not rows of
+    their own. Which object the page shows (a 课题, a project, a study) is the header's `scope`, after the title; the work going on is
+    the header's chip (`ActivityStrip variant="chip"`) wherever the band already holds a step rail — the strip row is for a page without
+    one; the object's state and acts are the end of the views' row (`Toolbar` `oneRow`: `summary`, `contextAction` for the one act the
+    state calls for, `actionPlan` overflow for the rest). The band is then the rail and that row, or that row alone. A context bar, a
+    subject row of buttons, a strip under the rail and a tab row stacked under each other are the defect.
+15. **A row is as wide as what it says.** A list whose items are a short name and a word or two — files, data sets, tags, rounds — is not
+    a column of full-width rows: it is a table whose columns carry the item's facts (and whose rows group what belongs together, such as
+    an analysis's code and results), or the names inline as a wrapping run of links. `ListRow` is for an item whose row carries a line of
+    content — a title and a sentence, a record. A page section where most of each row is empty space is the defect.
+
 **Six templates.** Every page is one of these; the template fixes the slots and their order, and a page
 fills them. `compositionFixtures.tsx` holds a sample of each, `pageComposition.test.tsx` reads them.
 
@@ -1187,83 +1201,50 @@ Last updated: 2026-10-26. The [execution ledger](../docs/superpowers/plans/2026-
 
 The supported public native locale groups advanced commands under `command.section.commands` (高级命令与诊断). `loopx-init` remains its real command identifier. Theme-body focus lifecycle and identity with the optional theme off use supported seams; there is no private upstream command patch. Actual composer Enter, simulated composition events, reload without resubmission, stream selection/upward reading and theme on/off have local native-fixture evidence. Real hardware IME, screen readers, physical touch, LoopX execution absent from this fixture, external Vue adoption and installed production caches remain explicit boundaries.
 
-## 主动科研 observatory (owner, 2026-10-28)
+## 主动科研 (owner, 2026-10-28; rebuilt 2026-12-02)
 
-The owner asked that the process picture of 主动科研 be the page's core and land like a mission-control screen
-(「炫酷和科幻和赛博朋克一些，用户一看就有很好的冲击感」). It is the page's one brand moment, and an explicit exception to
-“flat, no glow, no shimmer” for that one surface only:
+The process picture is the page's core and its one brand moment (2026-10-28: 「炫酷和科幻和赛博朋克一些，用户一看就有很好的冲击感」), an
+explicit exception to “flat, no glow, no shimmer” for that one surface. On 2026-12-02 the owner found it a fixed animation beside a second
+ring, a 课题 that could not be managed or steered, five rows over the content and outputs nobody could read; the page is now:
 
-- **A fixed dark scene in both themes** (`components/activeResearch/ResearchObservatory.css`, named in `designTokens.test.ts`'s
-  exceptions): the research queue on top, then the status line, six counters, the research line (规划 → 检索 → 阅读 → 分析 →
-  核对 → 撰写 → 交付, the orchestrator above the stage of its last call and each delegated member below its own), the live
-  operations feed with the selected operation's input and result, and what the run handed over. Its neon colours are content;
-  every text colour on the scene is at least 5.5:1 on its ground. The page around it keeps the token roles.
-- **Truthful, not decorative.** A stage lights only when a call was observed in it (closed vocabulary: the tool's name, the
-  server's own phase label first), a count is never lower than the run's stored aggregate, and a count nothing reported reads
-  “—”, never 0. Members move to the stage of their last call; nothing is animated that did not happen.
-- **The research line is a ring where it can be drawn (owner, 2026-11-26).** On a real GPU and a wide screen, with no wish for less
-  motion, the seven stages are the segments of the same ring as 记忆星环 (`components/charts/ring/`, `ResearchRing.tsx`,
-  `researchRing.ts`): each observed operation a cell in its stage (the newest sixty a stage; the label counts them all, and a stage
-  nobody reached reads “—”), long by how long it took, red when it failed, sparking while it runs; each delegated member a cloud at
-  the stage of its last call (a member at no stage stands round the centre, never on it), its line to the orchestrator at the centre
-  flowing only while it works; a new operation sends a spark from its member to its cell; the sweep turns while the run is live,
-  and an ended run is a still picture. A cell selects its operation in the feed and opens its detail; a cloud filters the feed to its
-  member. Anywhere else — no GPU, a phone, less motion, a lost context — the line above is drawn, as before.
-- **The observatory offers two views of the same round (2026-11-28; 研究光环 first since 2026-11-30, owner: the process picture is the
-  page's core).** 「研究光环」 opens first and is for watching the round; 「研究流程」 is the second tab and is for reading it: the
-  stage ring, the operations feed and each operation's detail. 「研究光环」 is HALOFLUX's lab console (MIT), taken
-  whole — the light-ring stage with its callout and status line, and the eight instrument panels under it — with every panel fed by
-  the round instead of upstream's simulated data: 研究动态 (the operations, in the reader's words), 模型推理 (the particle field runs as
-  fast as the round works; 推理 / 操作 / 空闲 is the model's state), 操作工作区 (each operation written as `结果 = 操作(依据) → 结果`),
-  操作与结果 (a cell per operation, its result beside it, durations below), 研究任务 (the plan's tasks, else the files), 运行信号
-  (operations, time taken and failures over time), 成员调度 (each member's last six operations) and 阶段索引 (each stage over the
-  round). The ring's micro panels print the round's own stage codes and numbers. A running round beats at the author's tempo, every
-  operation adds a beat and a delivered file a burst; a waiting or ended round slows to the wallpaper edition's calm tempo. The
-  callout turns through the newest operations, or holds the one pinned in 「研究流程」. 「全屏观测」 is upstream's whole layout: the
-  header with the title and the six counters, the stage, the panels; a portrait phone draws the ring turned, as upstream's mobile
-  edition does, with the counters and panels in swipe rows. Its title names the dialog, 「退出全屏」 takes focus, Escape returns it.
-  The music (CC0) stays off until pressed. Opening a file keeps the goal, round, tab, view, member and pinned operation. Reduced
-  motion or the toolbar switch draws stills; a machine too slow for the animation steps down to fewer pixels and frames, then to
-  stills redrawn on each change, so the page keeps answering. A rendering failure keeps every panel and offers a retry. A project
-  waiting for its first research shows the console switched on with no signal. The stage is generated from the pinned upstream
-  revision by `scripts/dev/vendor-haloflux.mjs`; the panels are lab.html's drawing code with the data swapped.
-- **Motion has an off switch.** Flowing track, packets, rings, ripples, the sweep and blinking cursors stop under reduced
-  motion; positions still change, without travel. Under 760 px the line keeps its size and scrolls sideways.
-- **The page opens on the scene (owner, 2026-11-01).** 主动科研 is what the AI is researching, not a form: it opens on the running
-  research's observatory, then the most recent one; a project with none stands by in the same dark scene, with the recipe and both
-  actions inside it. Two things start from here: 「发起课题」 (the question in the person's words and its kind — 核验已发表的结果,
-  用我的数据做研究, 多证据互证, 模拟与方法, 其他课题 — with one line of purpose, inputs and outputs each and 持续跟踪 on by default for a
-  verification; the first round is on screen at once, never a composer or a command) and 「接入数据」 (into the project's knowledge
-  base). A scheduled study is made in 定时任务, the kernel's own page.
-- **The team's own acts read as what they record (2026-11-30).** A call of the notebook helper is never shown as its command line:
-  查看课题记录, 写定研究方案 / 修订研究方案, 登记数据, 运行分析 R1 · its purpose, 记录发现, 独立重跑 R1, 登记成果 report.md, 登记审稿意见,
-  记录决定, 结题; a report rendered from the runs reads 填入运行结果 and the draft handed to the reviewer 交给审稿. In both views and in
-  研究光环's feed every operation names the member it belongs to.
-- **The team is on the console (owner, 2026-11-30: 虚拟课题组).** Under the status line, before the picture, one card per member of
-  the research team — 课题负责人 (the person, first), 课题秘书, 情报, 方法学, 数据, 统计, 复核, 写作, 审稿 — each with what it holds, its
-  share of this round and its notebook entries, and its last act. A member whose operation is under way is lit with the live run's
-  magenta and the head says who is working; a member that has done something reads brighter. Every operation in the feed and the
-  inspector is a member's (closed vocabularies: the tool, the notebook helper's own subcommand, the research's directories), and
-  研究光环's 成员调度 panel draws the members rather than the sessions. Within the scene's budget: the line border, the live magenta,
-  14/600 and 12/400. With no research the team stands by, every card dark.
-- **The views read the notebook (2026-11-30).** Under the console, five tabs: 发现 (each finding: its kind, its labels — numbers that
-  match their run, an independent re-run that agrees, before the plan, simulated, against the published value, the falsification's
-  outcome — its numbers as written, as the run holds them and as published, and the analyses it rests on with their code and results
-  read when opened), 方案 (the plan as registered, then its amendments), 数据与分析 (every data file with its version and source; every
-  analysis), 成果 (each deliverable opened in the run file reader, with how many of its result numbers trace to the runs; the reviews;
-  the person's decisions; the close) and 对话. The subject row carries the kind, the stage, the rounds and the spend, the 持续跟踪 switch,
-  暂停 / 停止 / 继续 where each can do something, and 「写给课题组」 (the person's words, to the round at work or as a new one).
-- **No back office on the page.** Tool names, route reasons, ledger caveats and “what was not observed” sentences stay out;
-  operations are named in the reader's words (`callLabel`), and a missing observation is simply absent.
-- **A research says what it came to (2026-11-03, for 课题 since 2026-11-30).** A round that ran to its end says nothing of the
-  research, so the queue reads the platform's state of it between rounds: 进行中 / 排队中, 已暂停, 已中断, 已完成, 已停止, each card with
-  its kind, its stage and its count of findings. One sentence says why a research rests when the person did not choose it (no progress
-  in three rounds, the spend limit, many rounds in a row, no balance, a cited source that changed). LoopX's own shell calls
-  and reasoning about its task list stay out of the feed, the counts and the 思考 line. With nothing under way and no frame for 90 seconds
-  the status reads 等待模型响应, not 实时. A goal's files are one row per path, the newest.
-- **The conversation pane fits the window.** The kernel's frame is laid over the pane's rectangle and the shell clips at the window's
-  bottom, so the pane is as tall as the window leaves below its top (at least 360 px), measured after the page has scrolled to it and on
-  resize. LoopX's bar in the frame shows its progress, its state and its button, never its product name or the goal's internal id.
+- **Three rows over the content (rule 14).** The header: 主动科研, the round going as the header's chip (正在推进 · 时长), which 课题 (the
+  page's `scope`: every 课题 under its state — 进行中 / 暂停、停止或中断 / 已完成), 发起课题 and 接入数据. The band: the seven steps of the
+  research (方案 → 数据 → 分析 → 复核 → 撰写 → 审稿 → 结题, `@evimed/domain` `researchSteps`) with what is under way at the end; then one
+  row — the views 概览 · 成果 · 发现 · 方案 · 数据与分析 · 过程 at the left, the 课题's state and spend, its one act (停止 while a round goes,
+  继续 when it rests) and 「⋯」: 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 · 删除 (restorable). The dock is the instruction bar:
+  words to the team at any time, about a finding, the plan or a deliverable when sent from there (「这条不对」, 「修改方案」,
+  「修改这份成果」), with what was said and what became of it — into the round at work or a new one, what the team recorded of it, what
+  the notebook gained since.
+- **The light ring is the real round.** HALOFLUX's stage (MIT, `scripts/dev/vendor-haloflux.mjs`, every edit asserted) runs in host mode:
+  no beat of its own — each beat is an operation that started or settled —, no camera, no comet between beats. Its ring holds one card per
+  operation (`haloflux/haloResearch.ts`: the step, its number, what it did in words, who, how long, ✓ / ✕ / under way), the newest at the
+  anchor near the top and the earlier ones below, and turns one notch per operation; an empty slot is empty. Over it, inside the ring,
+  the seven step stations: done, the current one (it pulses with each operation), still to come, each with what the notebook holds for it
+  and who is working there now, and a line from the current station to the newest card. The status line says what is under way, by whom
+  and since when, or 「等待模型响应 · 已 N 秒」 after twenty seconds of silence — never 「实时」 over a silence. With nothing running the
+  stage is one still frame, dimmed; with no 课题 the stations are quiet, the ring empty, and the recipe stands where the panels would.
+- **Six instrument panels, each a fact** (three a row, two under 1000 px, a swipe row on a phone): 研究动态 (operations in words),
+  成员调度 (each member's last six operations by step colour), 课题进度 (the seven steps over the round, the notebook's count at the end),
+  运行信号 (operations, time, failures), 核对 (the plan, findings checked, re-runs that agree, the report's numbers that trace, reviews),
+  模型 (推理 / 操作 / 等待 with how long, calls, tokens, spend). Upstream's other panels drew no fact of the round and are not drawn.
+  「全屏观测」 is the same console with the six counters in its header.
+- **Operations are said, not printed.** Closed vocabularies only (`lib/researchTeamCalls.ts`): the notebook helper's subcommands
+  (写定研究方案, 登记数据, 运行分析 R5 · its purpose, 独立重跑, 登记成果, 交给审稿 …), the tool's name, and the program a shell command runs
+  (运行脚本 verify_rr.py, 查看文件, 整理文件, 运行代码) — never the command line, never the model's reasoning text. Who did it: the tool,
+  the helper's subcommand, the research's directories; code an interpreter runs is 统计's, looking at or moving files is whoever runs the
+  round. The raw input and output are one press away in 过程.
+- **The views read the notebook.** 概览: the console, then the latest deliverable and the latest findings. 成果: each deliverable at its
+  latest version with how many of its result numbers trace to the runs, what a round handed over on one line, 依据 as one table (a row
+  for the data, a row per analysis that stands — its purpose, code, results —, a row for the reviews), the reviews, and the records
+  (notebook, receipts, templates, findings as files) folded as a run of names. 发现: each finding's numbers by their own names, as
+  written, as the run holds them and as published. 方案: the plan as registered and its amendments. 数据与分析: the data as a table; each
+  analysis that stands, with the failed attempts before it folded under it. 过程: the round's operations, the notebook's record, the
+  rounds as a table, and the whole conversation.
+- **A 课题's life.** 「发起课题」 answers at once: a refusal (no balance) leaves no 课题 behind, a runtime coming up shows 「正在启动」 with
+  its clock; the platform never sends a second round over the person's (the race of 2026-12-02). 重新开始 keeps the old notebook under
+  `research/archive/`. A tab opened in the middle of a round gets its operations back: the run stream keeps the frames that say what
+  happened apart from the token frames (`runEventStream.mjs`).
+- **No back office on the page; motion has an off switch; the conversation pane fits the window** — as before.
 
 ## November 7 VCR target revision
 

@@ -149,7 +149,7 @@ describe("主动科研: the research team page", () => {
     await user.click(within(dialog).getByRole("button", { name: "开始课题" }));
     await waitFor(() => expect(teamMocks.startResearchTeam).toHaveBeenCalledTimes(3));
     expect(teamMocks.startResearchTeam.mock.calls.map(call => call[1].requestId)).toEqual(["request-1", "request-1", "request-2"]);
-    expect(await screen.findByText(/正在启动「比较两种|正在启动「核验/)).toBeInTheDocument();
+    expect((await screen.findAllByText("正在启动")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("dialog", { name: "发起课题" })).not.toBeInTheDocument();
   });
 
@@ -223,7 +223,8 @@ describe("主动科研: the research team page", () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary()] });
     teamMocks.pauseResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", status: "paused" });
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "暂停" }));
+    await user.click(await screen.findByRole("button", { name: "课题操作" }));
+    await user.click(screen.getByRole("menuitem", { name: /^暂停/ }));
     expect(teamMocks.pauseResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
     cleanup();
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ status: "paused", reason: "no_progress" })] });
@@ -265,12 +266,12 @@ describe("主动科研: the research team page", () => {
     await waitFor(() => expect(teamMocks.restoreResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa"));
   });
 
-  it("a round going shows in the band with 停止; its end reads the 课题 again", async () => {
+  it("a round going shows as the header's chip with 停止 beside the views; its end reads the 课题 again", async () => {
     const user = userEvent.setup();
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ latestRun: { id: "run-4", status: "running", startedAt: "2026-11-30T10:00:00Z", finishedAt: null } })] });
     teamMocks.stopResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", status: "stopped" });
     renderPage();
-    expect(await screen.findByText(/正在推进「核验/)).toBeInTheDocument();
+    expect(await screen.findByText("正在推进")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "停止" }));
     expect(teamMocks.stopResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
     const reads = teamMocks.listResearchTeams.mock.calls.length;
@@ -294,10 +295,30 @@ describe("主动科研: the research team page", () => {
     const other = summary({ id: "rt-cccccccccccccc", sessionId: "web-session-2", title: "另一个课题", name: "抗凝出血", status: "finished", complete: true, latestRun: null });
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary(), other] });
     renderPage();
-    await user.click(await screen.findByRole("button", { name: /当前课题：/ }));
+    await user.click(await screen.findByRole("button", { name: /^课题：/ }));
     expect(screen.getByText("进行中 · 1")).toBeInTheDocument();
     expect(screen.getByText("已完成 · 1")).toBeInTheDocument();
     await user.click(screen.getByRole("menuitemradio", { name: "抗凝出血" }));
     await waitFor(() => expect(teamMocks.getResearchTeam).toHaveBeenCalledWith("project-a", "rt-cccccccccccccc"));
+  });
+});
+
+describe("主动科研: the band is three rows", () => {
+  afterEach(() => { cleanup(); });
+  it("the header holds the scope and the round's chip; the steps and one row of views and acts are the band; no other row", async () => {
+    teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ latestRun: { id: "run-4", status: "running", startedAt: "2026-11-30T10:00:00Z", finishedAt: null } })] });
+    teamMocks.getResearchTeam.mockResolvedValue(detail());
+    dbMocks.researchDatabaseStatus.mockResolvedValue({ available: false });
+    const view = renderPage();
+    await screen.findByText("正在推进");
+    const header = view.container.querySelector("[data-page-header]")!;
+    expect(within(header as HTMLElement).getByRole("button", { name: /^课题：/ })).toBeInTheDocument();
+    expect(within(header as HTMLElement).getByText("正在推进")).toBeInTheDocument();
+    const band = view.container.querySelector("[data-page-chrome]")!;
+    expect(band.querySelector("[data-step-rail]")).not.toBeNull();
+    expect(band.querySelectorAll("[data-toolbar]")).toHaveLength(1);
+    expect(band.querySelector("[data-activity='strip']")).toBeNull();
+    expect(band.querySelector("[data-page-context]")).toBeNull();
+    expect(within(band as HTMLElement).getByRole("button", { name: "停止" })).toBeInTheDocument();
   });
 });

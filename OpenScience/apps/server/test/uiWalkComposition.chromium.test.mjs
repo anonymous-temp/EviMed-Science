@@ -81,7 +81,8 @@ test("a framework page that is right is read as one and has nothing to say", { s
 
 test("control after content: a toolbar below the table it filters and a chip group below the chart it switches are named", { skip }, async () => {
   const below = await compose(framed({ band: rail() + tabs(TABS) + toolbar("筛选与操作", ""), body: section(`${rows(5)}${toolbar("试验先例的检索")}`) }));
-  assert.deepEqual(rulesOf(below), ["control-after-content", "chrome", "geo-areas"]);
+  // Its band stacks the steps, a tab row and a toolbar row: three rows, one more than rule 14 allows.
+  assert.deepEqual(rulesOf(below), ["control-after-content", "band-rows", "chrome", "geo-areas"]);
   assert.match(textOf(below, "control-after-content")[0], /^geo-plan@desktop: \[control-after-content\] “试验先例的检索” \(at \d+ px\) stands after the table it controls \(at \d+ px\)$/);
   const chips = await compose(framed({ body: section(`<canvas></canvas><div role="group" aria-label="地图的视图"><button aria-pressed="true">关系</button><button aria-pressed="false">主题</button></div>`) }));
   assert.match(textOf(chips, "control-after-content")[0], /“地图的视图” .* stands after the canvas it controls/);

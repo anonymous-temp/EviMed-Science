@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { FlaskConical, X } from "lucide-react";
 import { RESEARCH_STEPS, RESEARCH_TEAM_KINDS, RESEARCH_TEAM_STATES } from "@evimed/domain";
 import { getWebProjectId, WebApiError } from "@/lib/apiClient";
 import { pickFiles, uploadFilesToWorkspace } from "@/lib/backend";
@@ -26,16 +26,15 @@ import { ResearchDatabaseDialog } from "@/components/activeResearch/ResearchData
 import { ResearchConsole, useResearchRound } from "@/components/activeResearch/ResearchConsole";
 import { DataRunsView, FindingsView, OutputsView, OverviewView, PlanView, ProcessView } from "@/components/activeResearch/ResearchTeamViews";
 import { runLive, streamEnded, type ObservedRun } from "@/components/activeResearch/researchRunState";
+import { ActivityStrip } from "@/components/ui/ActivityStrip";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input, Textarea } from "@/components/ui/Input";
-import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { Radio } from "@/components/ui/Radio";
 import type { StepRailStep } from "@/components/ui/StepRail";
 import { Switch } from "@/components/ui/Switch";
-import { Tag } from "@/components/ui/Tag";
 
 class MaterialInputError extends Error {}
 
@@ -90,11 +89,12 @@ function restingNote(team: ResearchTeamSummary): string | null {
  * analysis, every data file's version, every analysis's code and output, findings bound to those outputs, independent re-runs, the
  * report and its review — and the page reads that notebook.
  *
- * Anatomy (2026-12-02, owner: 「页面太乱」): the header (发起课题, 接入数据); the band — which 课题 (a switcher with every 课题 by its
- * state) and its acts (暂停/继续, 持续跟踪, ⋯ 改名 · 修改研究问题 · 重新开始 · 删除), the seven steps of the research, the round going
- * (with 停止), the views; the body is the open view: 概览 (the light ring drawing the round and the instrument panels, the latest
- * deliverable and findings), 成果, 发现, 方案, 数据与分析, 过程; the dock is the instruction bar, with what the person said and what
- * became of it.
+ * Anatomy (2026-12-02, owner: 「页面太乱」, 「叠着好多行」): three rows over the content and no more. The header: the title, the round
+ * going as the header's chip (正在推进 · 时长), which 课题 (the page's scope: every 课题 under its state), 发起课题 and 接入数据. The
+ * band: the seven steps of the research with what is under way at its end; then one row — the views at the left, and at the right
+ * the 课题's state and its acts (停止 while a round goes, else 继续 when it rests; ⋯ 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 ·
+ * 删除). The body is the open view: 概览 (the light ring drawing the round and the instrument panels, the latest deliverable and
+ * findings), 成果, 发现, 方案, 数据与分析, 过程; the dock is the instruction bar, with what the person said and what became of it.
  * Variants: a project with no 课题 (the console switched on with no signal, the recipe and the two ways to begin); a 课题 starting,
  * going, resting or closed.
  * Keyboard: band, views and the open view in reading order; the instruction bar sends on Enter (Shift+Enter is a new line).
@@ -271,19 +271,39 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
               : tab === "process" ? <ProcessView team={shownDetail} model={round.runId ? round.model : null} conversation={conversation} />
                 : <FindingsView team={shownDetail} projectId={projectId} onSay={say} />;
 
-  const activity = team && (live || startingTeam) ? {
-    label: live ? `推进「${clip(nameOf(team), 24)}」` : `启动「${clip(nameOf(team), 24)}」`,
-    startedAt: live ? team.latestRun?.startedAt ?? team.statusAt : team.statusAt,
-    onCancel: () => act(() => stopResearchTeam(projectId, team.id)), cancelling: busy, cancelLabel: "停止",
+  const running = team && (live || startingTeam) ? <ActivityStrip variant="chip" label={live ? "推进" : "启动"}
+    startedAt={live ? team.latestRun?.startedAt ?? team.statusAt : team.statusAt} /> : undefined;
+  const groups = [
+    { heading: "进行中", items: teams.filter(item => roundGoing(item, observed) || item.status === "active" || item.status === "starting") },
+    { heading: "暂停、停止或中断", items: teams.filter(item => !roundGoing(item, observed) && ["paused", "stopped", "interrupted", "waiting"].includes(item.status)) },
+    { heading: "已完成", items: teams.filter(item => !roundGoing(item, observed) && item.status === "finished") },
+  ].filter(group => group.items.length);
+  const scope = team ? { label: "课题", value: team.id, onChange: (id: string | null) => { if (id) choose(id); },
+    groups: groups.map(group => ({ heading: `${group.heading} · ${group.items.length}`, choices: group.items.map(item => ({ id: item.id, label: clip(nameOf(item), 28), icon: FlaskConical })) })) } : undefined;
+  const resting = team && !live ? restingNote(team) : null;
+  const canResume = Boolean(team && !live && ["paused", "stopped", "interrupted", "waiting"].includes(team.status));
+  // The one act the 课题's state calls for stands at the row's end; the rest are in 「⋯」.
+  const mainAct = !team ? undefined : live || startingTeam ? { id: "stop", label: "停止", disabled: busy, loading: busy, onSelect: () => act(() => stopResearchTeam(projectId, team.id)) }
+    : canResume ? { id: "resume", label: "继续", disabled: busy, loading: busy, onSelect: () => act(() => resumeResearchTeam(projectId, team.id)) } : undefined;
+  const teamActs: PageActionPlan | undefined = team ? {
+    overflowLabel: "课题操作",
+    overflow: [
+      ...(team.status === "active" ? [{ id: "pause", label: "暂停（这一轮做完后不再继续）", disabled: busy, onSelect: () => act(() => pauseResearchTeam(projectId, team.id)) }] : []),
+      { label: "持续跟踪新证据", toggle: true, checked: team.watch.enabled, disabled: busy, onSelect: () => act(() => watchResearchTeam(projectId, team.id, !team.watch.enabled)) },
+      "separator",
+      { id: "rename", label: "改名", onSelect: () => setDialog("rename") },
+      { id: "question", label: "修改研究问题", onSelect: () => setDialog("question") },
+      { id: "restart", label: "重新开始", onSelect: () => setDialog("restart") },
+      "separator",
+      { id: "delete", label: "删除", destructive: true, onSelect: () => setDialog("delete") },
+    ],
   } : undefined;
+  const summary = team ? [stateWord(team, observed), team.rounds ? `第 ${team.rounds} 轮` : "", team.spendCny > 0 ? formatLingdou(team.spendCny) : ""].filter(Boolean).join(" · ") : undefined;
 
-  return <PageShell title="主动科研" width="wide" actionPlan={nothing || reading ? undefined : actionPlan}
-    contextBar={team ? <TeamBar teams={teams} team={team} observed={observed} busy={busy} onChoose={choose}
-      onPause={() => act(() => pauseResearchTeam(projectId, team.id))} onResume={() => act(() => resumeResearchTeam(projectId, team.id))}
-      onWatch={enabled => act(() => watchResearchTeam(projectId, team.id, enabled))} onDialog={setDialog} live={live} /> : undefined}
-    steps={team ? { label: "课题进度", steps, activeSteps: TAB_STEPS[tab], trailing, visible: true } : undefined}
-    activity={activity}
-    tabs={team ? { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" } : undefined}
+  return <PageShell title="主动科研" width="wide" actionPlan={nothing || reading ? undefined : actionPlan} meta={running} scope={scope}
+    steps={team ? { label: "课题进度", steps, activeSteps: TAB_STEPS[tab], trailing: resting ?? trailing, visible: true } : undefined}
+    toolbar={team ? { label: "课题视图与操作", oneRow: true, views: { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" },
+      summary, contextAction: mainAct, actionPlan: teamActs } : undefined}
     dock={team ? <InstructionBar key={team.id} notes={shownDetail?.notes ?? []} about={about} onClearAbout={() => setAbout(null)}
       onSend={async (text, context) => {
         await noteResearchTeam(projectId, team.id, text, context);
@@ -317,54 +337,6 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       </div></FormDialog>}
     </div>
   </PageShell>;
-}
-
-/**
- * The band's first row: which 课题 is on show (a switcher holding every 课题 under its state) and what can be done with it.
- */
-function TeamBar({ teams, team, observed, busy, live, onChoose, onPause, onResume, onWatch, onDialog }: {
-  teams: ResearchTeamSummary[]; team: ResearchTeamSummary; observed: ObservedRun | null; busy: boolean; live: boolean;
-  onChoose: (id: string) => void; onPause: () => void; onResume: () => void; onWatch: (enabled: boolean) => void;
-  onDialog: (dialog: "rename" | "question" | "restart" | "delete") => void;
-}) {
-  const groups: { heading: string; items: ResearchTeamSummary[] }[] = [
-    { heading: "进行中", items: teams.filter(item => roundGoing(item, observed) || item.status === "active" || item.status === "starting") },
-    { heading: "暂停、停止或中断", items: teams.filter(item => !roundGoing(item, observed) && ["paused", "stopped", "interrupted", "waiting"].includes(item.status)) },
-    { heading: "已完成", items: teams.filter(item => !roundGoing(item, observed) && item.status === "finished") },
-  ];
-  const items: MenuEntry[] = groups.filter(group => group.items.length).flatMap((group, index) => [
-    ...(index ? ["separator" as const] : []),
-    { heading: `${group.heading} · ${group.items.length}` },
-    ...group.items.map(item => ({ label: clip(nameOf(item), 40), checked: item.id === team.id, onSelect: () => onChoose(item.id) })),
-  ]);
-  const resting = !live ? restingNote(team) : null;
-  const canPause = team.status === "active" && !busy;
-  const canResume = !live && ["paused", "stopped", "interrupted", "waiting"].includes(team.status);
-  const facts = [team.kindLabel, team.rounds ? `已推进 ${team.rounds} 轮` : "", team.spendCny > 0 ? `消耗 ${formatLingdou(team.spendCny)}` : ""].filter(Boolean).join(" · ");
-  return <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2" data-research-team-bar="">
-    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-      <Menu label="切换课题" align="start" items={items}>
-        <Button variant="text" className="max-w-full" aria-label={`当前课题：${nameOf(team)}，切换课题`}>
-          <span className="max-w-[28rem] truncate">{nameOf(team)}</span><ChevronDown size={16} aria-hidden="true" />
-        </Button>
-      </Menu>
-      <Tag>{stateWord(team, observed)}</Tag>
-      <span className="text-caption text-text-3">{facts}</span>
-      {resting && <span className="text-caption text-text-2">{resting}</span>}
-    </div>
-    <div className="flex flex-wrap items-center gap-2">
-      <Switch label="持续跟踪新证据" showLabel checked={team.watch.enabled} disabled={busy} onChange={onWatch} />
-      {canPause && <Button variant="secondary" actionKind="set" disabled={busy} onClick={onPause}>暂停</Button>}
-      {canResume && <Button variant="secondary" actionKind="start" disabled={busy} onClick={onResume}>继续</Button>}
-      <Menu label="课题操作" items={[
-        { label: "改名", onSelect: () => onDialog("rename") },
-        { label: "修改研究问题", onSelect: () => onDialog("question") },
-        { label: "重新开始", onSelect: () => onDialog("restart") },
-        "separator",
-        { label: "删除", destructive: true, onSelect: () => onDialog("delete") },
-      ]} />
-    </div>
-  </div>;
 }
 
 /**

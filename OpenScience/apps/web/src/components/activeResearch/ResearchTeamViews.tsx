@@ -12,8 +12,8 @@ import {
 import { memberLabel } from "@/lib/researchTeamMembers";
 import { Button } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
+import { Drawer } from "@/components/ui/Drawer";
 import { FactList } from "@/components/ui/FactList";
-import { List, ListRow } from "@/components/ui/ListRow";
 import { Section } from "@/components/ui/Section";
 import { Tag, type TagTone } from "@/components/ui/Tag";
 
@@ -46,10 +46,35 @@ function ResearchFileText({ projectId, teamId, path, summary }: { projectId: str
   </Disclosure>;
 }
 
-/** A file: in the platform's file reader when a round wrote it, else read here. */
+/** A file: in the platform's file reader when a round wrote it, else its text in a drawer beside the page. */
 function FileLink({ file, projectId, teamId, label }: { file: Pick<ResearchFile, "path" | "runId" | "name">; projectId: string; teamId: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<{ text?: string; error?: string } | null>(null);
   if (file.runId) return <Link className="text-ui text-accent underline-offset-2 hover:underline" to={snapshotHref(file.runId, file.path)}>{label ?? file.name}</Link>;
-  return <ResearchFileText projectId={projectId} teamId={teamId} path={file.path} summary={label ?? file.name} />;
+  const show = () => {
+    setOpen(true);
+    if (state) return;
+    setState({});
+    readResearchTeamFile(projectId, teamId, file.path).then(read => setState({ text: read.text }), caught => setState({ error: productErrorMessage(caught) }));
+  };
+  return <>
+    <button type="button" className="text-ui text-accent underline-offset-2 hover:underline" onClick={show}>{label ?? file.name}</button>
+    {open && <Drawer title={file.name} description={file.path} onClose={() => setOpen(false)} widthClassName="max-w-3xl">
+      {state?.error ? <p className="text-ui text-error">{state.error}</p>
+        : state?.text === undefined ? <p className="text-ui text-text-3">正在读取</p>
+          : <pre className="whitespace-pre-wrap break-words text-caption text-text">{state.text}</pre>}
+    </Drawer>}
+  </>;
+}
+
+/** Files in a run: names side by side, each opening the file; a long run says how many more. */
+function FileRun({ files, projectId, teamId, max = 12 }: { files: Pick<ResearchFile, "path" | "runId" | "name">[]; projectId: string; teamId: string; max?: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? files : files.slice(0, max);
+  return <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+    {shown.map(file => <FileLink key={file.path} file={file} projectId={projectId} teamId={teamId} />)}
+    {files.length > shown.length && <Button variant="text" size="sm" onClick={() => setAll(true)}>另有 {files.length - shown.length} 个</Button>}
+  </span>;
 }
 
 function Labels({ labels }: { labels: NotebookFinding["labels"] }) {
@@ -172,8 +197,15 @@ export function DataRunsView({ team, projectId }: { team: ResearchTeamDetail; pr
   if (!data.length && !runs.length) return <p className="text-ui text-text-2">还没有数据和分析</p>;
   return <div className="space-y-6">
     {data.length > 0 && <Section title="数据" count={data.length}>
-      <List divided>{data.map(item => <ListRow key={item.id} title={fileName(item.path)}
-        meta={[item.rows !== null ? `${item.rows} 行` : null, item.columns.length ? `${item.columns.length} 列` : null, `版本 ${short(item.sha256)}`, item.source, item.note].filter(Boolean).join(" · ")} />)}</List>
+      <table className="w-full table-fixed text-left text-ui">
+        <thead className="text-caption text-text-3"><tr><th className="w-1/4 py-1 pr-4 font-normal">文件</th><th className="w-28 py-1 pr-4 font-normal">规模</th><th className="w-28 py-1 pr-4 font-normal">版本</th><th className="py-1 font-normal">来源</th></tr></thead>
+        <tbody>{data.map(item => <tr key={item.id} className="border-t border-faint align-baseline">
+          <td className="truncate py-1.5 pr-4 text-text" title={item.path ?? ""}>{fileName(item.path)}</td>
+          <td className="py-1.5 pr-4 tabular-nums text-text-2">{[item.rows !== null ? `${item.rows} 行` : null, item.columns.length ? `${item.columns.length} 列` : null].filter(Boolean).join(" · ") || "—"}</td>
+          <td className="py-1.5 pr-4 font-mono text-caption text-text-3">{short(item.sha256)}</td>
+          <td className="py-1.5 text-text-2">{[item.source, item.note].filter(Boolean).join(" · ") || "—"}</td>
+        </tr>)}</tbody>
+      </table>
     </Section>}
     {runs.length > 0 && <Section title="分析" count={runs.length}>
       <div className="space-y-2">{runs.map(run => <RunLine key={run.id} run={run} projectId={projectId} teamId={team.id} />)}</div>
@@ -181,7 +213,29 @@ export function DataRunsView({ team, projectId }: { team: ResearchTeamDetail; pr
   </div>;
 }
 
-const BASIS_ROLE: Record<string, string> = { data: "数据", code: "代码", result: "结果", review: "审稿意见" };
+/**
+ * 依据 as one table: a row for the data, a row per analysis that stands — what it was for, its code, its results — and a row for the
+ * reviews. Each cell holds what it names, so a row is as wide as its content and no row is a file name alone across the page.
+ */
+function BasisTable({ team, files, projectId }: { team: ResearchTeamDetail; files: ResearchFile[]; projectId: string }) {
+  const of = (role: string, analysis?: string) => files.filter(file => file.role === role && (analysis === undefined || file.analysis === analysis));
+  const runs = team.notebook.runs.filter(run => !run.retriedBy && files.some(file => file.analysis === run.runId));
+  const data = of("data"), reviews = of("review");
+  const cell = (list: ResearchFile[]) => (list.length ? <FileRun files={list} projectId={projectId} teamId={team.id} /> : <span className="text-text-3">—</span>);
+  return <table className="w-full table-fixed text-left text-ui">
+    <thead className="text-caption text-text-3"><tr><th className="w-16 py-1 pr-4 font-normal" /><th className="py-1 pr-4 font-normal">内容</th><th className="w-1/4 py-1 pr-4 font-normal">代码</th><th className="w-1/4 py-1 font-normal">结果</th></tr></thead>
+    <tbody>
+      {data.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">数据</th><td colSpan={3} className="py-1.5">{cell(data)}</td></tr>}
+      {runs.map(run => <tr key={run.runId} className="border-t border-faint align-baseline">
+        <th scope="row" className="py-1.5 pr-4 font-normal text-text-2">{run.runId}</th>
+        <td className="truncate py-1.5 pr-4 text-text" title={run.purpose}>{run.purpose || "—"}</td>
+        <td className="py-1.5 pr-4">{cell(of("code", run.runId))}</td>
+        <td className="py-1.5">{cell(of("result", run.runId))}</td>
+      </tr>)}
+      {reviews.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">审稿</th><td colSpan={3} className="py-1.5">{cell(reviews)}</td></tr>}
+    </tbody>
+  </table>;
+}
 
 /**
  * Anatomy: what the research produced and what it rests on. 成果: each deliverable at its latest version with how its numbers trace
@@ -215,15 +269,13 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
             </div>
           </li>;
         })}
-        {handed.map(file => <li key={file.path} className="flex flex-wrap items-baseline justify-between gap-2 rounded-card border border-border px-4 py-3">
-          <FileLink file={file} projectId={projectId} teamId={team.id} />
-          <span className="text-caption text-text-3">交付文件</span>
-        </li>)}
+        {handed.length > 0 && <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <span className="text-caption text-text-3">交付文件</span><FileRun files={handed} projectId={projectId} teamId={team.id} />
+        </li>}
       </ul>
     </Section>}
     {outputs.basis.length > 0 && <Section title="依据" count={outputs.basis.length} level="sub">
-      <List divided>{outputs.basis.map(file => <ListRow key={file.path} title={<FileLink file={file} projectId={projectId} teamId={team.id} />}
-        meta={[BASIS_ROLE[file.role] ?? "", file.analysis ? `分析 ${file.analysis}` : ""].filter(Boolean).join(" · ")} />)}</List>
+      <BasisTable team={team} files={outputs.basis} projectId={projectId} />
     </Section>}
     {reviews.length > 0 && <Section title="审稿" count={reviews.length} level="sub">
       <ul className="space-y-2">{reviews.map(item => <li key={item.id} className="text-ui text-text">
@@ -231,17 +283,19 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
       </li>)}</ul>
     </Section>}
     {outputs.records.length > 0 && <Disclosure summary={`记录文件 ${outputs.records.length} 个`} summaryClassName="text-caption text-text-3">
-      <List divided>{outputs.records.map(file => <ListRow key={file.path} title={<FileLink file={file} projectId={projectId} teamId={team.id} />} meta={file.path} />)}</List>
+      <div className="mt-2"><FileRun files={outputs.records} projectId={projectId} teamId={team.id} max={24} /></div>
     </Disclosure>}
   </div>;
 }
 
 /** One operation of the round, in words, opening onto what went in and what came out. */
 function OperationRow({ call, n, stage, sessionLabel }: { call: ObservedCall; n: number; stage: string; sessionLabel: (call: ObservedCall) => string | null }) {
+  const [open, setOpen] = useState(false);
   const said = plainCall(call, stage, sessionLabel(call));
   const payload = (value: unknown) => { if (value === undefined || value === null) return null; if (typeof value === "string") return value; try { return JSON.stringify(value, null, 2); } catch { return null; } };
   const input = payload(call.input), output = payload(call.output);
-  return <li className="border-t border-faint py-2 first:border-t-0">
+  const clipText = (text: string | null) => (text && text.length > 4000 ? `${text.slice(0, 4000)}…` : text);
+  return <li className="border-t border-faint py-1.5 first:border-t-0">
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <span className="w-10 text-caption tabular-nums text-text-3">#{String(n).padStart(3, "0")}</span>
       <span className="text-caption text-text-3">{formatClock(call.at)}</span>
@@ -249,13 +303,12 @@ function OperationRow({ call, n, stage, sessionLabel }: { call: ObservedCall; n:
       <span className="min-w-0 flex-1 text-ui text-text">{said.label}{said.detail ? ` ${said.detail}` : ""}</span>
       <span className="text-caption text-text-2">{memberLabel(said.member)}</span>
       <span className={`text-caption ${call.state === "error" ? "text-error" : "text-text-3"}`}>{call.state === "running" ? "进行中" : call.state === "error" ? "出错" : "完成"}{call.durationMs !== undefined && call.state !== "running" ? ` · ${formatDuration(call.durationMs)}` : ""}</span>
+      {(input || output) && <Button variant="text" size="sm" aria-expanded={open} onClick={() => setOpen(value => !value)}>原始记录</Button>}
     </div>
-    {(input || output) && <Disclosure summary="原始记录" summaryClassName="ml-[3.25rem] text-caption text-text-3">
-      <div className="ml-[3.25rem] mt-1 grid gap-2 md:grid-cols-2">
-        <pre className="max-h-64 overflow-auto rounded-card bg-surface-2 p-2 text-caption text-text">{input ? (input.length > 4000 ? `${input.slice(0, 4000)}…` : input) : "—"}</pre>
-        <pre className="max-h-64 overflow-auto rounded-card bg-surface-2 p-2 text-caption text-text">{output ? (output.length > 4000 ? `${output.slice(0, 4000)}…` : output) : call.state === "running" ? "等待结果" : "—"}</pre>
-      </div>
-    </Disclosure>}
+    {open && <div className="mt-1 grid gap-2 pl-[3.25rem] md:grid-cols-2">
+      <pre aria-label="输入" className="max-h-64 overflow-auto rounded-card bg-surface-2 p-2 text-caption text-text">{clipText(input) ?? "—"}</pre>
+      <pre aria-label="结果" className="max-h-64 overflow-auto rounded-card bg-surface-2 p-2 text-caption text-text">{clipText(output) ?? (call.state === "running" ? "等待结果" : "—")}</pre>
+    </div>}
   </li>;
 }
 
@@ -288,12 +341,16 @@ export function ProcessView({ team, model, conversation }: { team: ResearchTeamD
       </li>)}</ol>
     </Section>}
     {team.roundList.length > 0 && <Section title="轮次" count={team.roundList.length} level="sub">
-      <ol className="space-y-1">{[...team.roundList].reverse().map((round, index) => <li key={round.id} className="flex flex-wrap items-baseline gap-x-3 text-ui">
-        <span className="w-14 text-caption text-text-3">第 {team.roundList.length - index} 轮</span>
-        <span className="w-24 text-caption text-text-3">{at(round.startedAt)}</span>
-        <span className="text-text">{ROUND_WORD[round.status] ?? round.status}</span>
-        <span className="text-caption text-text-3">{round.startedAt && round.finishedAt ? formatDuration(Date.parse(round.finishedAt) - Date.parse(round.startedAt)) : ""}{round.costCny ? ` · ${round.costCny.toFixed(2)} 灵豆` : ""}</span>
-      </li>)}</ol>
+      <table className="w-full table-fixed text-left text-ui">
+        <thead className="text-caption text-text-3"><tr><th className="py-1 pr-4 font-normal">轮次</th><th className="py-1 pr-4 font-normal">开始</th><th className="py-1 pr-4 font-normal">结果</th><th className="py-1 pr-4 font-normal">用时</th><th className="py-1 font-normal">花费</th></tr></thead>
+        <tbody>{[...team.roundList].reverse().map((round, index) => <tr key={round.id} className="border-t border-faint">
+          <td className="py-1.5 pr-4 text-text">第 {team.roundList.length - index} 轮</td>
+          <td className="py-1.5 pr-4 tabular-nums text-text-2">{at(round.startedAt)}</td>
+          <td className="py-1.5 pr-4 text-text">{ROUND_WORD[round.status] ?? round.status}</td>
+          <td className="py-1.5 pr-4 tabular-nums text-text-2">{round.startedAt && round.finishedAt ? formatDuration(Date.parse(round.finishedAt) - Date.parse(round.startedAt)) : "—"}</td>
+          <td className="py-1.5 tabular-nums text-text-2">{round.costCny ? `${round.costCny.toFixed(2)} 灵豆` : "—"}</td>
+        </tr>)}</tbody>
+      </table>
     </Section>}
   </div>;
 }

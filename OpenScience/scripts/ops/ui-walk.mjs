@@ -1378,7 +1378,9 @@ export function measureComposition([options] = [{}]) {
   const chromeEl = live("[data-page-chrome]")[0] ?? null;
   /** @type {null | Record<string, any>} */ let chrome = null;
   if (chromeEl) {
-    chrome = { ...box(chromeEl), position: getComputedStyle(chromeEl).position, sticky: stickyAbove(chromeEl), held: null };
+    // Each of PageShell's band slots is one child row: the context bar, the steps, the activity strip, the tabs, the toolbar.
+    const rows = [...chromeEl.children].filter((child) => child.getBoundingClientRect().height > 0).length;
+    chrome = { ...box(chromeEl), rows, position: getComputedStyle(chromeEl).position, sticky: stickyAbove(chromeEl), held: null };
     const scroller = scrollerOf(chromeEl);
     const room = scroller.scrollHeight - scroller.clientHeight;
     const scrollerTopPx = scroller === document.scrollingElement ? 0 : Math.round(scroller.getBoundingClientRect().top);
@@ -2092,6 +2094,10 @@ export function compositionFindings(name, viewportName, c) {
   for (const toolbar of pageLevel(c.toolbars)) {
     if (toolbar.top - filteredFrom >= TOOLBAR_VIEWPORTS * c.viewport.height) add("toolbar-position", `the toolbar “${toolbar.label}” starts at ${toolbar.top} px, below ${Math.round(filteredFrom + TOOLBAR_VIEWPORTS * c.viewport.height)} px (${filteredFrom ? "the introduction's end + " : ""}${TOOLBAR_VIEWPORTS} × the window)`, toolbar.top);
   }
+
+  // DESIGN.md rule 14 (owner, 2026-12-02: 「叠着好多行」): over the content, the header and two band rows — the steps and one row of views
+  // and controls. Which object, the work going on and the object's acts are the header's scope, the header's chip and that row's end.
+  if (typeof c.chrome?.rows === "number" && c.chrome.rows > 2) add("band-rows", `the band stacks ${c.chrome.rows} rows over the content (two at most: the steps and one row of views and controls)`, c.chrome.rows);
 
   // One layer of each kind of switch on a page: one tab list, one view switch written as radios, one toolbar (a block's own is its block's).
   const tablists = pageLevel(c.tablists);
