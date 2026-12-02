@@ -499,7 +499,7 @@ const DOI = /^10\.\d{4,9}\/\S{1,200}$/
 const PMID = /^[1-9]\d{0,8}$/
 const REGISTRY_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{3,39}$/
 /** The lineage keys only the platform's own code paths may write: a user's session cannot vouch for a run. */
-export const EVIDENCE_PLATFORM_LINEAGE_KEYS = frozen(['resultVersionId', 'runId', 'agendaId', 'episodeId'])
+export const EVIDENCE_PLATFORM_LINEAGE_KEYS = frozen(['resultVersionId', 'runId', 'agendaId', 'episodeId', 'researchTeamId', 'deliverableSha256'])
 
 /**
  * Where a card came from. Every key is optional and validated by shape; an id
@@ -509,7 +509,7 @@ export const EVIDENCE_PLATFORM_LINEAGE_KEYS = frozen(['resultVersionId', 'runId'
  */
 export function evidenceLineage(value) {
   if (value == null) return null
-  if (!isRecord(value) || !onlyKeys(value, ['frontierItemId', 'resultVersionId', 'runId', 'agendaId', 'episodeId', 'previousCardId', 'originCardId', 'verifiedStudy'])) throw invalid('lineage')
+  if (!isRecord(value) || !onlyKeys(value, ['frontierItemId', ...EVIDENCE_PLATFORM_LINEAGE_KEYS, 'previousCardId', 'originCardId', 'verifiedStudy'])) throw invalid('lineage')
   /** @type {Record<string, any>} */
   const out = {}
   if (value.frontierItemId != null) {
@@ -518,7 +518,8 @@ export function evidenceLineage(value) {
   }
   for (const key of EVIDENCE_PLATFORM_LINEAGE_KEYS) {
     if (value[key] == null) continue
-    if (typeof value[key] !== 'string' || !LINEAGE_ID.test(value[key])) throw invalid(`lineage ${key}`)
+    const pattern = key === 'researchTeamId' ? /^rt-[a-z0-9]{8,24}$/ : key === 'deliverableSha256' ? /^[0-9a-f]{64}$/ : LINEAGE_ID
+    if (typeof value[key] !== 'string' || !pattern.test(value[key])) throw invalid(`lineage ${key}`)
     out[key] = value[key]
   }
   for (const key of ['previousCardId', 'originCardId']) {

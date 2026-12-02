@@ -174,6 +174,17 @@ export function deleteResearchTeam(projectId: string, id: string) { return produ
 export function restoreResearchTeam(projectId: string, id: string) { return productRequest<ResearchTeamSummary>(one(id, projectId, "restore"), "POST"); }
 export function watchResearchTeam(projectId: string, id: string, enabled: boolean) { return productRequest<{ id: string; watch: ResearchTeamSummary["watch"] }>(one(id, projectId, "watch"), "POST", { enabled }); }
 /** A text file under the 课题's own directory: a script, a results file, the review. */
+/** A closed 课题 as a draft evidence card in the person's own zone; `omitted` names the findings a card cannot carry, and why. */
+export interface ResearchTeamCard {
+  evidence: { id: string };
+  zone: { id: string; name?: string };
+  created: boolean;
+  outcome: "created" | "next_version" | "existing";
+  omitted: { findingId: string; reason: string }[];
+}
+export function publishResearchTeamCard(projectId: string, id: string) {
+  return productRequest<ResearchTeamCard>(one(id, projectId, "evidence-card"), "POST", {});
+}
 export function readResearchTeamFile(projectId: string, id: string, path: string) {
   return productRequest<{ path: string; text: string }>(`/research-teams/${encodeURIComponent(id)}/file?${query(projectId)}&path=${encodeURIComponent(path)}`);
 }

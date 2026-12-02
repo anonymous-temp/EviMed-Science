@@ -18,6 +18,7 @@ const teamMocks = vi.hoisted(() => ({
   listResearchTeams: vi.fn(), getResearchTeam: vi.fn(), startResearchTeam: vi.fn(), pauseResearchTeam: vi.fn(), resumeResearchTeam: vi.fn(),
   stopResearchTeam: vi.fn(), noteResearchTeam: vi.fn(), watchResearchTeam: vi.fn(), readResearchTeamFile: vi.fn(), newResearchTeamRequestId: vi.fn(),
   renameResearchTeam: vi.fn(), changeResearchQuestion: vi.fn(), restartResearchTeam: vi.fn(), deleteResearchTeam: vi.fn(), restoreResearchTeam: vi.fn(),
+  publishResearchTeamCard: vi.fn(),
 }));
 vi.mock("@/lib/researchTeamClient", async original => ({ ...(await original<object>()), ...teamMocks }));
 const mocks = vi.hoisted(() => ({ pickFiles: vi.fn(), uploadFilesToWorkspace: vi.fn(), partition: vi.fn() }));
@@ -189,6 +190,20 @@ describe("主动科研: the research team page", () => {
     expect(await screen.findByText("已完成 · 部分回答")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "课题：SGLT2 核验 · 部分回答" }));
     expect(screen.getByRole("menuitemradio", { name: "SGLT2 核验 · 部分回答" })).toBeInTheDocument();
+  });
+
+  it("offers a finished 课题's findings as a draft evidence card and says what it left out", async () => {
+    teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [
+      summary({ name: "SGLT2 核验", status: "finished", complete: true, outcome: "answered", outcomeLabel: "已回答", steps: steps(8), latestRun: null }),
+    ] });
+    teamMocks.publishResearchTeamCard.mockResolvedValue({ evidence: { id: "ev-1" }, zone: { id: "zone-1" }, created: true, outcome: "created",
+      omitted: [{ findingId: "F2", reason: "no_engine_receipt" }] });
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "更多" }));
+    await user.click(screen.getByRole("menuitem", { name: "生成证据卡草稿" }));
+    expect(teamMocks.publishResearchTeamCard).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
+    expect(useToastStore.getState().toasts.at(-1)?.message).toBe("证据卡草稿已生成，1 条发现未收入");
   });
 
   it("shows an open ask above the overview and prepares the dock for a reply", async () => {

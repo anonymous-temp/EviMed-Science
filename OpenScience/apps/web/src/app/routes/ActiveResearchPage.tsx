@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { FlaskConical, X } from "lucide-react";
+import { useNavigate } from "react-router";
 import { RESEARCH_TEAM_KINDS, RESEARCH_TEAM_STATES } from "@evimed/domain";
 import { getWebProjectId, WebApiError } from "@/lib/apiClient";
 import { pickFiles, uploadFilesToWorkspace } from "@/lib/backend";
@@ -12,7 +13,7 @@ import { registerTaskPane } from "@/lib/taskPane";
 import { researchDatabaseStatus } from "@/lib/researchDatabaseClient";
 import {
   changeResearchQuestion, deleteResearchTeam, getResearchTeam, listResearchTeams, newResearchTeamRequestId, noteResearchTeam, pauseResearchTeam,
-  renameResearchTeam, restartResearchTeam, restoreResearchTeam, resumeResearchTeam, startResearchTeam, stopResearchTeam, watchResearchTeam,
+  publishResearchTeamCard, renameResearchTeam, restartResearchTeam, restoreResearchTeam, resumeResearchTeam, startResearchTeam, stopResearchTeam, watchResearchTeam,
   type NoteContext, type ResearchNote, type ResearchTeamDetail, type ResearchTeamList, type ResearchTeamSummary,
 } from "@/lib/researchTeamClient";
 import { toast } from "@/lib/toast";
@@ -117,6 +118,7 @@ export function ActiveResearchPage() {
 }
 
 function ResearchWorkspace({ projectId }: { projectId: string }) {
+  const navigate = useNavigate();
   const [list, setList] = useState<ResearchTeamList | null>(null);
   const [listError, setListError] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -286,6 +288,15 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   // The one act the 课题's state calls for stands at the row's end; the rest are in 更多.
   const mainAct = !team ? undefined : live || startingTeam ? { id: "stop", label: "停止", disabled: busy, loading: busy, onSelect: () => act(() => stopResearchTeam(projectId, team.id)) }
     : canResume ? { id: "resume", label: "继续", disabled: busy, loading: busy, onSelect: () => act(() => resumeResearchTeam(projectId, team.id)) } : undefined;
+  // A finished 课题's findings as a draft card in the person's own evidence zone: nothing is published by it.
+  const publishCard = async (current: ResearchTeamSummary) => {
+    try {
+      const card = await publishResearchTeamCard(projectId, current.id);
+      const left = card.omitted.length ? `，${card.omitted.length} 条发现未收入` : "";
+      toast.success(card.created ? `证据卡草稿已生成${left}` : `证据卡草稿已在专区里${left}`,
+        { action: { label: "打开", onClick: () => navigate(`/app/frontier/zones/${encodeURIComponent(card.zone.id)}/evidence/${encodeURIComponent(card.evidence.id)}`) } });
+    } catch (caught) { toast.error(productErrorMessage(caught)); }
+  };
   const teamActs: PageActionPlan | undefined = team ? {
     overflowLabel: "更多",
     overflow: [
@@ -295,6 +306,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       { id: "rename", label: "改名", onSelect: () => setDialog("rename") },
       { id: "question", label: "修改研究问题", onSelect: () => setDialog("question") },
       { id: "restart", label: "重新开始", onSelect: () => setDialog("restart") },
+      ...(team.status === "finished" ? [{ id: "card", label: "生成证据卡草稿", disabled: busy, onSelect: () => void publishCard(team) }] : []),
       "separator",
       { id: "delete", label: "删除", destructive: true, onSelect: () => setDialog("delete") },
     ],

@@ -496,3 +496,14 @@ test("a card carries what fits under all four bounds, in the writer's order, pas
   // The same claims and order keep the same positions.
   assert.deepEqual([...evidenceCardCarry({ claims: lines, order: [0, 1, 2], sourceKeys: () => ["s"], body })], [0, 2]);
 });
+
+test("research team lineage validates the team identity and deliverable digest", () => {
+  const fields = { researchTeamId: "rt-ab12cd34", deliverableSha256: "a".repeat(64) };
+  assert.deepEqual(evidenceLineage(fields), fields);
+  for (const researchTeamId of ["rt-abc", "rt-ABCDEFGH", "rt-" + "a".repeat(25)]) {
+    assert.throws(() => evidenceLineage({ researchTeamId }), refusedWith("evidence_invalid"));
+  }
+  for (const deliverableSha256 of ["a".repeat(63), "A".repeat(64), "g".repeat(64)]) {
+    assert.throws(() => evidenceLineage({ deliverableSha256 }), refusedWith("evidence_invalid"));
+  }
+});

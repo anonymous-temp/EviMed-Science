@@ -9385,7 +9385,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     limits: config.researchTeamLimits,
     log: (line) => process.stderr.write(`${line}\n`),
   }) : null;
-  const researchTeamRoutes = createResearchTeamRoutes({ store, teams: researchTeams, maxJsonBytes: config.maxJsonBytes });
+  // The assembled zone service, so a 课题's draft card reaches the upkeep and challenge callbacks every other card write reaches.
+  const researchTeamRoutes = createResearchTeamRoutes({ store, teams: researchTeams, zones: frontier?.evidenceZones ?? null, maxJsonBytes: config.maxJsonBytes });
   scheduleWakes = productDatabase && config.scheduleWakeEnabled !== false ? new ScheduleWakes({
     database: productDatabase,
     runtimes: runtimeManager.scheduleWakeFace(),

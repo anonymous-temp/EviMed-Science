@@ -48,11 +48,12 @@ function downloadHeaders(filename, type, size) {
  *   POST /api/research-teams/:id/watch?projectId=…            { enabled } 持续跟踪
  *   DELETE /api/research-teams/:id?projectId=…                删除 (files stay in the workspace)
  *   POST /api/research-teams/:id/restore?projectId=…          撤销删除
+ *   POST /api/research-teams/:id/evidence-card?projectId=…    a closed 课题 as a draft evidence card in the person's own zone
  *
  * With no service (no PostgreSQL, the switch off) `available` is false and the page does not offer 发起课题.
- * @param {{ store: any, teams: import('./researchTeamService.mjs').ResearchTeams | null, maxJsonBytes?: number }} dependencies
+ * @param {{ store: any, teams: import('./researchTeamService.mjs').ResearchTeams | null, zones?: import('./evidenceZoneService.mjs').EvidenceZoneService | null, maxJsonBytes?: number }} dependencies
  */
-export function createResearchTeamRoutes({ store, teams, maxJsonBytes = 64 * 1024 }) {
+export function createResearchTeamRoutes({ store, teams, zones = null, maxJsonBytes = 64 * 1024 }) {
   return async (/** @type {any} */ req, /** @type {any} */ res) => {
     const url = new URL(req.url ?? "/", "http://evimed.local");
     const download = DOWNLOAD.exec(url.pathname);
@@ -108,6 +109,14 @@ export function createResearchTeamRoutes({ store, teams, maxJsonBytes = 64 * 102
       if (action === "restart") { sendJson(res, 202, { data: await teams.restart(project, id) }); return true; }
       if (action === "restore") { sendJson(res, 200, { data: await teams.restore(project, id) }); return true; }
       if (action === "watch") { const body = await readJson(req, maxJsonBytes); sendJson(res, 200, { data: await teams.setWatch(project, id, body?.enabled === true) }); return true; }
+    }
+    if (action === "evidence-card" && method === "POST") {
+      if (!store.config.frontierEnabled) throw new HttpError(404, "frontier_not_enabled", "The frontier feed is not enabled.");
+      const { publishResearchTeamCard } = await import("./evidenceCardFromResearchTeam.mjs");
+      const body = await readJson(req, maxJsonBytes);
+      const data = await publishResearchTeamCard({ project, user, id, zoneId: body?.zoneId, teams, ...(zones ? { zones } : {}) });
+      sendJson(res, data.created ? 201 : 200, { data });
+      return true;
     }
     throw new HttpError(404, "not_found", "Route not found.");
   };
