@@ -144,11 +144,12 @@ export class ResearchTeams {
    *   sourceChanges?: (identifiers: readonly string[], since: string | null) => Promise<string[]>,
    *   notify?: (userId: string, item: any) => Promise<any>,
    *   claimingAllowed?: () => boolean,
+   *   sessionBusy?: (project: any, sessionId: string) => Promise<boolean>,
    *   limits: { roundGapMs: number, maxQuietRounds: number, maxCny: number, maxRounds: number, reviveAttempts: number, reviveBackoffMs: readonly number[], watchIntervalMs: number, tickMs: number },
    *   startWaitMs?: number, now?: () => Date, log?: (line: string) => void }} dependencies
    */
   constructor({ documents, database, agentRuns, store, dispatchRound, steerRound, cancelRound, sourceChanges = async () => [], notify = async () => {},
-    claimingAllowed = () => true, limits, startWaitMs = 8_000, now = () => new Date(), log = () => {} }) {
+    claimingAllowed = () => true, sessionBusy = async () => false, limits, startWaitMs = 8_000, now = () => new Date(), log = () => {} }) {
     this.documents = documents;
     this.database = database;
     this.agentRuns = agentRuns;
@@ -156,6 +157,7 @@ export class ResearchTeams {
     this.dispatchRound = dispatchRound;
     this.steerRound = steerRound;
     this.cancelRound = cancelRound;
+    this.sessionBusy = sessionBusy;
     this.sourceChanges = sourceChanges;
     this.notify = notify;
     this.claimingAllowed = claimingAllowed;
@@ -804,6 +806,10 @@ export class ResearchTeams {
       return;
     }
     if (last && !force && this.now().getTime() - endOf(last) < this.limits.roundGapMs) return;
+    // A kernel still at work on the session's earlier turn (a control plane restarted under it: the ledger closed the round, the
+    // kernel did not) would queue the next round behind it, and that round would record nothing of its own (lab, 2026-12-02).
+    // The next pass looks again; nothing is spent meanwhile.
+    if (await this.sessionBusy(project, payload.sessionId).catch(() => false)) return;
     let interrupted = false;
     if (last && last.status !== "succeeded") {
       if (!roundWasInterrupted(last)) {

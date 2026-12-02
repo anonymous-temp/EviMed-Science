@@ -53,6 +53,7 @@ async function world({ limits = {}, changes = [], startWaitMs = 8_000, gate = nu
     cancelRound: async (_, run) => { calls.cancel.push(run.id); },
     sourceChanges: async (identifiers, since) => { calls.changes.push({ identifiers, since }); return state.changes; },
     notify: async (_, item) => { calls.notify.push(item); },
+    sessionBusy: async () => state.busy === true,
     limits: { roundGapMs: 10_000, maxQuietRounds: 3, maxCny: 50, maxRounds: 40, reviveAttempts: 3, reviveBackoffMs: [30_000, 300_000, 900_000], watchIntervalMs: 30 * 86_400_000, tickMs: 15_000, ...limits },
     startWaitMs,
     now: () => new Date(state.now),
@@ -182,6 +183,25 @@ test("a round the platform ended is taken up after its backoff; a failure going 
     await w.teams.observeRound(w.project, w.finish({ status: "failed", errorCode: "insufficient_credits" }));
     assert.equal(w.docs.get(team.id).payload.status, "interrupted");
     assert.equal(w.calls.notify.at(-1).title, "课题中断了");
+  } finally { await w.close(); }
+});
+
+test("a round is not sent while the kernel is still at work on the session's earlier turn, and waiting spends no revive", async () => {
+  // Lab, 2026-12-02: after a control-plane restart the ledger closed the round while the kernel went on with it; the next
+  // round queued behind it and recorded nothing of its own.
+  const w = await world();
+  try {
+    const team = await start(w);
+    await w.teams.observeRound(w.project, w.finish({ status: "failed", errorCode: "runtime_stopped" }));
+    w.state.now += 30_000;
+    w.state.busy = true;
+    await w.teams.tick(); await w.teams.ticking;
+    await w.teams.tick(); await w.teams.ticking;
+    assert.equal(w.calls.dispatch.length, 1, "nothing is queued behind the kernel's own turn");
+    assert.equal(Number(w.docs.get(team.id).payload.revive?.attempts ?? 0), 0, "waiting is not a revive attempt");
+    w.state.busy = false;
+    await w.teams.tick(); await w.teams.ticking;
+    assert.equal(w.calls.dispatch.length, 2, "the next pass sends it once the session is idle");
   } finally { await w.close(); }
 });
 

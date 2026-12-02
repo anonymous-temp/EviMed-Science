@@ -9349,6 +9349,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   researchTeams = productDocuments && productDatabase && config.researchTeamEnabled !== false ? new ResearchTeams({
     documents: productDocuments, database: productDatabase, agentRuns, store,
     dispatchRound: dispatchResearchTeamRound,
+    // The kernel's own running bit for the session (`session/list`), without waking a runtime that is not up.
+    sessionBusy: (project, sessionId) => runtimeManager.sessionStatus(project, sessionId, { wake: false }).then((state) => state === "busy", () => false),
     // The person's own words to a round at work: a correction, by the road every correction takes.
     steerRound: async (project, run, text) => {
       const requestId = randomId("req_");
