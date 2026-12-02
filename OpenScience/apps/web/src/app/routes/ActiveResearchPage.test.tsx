@@ -111,21 +111,25 @@ describe("主动科研: the research team page", () => {
     mocks.partition.mockImplementation((files: File[]) => ({ accepted: files, refused: [] }));
   });
 
-  it("with no 课题, shows the console switched on with no signal, the recipe and the two ways to begin, and no tabs or instruction bar", async () => {
+  it("with no 课题: the console with no signal and its recipe, the seven steps quiet, and the question typed into the bar starts one", async () => {
+    const user = userEvent.setup();
     renderPage();
     expect(await screen.findByTestId("console")).toHaveTextContent("none");
     expect(screen.getByText(/课题组先写定方案/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "发起课题" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "接入数据" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "课题进度" })).getAllByText("结题").length).toBeGreaterThan(0);
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("对课题组说")).not.toBeInTheDocument();
+    await user.type(screen.getByRole("textbox", { name: "研究问题" }), "比较两种抗凝方案的出血风险");
+    await user.click(screen.getByRole("button", { name: "发起课题" }));
+    expect(within(screen.getByRole("dialog", { name: "发起课题" })).getByLabelText("研究问题")).toHaveValue("比较两种抗凝方案的出血风险");
   });
 
   it("does not offer a 课题 where the deployment has no research team", async () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: false, teams: [] });
     renderPage();
     expect(await screen.findByText("这个部署暂未开通课题组。")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "发起课题" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "发起课题" })).not.toBeInTheDocument();
   });
 
   it("starts a 课题; a lost answer is retried as the same request, a refusal makes the next try a new one", async () => {
@@ -137,8 +141,10 @@ describe("主动科研: the research team page", () => {
       .mockRejectedValueOnce(new WebApiError("refused", { status: 402, code: "credits_exhausted" }))
       .mockImplementationOnce(async () => { teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [started] }); return started; });
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "发起课题" }));
+    await user.type(await screen.findByRole("textbox", { name: "研究问题" }), "x");
+    await user.click(screen.getByRole("button", { name: "发起课题" }));
     const dialog = screen.getByRole("dialog", { name: "发起课题" });
+    await user.clear(within(dialog).getByLabelText("研究问题"));
     await user.click(within(dialog).getByRole("radio", { name: "用我的数据做研究" }));
     expect(within(dialog).getByRole("switch", { name: "结题后持续跟踪新证据" })).not.toBeChecked();
     await user.type(within(dialog).getByLabelText("研究问题"), "比较两种抗凝方案的出血风险");

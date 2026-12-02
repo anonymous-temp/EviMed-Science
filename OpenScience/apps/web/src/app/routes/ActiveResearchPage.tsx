@@ -125,6 +125,8 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   const [databaseOpen, setDatabaseOpen] = useState(false);
   const [databaseAvailable, setDatabaseAvailable] = useState(false);
   const [about, setAbout] = useState<{ context: NoteContext; nonce: number } | null>(null);
+  // A question typed into the bar of a project with no 课题 yet, carried into 「发起课题」.
+  const [draft, setDraft] = useState("");
   const operating = useRef(false);
   // The request a 课题 is started with, kept across the dialog's closing and opening until the 课题 is known to have started.
   const startRequest = useRef<{ key: string; requestId: string } | null>(null);
@@ -216,7 +218,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
     await deleteResearchTeam(projectId, current.id);
     setDialog(null); setChosen(false); setSelectedId(null);
     setList(old => (old ? { ...old, teams: old.teams.filter(item => item.id !== current.id) } : old));
-    toast.success(`已删除「${clip(nameOf(current), 24)}」`, { action: { label: "撤销", onClick: () => {
+    toast.success(`已删除“${clip(nameOf(current), 24)}”`, { action: { label: "撤销", onClick: () => {
       void restoreResearchTeam(projectId, current.id).then(back => { if (!mounted.current) return; setChosen(true); setSelectedId(back.id); void loadList(); },
         caught => toast.error(productErrorMessage(caught)));
     } } });
@@ -259,7 +261,8 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
 
   const consoleView = <ResearchConsole team={team} detail={shownDetail} round={round} footer={nothing ? <div className="hf-foot">
     <p>提出一个课题，课题组先写定方案，再取数、分析、独立重跑核对，最后成稿送审。每个数字都能追到算出它的数据和代码。</p>
-    <div><Button disabled={!available} onClick={() => setStarting(true)}>发起课题</Button><Button variant="secondary" actionKind="set" disabled={busy} onClick={connectData}>接入数据</Button></div>
+    {/* The question itself is typed into the bar under the page, whose button starts the 课题. */}
+    <div><Button variant="secondary" actionKind="set" disabled={busy} onClick={connectData}>接入数据</Button></div>
   </div> : undefined} />;
   const conversation = team ? <NativeResearchPane key={`${projectId}:${team.sessionId}`} projectId={projectId} sessionId={team.sessionId} /> : null;
   const body = !team ? null
@@ -308,7 +311,8 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       onSend={async (text, context) => {
         await noteResearchTeam(projectId, team.id, text, context);
         setAbout(null); setActionNotice("已交给课题组。"); await Promise.all([loadList(), loadDetail(team.id)]);
-      }} /> : undefined}>
+      }} /> : nothing && available ? <InstructionBar key="first" notes={[]} about={null} onClearAbout={() => {}} placeholder="写下要研究的问题…" sendLabel="发起课题"
+        onSend={async text => { setDraft(text); setStarting(true); }} /> : undefined}>
     <div className="space-y-6">
       {listError && <LoadError message="课题暂时无法载入。" onRetry={() => void loadList()} />}
       {list && !available && <p className="text-ui text-text">这个部署暂未开通课题组。</p>}
@@ -318,7 +322,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       {nothing && consoleView}
       {body}
       {databaseOpen && <ResearchDatabaseDialog key={projectId} projectId={projectId} onClose={() => setDatabaseOpen(false)} onCaptured={() => {}} />}
-      {starting && <StartTeamDialog projectId={projectId} request={startRequest} onClose={() => setStarting(false)} onStarted={onStarted} />}
+      {starting && <StartTeamDialog projectId={projectId} request={startRequest} initial={draft} onClose={() => { setStarting(false); setDraft(""); }} onStarted={started => { setDraft(""); onStarted(started); }} />}
       {dialog === "rename" && team && <RenameDialog team={team} onClose={() => setDialog(null)} onSave={async name => {
         await renameResearchTeam(projectId, team.id, name); setDialog(null); await loadList();
       }} />}
@@ -344,9 +348,10 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
  * finding, the plan or a deliverable) the words are about it. Above the box, what they said before and what became of it: taken
  * into the round or a new one, what the team recorded of it, what the notebook gained since.
  */
-function InstructionBar({ notes, about, onClearAbout, onSend }: {
+function InstructionBar({ notes, about, onClearAbout, onSend, placeholder = "对课题组说：要求、修改、补充的资料…", sendLabel = "发送" }: {
   notes: ResearchNote[]; about: { context: NoteContext; nonce: number } | null; onClearAbout: () => void;
   onSend: (text: string, context: NoteContext | null) => Promise<void>;
+  placeholder?: string; sendLabel?: string;
 }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -363,7 +368,8 @@ function InstructionBar({ notes, about, onClearAbout, onSend }: {
     finally { setSending(false); }
   };
   const shown = [...notes].reverse().slice(0, 20);
-  return <div className="mx-auto w-full max-w-wide space-y-2" data-instruction-bar="">
+  // The module's conversation bar (DS23.5): the person's words to the team, or with no 课题 yet the question that starts one.
+  return <div className="mx-auto w-full max-w-wide space-y-2" data-instruction-bar="" data-conversation-bar="">
     {history && shown.length > 0 && <ol aria-label="你说过的" className="max-h-56 space-y-2 overflow-y-auto rounded-card border border-border bg-surface p-3">
       {shown.map(note => <li key={note.id} className="text-ui">
         <p className="text-text"><span className="mr-2 text-caption text-text-3">{at(note.at)}</span>{note.context ? <span className="mr-1 text-caption text-text-2">关于{note.context.label}：</span> : null}{note.text}</p>
@@ -381,12 +387,12 @@ function InstructionBar({ notes, about, onClearAbout, onSend }: {
           关于{about.context.label}
           <IconButton size="sm" icon={X} label="不针对这一项" onClick={onClearAbout} />
         </span>}
-        <textarea ref={box} rows={1} aria-label="对课题组说" placeholder="对课题组说：要求、修改、补充的资料…" value={text}
+        <textarea ref={box} rows={1} aria-label={sendLabel === "发送" ? "对课题组说" : "研究问题"} placeholder={placeholder} value={text}
           onChange={event => setText(event.target.value)} onKeyDown={event => { if (isSubmitKey(event)) { event.preventDefault(); void send(); } }}
           className="block min-h-9 w-full resize-none bg-transparent py-1.5 text-ui text-text outline-none placeholder:text-text-3" />
       </div>
       {notes.length > 0 && <Button variant="text" size="sm" aria-expanded={history} onClick={() => setHistory(open => !open)}>你说过的 {notes.length} 条</Button>}
-      <Button actionKind="start" loading={sending} disabled={!text.trim()} onClick={() => void send()}>发送</Button>
+      <Button loading={sending} disabled={!text.trim()} onClick={() => void send()}>{sendLabel}</Button>
     </div>
   </div>;
 }
@@ -402,9 +408,9 @@ function afterWords(note: ResearchNote): string {
  * lost answer cannot start it twice: the request lives with the page, not the dialog, until the page knows the 课题 started. A
  * refusal (no credits) leaves no 课题, so the next try is a new request.
  */
-function StartTeamDialog({ projectId, request, onClose, onStarted }: { projectId: string; request: MutableRefObject<{ key: string; requestId: string } | null>; onClose: () => void; onStarted: (team: ResearchTeamSummary) => void }) {
+function StartTeamDialog({ projectId, request, initial = "", onClose, onStarted }: { projectId: string; request: MutableRefObject<{ key: string; requestId: string } | null>; initial?: string; onClose: () => void; onStarted: (team: ResearchTeamSummary) => void }) {
   const [kind, setKind] = useState("verification");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const [watch, setWatch] = useState(true);
   const [watchTouched, setWatchTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -468,7 +474,7 @@ function QuestionDialog({ team, onClose, onSave }: { team: ResearchTeamSummary; 
   return <FormDialog title="修改研究问题" busy={busy} dirty={text.trim() !== team.title} onClose={() => { if (!busy) onClose(); }}><div className="space-y-4">
     <Textarea label="研究问题" rows={5} value={text} maxLength={4000} onChange={event => setText(event.target.value)} />
     {failure && <p role="alert" className="text-ui text-error">{failure}</p>}
-    <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button><Button actionKind="start" disabled={busy || !text.trim() || text.trim() === team.title} onClick={() => void save()}>交给课题组</Button></div>
+    <div className="flex justify-end gap-2"><Button variant="secondary" disabled={busy} onClick={onClose}>取消</Button><Button disabled={busy || !text.trim() || text.trim() === team.title} onClick={() => void save()}>交给课题组</Button></div>
   </div></FormDialog>;
 }
 

@@ -200,7 +200,7 @@ export function DataRunsView({ team, projectId }: { team: ResearchTeamDetail; pr
       <table className="w-full table-fixed text-left text-ui">
         <thead className="text-caption text-text-3"><tr><th className="w-1/4 py-1 pr-4 font-normal">文件</th><th className="w-28 py-1 pr-4 font-normal">规模</th><th className="w-28 py-1 pr-4 font-normal">版本</th><th className="py-1 font-normal">来源</th></tr></thead>
         <tbody>{data.map(item => <tr key={item.id} className="border-t border-faint align-baseline">
-          <td className="truncate py-1.5 pr-4 text-text" title={item.path ?? ""}>{fileName(item.path)}</td>
+          <td className="break-all py-1.5 pr-4 text-text">{fileName(item.path)}</td>
           <td className="py-1.5 pr-4 tabular-nums text-text-2">{[item.rows !== null ? `${item.rows} 行` : null, item.columns.length ? `${item.columns.length} 列` : null].filter(Boolean).join(" · ") || "—"}</td>
           <td className="py-1.5 pr-4 font-mono text-caption text-text-3">{short(item.sha256)}</td>
           <td className="py-1.5 text-text-2">{[item.source, item.note].filter(Boolean).join(" · ") || "—"}</td>
@@ -228,7 +228,7 @@ function BasisTable({ team, files, projectId }: { team: ResearchTeamDetail; file
       {data.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">数据</th><td colSpan={2} className="py-1.5">{cell(data)}</td></tr>}
       {runs.map(run => <tr key={run.runId} className="border-t border-faint align-baseline">
         <th scope="row" className="py-1.5 pr-4 font-normal text-text-2">{run.runId}</th>
-        <td className="truncate py-1.5 pr-4 text-text" title={run.purpose}>{run.purpose || "—"}</td>
+        <td className="py-1.5 pr-4 text-text"><span className="line-clamp-2">{run.purpose || "—"}</span></td>
         <td className="py-1.5">{cell([...of("code", run.runId), ...of("result", run.runId)])}</td>
       </tr>)}
       {reviews.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">审稿</th><td colSpan={2} className="py-1.5">{cell(reviews)}</td></tr>}
@@ -264,7 +264,7 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
               {item.path && (file?.runId || item.runId ? <Link className="text-caption text-accent underline-offset-2 hover:underline" to={snapshotHref((file?.runId ?? item.runId)!, item.path)}>打开</Link>
                 : <ResearchFileText projectId={projectId} teamId={team.id} path={item.path} summary="查看全文" />)}
-              <Button variant="text" size="sm" onClick={() => onSay({ kind: "deliverable", id: "", label: `成果「${item.title || fileName(item.path)}」` })}>修改这份成果</Button>
+              <Button variant="text" size="sm" onClick={() => onSay({ kind: "deliverable", id: "", label: `成果“${item.title || fileName(item.path)}”` })}>修改这份成果</Button>
             </div>
           </li>;
         })}

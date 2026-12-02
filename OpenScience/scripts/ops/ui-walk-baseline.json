@@ -13,7 +13,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the owner's 2026-10-29 zones decision: the platform makes no evidence card until the owner's card API arrives (OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER=none) and the topics reset deleted the old cards, so production holds no card to open; the fixture walk reads one; data, not a defect"
     },
     {
@@ -23,7 +23,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the owner's 2026-10-29 zones decision: the platform makes no evidence card until the owner's card API arrives (OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER=none) and the topics reset deleted the old cards, so production holds no card to open; the fixture walk reads one; data, not a defect"
     },
     {
@@ -33,7 +33,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the owner's knowledge base holds no finished PDF, so the original of a PDF is not read on the production walk (the fixture walk reads one); data, not a defect"
     },
     {
@@ -43,7 +43,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk's account is an operator's (statistics and the context ring are drawn by design) and its conversation has run no tool (no chip to count); the fixture walk judges both"
     },
     {
@@ -53,7 +53,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk's account is an operator's (statistics and the context ring are drawn by design) and its conversation has run no tool (no chip to count); the fixture walk judges both"
     },
     {
@@ -63,7 +63,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the owner's runtime was running when the production walk reached the conversation, so the refused start is not shown there (the fixture walk shows it); data, not a defect"
     },
     {
@@ -83,7 +83,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -93,7 +93,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -103,7 +103,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -113,7 +113,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -123,7 +123,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -133,7 +133,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -143,7 +143,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -153,7 +153,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -163,7 +163,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -173,7 +173,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -183,7 +183,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -193,7 +193,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "the production walk signs in as a throwaway account it registers and deletes (2026-10-25), so the account holds none of this page's data: no row, mark or object is there to open (the fixture walk reads the page with data); data, not a defect"
     },
     {
@@ -203,7 +203,7 @@
         "owner"
       ],
       "owner": "controller",
-      "until": "2026-12-01",
+      "until": "2027-01-31",
       "why": "on the throwaway account the production walk registers (2026-10-25) the overview is its one recipe under four tiles that read zero, so the headline sentence and the tiles have nothing to be compared on; the fixture walk compares them with data"
     }
   ]

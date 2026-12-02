@@ -1,4 +1,4 @@
-import { RESEARCH_STEPS } from "@evimed/domain";
+import { RESEARCH_STEPS, workStateLabel } from "@evimed/domain";
 import { formatApproxCount, formatDuration, formatLingdou } from "@/lib/format";
 import type { ObservedCall, Observation } from "@/lib/researchObservation";
 import { plainCall } from "@/lib/researchTeamCalls";
@@ -152,7 +152,7 @@ export function researchScene(input: SceneInput): HfScene {
     const calls = own.get(id) ?? [];
     const busy = live && calls.some(call => call.state === "running");
     const recent = calls.slice(0, 6).reverse();
-    return { id, label: memberLabel(id), working: busy, state: busy ? "工作中" : calls.length ? `本轮 ${calls.length} 项` : "待命",
+    return { id, label: memberLabel(id), working: busy, state: busy ? workStateLabel("running") : calls.length ? `本轮 ${calls.length} 项` : "待命",
       cells: Array.from({ length: 6 }, (_, i) => { const call = recent[i]; return !call ? "#1d1f24" : call.state === "running" ? "#5a5e66" : call.state === "error" ? "#f0a6c6" : STEP_COLOR[word(call).step] ?? "#8a8e97"; }) };
   });
 

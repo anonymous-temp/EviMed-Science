@@ -88,7 +88,7 @@ describe("the research console's scene", () => {
   it("the panels read facts: the feed in words, each member's work, the notebook's checks and the model's numbers", () => {
     const scene = researchScene(base());
     expect(scene.feed.map(line => `${line.code} ${line.text} · ${line.who}`)).toEqual(["数据 网页搜索 “SGLT2 heart failure” · 情报", "分析 运行分析 R5 · 四种区间构造的对照 · 统计"]);
-    expect(scene.team.find(member => member.label === "统计")).toMatchObject({ working: true, state: "工作中" });
+    expect(scene.team.find(member => member.label === "统计")).toMatchObject({ working: true, state: "进行中" });
     expect(scene.team.find(member => member.label === "审稿")).toMatchObject({ working: false, state: "待命" });
     expect(scene.checks.map(check => [check.label, check.value, check.tone])).toEqual([
       ["研究方案", "已写定 · 修订 1 次", "ok"], ["发现核对", "2/3", "warn"], ["独立重跑一致", "3/4", "none"], ["报告数字", "22/23", "warn"], ["审稿", "1 次 · 3 条意见", "ok"],
