@@ -1,9 +1,9 @@
 /**
  * 「虚拟课题组」: a long piece of research done by a team the person leads, kept in one notebook.
  *
- * The unit of the research is a finding, not a conversation or a paper: a statement bound to the run that computed it (the
- * data version, the code and the output), checked by a program and re-run in a fresh directory. A report, an evidence card or
- * a manuscript is a layout of findings. The notebook is where the team writes all of it, one line of JSON per entry, in the
+ * The team plans questions and pursues routes that can answer them. It records prior evidence, what each route found or
+ * why it was blocked, and any decision it needs from the person. Computed findings bind to the runs that produced them.
+ * The notebook is where the team writes all of it, one line of JSON per entry, in the
  * project's workspace (`research/<id>/notebook.jsonl`), and nowhere else: any round can start from it, a release that kills a
  * round loses nothing but the round, and the page reads the same file the model wrote.
  *
@@ -22,10 +22,10 @@
  *   a finding that rests on one carries that label. Nothing refuses the run.
  * - **Disagreeing with a published number is a result, not an error.** `agrees: false` on a number with a published value
  *   is the verification finding itself.
- * - **The stage is derived, never declared.** It follows the data dependency of the work (no plan → no confirmatory
- *   analysis; no run → nothing to check; no deliverable → nothing to review) and is a label on progress, not a phase the
- *   model is told to enter (principle 12).
- * - **Done is the notebook's `close`, which the tool accepts only after a finding, a deliverable and a review of it.**
+ * - **The stage is derived.** It reflects the work on record, from evidence and planning through writing and review,
+ *   with an open ask taking priority over unfinished work.
+ * - **Done requires a current close.** The deliverable and review conditions must hold, every primary question must
+ *   have an answer or two blocked routes, and any ask must be resolved.
  *
  * Pure, browser-safe, no I/O.
  * @module @evimed/domain/researchTeam
@@ -69,6 +69,12 @@ export const RESEARCH_TEAM_KINDS = Object.freeze([
     example: '用接入的住院病例数据，比较两种抗凝方案出院后 90 天的出血风险',
   }),
   Object.freeze({
+    id: 'experiment', label: '实验数据分析',
+    purpose: '分析细胞实验、动物实验的数据：先写定方案和判定标准，再按实验设计做统计和出图，写成报告或论文。',
+    inputs: '实验数据表（每个重复一行）和实验设计说明', outputs: '分析报告、图表和可复现代码',
+    example: '用上传的 CCK-8 数据，比较三种浓度药物处理 48 小时后细胞活力的差异，算 IC50',
+  }),
+  Object.freeze({
     id: 'triangulation', label: '多证据互证',
     purpose: '同一个问题分别用遗传、药物警戒、临床试验和表达数据去检验，看是否指向同一个结论。',
     inputs: '一个具体的因果问题', outputs: '各条证据的结果和综合判断',
@@ -81,8 +87,14 @@ export const RESEARCH_TEAM_KINDS = Object.freeze([
     example: '模拟比较三种处理缺失数据的方法在小样本队列中的偏倚和覆盖率',
   }),
   Object.freeze({
+    id: 'methods-note', label: '方法学短文',
+    purpose: '针对一个方法学问题做模拟或再分析，写成短文或 letter，结果全部标明来源。',
+    inputs: '方法学问题和要比较的方法', outputs: '短文稿、模拟代码和结果',
+    example: '比较小样本 Meta 分析中 DerSimonian-Laird 与 HKSJ 方法的区间覆盖率，写成一篇 letter',
+  }),
+  Object.freeze({
     id: 'open', label: '其他课题',
-    purpose: '数据公开、实验能在电脑上完成的其他研究问题。',
+    purpose: '其他能在电脑上完成的研究：数据公开或由你提供，或可以从文献和平台知识回答。',
     inputs: '研究问题和可用的资料', outputs: '研究报告和可复现的分析',
     example: '',
   }),
@@ -105,13 +117,26 @@ export const RESEARCH_TEAM_MEMBER_IDS = Object.freeze(RESEARCH_TEAM_MEMBERS.map(
 const MEMBER_SET = new Set(RESEARCH_TEAM_MEMBER_IDS)
 
 /** What a notebook line may be. */
-export const NOTEBOOK_ENTRY_KINDS = Object.freeze(['question', 'plan', 'data', 'run', 'finding', 'check', 'deliverable', 'review', 'decision', 'note', 'close'])
+export const NOTEBOOK_ENTRY_KINDS = Object.freeze(['question', 'evidence', 'plan', 'data', 'run', 'finding', 'figure', 'check', 'deliverable', 'review', 'blocked', 'ask', 'decision', 'note', 'close'])
 const ENTRY_KIND_SET = new Set(NOTEBOOK_ENTRY_KINDS)
 /** Who writes each kind when the entry does not say (`by`). */
 const DEFAULT_AUTHOR = Object.freeze({
-  question: 'pi', plan: 'methods', data: 'data', run: 'stats', finding: 'stats', check: 'verify', deliverable: 'writer',
-  review: 'reviewer', decision: 'secretary', note: 'secretary', close: 'secretary',
+  question: 'pi', evidence: 'intel', plan: 'methods', data: 'data', run: 'stats', finding: 'stats', figure: 'stats', check: 'verify', deliverable: 'writer',
+  review: 'reviewer', blocked: 'secretary', ask: 'secretary', decision: 'secretary', note: 'secretary', close: 'secretary',
 })
+
+/** The routes a question can take, in order. */
+export const RESEARCH_ROUTES = Object.freeze([
+  Object.freeze({ id: 'own-data', label: '你的数据' }),
+  Object.freeze({ id: 'public-data', label: '公开数据' }),
+  Object.freeze({ id: 'literature', label: '文献与平台知识' }),
+  Object.freeze({ id: 'engine', label: '平台引擎' }),
+  Object.freeze({ id: 'simulation', label: '模拟' }),
+])
+/** @type {Map<string, string>} */
+const ROUTE_LABEL = new Map(RESEARCH_ROUTES.map(({ id, label }) => [id, label]))
+const QUESTION_STATE_LABEL = Object.freeze({ answered: '已回答', asked: '等你来定', blocked: '走不通', trying: '换路线中', open: '待回答' })
+const OUTCOME_LABEL = Object.freeze({ answered: '已回答', partial: '部分回答', unanswered: '未回答' })
 
 /** What kind of evidence a finding is. Beyond 「原文里有这句话」: computed, re-run, simulated, predicted, and nothing found. */
 export const FINDING_KINDS = Object.freeze([
@@ -131,9 +156,11 @@ export const RERUN_OUTCOMES = Object.freeze({ identical: '重跑结果完全一�
 
 /** The work in the order its data dependency gives it. `next` is what the model is told is left; `label` is the page's. */
 export const RESEARCH_STAGES = Object.freeze([
+  Object.freeze({ id: 'evidence', label: '查证据', next: 'Search what is already known before planning: the literature, guidelines, trial registries, the frontier feed and the person\'s knowledge base; record it with notebook.py evidence — what is known, what the gap is, the sources and the searches, even an empty one.' }),
   Object.freeze({ id: 'plan', label: '写方案', next: 'Write the plan with notebook.py plan before touching the outcome data: question, hypotheses, target quantity, design, data, methods, what result would show it wrong, and the success criterion.' }),
   Object.freeze({ id: 'data', label: '准备数据', next: 'Get the data the plan names and register every file with notebook.py data.' }),
-  Object.freeze({ id: 'analysis', label: '分析', next: 'Run the planned analyses with notebook.py run (or research_calculate for an engine method) and record each finding with notebook.py finding, its numbers bound to a run.' }),
+  Object.freeze({ id: 'analysis', label: '分析', next: 'Answer the open primary questions. For each, work on its route; when the route cannot answer it, record notebook.py blocked and take the next route (your data → public data → literature and platform knowledge → platform engines). Record each finding with answers naming the questions it answers.' }),
+  Object.freeze({ id: 'ask', label: '等你来定', next: 'The person was asked; wait for their answer. Do not start new work on the asked question.' }),
   Object.freeze({ id: 'verify', label: '复核', next: 'Re-run every analysis a finding rests on with notebook.py rerun, and settle each finding\'s falsification outcome.' }),
   Object.freeze({ id: 'write', label: '撰写', next: 'Write the report as a template with {{n:alias.key|format}} references, render it with research_calculate action=render from the runs\' results, and record it with notebook.py deliver.' }),
   Object.freeze({ id: 'review', label: '审稿', next: 'Hand the notebook and the deliverable to a reviewer sub-agent that sees nothing else, record its review with notebook.py review, answer what it found, then notebook.py close.' }),
@@ -145,7 +172,7 @@ const STAGE_INDEX = new Map(RESEARCH_STAGES.map((stage, index) => [stage.id, ind
 
 /** The 课题's own states, as the control plane keeps them. */
 export const RESEARCH_TEAM_STATES = Object.freeze({
-  starting: '正在启动', active: '进行中', paused: '已暂停', stopped: '已停止', finished: '已完成', interrupted: '已中断', waiting: '等你决定',
+  starting: '正在启动', active: '进行中', paused: '已暂停', stopped: '已停止', finished: '已完成', interrupted: '已中断', waiting: '等你来定',
 })
 
 const LIMITS = Object.freeze({ entries: 2000, text: 4000, numbers: 40, list: 40 })
@@ -154,8 +181,8 @@ const LIMITS = Object.freeze({ entries: 2000, text: 4000, numbers: 40, list: 40 
 const isRecord = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 /** @param {unknown} value @param {number} [max] */
 const text = (value, max = LIMITS.text) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
-/** @param {unknown} value @param {number} [max] */
-const texts = (value, max = LIMITS.list) => (Array.isArray(value) ? value.map((item) => text(item, 600)).filter(Boolean).slice(0, max) : typeof value === 'string' && value.trim() ? [text(value, 600)] : [])
+/** @param {unknown} value @param {number} [max] @param {number} [size] */
+const texts = (value, max = LIMITS.list, size = 600) => (Array.isArray(value) ? value.map((item) => text(item, size)).filter(Boolean).slice(0, max) : typeof value === 'string' && value.trim() ? [text(value, size)] : [])
 /** @param {unknown} value */
 const finite = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 /** @param {unknown} value */
@@ -167,6 +194,39 @@ const relativePath = (value) => {
   const raw = text(value, 512)
   if (!raw || raw.startsWith('/') || raw.includes('\\') || raw.split('/').some((part) => part === '' || part === '.' || part === '..')) return null
   return raw
+}
+
+const QUESTION_ID = /^Q[0-9]{1,2}$/
+const FIGURE_ID = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/
+
+/** @param {unknown} value */
+function planQuestions(value) {
+  if (!Array.isArray(value)) return null
+  const questions = []
+  const seen = new Set()
+  for (const item of value.slice(0, 12)) {
+    if (!isRecord(item)) continue
+    const id = text(item.id)
+    const route = text(item.route)
+    const prompt = text(item.text, 600)
+    if (!QUESTION_ID.test(id) || seen.has(id) || !ROUTE_LABEL.has(route)) continue
+    seen.add(id)
+    questions.push({ id, text: prompt, route, needs: texts(item.needs, 20, 300), primary: item.primary === true, explicitPrimary: typeof item.primary === 'boolean' })
+  }
+  const implicitPrimary = questions.every((item) => !item.explicitPrimary)
+  return questions.map(({ explicitPrimary: _explicitPrimary, ...item }, index) => ({ ...item, primary: item.primary || (implicitPrimary && index === 0) }))
+}
+
+/** @param {unknown} value */
+function evidenceSource(value) {
+  const raw = text(value, 200)
+  const doi = raw.replace(/^(?:doi:\s*|https:\/\/doi\.org\/)/i, '')
+  if (/^10\.\d{4,9}\/\S+$/.test(doi)) return { id: doi, idKind: 'doi' }
+  const pmid = /^(?:PMID:?\s*)?(\d{1,9})$/i.exec(raw)
+  if (pmid) return { id: pmid[1], idKind: 'pmid' }
+  if (/^NCT\d{8}$/.test(raw)) return { id: raw, idKind: 'nct' }
+  if (/^ChiCTR[-A-Za-z0-9]{4,30}$/.test(raw)) return { id: raw, idKind: 'chictr' }
+  return { id: raw, idKind: /^https?:\/\//i.test(raw) ? 'url' : 'other' }
 }
 
 /**
@@ -184,11 +244,24 @@ export function normalizeEntry(raw) {
   const base = { id, at, kind, by }
   switch (kind) {
     case 'question': return { ...base, text: text(raw.text), type: RESEARCH_TEAM_KIND_IDS.includes(raw.type) ? raw.type : 'open' }
+    case 'evidence': {
+      const summary = text(raw.summary, 2000)
+      const sources = Array.isArray(raw.sources) ? raw.sources.filter(isRecord).slice(0, 40).map((item) => ({
+        ...evidenceSource(item.id), title: text(item.title, 400),
+      })).filter((item) => item.id) : []
+      const searches = Array.isArray(raw.searches) ? raw.searches.filter(isRecord).slice(0, 20).flatMap((item) => {
+        const hits = finite(item.hits)
+        return hits !== null && Number.isInteger(hits) && hits >= 0
+          ? [{ tool: text(item.tool, 60), query: text(item.query, 400), hits }] : []
+      }) : []
+      if (!summary || (!sources.length && !searches.length)) return null
+      return { ...base, summary, known: texts(raw.known, 20), gap: text(raw.gap, 1200), sources, searches }
+    }
     case 'plan': return {
       ...base, question: text(raw.question), hypotheses: texts(raw.hypotheses), target: text(raw.target, 1200), design: text(raw.design, 1200),
       data: texts(raw.data), methods: texts(raw.methods), falsification: texts(raw.falsification), successCriterion: text(raw.successCriterion, 1200),
       published: Array.isArray(raw.published) ? raw.published.filter(isRecord).slice(0, LIMITS.numbers).map((item) => ({ label: text(item.label, 200), value: finite(item.value), source: text(item.source, 300) })).filter((item) => item.label && item.value !== null) : [],
-      amends: text(raw.amends, 40) || null, reason: text(raw.reason, 1200) || null, sha256: hash(raw.sha256),
+      amends: text(raw.amends, 40) || null, reason: text(raw.reason, 1200) || null, sha256: hash(raw.sha256), questions: planQuestions(raw.questions),
     }
     case 'data': return {
       ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), bytes: finite(raw.bytes), rows: finite(raw.rows), columns: texts(raw.columns, 200),
@@ -196,7 +269,7 @@ export function normalizeEntry(raw) {
     }
     case 'run': return {
       ...base, runId: text(raw.runId, 40), interpreter: text(raw.interpreter, 20) || null, engine: text(raw.engine, 60) || null, jobId: text(raw.jobId, 160) || null,
-      script: relativePath(raw.script), scriptSha256: hash(raw.scriptSha256),
+      script: relativePath(raw.script), scriptSha256: hash(raw.scriptSha256), package: relativePath(raw.package),
       inputs: Array.isArray(raw.inputs) ? raw.inputs.filter(isRecord).slice(0, LIMITS.list).map((item) => ({ path: relativePath(item.path), sha256: hash(item.sha256) })).filter((item) => item.path) : [],
       results: isRecord(raw.results) ? { path: relativePath(raw.results.path), sha256: hash(raw.results.sha256) } : null,
       receipt: relativePath(raw.receipt), exitCode: finite(raw.exitCode), durationMs: finite(raw.durationMs), exploratory: raw.exploratory === true,
@@ -210,9 +283,17 @@ export function normalizeEntry(raw) {
         published: finite(item.published), agrees: typeof item.agrees === 'boolean' ? item.agrees : null, source: text(item.source, 300),
       })).filter((item) => item.label) : [],
       runs: texts(raw.runs, LIMITS.list).map((item) => item.slice(0, 40)),
+      ...(Array.isArray(raw.answers) ? { answers: [...new Set(raw.answers.slice(0, 10).map((item) => text(item)).filter((item) => QUESTION_ID.test(item)))] } : {}),
       sources: Array.isArray(raw.sources) ? raw.sources.filter(isRecord).slice(0, LIMITS.list).map((item) => ({ id: text(item.id, 200), title: text(item.title, 400) })).filter((item) => item.id) : [],
       falsification: isRecord(raw.falsification) ? { criterion: text(raw.falsification.criterion, 1200), outcome: Object.hasOwn(FALSIFICATION_OUTCOMES, raw.falsification.outcome) ? raw.falsification.outcome : 'inconclusive' } : null,
       supersedes: text(raw.supersedes, 40) || null,
+    }
+    case 'figure': {
+      const figureId = text(raw.figureId)
+      const path = relativePath(raw.path)
+      if (!FIGURE_ID.test(figureId)) return null
+      return { ...base, figureId, run: text(raw.run, 40), path: path && /\.(?:png|svg|jpe?g|pdf)$/i.test(path) ? path : null,
+        sha256: hash(raw.sha256), bytes: finite(raw.bytes), caption: text(raw.caption, 600) }
     }
     case 'check': return {
       ...base, check: raw.check === 'rerun' ? 'rerun' : text(raw.check, 40), run: text(raw.run, 40) || null,
@@ -220,8 +301,20 @@ export function normalizeEntry(raw) {
       differences: Array.isArray(raw.differences) ? raw.differences.filter(isRecord).slice(0, 20).map((item) => ({ key: text(item.key, 300), original: finite(item.original), rerun: finite(item.rerun) })) : [],
       inputsChanged: raw.inputsChanged === true, results: isRecord(raw.results) ? { path: relativePath(raw.results.path), sha256: hash(raw.results.sha256) } : null,
     }
-    case 'deliverable': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), title: text(raw.title, 300), template: relativePath(raw.template), versionId: text(raw.versionId, 80) || null }
-    case 'review': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), of: text(raw.of, 40) || null, issues: finite(raw.issues), summary: text(raw.summary, 2000) }
+    case 'deliverable': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), title: text(raw.title, 300), template: relativePath(raw.template), versionId: text(raw.versionId, 80) || null,
+      format: raw.format === 'manuscript' || raw.format === 'letter' || raw.format === 'gap' ? raw.format : 'report' }
+    case 'review': return { ...base, path: relativePath(raw.path), sha256: hash(raw.sha256), of: text(raw.of, 40) || null, issues: finite(raw.issues), summary: text(raw.summary, 2000),
+      answers: raw.answers === 'yes' || raw.answers === 'partly' || raw.answers === 'no' ? raw.answers : null }
+    case 'blocked': {
+      const question = text(raw.question)
+      const route = text(raw.route)
+      return QUESTION_ID.test(question) && ROUTE_LABEL.has(route)
+        ? { ...base, question, route, reason: text(raw.reason, 1200), needs: texts(raw.needs, 20, 300) } : null
+    }
+    case 'ask': {
+      const question = text(raw.question)
+      return QUESTION_ID.test(question) ? { ...base, question, text: text(raw.text, 1200), needs: texts(raw.needs, 20, 300) } : null
+    }
     case 'decision': case 'note': return { ...base, text: text(raw.text) }
     case 'close': return { ...base, summary: text(raw.summary, 2000) }
     default: return null
@@ -255,17 +348,55 @@ function numberState(number) {
   return { state: 'unbound', stateLabel: '没有对应的运行结果' }
 }
 
+/** @typedef {{ id: string, text: string, route: string, primary: boolean, needs: string[] }} PlannedQuestion */
+/** @typedef {{ question: string, text: string, at: string }} ResearchAsk */
+/** @typedef {{ route: string, routeLabel: string, reason: string, at: string }} BlockedRoute */
+
+/** @param {string | undefined} type */
+function legacyRoute(type) {
+  if (type === 'own-data' || type === 'experiment') return 'own-data'
+  if (type === 'simulation' || type === 'methods-note') return 'simulation'
+  return 'literature'
+}
+
+/**
+ * @param {readonly { kind: string, at: string, by: string, question?: string, text?: string }[]} entries
+ * @param {Set<string>} questionIds
+ * @param {string | null} personAt
+ */
+function questionAsks(entries, questionIds, personAt) {
+  /** @type {Map<string, ResearchAsk & { open: boolean }>} */
+  const asks = new Map()
+  /** @type {ResearchAsk | null} */
+  let openAsk = null
+  let personReplied = false
+  const personTime = Date.parse(personAt ?? '')
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index]
+    if (entry.by === 'pi' && (entry.kind === 'decision' || entry.kind === 'note')) personReplied = true
+    if (entry.kind !== 'ask' || !entry.question || !questionIds.has(entry.question)) continue
+    const ask = { question: entry.question, text: entry.text ?? '', at: entry.at }
+    const open = !personReplied && !(personTime > Date.parse(ask.at))
+    if (!asks.has(ask.question)) asks.set(ask.question, { ...ask, open })
+    if (open && !openAsk) openAsk = ask
+  }
+  return { asks, openAsk }
+}
+
 /**
  * Everything the notebook says, with every label decided. `reopenedAt` is when the platform or the person opened a closed
- * research again (an update for new evidence, a note from the person): only a close after it closes the work again.
+ * research again. `personAt` is when the person last wrote to the research and answers any earlier ask.
  * @param {readonly any[]} entries normalized, oldest first
- * @param {{ reopenedAt?: string | null }} [options]
+ * @param {{ reopenedAt?: string | null, personAt?: string | null }} [options]
  */
-export function notebookView(entries, { reopenedAt = null } = {}) {
+export function notebookView(entries, { reopenedAt = null, personAt = null } = {}) {
   const list = Array.isArray(entries) ? entries : []
   const question = list.find((entry) => entry.kind === 'question') ?? null
   const plans = list.filter((entry) => entry.kind === 'plan')
+  const plan = plans.at(-1) ?? null
   const firstPlanAt = plans[0]?.at ?? null
+  /** @type {Extract<NonNullable<ReturnType<typeof normalizeEntry>>, { known: string[] }>[]} */
+  const evidence = list.filter((entry) => entry.kind === 'evidence')
   const data = list.filter((entry) => entry.kind === 'data')
   const runs = list.filter((entry) => entry.kind === 'run')
   const checks = list.filter((entry) => entry.kind === 'check')
@@ -359,39 +490,79 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
       id: key, entryId: finding.id, at: finding.at, by: finding.by, statement: finding.statement, kind: finding.findingKind,
       kindLabel: FINDING_KINDS.find((item) => item.id === finding.findingKind)?.label ?? '计算得出',
       numbers, runs: used, sources: finding.sources, falsification: finding.falsification, labels,
+      answers: /** @type {string[]} */ (finding.answers ?? []),
       verified: labels.every((label) => label.tone !== 'warn') && (!usedRuns.length || reproduced),
     }
   })
 
-  const latestDeliverable = [...deliverables].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).at(-1) ?? null
-  const reviewed = latestDeliverable ? reviews.some((review) => Date.parse(review.at) >= Date.parse(latestDeliverable.at)) : false
+  /** @param {{ questions?: PlannedQuestion[] | null, question: string } | null} item @returns {PlannedQuestion[]} */
+  const questionsOf = (item) => item?.questions ?? (item ? [{ id: 'Q1', text: item.question, route: legacyRoute(question?.type), primary: true, needs: [] }] : [])
+  const planned = questionsOf(plan)
+  const firstRoutes = new Map(questionsOf(plans[0] ?? null).map((item) => [item.id, item.route]))
+  const legacyAnswers = plan && !plan.questions && !list.some((entry) => entry.kind === 'finding' && Array.isArray(entry.answers))
+  const { asks, openAsk } = questionAsks(list, new Set(planned.map((item) => item.id)), personAt)
+  const questions = planned.map(({ id, text: prompt, route, primary }) => {
+    const answeredBy = findings.filter((finding) => (finding.answers.includes(id) || (legacyAnswers && id === 'Q1'))
+      && (finding.kind !== 'simulated' || firstRoutes.get(id) === 'simulation')).map((finding) => finding.id)
+    /** @type {Map<string, BlockedRoute>} */
+    const blockedByRoute = new Map()
+    for (const entry of list) {
+      if (entry.kind !== 'blocked' || entry.question !== id) continue
+      blockedByRoute.set(entry.route, { route: entry.route, routeLabel: ROUTE_LABEL.get(entry.route) ?? entry.route, reason: entry.reason, at: entry.at })
+    }
+    const blocked = [...blockedByRoute.values()]
+    const latestAsk = asks.get(id)
+    const ask = latestAsk ? { text: latestAsk.text, at: latestAsk.at, open: latestAsk.open } : null
+    const state = answeredBy.length ? 'answered' : ask?.open ? 'asked' : blocked.length >= 2 ? 'blocked' : blocked.length ? 'trying' : 'open'
+    return { id, text: prompt, route, routeLabel: ROUTE_LABEL.get(route) ?? route, primary, state, stateLabel: QUESTION_STATE_LABEL[state], answeredBy, blocked, ask }
+  })
+  const primary = questions.filter((item) => item.primary)
+  const settled = primary.every((item) => item.answeredBy.length || item.blocked.length >= 2)
+  /** @type {Extract<NonNullable<ReturnType<typeof normalizeEntry>>, { figureId: string }>[]} */
+  const figures = [...new Map(list.filter((entry) => entry.kind === 'figure').map((entry) => [entry.figureId, entry])).values()]
+  const latestDeliverable = deliverables.at(-1) ?? null
+  const deliveredAt = Date.parse(latestDeliverable?.at ?? '')
+  const deliveryIndex = list.findLastIndex((entry) => entry.kind === 'deliverable' && Date.parse(entry.at) === deliveredAt)
+  /** @param {{ at: string }} entry */
+  const afterDelivery = (entry) => {
+    const entryTime = Date.parse(entry.at)
+    return entryTime > deliveredAt || (entryTime === deliveredAt && list.indexOf(entry) > deliveryIndex)
+  }
+  const reviewed = reviews.some(afterDelivery)
   const reopened = reopenedAt && Number.isFinite(Date.parse(reopenedAt)) ? Date.parse(reopenedAt) : null
-  const closedBefore = Boolean(close) && reopened !== null && Date.parse(close?.at ?? '') < reopened
-  const complete = Boolean(close) && !closedBefore && findings.length > 0 && Boolean(latestDeliverable) && reviewed
-    && Date.parse(close?.at ?? '') >= Date.parse(latestDeliverable?.at ?? '')
+  const closedBefore = Boolean(close) && reopened !== null && Date.parse(close?.at ?? '') <= reopened
+  // A gap report (no primary question could be answered) has nothing a reviewer could check: it closes without a review.
+  const complete = Boolean(close && !closedBefore && afterDelivery(close) && (reviewed || reviews.length >= 2 || latestDeliverable?.format === 'gap') && !openAsk && settled)
   const pendingRerun = findings.some((finding) => finding.runs.some((id) => !runView.get(id)?.rerun))
   /** @type {string} */
   const stage = complete ? 'done'
-    : closedBefore && !pendingRerun ? 'update'
-    : plans.length === 0 ? 'plan'
-      : runs.length === 0 && data.length === 0 && findings.length === 0 ? 'data'
-        : findings.length === 0 ? 'analysis'
-          : pendingRerun || findings.some((finding) => finding.falsification === null && finding.kind !== 'literature') ? 'verify'
-            : !latestDeliverable ? 'write'
-              : 'review'
+    : closedBefore && !pendingRerun && !openAsk ? 'update'
+      : openAsk ? 'ask'
+        : !evidence.length && !plan ? 'evidence'
+          : !plan ? 'plan'
+            : runs.length === 0 && data.length === 0 && findings.length === 0 ? 'data'
+              : !settled ? 'analysis'
+                : pendingRerun || findings.some((finding) => finding.falsification === null && finding.kind !== 'literature') ? 'verify'
+                  : !latestDeliverable ? 'write'
+                    : 'review'
   const members = RESEARCH_TEAM_MEMBERS.map((member) => {
     const own = list.filter((entry) => entry.by === member.id)
     const last = own.at(-1) ?? null
     return { id: member.id, label: member.label, holds: member.holds, entries: own.length, lastAt: last?.at ?? null, last: last ? entrySummary(last) : null }
   })
-  const plan = plans.at(-1) ?? null
+  const answeredPrimary = primary.filter((item) => item.state === 'answered').length
+  const outcome = !complete ? null : !answeredPrimary ? 'unanswered' : answeredPrimary === primary.length ? 'answered' : 'partial'
+  const stageIndex = STAGE_INDEX.get(stage) ?? 0
   return {
     question: question ? { text: question.text, type: question.type, at: question.at } : null,
     plan: plan ? { ...plan, registeredAt: firstPlanAt, amendments: plans.slice(1).map((item) => ({ id: item.id, at: item.at, amends: item.amends, reason: item.reason })) } : null,
+    questions, evidence, figures, openAsk, outcome, outcomeLabel: outcome ? OUTCOME_LABEL[outcome] : null,
+    progress: { stage: stageIndex, evidence: evidence.length, data: data.length, runs: runs.length, findings: findings.length,
+      answered: questions.filter((item) => item.state === 'answered').length, figures: figures.length, deliverables: deliverables.length },
     data, runs: runViews, findings, checks, deliverables, reviews,
     decisions: list.filter((entry) => entry.kind === 'decision' || entry.kind === 'note'),
     close: close ? { at: close.at, summary: close.summary } : null,
-    stage, stageLabel: RESEARCH_STAGES[STAGE_INDEX.get(stage) ?? 0].label, complete, members,
+    stage, stageLabel: RESEARCH_STAGES[stageIndex].label, complete, members,
     counts: { entries: list.length, findings: findings.length, verified: findings.filter((finding) => finding.verified).length, runs: runs.length, data: data.length, deliverables: deliverables.length, reviews: reviews.length,
       analyses: runViews.filter((run) => !run.retriedBy).length, reproduced: runViews.filter((run) => !run.retriedBy && (run.rerun?.outcome === 'identical' || run.rerun?.outcome === 'within_tolerance')).length,
       rerun: runViews.filter((run) => !run.retriedBy && run.rerun).length },
@@ -406,13 +577,17 @@ export function entrySummary(entry) {
   const clip = (/** @type {string} */ value, max = 80) => (value.length > max ? `${value.slice(0, max - 1)}…` : value)
   switch (entry?.kind) {
     case 'question': return `提出课题：${clip(entry.text)}`
+    case 'evidence': return `查明已有证据：${clip(entry.summary)}`
     case 'plan': return entry.amends ? `修订方案：${clip(entry.reason ?? '')}` : '写定研究方案'
     case 'data': return `登记数据：${entry.path ?? ''}`
     case 'run': return `完成分析 ${entry.runId}${entry.purpose ? `：${clip(entry.purpose, 60)}` : ''}`
     case 'finding': return `记录发现：${clip(entry.statement)}`
+    case 'figure': return `生成图 ${entry.figureId}：${clip(entry.caption)}`
     case 'check': return `重跑 ${entry.run ?? ''}：${RERUN_OUTCOMES[/** @type {keyof typeof RERUN_OUTCOMES} */ (entry.outcome)] ?? ''}`
     case 'deliverable': return `生成成果：${entry.title || entry.path || ''}`
     case 'review': return `完成审稿${entry.issues !== null ? `，提出 ${entry.issues} 条意见` : ''}`
+    case 'blocked': return `${entry.question} 走不通（${ROUTE_LABEL.get(entry.route) ?? entry.route}）：${clip(entry.reason)}`
+    case 'ask': return `请你来定：${clip(entry.text)}`
     case 'decision': return `决定：${clip(entry.text)}`
     case 'note': return clip(entry.text)
     case 'close': return '课题完成'
@@ -448,11 +623,12 @@ export function deliverableNumbers({ reportText, outputFiles }) {
 }
 
 /**
- * The research as the person follows it: seven steps in the order the work's data dependency gives them. A step is done, the one
+ * The research as the person follows it: eight steps in the order the work's data dependency gives them. A step is done, the one
  * the notebook stands at, or still to come; its count and its one line are what the notebook holds for it. The steps are the page's
  * rail and the light ring's stations, so both say the same thing; the notebook's stage decides which one is current.
  */
 export const RESEARCH_STEPS = Object.freeze([
+  Object.freeze({ id: 'evidence', label: '证据', code: 'EVIDENCE' }),
   Object.freeze({ id: 'plan', label: '方案', code: 'PLAN' }),
   Object.freeze({ id: 'data', label: '数据', code: 'DATA' }),
   Object.freeze({ id: 'analysis', label: '分析', code: 'ANALYZE' }),
@@ -462,9 +638,9 @@ export const RESEARCH_STEPS = Object.freeze([
   Object.freeze({ id: 'close', label: '结题', code: 'CLOSE' }),
 ])
 /** The notebook's stage → the step it is at. An update of a closed research gathers evidence again first. */
-const STAGE_STEP = Object.freeze({ plan: 'plan', data: 'data', analysis: 'analysis', verify: 'verify', write: 'write', review: 'review', update: 'data', done: 'close' })
+const STAGE_STEP = Object.freeze({ evidence: 'evidence', plan: 'plan', data: 'data', analysis: 'analysis', ask: 'analysis', verify: 'verify', write: 'write', review: 'review', update: 'evidence', done: 'close' })
 /** Whose work belongs to which step: a closed field of the member, never a reading of what they wrote. The secretary and the person are wherever the research is. */
-const MEMBER_STEP = Object.freeze({ methods: 'plan', intel: 'data', data: 'data', stats: 'analysis', verify: 'verify', writer: 'write', reviewer: 'review' })
+const MEMBER_STEP = Object.freeze({ methods: 'plan', intel: 'evidence', data: 'data', stats: 'analysis', verify: 'verify', writer: 'write', reviewer: 'review' })
 
 /**
  * The step a member's work stands in, with the research at `stage`.
@@ -475,7 +651,7 @@ export function memberStep(member, stage) {
 }
 
 /**
- * The seven steps of one research, from its notebook.
+ * The eight steps of one research, from its notebook.
  * @param {ReturnType<typeof notebookView>} view
  * @returns {{ id: string, label: string, code: string, state: 'done' | 'current' | 'waiting', count: number, summary: string }[]}
  */
@@ -485,9 +661,10 @@ export function researchSteps(view) {
   const latest = view.deliverables.at(-1) ?? null
   const current = view.complete ? -1 : RESEARCH_STEPS.findIndex((step) => step.id === (/** @type {Record<string, string>} */ (STAGE_STEP)[view.stage] ?? 'plan'))
   const facts = {
+    evidence: { count: view.evidence.length, summary: view.evidence.length ? `${view.evidence.length} 条证据记录` : '' },
     plan: { count: plan ? 1 + plan.amendments.length : 0, summary: plan ? (plan.amendments.length ? `已写定 · 修订 ${plan.amendments.length} 次` : '已写定') : '' },
     data: { count: counts.data, summary: counts.data ? `${counts.data} 份数据` : '' },
-    analysis: { count: counts.analyses, summary: counts.analyses ? `${counts.analyses} 项分析 · ${counts.findings} 条发现` : '' },
+    analysis: { count: counts.analyses, summary: counts.analyses ? `${counts.analyses} 项分析 · ${counts.findings} 条发现` : counts.findings ? `${counts.findings} 条发现` : '' },
     verify: { count: counts.rerun, summary: counts.rerun ? `${counts.reproduced}/${counts.rerun} 项重跑一致` : '' },
     write: { count: counts.deliverables, summary: latest ? `${latest.title || latest.path || '成果'}${latest.versions > 1 ? ` · 第 ${latest.versions} 版` : ''}` : '' },
     review: { count: counts.reviews, summary: counts.reviews ? `${counts.reviews} 次审稿` : '' },
@@ -528,9 +705,9 @@ export function notesProgress(notes, entries) {
 const RECORD_FILE = /(?:^|\/)(?:notebook\.jsonl|receipt\.json|[^/]*\.template\.md)$/
 
 /**
- * A research's files in three kinds, by what its notebook says of them: what it produced (成果: each deliverable at its latest
- * version, and what a round handed over), what that rests on (依据: the data, each analysis's code and results, the reviews), and
- * the rest (记录: the notebook, receipts, templates, findings as files, re-run copies). `files` are what the rounds wrote, with
+ * A research's files in three kinds, by what its notebook says of them: what it produced (成果: deliverables, figures, and
+ * what a round handed over), what that rests on (依据: data, code, run results, reviews), and the rest (记录: the notebook,
+ * which also holds evidence and asks, receipts, templates, findings as files, re-run copies). `files` are what the rounds wrote, with
  * the round that wrote each.
  * @param {{ id: string, view: ReturnType<typeof notebookView>, files: readonly { path: string, runId: string | null, presented?: boolean }[] }} input
  */
@@ -547,6 +724,7 @@ export function classifyResearchFiles({ id, view, files }) {
   const deliverables = view.deliverables
   const standing = view.runs.filter((run) => !run.retriedBy)
   for (const item of deliverables) add(item.path)
+  for (const figure of view.figures) add(figure.path)
   for (const item of view.data) add(item.path)
   for (const run of standing) { add(run.script); add(run.results?.path) }
   for (const review of view.reviews) add(review.path)
@@ -554,6 +732,7 @@ export function classifyResearchFiles({ id, view, files }) {
   /** @type {Map<string, { role: string, title?: string, versions?: number, at?: string, runId?: string }>} */
   const role = new Map()
   for (const item of deliverables) if (item.path) role.set(item.path, { role: 'deliverable', title: item.title, versions: item.versions, at: item.at })
+  for (const figure of view.figures) if (figure.path && !role.has(figure.path)) role.set(figure.path, { role: 'figure', title: figure.caption, runId: figure.run, at: figure.at })
   for (const item of view.data) if (item.path && !role.has(item.path)) role.set(item.path, { role: 'data', at: item.at })
   for (const run of standing) {
     if (run.script && !role.has(run.script)) role.set(run.script, { role: 'code', runId: run.runId, at: run.at })
@@ -566,7 +745,7 @@ export function classifyResearchFiles({ id, view, files }) {
   for (const file of known.values()) {
     const said = role.get(file.path)
     const row = { path: file.path, name: name(file.path), runId: file.runId, ...(said ? { role: said.role, ...(said.title ? { title: said.title } : {}), ...(said.versions ? { versions: said.versions } : {}), ...(said.runId ? { analysis: said.runId } : {}) } : { role: 'record' }) }
-    if (said?.role === 'deliverable') results.push(row)
+    if (said?.role === 'deliverable' || said?.role === 'figure') results.push(row)
     else if (said) basis.push(row)
     else if (file.presented && !RECORD_FILE.test(file.path) && !/\.json$/.test(file.path)) results.push({ ...row, role: 'presented' })
     else records.push(row)

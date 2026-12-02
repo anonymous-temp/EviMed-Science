@@ -1535,9 +1535,13 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:1ed6e9e6269607a110072e5a618474095b5987d3de37ade05d1c9720cca7891b",
+      "digest": "sha256:1ba93a907bc17e4b7f34ee231ddf09228e0e7b136d7b811580e493c6fdaac734",
       "digestAlgorithm": "release-directory-v1",
-      "scripts": [{"path":"notebook.py","sha256":"76bfaad0dfafa88e6955e3e8bfad517ae0d3cc053f4a60111b1abab8d747c90a"}]
+      "scripts": [{"path":"notebook.py","sha256":"21d32407e2442b316417f313a166ec9af6a2bc2db026c780ed7ddd6751251461"}],
+      "references": [
+        {"path":"references/engines.md","sha256":"af001df74a8e158902a67c5e683d8bc453bd500d1e9bf7981ed807beb9a0571a"},
+        {"path":"references/routes.md","sha256":"ae032076d4a0173ee6cb464105f0d46f0b479e5e1f163fddb6b38d9511ab5e39"}
+      ]
     },
     {
       "schemaVersion": 1,

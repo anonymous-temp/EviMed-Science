@@ -9,15 +9,19 @@ finding is verified, what stage the work is at and what the page shows are decid
 Commands (all paths workspace-relative; run from the workspace root, or pass --workspace):
 
   status   --dir research/<id> [--json]
-  init     --dir research/<id> --question TEXT [--type verification|own-data|triangulation|simulation|open]
+  init     --dir research/<id> --question TEXT [--type verification|own-data|experiment|triangulation|simulation|methods-note|open]
+  evidence --dir D --file evidence.json
   plan     --dir D --file plan.json [--amend --reason TEXT]
   data     --dir D --path FILE --source TEXT [--note TEXT]
   run      --dir D --id R1 --interpreter python|r --script FILE [--input FILE ...] --results FILE.json [--arg A ...] [--purpose TEXT]
-  engine   --dir D --id R2 --engine METHOD --job JOB_ID --results FILE.json [--input FILE ...] [--purpose TEXT]
+  engine   --dir D --id R2 --engine METHOD --job JOB_ID --results FILE.json [--input FILE ...] [--purpose TEXT] [--package DIR]
   finding  --dir D --file finding.json
+  figure   --dir D --id G1 --run R1 --path FILE --caption TEXT
   rerun    --dir D --run R1 [--timeout SECONDS]
-  deliver  --dir D --path FILE [--title TEXT] [--template FILE] [--version RESULT_VERSION_ID]
-  review   --dir D --path FILE [--issues N] [--summary TEXT] [--of ENTRY_ID]
+  deliver  --dir D --path FILE [--title TEXT] [--template FILE] [--version RESULT_VERSION_ID] [--format report|manuscript|letter|gap]
+  review   --dir D --path FILE [--issues N] [--summary TEXT] [--of ENTRY_ID] [--answers yes|partly|no]
+  blocked  --dir D --question Q1 --route ROUTE --reason TEXT [--need TEXT ...]
+  ask      --dir D --question Q1 --text TEXT [--need TEXT ...]
   decision --dir D --text TEXT [--by pi|secretary]
   note     --dir D --text TEXT [--by MEMBER]
   close    --dir D --summary TEXT
@@ -25,6 +29,7 @@ Commands (all paths workspace-relative; run from the workspace root, or pass --w
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 from datetime import datetime, timezone
 import fcntl
 import hashlib
@@ -42,7 +47,13 @@ import time
 VERSION = 1
 DIR_PATTERN = re.compile(r"research/rt-[a-z0-9]{8,24}")
 ID_PATTERN = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,39}")
-TYPES = ("verification", "own-data", "triangulation", "simulation", "open")
+TYPES = ("verification", "own-data", "experiment", "triangulation", "simulation", "methods-note", "open")
+ROUTES = ("own-data", "public-data", "literature", "engine", "simulation")
+NOTEBOOK_ENTRY_KINDS = ("question", "evidence", "plan", "data", "run", "finding", "figure", "check",
+                        "deliverable", "review", "blocked", "ask", "decision", "note", "close")
+QUESTION_ID = re.compile(r"Q[0-9]{1,2}")
+SIMULATION_TYPES = ("simulation", "methods-note")
+SIMULATION_REFUSAL = "A question about real data is not answered by a simulation; take another route or record it blocked."
 MEMBERS = ("pi", "secretary", "intel", "methods", "data", "stats", "verify", "writer", "reviewer")
 FINDING_KINDS = ("computed", "reproduced", "simulated", "prediction", "null", "literature")
 OUTCOMES = ("supported", "refuted", "inconclusive")
@@ -102,15 +113,18 @@ class Notebook:
                 value = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(value, dict) and value.get("v") == VERSION and isinstance(value.get("kind"), str):
+            if isinstance(value, dict) and value.get("v") == VERSION and value.get("kind") in NOTEBOOK_ENTRY_KINDS:
                 found.append(value)
         return found
 
-    def append(self, kind: str, fields: dict, by: str | None = None) -> dict:
+    def append(self, kind: str, fields: dict | Callable[[list], dict], by: str | None = None) -> dict:
         self.dir.mkdir(parents=True, exist_ok=True)
         with open(self.file, "a+", encoding="utf-8") as stream:
             fcntl.flock(stream, fcntl.LOCK_EX)
             try:
+                # A state-dependent write validates against the entries it will follow.
+                if callable(fields):
+                    fields = fields(self.entries())
                 stream.seek(0)
                 count = sum(1 for line in stream if line.strip())
                 entry = {"v": VERSION, "id": f"E{count + 1}", "at": now(), "kind": kind, **({"by": by} if by else {}), **fields}
@@ -255,6 +269,127 @@ def interpreter_command(interpreter: str) -> list:
     return [executable, "--vanilla"]
 
 
+def bounded_text(value, label: str, limit: int, *, required=False) -> str:
+    if not isinstance(value, str) or len(value.strip()) > limit or (required and not value.strip()):
+        condition = "non-empty text" if required else "text"
+        raise Refused(f"{label} must be {condition} of at most {limit} characters.")
+    return value.strip()
+
+
+def bounded_list(value, label: str, limit: int, *, minimum=0) -> list:
+    if not isinstance(value, list) or not minimum <= len(value) <= limit:
+        count = f"{minimum} to {limit}" if minimum else f"at most {limit}"
+        raise Refused(f"{label} must be a list of {count} items.")
+    return value
+
+
+def text_list(value, label: str, count: int, length: int) -> list:
+    return [bounded_text(item, f"{label}[{index}]", length) for index, item in enumerate(bounded_list(value, label, count))]
+
+
+DOI = re.compile(r"(?:doi:\s*|https://doi\.org/)?(10\.[0-9]{4,9}/\S+)", re.IGNORECASE)
+PMID = re.compile(r"(?:PMID:?\s*)?([0-9]{1,9})", re.IGNORECASE)
+NCT = re.compile(r"NCT[0-9]{8}")
+CHICTR = re.compile(r"ChiCTR[-A-Za-z0-9]{4,30}")
+
+
+def source_id(value: str) -> tuple[str, str]:
+    for kind, pattern in (("doi", DOI), ("pmid", PMID)):
+        match = pattern.fullmatch(value)
+        if match:
+            return match[1], kind
+    if NCT.fullmatch(value):
+        return value, "nct"
+    if CHICTR.fullmatch(value):
+        return value, "chictr"
+    return value, "url" if re.match(r"https?://", value, re.IGNORECASE) else "other"
+
+
+def plan_questions(plan: dict, research_type: str | None) -> list:
+    if "questions" in plan:
+        return plan["questions"]
+    if research_type in ("own-data", "experiment"):
+        route = "own-data"
+    elif research_type in SIMULATION_TYPES:
+        route = "simulation"
+    else:
+        route = "literature"
+    return [{"id": "Q1", "text": plan.get("question", ""), "route": route, "needs": [], "primary": True}]
+
+
+def current_findings(entries: list) -> dict:
+    findings = {entry["findingId"]: entry for entry in entries if entry.get("findingId")}
+    for entry in list(findings.values()):
+        findings.pop(entry.get("supersedes"), None)
+    return findings
+
+
+class NotebookState:
+    def __init__(self, entries: list):
+        self.by_kind = {}
+        for entry in entries:
+            self.by_kind.setdefault(entry["kind"], []).append(entry)
+        self.question = (self.by_kind.get("question") or [{}])[0]
+        self.plans = self.by_kind.get("plan", [])
+        research_type = self.question.get("type")
+        self.questions = {item["id"]: item for item in plan_questions(self.plans[-1], research_type)} if self.plans else {}
+        self.first_routes = {item["id"]: item["route"] for item in plan_questions(self.plans[0], research_type)} if self.plans else {}
+        self.findings = current_findings(self.by_kind.get("finding", []))
+        self.answered_by = {question: [] for question in self.questions}
+        # An old plan (no questions) reads as one question Q1 that every finding answers, until a finding names what it answers.
+        legacy = bool(self.plans) and not isinstance(self.plans[-1].get("questions"), list)
+        implicit = legacy and not any("answers" in entry for entry in self.by_kind.get("finding", []))
+        for finding_id, entry in self.findings.items():
+            for question in (["Q1"] if implicit else dict.fromkeys(entry.get("answers", []))):
+                if question in self.questions and (entry.get("findingKind") != "simulated" or self.first_routes.get(question) == "simulation"):
+                    self.answered_by[question].append(finding_id)
+        self.blocked_routes = {question: set() for question in self.questions}
+        for entry in self.by_kind.get("blocked", []):
+            question, route = entry.get("question"), entry.get("route")
+            if question in self.questions and route in ROUTES:
+                self.blocked_routes[question].add(route)
+        self.open_asks = {}
+        self.last_deliverable = -1
+        self.last_review = -1
+        self.last_close = -1
+        for index, entry in enumerate(entries):
+            kind = entry["kind"]
+            if kind == "ask":
+                question = entry.get("question")
+                self.open_asks.pop(question, None)
+                self.open_asks[question] = entry
+            elif kind in ("decision", "note") and entry.get("by") == "pi":
+                self.open_asks.clear()
+            elif kind == "deliverable":
+                self.last_deliverable = index
+            elif kind == "review":
+                self.last_review = index
+            elif kind == "close":
+                self.last_close = index
+        self.primary = [key for key, item in self.questions.items() if item["primary"]]
+        self.unresolved = [key for key in self.primary if not self.answered_by[key] and len(self.blocked_routes[key]) < 2]
+        # A gap report (no question could be answered) has nothing a reviewer could check, so it closes without one.
+        latest = entries[self.last_deliverable] if self.last_deliverable >= 0 else {}
+        self.reviewed = self.last_deliverable >= 0 and (self.last_review > self.last_deliverable or len(self.by_kind.get("review", [])) >= 2
+                                                        or latest.get("format") == "gap")
+
+    def require_question(self, question: str):
+        if question not in self.questions:
+            raise Refused(f"{question} is not in the latest plan; use a question id from the plan.")
+
+    def close_requirements(self) -> list:
+        missing = []
+        if self.last_deliverable < 0:
+            missing.append("a deliverable")
+        if not self.reviewed:
+            missing.append("a review after the latest deliverable or two recorded reviews")
+        if self.open_asks:
+            missing.append("the person's answer to the open ask")
+        if self.unresolved:
+            missing.append("a finding answering or two blocked routes for " + ", ".join(self.unresolved))
+        return missing
+
+
 # ---- commands ---------------------------------------------------------------------------------------------------
 
 
@@ -263,6 +398,58 @@ def cmd_init(notebook: Notebook, args):
         raise Refused("This notebook already has entries; it was set up when the research started.")
     kind = args.type if args.type in TYPES else "open"
     return notebook.append("question", {"text": args.question.strip()[:4000], "type": kind}, "pi")
+
+
+def cmd_evidence(notebook: Notebook, args):
+    evidence = read_json(inside(notebook.root, args.file, "evidence file"), "evidence file")
+    if not isinstance(evidence, dict):
+        raise Refused("The evidence file must be one JSON object.")
+    summary = bounded_text(evidence.get("summary"), "evidence summary", 2000, required=True)
+    sources, searches = [], []
+    for item in bounded_list(evidence.get("sources", []), "sources", 40):
+        if not isinstance(item, dict):
+            raise Refused("Each source must be an object with an id and title.")
+        identifier, kind = source_id(bounded_text(item.get("id"), "source id", 200, required=True))
+        sources.append({"id": identifier, "title": bounded_text(item.get("title", ""), "source title", 400), "idKind": kind})
+    for item in bounded_list(evidence.get("searches", []), "searches", 20):
+        if not isinstance(item, dict) or type(item.get("hits")) is not int or item["hits"] < 0:
+            raise Refused("Each search must record its tool, query and a non-negative integer for hits.")
+        searches.append({"tool": bounded_text(item.get("tool"), "search tool", 60),
+                         "query": bounded_text(item.get("query"), "search query", 400), "hits": item["hits"]})
+    if not sources and not searches:
+        raise Refused("Record the searches you ran, even one that found nothing.")
+    fields = {"summary": summary, "known": text_list(evidence.get("known", []), "known", 20, 600),
+              "gap": bounded_text(evidence.get("gap", ""), "gap", 1200), "sources": sources, "searches": searches}
+    return notebook.append("evidence", fields, "intel")
+
+
+def new_plan_questions(plan: dict, state: NotebookState) -> list:
+    items = bounded_list(plan.get("questions"), "questions", 12, minimum=1)
+    default_primary = not any(isinstance(item, dict) and "primary" in item for item in items)
+    questions = {}
+    for index, item in enumerate(items):
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str) or not QUESTION_ID.fullmatch(item["id"]):
+            raise Refused("Each question needs an id like Q1 (Q followed by one or two digits).")
+        key, route = item["id"], item.get("route")
+        if key in questions:
+            raise Refused(f"Use unique question ids; {key} is repeated.")
+        if route not in ROUTES:
+            raise Refused(f"{key} needs a route: " + ", ".join(ROUTES) + ".")
+        if "primary" in item and not isinstance(item["primary"], bool):
+            raise Refused(f"{key} primary must be true or false.")
+        primary = item.get("primary", default_primary and index == 0)
+        if route == "simulation":
+            if key in state.questions and state.first_routes.get(key) != "simulation" and state.questions[key]["route"] != "simulation":
+                raise Refused(SIMULATION_REFUSAL)
+            if key not in state.questions and state.question.get("type") not in SIMULATION_TYPES:
+                primary = False
+        questions[key] = {"id": key, "text": bounded_text(item.get("text"), f"{key} text", 600),
+                          "route": route, "needs": text_list(item.get("needs", []), f"{key} needs", 20, 300), "primary": primary}
+    if dropped := state.questions.keys() - questions.keys():
+        raise Refused("Keep every earlier question id in an amendment: " + ", ".join(sorted(dropped)) + ".")
+    if not any(item["primary"] for item in questions.values()):
+        raise Refused("Keep at least one eligible question marked primary: true.")
+    return list(questions.values())
 
 
 def cmd_plan(notebook: Notebook, args):
@@ -274,23 +461,30 @@ def cmd_plan(notebook: Notebook, args):
         raise Refused("The plan needs " + ", ".join(missing) + ". `falsification` is what result would show the hypothesis wrong; "
                       "`successCriterion` is how you will know the analysis answered the question (for a verification, "
                       "the published numbers it must reproduce and the tolerance).")
-    previous = [entry for entry in notebook.entries() if entry.get("kind") == "plan"]
-    if previous and not args.amend:
-        raise Refused("A plan is already recorded (" + previous[-1]["id"] + "). A change is an amendment: pass --amend --reason "
-                      "with what changed and why; the first plan stays on record.")
-    if args.amend and not (args.reason or "").strip():
-        raise Refused("An amendment needs --reason.")
-    fields = {key: plan[key] for key in PLAN_FIELDS}
-    published = []
-    for item in plan.get("published") or []:
-        if isinstance(item, dict) and item.get("label") and item.get("value") is not None:
-            published.append({"label": str(item["label"])[:200], "value": float(as_number(item["value"], "published value")), "source": str(item.get("source", ""))[:300]})
-    fields["published"] = published
-    canonical = json.dumps(fields, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
-    fields["sha256"] = hashlib.sha256(canonical).hexdigest()
-    if args.amend:
-        fields["amends"] = previous[-1]["id"]
-        fields["reason"] = args.reason.strip()[:1200]
+    def fields(entries: list) -> dict:
+        state = NotebookState(entries)
+        previous = state.plans
+        if previous and not args.amend:
+            raise Refused("A plan is already recorded (" + previous[-1]["id"] + "). A change is an amendment: pass --amend --reason "
+                          "with what changed and why; the first plan stays on record.")
+        if args.amend and not (args.reason or "").strip():
+            raise Refused("An amendment needs --reason.")
+        if args.amend and not previous:
+            raise Refused("Record the first plan before using --amend.")
+        record = {key: plan[key] for key in PLAN_FIELDS}
+        record["questions"] = new_plan_questions(plan, state)
+        published = []
+        for item in plan.get("published") or []:
+            if isinstance(item, dict) and item.get("label") and item.get("value") is not None:
+                published.append({"label": str(item["label"])[:200], "value": float(as_number(item["value"], "published value")), "source": str(item.get("source", ""))[:300]})
+        record["published"] = published
+        canonical = json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        record["sha256"] = hashlib.sha256(canonical).hexdigest()
+        if args.amend:
+            record["amends"] = previous[-1]["id"]
+            record["reason"] = args.reason.strip()[:1200]
+        return record
+
     return notebook.append("plan", fields, "methods")
 
 
@@ -378,6 +572,11 @@ def cmd_engine(notebook: Notebook, args):
               "exitCode": 0, "exploratory": not has_plan(notebook)}
     if args.purpose:
         fields["purpose"] = args.purpose.strip()[:600]
+    if args.package is not None:
+        package = inside(notebook.root, args.package, "engine package", must_exist=False)
+        if not package.is_dir():
+            raise Refused("--package must name an existing workspace directory.")
+        fields["package"] = relative(notebook.root, package)
     return notebook.append("run", fields, "stats")
 
 
@@ -389,7 +588,17 @@ def cmd_finding(notebook: Notebook, args):
     if kind not in FINDING_KINDS:
         raise Refused("kind is one of " + ", ".join(FINDING_KINDS) + ".")
     runs = notebook.runs()
-    existing = [entry for entry in notebook.entries() if entry.get("kind") == "finding"]
+    state = NotebookState(notebook.entries())
+    answers = []
+    if "answers" in finding:
+        answers = bounded_list(finding["answers"], "answers", 10)
+        for question in answers:
+            if not isinstance(question, str):
+                raise Refused("Each answer must name a question id from the latest plan.")
+            state.require_question(question)
+            if kind == "simulated" and state.first_routes.get(question) != "simulation":
+                raise Refused(SIMULATION_REFUSAL)
+    existing = state.by_kind.get("finding", [])
     finding_id = str(finding.get("id") or f"F{len({entry.get('findingId') for entry in existing}) + 1}")
     if not ID_PATTERN.fullmatch(finding_id):
         raise Refused("A finding id is a short name like F1.")
@@ -435,6 +644,8 @@ def cmd_finding(notebook: Notebook, args):
         numbers.append(number)
     fields = {"findingId": finding_id, "statement": str(finding["statement"]).strip()[:2000], "findingKind": kind, "numbers": numbers,
               "runs": [str(run)[:40] for run in finding.get("runs") or [] if run]}
+    if "answers" in finding:
+        fields["answers"] = answers
     sources = [{"id": str(item.get("id"))[:200], "title": str(item.get("title", ""))[:400]} for item in finding.get("sources") or [] if isinstance(item, dict) and item.get("id")]
     if sources:
         fields["sources"] = sources
@@ -450,6 +661,41 @@ def cmd_finding(notebook: Notebook, args):
     by = finding.get("by") if finding.get("by") in MEMBERS else ("intel" if kind in ("literature", "null") and not any(n.get("run") for n in numbers) else "stats")
     entry = notebook.append("finding", fields, by)
     return entry, problems
+
+
+def cmd_blocked(notebook: Notebook, args):
+    state = NotebookState(notebook.entries())
+    state.require_question(args.question)
+    if args.route not in ROUTES:
+        raise Refused("--route must be one of " + ", ".join(ROUTES) + ".")
+    fields = {"question": args.question, "route": args.route, "reason": bounded_text(args.reason, "--reason", 1200, required=True),
+              "needs": text_list(args.need or [], "--need", 20, 300)}
+    return notebook.append("blocked", fields, "secretary")
+
+
+def cmd_ask(notebook: Notebook, args):
+    state = NotebookState(notebook.entries())
+    state.require_question(args.question)
+    if len(state.blocked_routes[args.question]) < 2:
+        raise Refused("Before asking, record which routes you tried with notebook.py blocked; at least two.")
+    fields = {"question": args.question, "text": bounded_text(args.text, "--text", 1200, required=True),
+              "needs": text_list(args.need or [], "--need", 20, 300)}
+    return notebook.append("ask", fields, "secretary")
+
+
+def cmd_figure(notebook: Notebook, args):
+    if not ID_PATTERN.fullmatch(args.id):
+        raise Refused("--id is a short name like G1.")
+    if args.run not in notebook.runs():
+        raise Refused(f"No run {args.run} is recorded; record the figure's run first.")
+    path = inside(notebook.root, args.path, "figure file")
+    if not path.is_relative_to(notebook.dir.resolve()):
+        raise Refused("Save the figure file inside this research directory.")
+    if path.suffix.lower() not in (".png", ".svg", ".jpg", ".jpeg", ".pdf"):
+        raise Refused("Save the figure as .png, .svg, .jpg, .jpeg or .pdf.")
+    fields = {"figureId": args.id, "run": args.run, "path": relative(notebook.root, path),
+              "sha256": sha256(path), "bytes": path.stat().st_size, "caption": bounded_text(args.caption, "--caption", 600)}
+    return notebook.append("figure", fields, "stats")
 
 
 def compare(original: dict, rerun: dict):
@@ -519,6 +765,38 @@ def cmd_rerun(notebook: Notebook, args):
 
 GROUPED = re.compile(r"\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])")
 DECIMAL = re.compile(r"(?<![\w.])-?\d+\.\d+(?!\w)(?!\.\d)")
+REPORT_IDENTIFIERS = re.compile(
+    # A PMID in prose counts only when it is written as one ("PMID: 12345678"): a bare number is a number.
+    rf"(?<!\w)(?:{DOI.pattern}|{NCT.pattern}(?!\w)|PMID:?\s*[0-9]{{1,9}}(?!\w|\.[0-9]))",
+    re.IGNORECASE,
+)
+
+
+def unrecorded_identifiers(state: NotebookState, text: str) -> list:
+    recorded = set()
+    for entry in state.by_kind.get("evidence", []) + state.by_kind.get("finding", []):
+        for source in entry.get("sources", []):
+            identifier, kind = source_id(source["id"].strip())
+            if kind in ("doi", "pmid", "nct"):
+                recorded.add(identifier.casefold())
+    missing = []
+    for match in REPORT_IDENTIFIERS.finditer(text):
+        literal = match[0].rstrip(".,;:\"'\x60>*")
+        # Remove citation wrappers while keeping parentheses that belong to a DOI suffix.
+        while literal and literal[-1] in ")]}":
+            closing = literal[-1]
+            opening = {")": "(", "]": "[", "}": "{"}[closing]
+            if literal.count(closing) <= literal.count(opening):
+                break
+            literal = literal[:-1].rstrip(".,;:")
+        identifier, kind = source_id(literal)
+        key = identifier.casefold()
+        if kind in ("doi", "pmid", "nct") and key not in recorded:
+            missing.append(identifier)
+            recorded.add(key)
+            if len(missing) == 40:
+                break
+    return missing
 
 
 def untraced_decimals(notebook: Notebook, text: str) -> list:
@@ -549,29 +827,48 @@ def untraced_decimals(notebook: Notebook, text: str) -> list:
 
 
 def cmd_deliver(notebook: Notebook, args):
-    path = inside(notebook.root, args.path, "deliverable")
-    fields = {"path": relative(notebook.root, path), "sha256": sha256(path), "title": (args.title or path.stem).strip()[:300]}
-    if args.template:
-        fields["template"] = relative(notebook.root, inside(notebook.root, args.template, "template"))
-    if args.version:
-        fields["versionId"] = args.version.strip()[:80]
+    def fields(entries: list) -> dict:
+        state = NotebookState(entries)
+        if args.format != "gap" and not any(state.answered_by[key] for key in state.primary):
+            raise Refused("No question is answered yet; record findings that answer one, or deliver a gap report with --format gap.")
+        path = inside(notebook.root, args.path, "deliverable")
+        record = {"path": relative(notebook.root, path), "sha256": sha256(path), "title": (args.title or path.stem).strip()[:300],
+                  "format": args.format}
+        if args.template:
+            record["template"] = relative(notebook.root, inside(notebook.root, args.template, "template"))
+        if args.version:
+            record["versionId"] = args.version.strip()[:80]
+        return record
+
     entry = notebook.append("deliverable", fields, "writer")
     try:
-        entry["untraced"] = untraced_decimals(notebook, path.read_text(encoding="utf-8", errors="replace"))
+        text = (notebook.root / entry["path"]).read_text(encoding="utf-8", errors="replace")
     except OSError:
-        entry["untraced"] = []
+        text = ""
+    entry["untraced"] = untraced_decimals(notebook, text)
+    entry["identifiersNotInNotebook"] = unrecorded_identifiers(NotebookState(notebook.entries()), text)
     return entry
 
 
 def cmd_review(notebook: Notebook, args):
-    path = inside(notebook.root, args.path, "review")
-    fields = {"path": relative(notebook.root, path), "sha256": sha256(path)}
-    if args.issues is not None:
-        fields["issues"] = max(0, int(args.issues))
-    if args.summary:
-        fields["summary"] = args.summary.strip()[:2000]
-    if args.of:
-        fields["of"] = args.of.strip()[:40]
+    def fields(entries: list) -> dict:
+        state = NotebookState(entries)
+        if len(state.by_kind.get("review", [])) >= 2:
+            raise Refused("Two reviews are on record: answer what is open with decisions, then close.")
+        if not any(state.answered_by.values()):
+            raise Refused("Nothing to review yet; record a finding that answers a question.")
+        path = inside(notebook.root, args.path, "review")
+        record = {"path": relative(notebook.root, path), "sha256": sha256(path)}
+        if args.issues is not None:
+            record["issues"] = max(0, int(args.issues))
+        if args.summary:
+            record["summary"] = args.summary.strip()[:2000]
+        if args.of:
+            record["of"] = args.of.strip()[:40]
+        if args.answers is not None:
+            record["answers"] = args.answers
+        return record
+
     return notebook.append("review", fields, "reviewer")
 
 
@@ -583,60 +880,69 @@ def cmd_text(notebook: Notebook, args, kind: str, default_by: str):
 
 
 def cmd_close(notebook: Notebook, args):
-    entries = notebook.entries()
-    deliverables = [entry for entry in entries if entry.get("kind") == "deliverable"]
-    missing = []
-    if not any(entry.get("kind") == "finding" for entry in entries):
-        missing.append("a finding")
-    if not deliverables:
-        missing.append("a deliverable")
-    elif not any(entry.get("kind") == "review" and entry.get("at", "") >= deliverables[-1].get("at", "") for entry in entries):
-        missing.append("a review of the latest deliverable")
-    if missing:
-        raise Refused("The research cannot be closed without " + " and ".join(missing) + ".")
-    return notebook.append("close", {"summary": args.summary.strip()[:2000]}, "secretary")
+    def fields(entries: list) -> dict:
+        missing = NotebookState(entries).close_requirements()
+        if missing:
+            raise Refused("The research cannot be closed without " + " and ".join(missing) + ".")
+        return {"summary": args.summary.strip()[:2000]}
+
+    return notebook.append("close", fields, "secretary")
 
 
 def status(notebook: Notebook) -> dict:
-    entries = notebook.entries()
-    by_kind = {}
-    for entry in entries:
-        by_kind.setdefault(entry["kind"], []).append(entry)
+    state = NotebookState(notebook.entries())
+    by_kind = state.by_kind
     runs = {entry.get("runId"): entry for entry in by_kind.get("run", [])}
     reran = {entry.get("run"): entry.get("outcome") for entry in by_kind.get("check", []) if entry.get("check") == "rerun"}
-    findings = {}
-    for entry in by_kind.get("finding", []):
-        findings[entry.get("findingId")] = entry
-    for entry in list(findings.values()):
-        if entry.get("supersedes"):
-            findings.pop(entry["supersedes"], None)
+    findings = state.findings
     unbound = [f"{key}: {number.get('label')}" for key, entry in findings.items() for number in entry.get("numbers", []) if number.get("matches") is False]
     used = {run for entry in findings.values() for run in [*entry.get("runs", []), *(number.get("run") for number in entry.get("numbers", []))] if run}
     not_rerun = sorted(run for run in used if run in runs and not runs[run].get("engine") and run not in reran)
     differs = sorted(run for run in used if reran.get(run) in ("differs", "failed"))
     unsettled = [key for key, entry in findings.items() if not entry.get("falsification") and entry.get("findingKind") != "literature"]
-    deliverables = by_kind.get("deliverable", [])
-    reviewed = bool(deliverables) and any(entry.get("at", "") >= deliverables[-1].get("at", "") for entry in by_kind.get("review", []))
-    closed = bool(by_kind.get("close")) and reviewed and by_kind["close"][-1].get("at", "") >= deliverables[-1].get("at", "")
+    open_ask = next(reversed(state.open_asks.values()))["text"] if state.open_asks else None
+    closed = state.last_close > state.last_deliverable and not state.close_requirements()
+    outcome = None
     if closed:
         step = "done"
-    elif not by_kind.get("plan"):
+        answered = sum(bool(state.answered_by[key]) for key in state.primary)
+        outcome = "unanswered" if not answered else "answered" if answered == len(state.primary) else "partial"
+    elif state.open_asks:
+        step = "ask: wait for the person's answer"
+    elif not by_kind.get("evidence") and not state.plans:
+        step = "evidence: search what is already known and record sources and searches with notebook.py evidence"
+    elif not state.plans:
         step = "plan: record the plan before analysing outcome data"
-    elif not findings:
-        step = "analysis: run the planned analyses and record findings"
+    elif not any(by_kind.get(kind) for kind in ("data", "run", "finding")):
+        step = "data: gather inputs or record the route blocked before taking the next route"
+    elif state.unresolved:
+        step = "analysis: answer the open primary questions, or record the route blocked and try the next one"
     elif not_rerun or unsettled:
         step = "verify: rerun " + ", ".join(not_rerun) if not_rerun else "verify: settle the falsification outcome of " + ", ".join(unsettled)
-    elif not deliverables:
+    elif state.last_deliverable < 0:
         step = "write: render the report from the runs and record it with deliver"
-    elif not reviewed:
+    elif not state.reviewed:
         step = "review: have a reviewer that sees only the notebook and the deliverable review it"
     else:
-        step = "close"
-    question = (by_kind.get("question") or [{}])[0]
+        step = "review: answer any open review issues with decisions, then close"
+    questions = []
+    for key, item in state.questions.items():
+        answered_by = state.answered_by[key]
+        blocked = state.blocked_routes[key]
+        if answered_by:
+            question_state = "answered"
+        elif key in state.open_asks:
+            question_state = "asked"
+        else:
+            question_state = "blocked" if len(blocked) >= 2 else "trying" if blocked else "open"
+        questions.append({"id": key, "route": item["route"], "primary": item["primary"], "state": question_state,
+                          "answeredBy": answered_by, "blockedRoutes": [route for route in ROUTES if route in blocked]})
+    question = state.question
     return {"dir": notebook.directory, "question": question.get("text"), "type": question.get("type"),
             "counts": {kind: len(items) for kind, items in by_kind.items()}, "plan": bool(by_kind.get("plan")),
             "runs": sorted(runs), "findings": sorted(key for key in findings if key), "unboundNumbers": unbound[:20],
-            "runsToRerun": not_rerun, "rerunsThatDiffer": differs, "unsettledFindings": unsettled, "next": step}
+            "runsToRerun": not_rerun, "rerunsThatDiffer": differs, "unsettledFindings": unsettled, "next": step,
+            "questions": questions, "outcome": outcome, "openAsk": open_ask}
 
 
 def main(argv=None) -> int:
@@ -651,6 +957,7 @@ def main(argv=None) -> int:
 
     command("status").add_argument("--json", action="store_true")
     sub = command("init"); sub.add_argument("--question", required=True); sub.add_argument("--type", default="open")
+    command("evidence").add_argument("--file", required=True)
     sub = command("plan"); sub.add_argument("--file", required=True); sub.add_argument("--amend", action="store_true"); sub.add_argument("--reason")
     sub = command("data"); sub.add_argument("--path", required=True); sub.add_argument("--source", required=True); sub.add_argument("--note")
     sub = command("run")
@@ -661,11 +968,20 @@ def main(argv=None) -> int:
     sub = command("engine")
     for flag in ("--id", "--engine", "--job", "--results"):
         sub.add_argument(flag, required=True)
-    sub.add_argument("--input", action="append"); sub.add_argument("--purpose")
+    sub.add_argument("--input", action="append"); sub.add_argument("--purpose"); sub.add_argument("--package")
     command("finding").add_argument("--file", required=True)
+    sub = command("figure")
+    for flag in ("--id", "--run", "--path", "--caption"):
+        sub.add_argument(flag, required=True)
     sub = command("rerun"); sub.add_argument("--run", required=True); sub.add_argument("--timeout", type=int, default=600)
     sub = command("deliver"); sub.add_argument("--path", required=True); sub.add_argument("--title"); sub.add_argument("--template"); sub.add_argument("--version")
+    sub.add_argument("--format", choices=("report", "manuscript", "letter", "gap"), default="report")
     sub = command("review"); sub.add_argument("--path", required=True); sub.add_argument("--issues", type=int); sub.add_argument("--summary"); sub.add_argument("--of")
+    sub.add_argument("--answers", choices=("yes", "partly", "no"))
+    sub = command("blocked"); sub.add_argument("--question", required=True); sub.add_argument("--route", required=True)
+    sub.add_argument("--reason", required=True); sub.add_argument("--need", action="append")
+    sub = command("ask"); sub.add_argument("--question", required=True); sub.add_argument("--text", required=True)
+    sub.add_argument("--need", action="append")
     sub = command("decision"); sub.add_argument("--text", required=True); sub.add_argument("--by", default="secretary")
     sub = command("note"); sub.add_argument("--text", required=True); sub.add_argument("--by", default="secretary")
     command("close").add_argument("--summary", required=True)
@@ -677,8 +993,9 @@ def main(argv=None) -> int:
             report = status(notebook)
             print(json.dumps(report, ensure_ascii=False, indent=None if args.json else 2))
             return 0
-        handlers = {"init": cmd_init, "plan": cmd_plan, "data": cmd_data, "run": cmd_run, "engine": cmd_engine, "deliver": cmd_deliver,
-                    "review": cmd_review, "close": cmd_close,
+        handlers = {"init": cmd_init, "evidence": cmd_evidence, "plan": cmd_plan, "data": cmd_data, "run": cmd_run,
+                    "engine": cmd_engine, "figure": cmd_figure, "deliver": cmd_deliver, "review": cmd_review,
+                    "blocked": cmd_blocked, "ask": cmd_ask, "close": cmd_close,
                     "decision": lambda nb, a: cmd_text(nb, a, "decision", "secretary"), "note": lambda nb, a: cmd_text(nb, a, "note", "secretary")}
         if args.command == "finding":
             entry, problems = cmd_finding(notebook, args)
@@ -692,6 +1009,8 @@ def main(argv=None) -> int:
             return 0 if entry["outcome"] in ("identical", "within_tolerance") else 3
         entry = handlers[args.command](notebook, args)
         report = {"recorded": entry["id"], "kind": entry["kind"]}
+        if args.command == "deliver":
+            report["identifiersNotInNotebook"] = entry["identifiersNotInNotebook"]
         if entry.get("untraced"):
             report["decimalsNoRunHolds"] = entry["untraced"]
             report["note"] = ("These decimals in the deliverable are in no recorded run's results at the precision written. "
