@@ -1,8 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  RESEARCH_TEAM_KIND_IDS, RESEARCH_TEAM_MEMBER_IDS, deliverableNumbers, entrySummary, nextStep, normalizeEntry, notebookView, parseNotebook,
-  researchNotebookPath,
+  RESEARCH_TEAM_KIND_IDS, RESEARCH_TEAM_MEMBER_IDS, classifyResearchFiles, deliverableNumbers, entrySummary, memberStep, nextStep, normalizeEntry, notebookView,
+  notesProgress, parseNotebook, researchNotebookPath, researchSteps,
 } from '../src/researchTeam.mjs'
 
 /** @param {number} minute */
@@ -151,4 +151,69 @@ test('a refuted hypothesis is a result: it carries no warning and does not unver
   const view = notebookView(parseNotebook([question, plan, data, run, refuted, rerun].map(line).join('\n')).entries)
   assert.equal(view.findings[0].labels.find((label) => label.id === 'falsification')?.tone, 'info')
   assert.equal(view.findings[0].verified, true)
+})
+
+/** @param {Record<string, unknown>[]} raw */
+const view = (raw) => notebookView(parseNotebook(raw.map(line).join('\n')).entries)
+
+test("a finding's number keeps its own name; what it came to is its state label", () => {
+  const [number] = view([question, plan, data, run, finding]).findings[0].numbers
+  assert.equal(number.label, '合并 HR')
+  assert.deepEqual([number.state, number.stateLabel], ['bound', '对得上运行结果'])
+})
+
+test('a failed run tried again is an attempt of the run that stands, not an analysis of its own', () => {
+  const failed = { ...run, id: 'E6', at: at(3), runId: 'R0', exitCode: 2, results: null }
+  const later = { ...run, id: 'E7', at: at(5), runId: 'R2', purpose: 'pool', exitCode: 0 }
+  const again = { ...failed, id: 'E8', runId: 'R1b', purpose: 'pool', script: 'research/rt-abcdefgh/analysis/other.py' }
+  const shown = view([question, plan, data, { ...failed, purpose: 'pool' }, again, later])
+  const [first, second, third] = shown.runs
+  assert.deepEqual([first.retriedBy, second.retriedBy, third.retriedBy], ['R2', 'R2', null])
+  assert.deepEqual(third.attempts.map((attempt) => attempt.runId), ['R0', 'R1b'])
+  assert.equal(shown.counts.analyses, 1)
+  assert.equal(shown.counts.runs, 3)
+})
+
+test('seven steps: done before the stage, current at it, waiting after; a closed research is done throughout', () => {
+  const working = researchSteps(view([question, plan, data, run, finding]))
+  assert.deepEqual(working.map((step) => step.state), ['done', 'done', 'done', 'current', 'waiting', 'waiting', 'waiting'])
+  assert.deepEqual(working.map((step) => step.label), ['方案', '数据', '分析', '复核', '撰写', '审稿', '结题'])
+  assert.equal(working[2].summary, '1 项分析 · 1 条发现')
+  assert.deepEqual(researchSteps(view([question])).map((step) => step.state), ['current', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
+  const closed = view([question, plan, data, run, finding, { id: 'E6', at: at(5), kind: 'check', check: 'rerun', run: 'R1', outcome: 'identical' },
+    { id: 'E7', at: at(6), kind: 'deliverable', path: 'research/rt-abcdefgh/report.md', title: '核验报告' }, { id: 'E8', at: at(7), kind: 'review', path: 'research/rt-abcdefgh/review.md', issues: 2 },
+    { id: 'E9', at: at(8), kind: 'close', summary: 'done' }])
+  assert.ok(researchSteps(closed).every((step) => step.state === 'done'))
+  assert.equal(researchSteps(closed)[3].summary, '1/1 项重跑一致')
+})
+
+test("a member's work stands in its step; the secretary's wherever the research is", () => {
+  assert.equal(memberStep('stats', 'plan'), 'analysis')
+  assert.equal(memberStep('reviewer', 'analysis'), 'review')
+  assert.equal(memberStep('secretary', 'verify'), 'verify')
+  assert.equal(memberStep('secretary', 'update'), 'data')
+})
+
+test("each thing the person said meets the next decision of theirs the notebook recorded after it, one each", () => {
+  const entries = parseNotebook([
+    line(question), line({ id: 'E2', at: at(5), kind: 'decision', by: 'pi', text: '改主要结局' }), line({ id: 'E3', at: at(6), kind: 'decision', by: 'secretary', text: '分工' }),
+    line({ id: 'E4', at: at(7), kind: 'plan', amends: 'E1', reason: '结局改了', question: 'q' }), line({ id: 'E5', at: at(9), kind: 'decision', by: 'pi', text: '加两项试验' }),
+  ].join('\n')).entries
+  const said = notesProgress([{ id: 'n2', at: at(8), text: '再加两项' }, { id: 'n1', at: at(4), text: '结局改为全因死亡' }], entries)
+  assert.deepEqual(said.map((note) => [note.id, note.recorded?.text ?? null]), [['n1', '改主要结局'], ['n2', '加两项试验']])
+  assert.equal(said[0].after.amendments, 1)
+  assert.equal(said[1].after.amendments, 0)
+})
+
+test('files: deliverables and what was handed over, then what they rest on, then the records', () => {
+  const dir = 'research/rt-abcdefgh'
+  const shown = view([question, plan, data, run, finding, { id: 'E7', at: at(6), kind: 'deliverable', path: `${dir}/report.md`, title: '核验报告' },
+    { id: 'E8', at: at(7), kind: 'deliverable', path: `${dir}/report.md`, title: '核验报告' }])
+  const files = classifyResearchFiles({ id: 'rt-abcdefgh', view: shown, files: [
+    { path: `${dir}/report.md`, runId: 'run2', presented: true }, { path: `${dir}/plan.json`, runId: 'run1' }, { path: `${dir}/runs/R1/receipt.json`, runId: 'run1', presented: true },
+    { path: 'deliverables/x/summary.md', runId: 'run2', presented: true },
+  ] })
+  assert.deepEqual(files.results.map((file) => [file.name, file.role, file.versions ?? null]), [['report.md', 'deliverable', 2], ['summary.md', 'presented', null]])
+  assert.deepEqual(files.basis.map((file) => file.role), ['data', 'code', 'result'])
+  assert.deepEqual(files.records.map((file) => file.name), ['plan.json', 'receipt.json'])
 })

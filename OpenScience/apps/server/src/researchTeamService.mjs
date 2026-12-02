@@ -26,11 +26,11 @@
  * @module researchTeamService
  */
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, mkdir, open as openFile, readFile, chmod } from "node:fs/promises";
+import { lstat, mkdir, open as openFile, readFile, chmod, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import {
-  RESEARCH_TEAM_DOCUMENT_KIND, RESEARCH_TEAM_ID_PATTERN, RESEARCH_TEAM_KINDS, RESEARCH_TEAM_KIND_IDS, deliverableNumbers, nextStep, notebookView,
-  parseNotebook, researchNotebookPath, researchTeamDir,
+  RESEARCH_TEAM_DOCUMENT_KIND, RESEARCH_TEAM_ID_PATTERN, RESEARCH_TEAM_KINDS, RESEARCH_TEAM_KIND_IDS, classifyResearchFiles, deliverableNumbers, nextStep, notebookView,
+  notesProgress, parseNotebook, researchNotebookPath, researchSteps, researchTeamDir,
 } from "@evimed/domain";
 import { HttpError } from "./security.mjs";
 import { goalSpendCny, roundStoppedByPerson, roundWasInterrupted } from "./researchGoalState.mjs";
@@ -51,6 +51,16 @@ const TITLE_MAX = 4000;
 /** How often a closed, tracked research looks for recorded changes of its sources: a retraction is rare news, an hour is soon enough. */
 const WATCH_CHECK_MS = 60 * 60_000;
 const NOTE_MAX = 4000;
+const NAME_MAX = 80;
+/** The person's words kept with a 课题, newest last: what the page lists under the instruction bar. */
+const NOTES_KEPT = 50;
+/**
+ * A 课题 whose first round was being started when the process ended is taken up by the driver after this long: the start that
+ * was in flight has either reached the ledger (a round exists) or died with the process.
+ */
+const START_GRACE_MS = 2 * 60_000;
+/** @param {number} ms */
+const delay = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.(); });
 
 /** @param {any} run */
 const isLive = (run) => run?.status === "running" || run?.status === "queued";
@@ -96,11 +106,27 @@ This research was closed${closedAt ? ` on ${closedAt.slice(0, 10)}` : ""}; the p
 </evimed-research-team>`;
 }
 
-/** The context beside a message the person wrote to the team. @param {{ id: string }} input */
-export function researchTeamNoteBlock({ id }) {
+/** The context beside a message the person wrote to the team. @param {{ id: string, question?: boolean }} input */
+export function researchTeamNoteBlock({ id, question = false }) {
   return `\n\n<evimed-research-team>
-This message is from the person who leads this research (research directory ${researchTeamDir(id)}; load the \`research-team\` skill if it is not in this conversation). Record it with notebook.py decision --by pi when it changes the plan or the work, amend the plan if needed, and carry on from where the notebook stands.
+This message is from the person who leads this research (research directory ${researchTeamDir(id)}; load the \`research-team\` skill if it is not in this conversation). ${question
+    ? "They changed the research question: record the new question with notebook.py decision --by pi, amend the plan with notebook.py plan --amend so it answers the new question, and carry on from where the notebook stands; earlier runs and findings stay in the notebook."
+    : "Record it with notebook.py decision --by pi when it changes the plan or the work, amend the plan if needed, and carry on from where the notebook stands."}
 </evimed-research-team>`;
+}
+
+/** What the person said and what it is about (a finding, the plan, a deliverable), as the team reads it. @param {string} words @param {{ kind: string, id: string, label: string } | null} context */
+function noteText(words, context) {
+  return context ? `关于${context.label}${context.id ? `（${context.id}）` : ""}：${words}` : words;
+}
+/** @param {unknown} value */
+function noteContext(value) {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? /** @type {Record<string, unknown>} */ (value) : null;
+  if (!raw) return null;
+  const kind = ["finding", "plan", "deliverable", "run", "review"].includes(String(raw.kind)) ? String(raw.kind) : null;
+  const label = typeof raw.label === "string" ? raw.label.trim().slice(0, 200) : "";
+  const id = typeof raw.id === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(raw.id) ? raw.id : "";
+  return kind && label ? { kind, id, label } : null;
 }
 
 export class ResearchTeams {
@@ -113,10 +139,10 @@ export class ResearchTeams {
    *   notify?: (userId: string, item: any) => Promise<any>,
    *   claimingAllowed?: () => boolean,
    *   limits: { roundGapMs: number, maxQuietRounds: number, maxCny: number, maxRounds: number, reviveAttempts: number, reviveBackoffMs: readonly number[], watchIntervalMs: number, tickMs: number },
-   *   now?: () => Date, log?: (line: string) => void }} dependencies
+   *   startWaitMs?: number, now?: () => Date, log?: (line: string) => void }} dependencies
    */
   constructor({ documents, database, agentRuns, store, dispatchRound, steerRound, cancelRound, sourceChanges = async () => [], notify = async () => {},
-    claimingAllowed = () => true, limits, now = () => new Date(), log = () => {} }) {
+    claimingAllowed = () => true, limits, startWaitMs = 8_000, now = () => new Date(), log = () => {} }) {
     this.documents = documents;
     this.database = database;
     this.agentRuns = agentRuns;
@@ -134,6 +160,22 @@ export class ResearchTeams {
     /** @type {Promise<void> | null} */ this.ticking = null;
     /** When each closed, tracked research last looked for changes, in this process. @type {Map<string, number>} */
     this.watchChecked = new Map();
+    /**
+     * How long 「发起课题」 waits for the first round to go out before answering 「正在启动」: a refusal (no credits) comes back
+     * within it and leaves no 课题 behind; a cold runtime takes longer and the page shows the 课题 starting meanwhile.
+     */
+    this.startWaitMs = startWaitMs;
+    /**
+     * The 课题 a round is being sent for by a person's act, in this process: the driver leaves them alone meanwhile, so it never sends
+     * a second round that turns the person's into 「a round is already going」 (the race seen on 2026-12-02). @type {Set<string>}
+     */
+    this.sending = new Set();
+  }
+
+  /** Runs `send` with the 课题 marked as being sent for. @template T @param {string} id @param {() => Promise<T>} send */
+  async #sending(id, send) {
+    this.sending.add(id);
+    try { return await send(); } finally { this.sending.delete(id); }
   }
 
   start() {
@@ -254,20 +296,48 @@ export class ResearchTeams {
     await this.#createNotebook(project, id, { title: text, kind: chosen }).catch((error) => {
       if (/** @type {any} */ (error)?.code !== "EEXIST") throw error;
     });
-    const payload = { id, projectId: project.id, sessionId, title: text, kind: chosen, status: "active", reason: null, statusAt: at, createdAt: at,
+    const payload = { id, projectId: project.id, sessionId, title: text, name: null, kind: chosen, status: "starting", reason: null, statusAt: at, createdAt: at,
       takenUpAt: at, reopenedAt: null, watch: { enabled: watch === undefined ? chosen === "verification" : watch === true, lastAt: null, changes: [] },
-      progress: { observedRunId: null, entries: 1, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {} };
+      progress: { observedRunId: null, entries: 1, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {}, notes: [] };
     const document = await this.documents.put(project.userId, KIND, id, payload, { expectedRevision: 0, projectId: project.id });
     recordResearchTeamEvent("created");
-    try {
-      await this.dispatchRound(project, { sessionId, text, route: RESEARCH_TEAM_ROUTES.start, question: text, attended: true, dispatchId: `rt_${requestId}`,
-        system: researchTeamStartBlock({ id, kind: chosen, materials: names }) });
-    } catch (error) {
-      // The 课题 exists and its first round could not go out (no credits, no room): it rests, and the person is told why on the page.
-      await this.#update(project, id, (current) => ({ ...current, status: "interrupted", reason: String(/** @type {any} */ (error)?.code ?? "start_failed"), statusAt: this.now().toISOString() }));
-      throw error;
+    const first = await this.#start(project, id, { sessionId, text, dispatchId: `rt_${requestId}`, system: researchTeamStartBlock({ id, kind: chosen, materials: names }) });
+    if (first.error) {
+      // Refused at once (no credits, no room): nothing was started, so nothing is left behind and the person can try again.
+      await this.#discard(project, id);
+      throw first.error;
     }
-    return this.#summary(project, document);
+    return this.#summary(project, (await this.#read(project, id)) ?? document);
+  }
+
+  /**
+   * The first round of a 课题 (a new one, or one started over), with the 课题 「正在启动」 until it is out. Waits `startWaitMs` for
+   * it; a round still being sent after that goes on, and its outcome is written when it comes (started, or interrupted with why).
+   * @param {any} project @param {string} id @param {{ sessionId: string, text: string, dispatchId: string, system: string }} round
+   * @returns {Promise<{ error?: unknown }>} an error only when the round was refused within the wait
+   */
+  async #start(project, id, { sessionId, text, dispatchId, system }) {
+    const document = await this.#require(project, id);
+    const sent = this.#sending(id, () => this.dispatchRound(project, { sessionId, text, route: RESEARCH_TEAM_ROUTES.start, question: document.payload.title, attended: true, dispatchId, system }));
+    /** @type {{ ok?: true, error?: unknown } | null} */
+    const outcome = await Promise.race([sent.then(() => ({ ok: /** @type {const} */ (true) }), (error) => ({ error })), delay(this.startWaitMs).then(() => null)]);
+    const started = () => this.#update(project, id, (current) => (current.status === "starting" && current.sessionId === sessionId ? { ...current, status: "active", statusAt: this.now().toISOString() } : null));
+    if (outcome?.ok) { await started(); return {}; }
+    if (outcome?.error) return { error: outcome.error };
+    void sent.then(started, async (error) => {
+      const code = String(/** @type {any} */ (error)?.code ?? "start_failed");
+      await this.#update(project, id, (current) => (current.status === "starting" && current.sessionId === sessionId ? { ...current, status: "interrupted", reason: code, statusAt: this.now().toISOString() } : null));
+      recordResearchTeamEvent("start_failed");
+      await this.#tell(project, document.payload, "课题没能启动", `${document.payload.title}：可以在主动科研里重试或删除。`, `research-team-start:${id}:${sessionId}`, null);
+    }).catch((error) => this.log(`research team: start outcome not written: ${/** @type {any} */ (error)?.code ?? "research_team_failed"}`));
+    return {};
+  }
+
+  /** A 课题 whose first round was refused: its record and its one-line notebook go. @param {any} project @param {string} id */
+  async #discard(project, id) {
+    const document = await this.#read(project, id);
+    if (document) await this.documents.remove(project.userId, KIND, id, document.revision).catch(() => {});
+    await rm(path.join(project.workspaceDir, researchTeamDir(id)), { recursive: true, force: true }).catch(() => {});
   }
 
   /** Every 课题 of the project, newest first, with where its notebook stands. @param {any} project */
@@ -286,9 +356,10 @@ export class ResearchTeams {
     const rounds = (runs ?? await this.agentRuns.list(project)).filter((run) => run?.sessionId === payload.sessionId).sort((a, b) => startOf(a) - startOf(b));
     const latest = rounds.at(-1) ?? null;
     return {
-      id: payload.id, sessionId: payload.sessionId, title: payload.title, kind: payload.kind, kindLabel: kindOf(payload.kind).label,
+      id: payload.id, sessionId: payload.sessionId, title: payload.title, name: typeof payload.name === "string" && payload.name ? payload.name : null,
+      kind: payload.kind, kindLabel: kindOf(payload.kind).label,
       status: payload.status, reason: payload.reason ?? null, statusAt: payload.statusAt, createdAt: payload.createdAt, watch: payload.watch,
-      stage: view.stage, stageLabel: view.stageLabel, counts: view.counts, complete: view.complete,
+      stage: view.stage, stageLabel: view.stageLabel, counts: view.counts, complete: view.complete, steps: researchSteps(view),
       rounds: rounds.length, spendCny: roundsSpend(rounds), latestRun: latest ? { id: latest.id, status: latest.status, startedAt: latest.startedAt ?? null, finishedAt: latest.finishedAt ?? null } : null,
     };
   }
@@ -320,7 +391,27 @@ export class ResearchTeams {
     }
     const rounds = runs.filter((run) => run?.sessionId === document.payload.sessionId).sort((a, b) => startOf(a) - startOf(b))
       .map((run) => ({ id: run.id, status: run.status, route: run.effectiveRouteReason ?? null, startedAt: run.startedAt ?? null, finishedAt: run.finishedAt ?? null, costCny: Number(run.usage?.costCny) || 0 }));
-    return { ...summary, notebook: { ...view, deliverables }, roundList: rounds };
+    // Every file a round wrote or handed over, with the newest round that did: the run file reader opens it from there.
+    /** @type {{ path: string, runId: string | null, presented: boolean }[]} */
+    const files = [];
+    const seen = new Set();
+    for (const run of own) {
+      const presented = new Set(Array.isArray(run.presentedFiles) ? run.presentedFiles : []);
+      for (const list of [run.presentedFiles, run.outputFiles, run.artifacts, run.unverifiedArtifacts]) {
+        for (const file of Array.isArray(list) ? list : []) {
+          if (typeof file !== "string" || seen.has(file)) continue;
+          seen.add(file);
+          files.push({ path: file, runId: run.id, presented: presented.has(file) });
+        }
+      }
+    }
+    const notebook = await this.#notebook(project, id);
+    return {
+      ...summary, notebook: { ...view, deliverables }, roundList: rounds,
+      outputs: classifyResearchFiles({ id, view: { ...view, deliverables }, files }),
+      notes: notesProgress(Array.isArray(document.payload.notes) ? document.payload.notes : [], notebook.entries),
+      questionChanges: Array.isArray(document.payload.questionChanges) ? document.payload.questionChanges : [],
+    };
   }
 
   /** A text file of the 课题's directory, for the page to show a script, a results file or a report. @param {any} project @param {string} id @param {string} relative */
@@ -370,25 +461,121 @@ export class ResearchTeams {
   }
 
   /**
-   * 「写给课题组」: the person's own words, into the research's conversation. A round going takes them at its next step; with none
-   * going, they start one. Either way the 课题 is going again.
-   * @param {any} project @param {string} id @param {unknown} text
+   * 「对课题组说」: the person's own words, into the research's conversation, with what they are about when they came from a finding,
+   * the plan or a deliverable. A round going takes them at its next step; with none going, they start one. Either way the 课题 is
+   * going again, and the words are kept with it so the page can say what became of them.
+   * @param {any} project @param {string} id @param {unknown} text @param {unknown} [context]
    */
-  async note(project, id, text) {
+  async note(project, id, text, context = null) {
     const words = typeof text === "string" ? text.trim() : "";
     if (!words || words.length > NOTE_MAX) throw new HttpError(400, "invalid_payload", "Write the note in 1 to 4000 characters.");
+    return this.#say(project, id, { words, context: noteContext(context), question: false });
+  }
+
+  /** 修改研究问题: the 课题's question is the new one, and the team is told to amend its plan. @param {any} project @param {string} id @param {unknown} text */
+  async changeQuestion(project, id, text) {
+    const words = typeof text === "string" ? text.trim() : "";
+    if (!words || words.length > TITLE_MAX) throw new HttpError(400, "invalid_payload", "Write the research question in 1 to 4000 characters.");
     const document = await this.#require(project, id);
-    const rounds = await this.#rounds(project, document.payload.sessionId);
-    const live = rounds.find(isLive);
+    if (words === document.payload.title) return { id, status: document.payload.status, delivered: null };
+    const at = this.now().toISOString();
+    await this.#update(project, id, (payload) => ({ ...payload, title: words,
+      questionChanges: [...(Array.isArray(payload.questionChanges) ? payload.questionChanges : []), { at, from: payload.title }].slice(-10) }));
+    return this.#say(project, id, { words: `研究问题改为：${words}`, context: null, question: true });
+  }
+
+  /** @param {any} project @param {string} id @param {{ words: string, context: { kind: string, id: string, label: string } | null, question: boolean }} said */
+  async #say(project, id, { words, context, question }) {
+    const document = await this.#require(project, id);
     const at = this.now().toISOString();
     const reopen = document.payload.status === "finished";
+    const message = noteText(words, context);
+    const deliver = async () => {
+      const live = (await this.#rounds(project, document.payload.sessionId)).find(isLive);
+      if (live) { await this.steerRound(project, live, message); return { delivered: /** @type {const} */ ("steer"), runId: live.id }; }
+      try {
+        await this.dispatchRound(project, { sessionId: document.payload.sessionId, text: message, route: RESEARCH_TEAM_ROUTES.note, question: document.payload.title,
+          attended: true, dispatchId: `rtn_${randomBytes(10).toString("hex")}`, system: researchTeamNoteBlock({ id, question }) });
+        return { delivered: /** @type {const} */ ("round"), runId: null };
+      } catch (error) {
+        // A round went out between the look and the send (the person's 继续, a pass that began before this): the words go to it.
+        if (/** @type {any} */ (error)?.code !== "agent_run_active") throw error;
+        const now = (await this.#rounds(project, document.payload.sessionId)).find(isLive);
+        if (!now) throw error;
+        await this.steerRound(project, now, message);
+        return { delivered: /** @type {const} */ ("steer"), runId: now.id };
+      }
+    };
+    const outcome = await this.#sending(id, deliver);
     await this.#update(project, id, (payload) => ({ ...payload, status: "active", reason: null, statusAt: at, takenUpAt: at, ...(reopen ? { reopenedAt: at } : {}),
-      progress: { ...payload.progress, quietRounds: 0 }, revive: { attempts: 0, lastAt: null } }));
-    if (live) await this.steerRound(project, live, words);
-    else await this.dispatchRound(project, { sessionId: document.payload.sessionId, text: words, route: RESEARCH_TEAM_ROUTES.note, question: document.payload.title,
-      attended: true, dispatchId: `rtn_${randomBytes(10).toString("hex")}`, system: researchTeamNoteBlock({ id }) });
-    recordResearchTeamEvent("noted_person");
-    return { id, status: "active", delivered: live ? "steer" : "round" };
+      progress: { ...payload.progress, quietRounds: 0 }, revive: { attempts: 0, lastAt: null },
+      notes: [...(Array.isArray(payload.notes) ? payload.notes : []), { id: `n${randomBytes(5).toString("hex")}`, at, text: words, context, question, delivered: outcome.delivered, runId: outcome.runId }].slice(-NOTES_KEPT) }));
+    recordResearchTeamEvent(question ? "question_person" : "noted_person");
+    return { id, status: "active", delivered: outcome.delivered };
+  }
+
+  /** 改名: the 课题's name on the page; empty puts its question back as the name. @param {any} project @param {string} id @param {unknown} name */
+  async rename(project, id, name) {
+    const words = typeof name === "string" ? name.trim().replace(/\s+/g, " ") : "";
+    if (words.length > NAME_MAX) throw new HttpError(400, "invalid_payload", "Write the name in at most 80 characters.");
+    const document = await this.#update(project, id, (payload) => ({ ...payload, name: words || null }));
+    return { id, name: document.payload.name ?? null };
+  }
+
+  /**
+   * 重新开始: the same question from the beginning. The notebook so far is kept, moved aside under `research/archive/`, a new one
+   * holds the question, and the first round goes out in a new conversation; a round going is stopped first.
+   * @param {any} project @param {string} id
+   */
+  async restart(project, id) {
+    const document = await this.#require(project, id);
+    const live = (await this.#rounds(project, document.payload.sessionId)).find(isLive);
+    if (live) await this.cancelRound(project, live).catch(() => {});
+    const at = this.now().toISOString();
+    const stamp = at.replace(/[-:T]/g, "").slice(0, 14);
+    const archive = path.join(project.workspaceDir, "research", "archive");
+    await mkdir(archive, { recursive: true });
+    await rename(path.join(project.workspaceDir, researchTeamDir(id)), path.join(archive, `${id}-${stamp}`)).catch((error) => {
+      if (/** @type {any} */ (error)?.code !== "ENOENT") throw error;
+    });
+    await this.#createNotebook(project, id, { title: document.payload.title, kind: document.payload.kind });
+    const sessionId = `web-${randomBytes(12).toString("hex")}`;
+    await this.#update(project, id, (payload) => ({ ...payload, sessionId, status: "starting", reason: null, statusAt: at, takenUpAt: at, reopenedAt: null,
+      progress: { observedRunId: null, entries: 1, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {}, notes: [], questionChanges: [],
+      restarts: [...(Array.isArray(payload.restarts) ? payload.restarts : []), { at, archive: `research/archive/${id}-${stamp}` }].slice(-10) }));
+    recordResearchTeamEvent("restarted_person");
+    const first = await this.#start(project, id, { sessionId, text: document.payload.title, dispatchId: `rts_${randomBytes(10).toString("hex")}`,
+      system: researchTeamStartBlock({ id, kind: document.payload.kind, materials: [] }) });
+    if (first.error) {
+      await this.#update(project, id, (payload) => ({ ...payload, status: "interrupted", reason: String(/** @type {any} */ (first.error)?.code ?? "start_failed"), statusAt: this.now().toISOString() }));
+      throw first.error;
+    }
+    return this.#summary(project, await this.#require(project, id));
+  }
+
+  /**
+   * 删除: the 课题 leaves the page (a round going is stopped first, and it comes back stopped if it is restored). Its files stay in
+   * the project's workspace. @param {any} project @param {string} id
+   */
+  async remove(project, id) {
+    const document = await this.#require(project, id);
+    const live = (await this.#rounds(project, document.payload.sessionId)).find(isLive);
+    const going = ["active", "starting"].includes(document.payload.status);
+    const held = going ? await this.#update(project, id, (payload) => ({ ...payload, status: "stopped", reason: "person", statusAt: this.now().toISOString() })) : document;
+    if (live) await this.cancelRound(project, live).catch(() => {});
+    await this.documents.remove(project.userId, KIND, id, held.revision);
+    recordResearchTeamEvent("deleted_person");
+    return { id, deleted: true };
+  }
+
+  /** 撤销删除. @param {any} project @param {string} id */
+  async restore(project, id) {
+    if (!RESEARCH_TEAM_ID_PATTERN.test(String(id))) throw new HttpError(404, "research_team_not_found", "This research is unavailable.");
+    const document = await this.documents.get(project.userId, KIND, id, { includeDeleted: true });
+    if (!document || document.payload?.projectId !== project.id) throw new HttpError(404, "research_team_not_found", "This research is unavailable.");
+    const restored = document.deletedAt ? await this.documents.restore(project.userId, KIND, id, document.revision) : document;
+    recordResearchTeamEvent("restored_person");
+    return this.#summary(project, restored);
   }
 
   // ---- the driver ---------------------------------------------------------------------------------------------------
@@ -423,7 +610,7 @@ export class ResearchTeams {
 
   async #pass() {
     const { rows } = await this.database.query(`SELECT user_id, project_id, id FROM evimed_product.documents
-      WHERE kind = 'research-team' AND deleted_at IS NULL AND (payload->>'status' = 'active'
+      WHERE kind = 'research-team' AND deleted_at IS NULL AND (payload->>'status' IN ('active', 'starting')
         OR (payload->>'status' = 'finished' AND payload->'watch'->>'enabled' = 'true'))
       ORDER BY updated_at LIMIT 200`);
     for (const row of rows) {
@@ -440,10 +627,17 @@ export class ResearchTeams {
 
   /** @param {any} project @param {string} id @param {{ force?: boolean }} [options] */
   async #review(project, id, { force = false } = {}) {
+    if (this.sending.has(id)) return;
     const document = await this.#read(project, id);
     if (!document) return;
     const payload = document.payload;
     if (payload.status === "finished") { await this.#watch(project, document); return; }
+    if (payload.status === "starting") {
+      // Its first round is being sent by the person's act; only a start that died with the process (none here, and a while ago) is taken up.
+      if (this.now().getTime() - Date.parse(payload.statusAt) < START_GRACE_MS) return;
+      await this.#update(project, id, (current) => (current.status === "starting" ? { ...current, status: "active", statusAt: this.now().toISOString() } : null));
+      payload.status = "active";
+    }
     if (payload.status !== "active") return;
     const rounds = await this.#rounds(project, payload.sessionId);
     if (rounds.some(isLive)) return;
