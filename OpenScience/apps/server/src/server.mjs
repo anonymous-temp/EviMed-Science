@@ -9325,7 +9325,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       effectiveAgentId: answerAgent?.id ?? null, effectiveAgentVersion: answerAgent?.version ?? null,
       effectiveRuntimeAgent: answerAgent?.runtimeAgent ?? null, effectiveRouteReason: round.route,
     }, async (/** @type {any} */ session, /** @type {any} */ dispatchedRun) => {
-      const resident = await residentProfiles.forDispatch(project.userId, { projectId: project.id, sessionId: session.sessionId, attended: round.attended });
+      const resident = await residentProfiles.forDispatch(project.userId, { projectId: project.id, sessionId: session.sessionId, attended: round.attended, projectCard: true });
       const prepared = await prepareOwnedResearchContext(project, session, { query: round.text, resident, specialists: [], attended: round.attended, routedSpecialist: null }, dispatchedRun);
       await runtimeManager.startWhenRoom(project);
       await runtimeManager.dispatchPrompt(project, session.sessionId, {

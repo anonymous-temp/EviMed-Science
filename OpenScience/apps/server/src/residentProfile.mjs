@@ -284,13 +284,13 @@ export class ResidentProfiles {
    * sending the run out without the profile it would have had (the caller wraps it in `memoryRecallRejection`). The
    * capsule's half degrades — a capsule that cannot be read leaves the card — and so does the project's card.
    *
-   * @param {string} userId @param {{ projectId: string, sessionId: string | null, attended?: boolean, peek?: boolean }} scope
-   *   `attended`: a person is in this turn now (the web chat, an IM channel). A scheduled task, an episode, a module's step and
-   *   a platform job are turns nobody is in, and are handed no project card.
+   * @param {string} userId @param {{ projectId: string, sessionId: string | null, attended?: boolean, projectCard?: boolean, peek?: boolean }} scope
+   *   `attended`: a person is in this turn now (the web chat, an IM channel).
+   *   `projectCard`: the project card is also due for this unattended dispatch.
    * @returns {Promise<{ text: string, memories: any[], due: boolean, reason: string, omitted: number, digest: string | null, delivered: () => Promise<void>, layers?: any }>}
    *   `digest` names the block, for a caller that hands it over in two steps (`acknowledge`): the capsule gateway's first-step context
    */
-  async forDispatch(userId, { projectId, sessionId, attended = false, peek = false }) {
+  async forDispatch(userId, { projectId, sessionId, attended = false, projectCard = false, peek = false }) {
     const none = (/** @type {string} */ reason) => {
       recordResidentProfile(reason);
       return { text: "", memories: [], due: false, reason, omitted: 0, digest: null, delivered: async () => {} };
@@ -305,7 +305,7 @@ export class ResidentProfiles {
     const pause = await memoryPausedFor(this.store, userId, projectId, sessionId);
     if (pause.recall) return none("paused");
 
-    const card = await this.#card(userId, projectId, attended, sessionId);
+    const card = await this.#card(userId, projectId, attended || projectCard, sessionId);
     if (shared && !sameContextPolicy(policy, await this.contextPolicies.forProject({ userId, id: projectId }))) throw new Error("Project context policy changed");
     // A shared GEO project's conversation is the project's, not its owner's: none of the owner's personal capsule profile.
     const capsuleFacts = !shared && this.capsules ? await this.capsules.profileFacts(userId, projectId, CAPSULE_PROFILE_FACT_KINDS).catch(() => []) : [];

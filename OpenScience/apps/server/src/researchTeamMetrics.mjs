@@ -8,6 +8,7 @@
 //       paused_no_progress | paused_budget | paused_rounds   a limit held a 课题
 //       paused_person | stopped_person | resumed_person | noted_person   the page's acts
 //       finished | interrupted | dispatch_failed       what a 课题 with no next round came to
+//       asked | answered | partial | unanswered       a request for input or a closed 课题's outcome
 //       update_scheduled | update_source_changed       持续跟踪 opened a closed 课题 again
 //       observe_failed | review_failed | tick_failed   the bookkeeping itself failed; the 课题 is untouched
 
@@ -16,6 +17,7 @@ export const RESEARCH_TEAM_EVENTS = Object.freeze([
   "paused_no_progress", "paused_budget", "paused_rounds",
   "paused_person", "stopped_person", "resumed_person", "noted_person",
   "finished", "interrupted", "dispatch_failed",
+  "asked", "answered", "partial", "unanswered",
   "update_scheduled", "update_source_changed",
   "observe_failed", "review_failed", "tick_failed",
 ]);

@@ -9,11 +9,12 @@
  * release that kills a round costs the round, the next pass starts another, and there is no driver in a kernel's memory to
  * lose (the failure measured on 2026-11-03, `reports/主动科研实测与故障演练.md`).
  *
- * What holds a 课题, each a count or a sum and never the words of a round:
- * - three rounds in a row that added nothing to the notebook (`maxQuietRounds`), its spend past `maxCny`, or `maxRounds`
+ * What holds a 课题, decided from the notebook and run records:
+ * - three rounds in a row without research progress (`maxQuietRounds`), its spend past `maxCny`, or `maxRounds`
  *   rounds since a person last took it up: paused, and the person is told;
  * - a round the platform or the provider ended is taken up again a bounded number of times with a backoff; a failure going on
  *   would not mend (no credits) waits for the person;
+ * - an open ask waits for the person's reply;
  * - the person's 暂停 and 停止.
  *
  * 持续跟踪 (living evidence): a closed 课题 with tracking on is opened again for one update round every `watchIntervalMs`, or at
@@ -26,13 +27,14 @@
  * @module researchTeamService
  */
 import { createHash, randomBytes } from "node:crypto";
-import { lstat, mkdir, open as openFile, readFile, chmod, rename, rm } from "node:fs/promises";
+import { lstat, mkdir, open as openFile, opendir, readFile, chmod, rename, rm } from "node:fs/promises";
 import path from "node:path";
+import { Zip, ZipPassThrough } from "fflate";
 import {
   RESEARCH_TEAM_DOCUMENT_KIND, RESEARCH_TEAM_ID_PATTERN, RESEARCH_TEAM_KINDS, RESEARCH_TEAM_KIND_IDS, classifyResearchFiles, deliverableNumbers, nextStep, notebookView,
   notesProgress, parseNotebook, researchNotebookPath, researchSteps, researchTeamDir,
 } from "@evimed/domain";
-import { HttpError } from "./security.mjs";
+import { HttpError, openScopedDirectoryNoFollow, openScopedFileNoFollow, readStableFileHandle } from "./security.mjs";
 import { goalSpendCny, roundStoppedByPerson, roundWasInterrupted } from "./researchGoalState.mjs";
 import { recordResearchTeamEvent } from "./researchTeamMetrics.mjs";
 
@@ -46,6 +48,8 @@ export const RESEARCH_TEAM_UPDATE_TEXT = "检查这项课题的证据有没有�
 const KIND = RESEARCH_TEAM_DOCUMENT_KIND;
 const NOTEBOOK_MAX_BYTES = 4 * 1024 * 1024;
 const FILE_MAX_BYTES = 256 * 1024;
+const RAW_MAX_BYTES = 64 * 1024 * 1024;
+const ARCHIVE_MAX_BYTES = 256 * 1024 * 1024;
 const RESULTS_MAX_BYTES = 2 * 1024 * 1024;
 const TITLE_MAX = 4000;
 /** How often a closed, tracked research looks for recorded changes of its sources: a retraction is rare news, an hour is soon enough. */
@@ -82,20 +86,25 @@ export function researchTeamStartBlock({ id, kind, materials }) {
   const dir = researchTeamDir(id);
   return `\n\n<evimed-research-team>
 This conversation is a research project the person started from the research page, carried out by a research team. Load the \`research-team\` skill and work by it. The research directory is ${dir}; its notebook ${researchNotebookPath(id)} already holds the person's question as they wrote it. Kind of research: ${kind} (${kindOf(kind).label}). Notebook helper: python3 "$EVIMED_PRESET_SKILLS_DIR/core/research-team/notebook.py".
-The work goes on over several rounds: when this round ends the platform starts the next one, until the notebook is closed. Nobody answers questions during a round.${materials.length ? ` What the person connected for this research is in the project's knowledge base: ${materials.join(", ")}.` : " Anything the person connected is in the project's knowledge base."}
+The work goes on over several rounds: when this round ends the platform starts the next one, until the notebook is closed. Nobody answers questions during a round: keep going on your own, and when one route cannot answer a question take the next; the person is asked only through notebook.py ask.${materials.length ? ` What the person connected for this research is in the project's knowledge base: ${materials.join(", ")}.` : " Anything the person connected is in the project's knowledge base."}
 </evimed-research-team>`;
 }
 
-/** The context of a round that goes on. @param {{ id: string, view: ReturnType<typeof notebookView>, interrupted: boolean }} input */
-export function researchTeamRoundBlock({ id, view, interrupted }) {
+/** The context of a round that goes on. @param {{ id: string, view: ReturnType<typeof notebookView> & { skipped?: number }, interrupted: boolean, quietRounds?: number }} input */
+export function researchTeamRoundBlock({ id, view, interrupted, quietRounds = 0 }) {
   const warnings = [];
   const unbound = view.findings.flatMap((finding) => finding.numbers.filter((number) => number.state !== "bound" && number.run).map((number) => `${finding.id}: ${number.label}`));
   if (unbound.length) warnings.push(`numbers that do not match their run: ${unbound.slice(0, 8).join("; ")}`);
   const differing = view.runs.filter((run) => run.rerun && (run.rerun.outcome === "differs" || run.rerun.outcome === "failed")).map((run) => run.runId);
   if (differing.length) warnings.push(`re-runs that did not reproduce: ${differing.join(", ")}`);
   if (view.skipped) warnings.push(`${view.skipped} notebook line(s) could not be read`);
+  const questions = view.questions.filter((question) => question.primary).map(({ id: questionId, text, state, blocked }) =>
+    `${questionId} [${state}] ${text.replace(/\s+/g, " ")}${blocked.length ? ` (blocked: ${blocked.map(({ route }) => route).join(", ")})` : ""}`);
+  const quiet = quietRounds >= 1
+    ? `\nThe last ${quietRounds} round(s) added no evidence, data, run, finding, answer or deliverable. Do not revise the report again; take the next route for an unanswered question or record it blocked.`
+    : "";
   return `\n\n<evimed-research-team>
-${interrupted ? "The previous round was interrupted by the platform, not by the person. " : ""}Research directory ${researchTeamDir(id)}; load the \`research-team\` skill if it is not in this conversation. The notebook is at stage ${view.stage}: ${view.counts.findings} finding(s), ${view.counts.runs} run(s), ${view.counts.data} data file(s), ${view.counts.deliverables} deliverable(s), ${view.counts.reviews} review(s). Next: ${nextStep(view)}${warnings.length ? ` Open in the notebook: ${warnings.join("; ")}.` : ""} Do only what is left; do not start again.
+${interrupted ? "The previous round was interrupted by the platform, not by the person. " : ""}Research directory ${researchTeamDir(id)}; load the \`research-team\` skill if it is not in this conversation. The notebook is at stage ${view.stage}: ${view.counts.findings} finding(s), ${view.counts.runs} run(s), ${view.counts.data} data file(s), ${view.counts.deliverables} deliverable(s), ${view.counts.reviews} review(s). Next: ${nextStep(view)}${warnings.length ? ` Open in the notebook: ${warnings.join("; ")}.` : ""} Do only what is left; do not start again.${questions.length ? `\n${questions.join("\n")}` : ""}${quiet}
 </evimed-research-team>`;
 }
 
@@ -195,7 +204,7 @@ export class ResearchTeams {
   /** The workspace path of a file of the 课题, or null for anything outside its directory. @param {any} project @param {string} id @param {string} relative */
   #within(project, id, relative) {
     const dir = researchTeamDir(id);
-    if (typeof relative !== "string" || !relative.startsWith(`${dir}/`) || relative.includes("\\") || relative.split("/").some((part) => part === "" || part === "." || part === "..")) return null;
+    if (typeof relative !== "string" || !relative.startsWith(`${dir}/`) || relative.includes("\\") || relative.includes("\0") || relative.split("/").some((part) => part === "" || part === "." || part === "..")) return null;
     const absolute = path.resolve(project.workspaceDir, relative);
     return absolute.startsWith(path.resolve(project.workspaceDir, dir) + path.sep) ? absolute : null;
   }
@@ -215,10 +224,12 @@ export class ResearchTeams {
     return text === null ? { entries: [], skipped: 0, missing: true } : { ...parseNotebook(text), missing: false };
   }
 
-  /** @param {any} project @param {string} id @param {any} payload */
-  async #view(project, id, payload) {
-    const notebook = await this.#notebook(project, id);
-    const view = notebookView(notebook.entries, { reopenedAt: payload?.reopenedAt ?? null });
+  /** @param {any} project @param {string} id @param {any} payload @param {ReturnType<typeof parseNotebook> & { missing: boolean }} [notebook] */
+  async #view(project, id, payload, notebook = undefined) {
+    notebook ??= await this.#notebook(project, id);
+    const notes = Array.isArray(payload?.notes) ? payload.notes : [];
+    const personAt = notes.reduce((latest, note) => typeof note?.at === "string" && (latest === null || note.at > latest) ? note.at : latest, null);
+    const view = notebookView(notebook.entries, { reopenedAt: payload?.reopenedAt ?? null, personAt });
     return { ...view, skipped: notebook.skipped, missing: notebook.missing };
   }
 
@@ -298,7 +309,8 @@ export class ResearchTeams {
     });
     const payload = { id, projectId: project.id, sessionId, title: text, name: null, kind: chosen, status: "starting", reason: null, statusAt: at, createdAt: at,
       takenUpAt: at, reopenedAt: null, watch: { enabled: watch === undefined ? chosen === "verification" : watch === true, lastAt: null, changes: [] },
-      progress: { observedRunId: null, entries: 1, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {}, notes: [] };
+      progress: { observedRunId: null, fingerprint: JSON.stringify((await this.#view(project, id, null)).progress), quietRounds: 0 },
+      revive: { attempts: 0, lastAt: null }, notified: {}, notes: [] };
     const document = await this.documents.put(project.userId, KIND, id, payload, { expectedRevision: 0, projectId: project.id });
     recordResearchTeamEvent("created");
     const first = await this.#start(project, id, { sessionId, text, dispatchId: `rt_${requestId}`, system: researchTeamStartBlock({ id, kind: chosen, materials: names }) });
@@ -360,6 +372,9 @@ export class ResearchTeams {
       kind: payload.kind, kindLabel: kindOf(payload.kind).label,
       status: payload.status, reason: payload.reason ?? null, statusAt: payload.statusAt, createdAt: payload.createdAt, watch: payload.watch,
       stage: view.stage, stageLabel: view.stageLabel, counts: view.counts, complete: view.complete, steps: researchSteps(view),
+      outcome: view.outcome, outcomeLabel: view.outcomeLabel,
+      questions: view.questions.map(({ id, text, state, stateLabel, primary }) => ({ id, text, state, stateLabel, primary })),
+      openAsk: view.openAsk,
       rounds: rounds.length, spendCny: roundsSpend(rounds), latestRun: latest ? { id: latest.id, status: latest.status, startedAt: latest.startedAt ?? null, finishedAt: latest.finishedAt ?? null } : null,
     };
   }
@@ -422,6 +437,84 @@ export class ResearchTeams {
     const text = await this.#readText(absolute, FILE_MAX_BYTES);
     if (text === null) throw new HttpError(404, "research_file_not_found", "The file is unavailable or too large to show here.");
     return { path: relative, text };
+  }
+
+  /** Opens a regular file for download and transfers ownership of its handle to the caller.
+   * @param {{ workspaceDir: string, userId: string, id: string }} project @param {string} id @param {string} relative */
+  async rawFile(project, id, relative) {
+    await this.#require(project, id);
+    const absolute = this.#within(project, id, relative);
+    if (!absolute) throw new HttpError(404, "research_file_not_found", "The file is not part of this research.");
+    const opened = await openScopedFileNoFollow(project.workspaceDir, absolute).catch((error) => {
+      if (error?.code === "ENOENT") throw new HttpError(404, "research_file_not_found", "The file is unavailable.");
+      throw error;
+    });
+    if (opened.stat.size > RAW_MAX_BYTES) {
+      await opened.handle.close();
+      throw new HttpError(413, "file_too_large", "Research files over 64 MiB cannot be downloaded here.");
+    }
+    return { ...opened, filename: path.basename(absolute) };
+  }
+
+  /** Makes a ZIP with paths relative to the 课题 directory.
+   * @param {{ workspaceDir: string, userId: string, id: string }} project @param {string} id */
+  async archive(project, id) {
+    const { payload } = await this.#require(project, id);
+    const root = path.join(project.workspaceDir, researchTeamDir(id));
+    /** @type {Uint8Array[]} */
+    const chunks = [];
+    const zip = new Zip((error, chunk) => {
+      if (error) throw error;
+      if (chunk.length) chunks.push(chunk);
+    });
+    let total = 0;
+    let count = 0;
+    let metadataBytes = 0;
+    /** @param {string} directory */
+    const addFiles = async (directory) => {
+      const opened = await openScopedDirectoryNoFollow(project.workspaceDir, directory);
+      try {
+        const listing = await opendir(opened.path);
+        for await (const entry of listing) {
+          if (directory === root && entry.name === "reruns" && entry.isDirectory()) continue;
+          const absolute = path.join(directory, entry.name);
+          if (entry.isDirectory()) {
+            await addFiles(absolute);
+          } else if (entry.isFile()) {
+            const relative = path.relative(root, absolute);
+            if (relative.includes("\\") || /^[A-Za-z]:/.test(relative)) throw new HttpError(400, "invalid_path", "A research file has an unsafe ZIP entry name.");
+            const nameBytes = Buffer.byteLength(relative);
+            metadataBytes += 92 + 2 * nameBytes;
+            const file = await openScopedFileNoFollow(project.workspaceDir, absolute);
+            try {
+              total += file.stat.size;
+              count += 1;
+              if (total > ARCHIVE_MAX_BYTES || metadataBytes > ARCHIVE_MAX_BYTES || count >= 0xffff || nameBytes > 0xffff) {
+                throw new HttpError(413, "archive_too_large", "The research archive exceeds the 256 MiB or ZIP format limit.");
+              }
+              const item = new ZipPassThrough(relative);
+              zip.add(item);
+              item.push(await readStableFileHandle(file.handle, file.stat), true);
+            } finally {
+              await file.handle.close();
+            }
+          }
+        }
+      } finally {
+        await opened.handle.close();
+      }
+    };
+    try {
+      await addFiles(root);
+    } catch (error) {
+      if (error?.code === "ENOENT") throw new HttpError(404, "research_file_not_found", "The research files are unavailable.");
+      throw error;
+    }
+    zip.end();
+    // eslint-disable-next-line no-control-regex -- remove controls and characters reserved by common filesystems
+    const safeName = String(payload.name || payload.title).replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, "_").trim();
+    const name = Array.from(safeName).slice(0, 60).join("").replace(/[. ]+$/, "") || "research";
+    return { filename: `${name}-${id}.zip`, chunks, size: chunks.reduce((size, chunk) => size + chunk.length, 0) };
   }
 
   /** 暂停: no next round; one going is let finish. @param {any} project @param {string} id */
@@ -540,8 +633,9 @@ export class ResearchTeams {
     });
     await this.#createNotebook(project, id, { title: document.payload.title, kind: document.payload.kind });
     const sessionId = `web-${randomBytes(12).toString("hex")}`;
+    const fingerprint = JSON.stringify((await this.#view(project, id, null)).progress);
     await this.#update(project, id, (payload) => ({ ...payload, sessionId, status: "starting", reason: null, statusAt: at, takenUpAt: at, reopenedAt: null,
-      progress: { observedRunId: null, entries: 1, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {}, notes: [], questionChanges: [],
+      progress: { observedRunId: null, fingerprint, quietRounds: 0 }, revive: { attempts: 0, lastAt: null }, notified: {}, notes: [], questionChanges: [],
       restarts: [...(Array.isArray(payload.restarts) ? payload.restarts : []), { at, archive: `research/archive/${id}-${stamp}` }].slice(-10) }));
     recordResearchTeamEvent("restarted_person");
     const first = await this.#start(project, id, { sessionId, text: document.payload.title, dispatchId: `rts_${randomBytes(10).toString("hex")}`,
@@ -628,35 +722,68 @@ export class ResearchTeams {
   /** @param {any} project @param {string} id @param {{ force?: boolean }} [options] */
   async #review(project, id, { force = false } = {}) {
     if (this.sending.has(id)) return;
-    const document = await this.#read(project, id);
+    let document = await this.#read(project, id);
     if (!document) return;
-    const payload = document.payload;
+    let payload = document.payload;
     if (payload.status === "finished") { await this.#watch(project, document); return; }
     if (payload.status === "starting") {
       // Its first round is being sent by the person's act; only a start that died with the process (none here, and a while ago) is taken up.
       if (this.now().getTime() - Date.parse(payload.statusAt) < START_GRACE_MS) return;
-      await this.#update(project, id, (current) => (current.status === "starting" ? { ...current, status: "active", statusAt: this.now().toISOString() } : null));
-      payload.status = "active";
+      document = await this.#update(project, id, (current) => (current.status === "starting" && current.sessionId === payload.sessionId
+        ? { ...current, status: "active", statusAt: this.now().toISOString() } : null));
+      if (document.payload.sessionId !== payload.sessionId) return;
+      payload = document.payload;
     }
     if (payload.status !== "active") return;
     const rounds = await this.#rounds(project, payload.sessionId);
     if (rounds.some(isLive)) return;
-    const view = await this.#view(project, id, payload);
+    const notebook = await this.#notebook(project, id);
+    const view = await this.#view(project, id, payload, notebook);
     const last = rounds.at(-1) ?? null;
     const at = this.now().toISOString();
+    const stillActive = (/** @type {Record<string, unknown>} */ current) =>
+      current.status === "active" && current.sessionId === payload.sessionId && current.statusAt === payload.statusAt;
     if (view.complete) {
-      await this.#update(project, id, (current) => ({ ...current, status: "finished", reason: null, statusAt: at, reopenedAt: null, watch: { ...current.watch, lastAt: at, changes: [] } }));
+      let closed = false;
+      await this.#update(project, id, (current) => {
+        closed = stillActive(current);
+        return closed ? { ...current, status: "finished", reason: null, statusAt: at, reopenedAt: null, watch: { ...current.watch, lastAt: at, changes: [] } } : null;
+      });
+      if (!closed) return;
       recordResearchTeamEvent("finished");
+      if (view.outcome) recordResearchTeamEvent(view.outcome);
       await this.#tell(project, payload, "课题完成了", `${payload.title}：${view.counts.findings} 条发现，${view.counts.verified} 条已核对。`, `research-team-finished:${id}:${view.close?.at ?? at}`, last);
       return;
     }
-    // What the newest round added to the notebook, counted once per round.
+    // What the newest round added to the research, counted once per round.
     if (last && last.id !== payload.progress?.observedRunId && !isLive(last)) {
-      const grew = view.counts.entries > Number(payload.progress?.entries ?? 0);
-      const quiet = last.status === "succeeded" && !grew ? Number(payload.progress?.quietRounds ?? 0) + 1 : grew ? 0 : Number(payload.progress?.quietRounds ?? 0);
-      await this.#update(project, id, (current) => ({ ...current, progress: { observedRunId: last.id, entries: view.counts.entries, quietRounds: quiet },
-        ...(last.status === "succeeded" ? { revive: { attempts: 0, lastAt: null } } : {}) }));
-      payload.progress = { observedRunId: last.id, entries: view.counts.entries, quietRounds: quiet };
+      const observed = await this.#update(project, id, (current) => {
+        if (!stillActive(current) || last.id === current.progress?.observedRunId) return null;
+        const grew = progressGrew(current.progress?.fingerprint, view.progress);
+        const quiet = grew ? 0 : Number(current.progress?.quietRounds ?? 0) + Number(last.status === "succeeded");
+        return { ...current, progress: { observedRunId: last.id, fingerprint: JSON.stringify(view.progress), quietRounds: quiet },
+          ...(last.status === "succeeded" ? { revive: { attempts: 0, lastAt: null } } : {}) };
+      });
+      if (!stillActive(observed.payload)) return;
+      payload.progress = observed.payload.progress;
+    }
+    if (view.stage === "ask" && view.openAsk) {
+      const ask = view.openAsk;
+      const entry = notebook.entries.findLast((item) => item.kind === "ask" && item.at === ask.at
+        && "question" in item && item.question === ask.question && "text" in item && item.text === ask.text);
+      const key = `research-team-ask:${id}:${entry.id}`;
+      let tell = false;
+      await this.#update(project, id, (current) => {
+        const active = stillActive(current);
+        tell = active && !Object.hasOwn(current.notified ?? {}, key);
+        if (!active) return null;
+        return { ...current, status: "waiting", reason: "asked", statusAt: at, notified: { ...current.notified, [key]: true } };
+      });
+      if (tell) {
+        recordResearchTeamEvent("asked");
+        await this.#tell(project, payload, "课题需要你来定", ask.text, key, last);
+      }
+      return;
     }
     const since = Date.parse(payload.takenUpAt ?? payload.createdAt);
     const recent = rounds.filter((run) => startOf(run) >= since);
@@ -695,7 +822,8 @@ export class ResearchTeams {
       await this.#update(project, id, (current) => ({ ...current, revive: { attempts: attempts + 1, lastAt: at } }));
       interrupted = true;
     }
-    await this.#dispatch(project, document, { text: RESEARCH_TEAM_ROUND_TEXT, route: RESEARCH_TEAM_ROUTES.round, system: researchTeamRoundBlock({ id, view, interrupted }) });
+    await this.#dispatch(project, document, { text: RESEARCH_TEAM_ROUND_TEXT, route: RESEARCH_TEAM_ROUTES.round,
+      system: researchTeamRoundBlock({ id, view, interrupted, quietRounds: Number(payload.progress?.quietRounds ?? 0) }) });
     recordResearchTeamEvent(interrupted ? "revived" : "round");
   }
 
@@ -745,6 +873,18 @@ export class ResearchTeams {
   async #tell(project, payload, title, body, key, run) {
     await this.notify(project.userId, { noticeType: "notify", projectId: project.id, title, body, groupKey: `research-team:${payload.id}`, idempotencyKey: key,
       severity: "info", actions: [{ id: "open", label: "查看课题", style: "primary" }], ...(run ? { source: { type: "run", id: run.id } } : {}) }).catch(() => {});
+  }
+}
+
+/** A legacy payload has no fingerprint. Its first observation establishes a baseline.
+ * @param {unknown} fingerprint @param {ReturnType<typeof notebookView>["progress"]} progress */
+function progressGrew(fingerprint, progress) {
+  if (typeof fingerprint !== "string") return true;
+  try {
+    const previous = /** @type {Record<string, number> | null} */ (JSON.parse(fingerprint));
+    return !previous || Object.entries(progress).some(([key, value]) => value > (previous[key] ?? -1));
+  } catch {
+    return true;
   }
 }
 
