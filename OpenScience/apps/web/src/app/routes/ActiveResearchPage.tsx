@@ -293,11 +293,13 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
     ],
   } : undefined;
   const standing = team ? stateLine(team, { live, starting: startingTeam, now: round.now, observed }) : undefined;
+  // A phone has no room for a row of acts under the views: the 课题's acts join the header's 更多, and the ring says where it stands.
+  const headerPlan: PageActionPlan = narrow && team && teamActs ? { primary: actionPlan.primary, overflowLabel: "更多",
+    overflow: [...(mainAct ? [mainAct] : []), ...(actionPlan.secondary ?? []), "separator", ...(teamActs.overflow ?? [])] } : actionPlan;
 
-  // On a phone the views' row has no room for the sentence: it stands after the title.
-  return <PageShell title="主动科研" width="wide" actionPlan={reading ? undefined : actionPlan} scope={scope} meta={narrow ? standing : undefined}
+  return <PageShell title="主动科研" width="wide" actionPlan={reading ? undefined : headerPlan} scope={scope}
     toolbar={team ? { label: "课题视图与操作", oneRow: true, views: { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" },
-      summary: narrow ? undefined : standing, contextAction: mainAct, actionPlan: teamActs } : undefined}
+      ...(narrow ? {} : { summary: standing, contextAction: mainAct, actionPlan: teamActs }) } : undefined}
     dock={team ? <InstructionBar key={team.id} notes={shownDetail?.notes ?? []} about={about} onClearAbout={() => setAbout(null)}
       onSend={async (text, context) => {
         await noteResearchTeam(projectId, team.id, text, context);

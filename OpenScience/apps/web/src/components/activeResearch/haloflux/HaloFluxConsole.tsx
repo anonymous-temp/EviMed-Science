@@ -182,7 +182,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       </div>
       {/* With no 课题 there is nothing to watch: the corner holds no control. */}
       {!scene.preview && <div className="hf-ov hf-top">
-        {onToggleMotion && <button type="button" className="hf-btn" aria-pressed={motionWanted} onClick={onToggleMotion}><Waves size={16} aria-hidden="true" />动效</button>}
+        {onToggleMotion && <button type="button" className="hf-btn hf-motion" aria-pressed={motionWanted} onClick={onToggleMotion}><Waves size={16} aria-hidden="true" />动效</button>}
         <div className="hf-music" data-on={music.on}>
           <button type="button" className="hf-btn" aria-pressed={music.on} onClick={music.toggle}>
             <i className="eq" aria-hidden="true"><b /><b /><b /></i>{music.unavailable ? "音乐暂不可用" : music.on ? "BGM ON" : "BGM OFF"}

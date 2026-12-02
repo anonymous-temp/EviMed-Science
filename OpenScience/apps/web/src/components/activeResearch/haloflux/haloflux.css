@@ -149,6 +149,8 @@
   .hf-panels { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 8px 12px; scrollbar-width: none; }
   .hf-p { flex: 0 0 min(78%, 360px); height: 132px; scroll-snap-align: start; }
   .hf-music input[type="range"] { display: none; }
+  /* A phone's stage is small: the callout and the motion and music switches are full screen's, the corner keeps 全屏观测. */
+  .hf[data-mode="inline"] .hf-chk, .hf[data-mode="inline"] .hf-music, .hf[data-mode="inline"] .hf-motion { display: none !important; }
   .hf-status .big { font-size: 10px; }
   .hf-status .sm { display: none; }
 }

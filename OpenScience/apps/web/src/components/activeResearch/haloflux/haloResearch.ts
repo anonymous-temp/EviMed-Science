@@ -124,13 +124,16 @@ export function createResearchHost() {
     },
     overlay(c: CanvasRenderingContext2D, g: Geometry) {
       const mid = g.R + (g.RO - g.R) * 0.42;
-      // The newest card sits near the top of what is shown, with room for the earlier ones below it.
-      anchor = -Math.asin(Math.min(0.92, Math.max(0.1, (g.H / 2 - 54) / mid)));
+      // The newest card sits near the top of what is shown, under the corner's controls, with room for the earlier ones below it.
+      anchor = -Math.asin(Math.min(0.92, Math.max(0.1, (g.H / 2 - Math.min(88, g.H * 0.2)) / mid)));
       if (!steps.length) return;
       const rNode = g.R - 34, rTrack = g.R - 12;
       const span = Math.asin(Math.min(0.95, Math.max(0.1, (g.H / 2 - 34) / rNode)));
       const angle = (i: number) => -span + (2 * span * i) / Math.max(1, steps.length - 1);
       const current = steps.findIndex(step => step.state === "current");
+      // How far apart the stations stand: a small stage has room for a station's name, a smaller one only for the current one's.
+      const apart = rNode * ((2 * span) / Math.max(1, steps.length - 1));
+      const roomy = apart >= 40, named = apart >= 22;
       c.save();
       c.globalCompositeOperation = "source-over";
       c.lineCap = "round";
@@ -166,9 +169,9 @@ export function createResearchHost() {
         else if (on) { c.fillStyle = TEAL; c.shadowColor = TEAL; c.shadowBlur = live ? 12 : 4; c.fill(); c.shadowBlur = 0; }
         else { c.fillStyle = "#08090b"; c.fill(); c.strokeStyle = LINE; c.lineWidth = 1.2; c.stroke(); }
         // A portrait phone draws the scene turned; its rail says the steps, the stations keep their marks.
-        if (g.rot) return;
+        if (g.rot || (!named && !on)) return;
         const title = `${pad(i + 1, 2)} ${step.label}`;
-        const note = step.working.length ? `${step.working.join("、")} 正在工作` : step.note;
+        const note = !roomy ? "" : step.working.length ? `${step.working.join("、")} 正在工作` : step.note;
         c.font = `700 13px ${SANS}`;
         const tw = c.measureText(title).width;
         c.font = `400 11px ${SANS}`;
