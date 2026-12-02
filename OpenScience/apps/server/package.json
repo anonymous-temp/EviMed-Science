@@ -36,7 +36,7 @@
     "playwright-core": "1.63.0",
     "tar-stream": "2.2.0",
     "unzipper": "0.10.14",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "wuying-agentbay-sdk": "0.22.0",
     "yaml": "2.8.3",
     "@evimed/patient-matching-core": "workspace:^0.1.0",
