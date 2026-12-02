@@ -59,9 +59,6 @@ const NOTES_KEPT = 50;
  * was in flight has either reached the ledger (a round exists) or died with the process.
  */
 const START_GRACE_MS = 2 * 60_000;
-/** @param {number} ms */
-const delay = (ms) => new Promise((resolve) => { const timer = setTimeout(resolve, ms); timer.unref?.(); });
-
 /** @param {any} run */
 const isLive = (run) => run?.status === "running" || run?.status === "queued";
 /** @param {any} run */
@@ -319,8 +316,14 @@ export class ResearchTeams {
   async #start(project, id, { sessionId, text, dispatchId, system }) {
     const document = await this.#require(project, id);
     const sent = this.#sending(id, () => this.dispatchRound(project, { sessionId, text, route: RESEARCH_TEAM_ROUTES.start, question: document.payload.title, attended: true, dispatchId, system }));
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
+    // A held timer, cleared below: the wait belongs to the start request and ends with it. An unref'd one let a process with
+    // nothing else pending (Node 22's test runner, 2026-12-02) exit in the middle of the wait.
+    const waited = new Promise((resolve) => { timer = setTimeout(() => resolve(null), this.startWaitMs); });
     /** @type {{ ok?: true, error?: unknown } | null} */
-    const outcome = await Promise.race([sent.then(() => ({ ok: /** @type {const} */ (true) }), (error) => ({ error })), delay(this.startWaitMs).then(() => null)]);
+    const outcome = await Promise.race([sent.then(() => ({ ok: /** @type {const} */ (true) }), (error) => ({ error })), waited]);
+    clearTimeout(timer);
     const started = () => this.#update(project, id, (current) => (current.status === "starting" && current.sessionId === sessionId ? { ...current, status: "active", statusAt: this.now().toISOString() } : null));
     if (outcome?.ok) { await started(); return {}; }
     if (outcome?.error) return { error: outcome.error };
