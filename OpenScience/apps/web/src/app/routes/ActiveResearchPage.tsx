@@ -259,10 +259,9 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
     { value: "process" as const, label: "过程" },
   ];
 
+  // The recipe of an empty project: what a 课题 does. Its button is the header's 发起课题 (rule 3); the question can also be typed into the bar.
   const consoleView = <ResearchConsole team={team} detail={shownDetail} round={round} footer={nothing ? <div className="hf-foot">
     <p>提出一个课题，课题组先写定方案，再取数、分析、独立重跑核对，最后成稿送审。每个数字都能追到算出它的数据和代码。</p>
-    {/* The question itself is typed into the bar under the page, whose button starts the 课题. */}
-    <div><Button variant="secondary" actionKind="set" disabled={busy} onClick={connectData}>接入数据</Button></div>
   </div> : undefined} />;
   const conversation = team ? <NativeResearchPane key={`${projectId}:${team.sessionId}`} projectId={projectId} sessionId={team.sessionId} /> : null;
   const body = !team ? null
@@ -303,7 +302,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   } : undefined;
   const summary = team ? [stateWord(team, observed), team.rounds ? `第 ${team.rounds} 轮` : "", team.spendCny > 0 ? formatLingdou(team.spendCny) : ""].filter(Boolean).join(" · ") : undefined;
 
-  return <PageShell title="主动科研" width="wide" actionPlan={nothing || reading ? undefined : actionPlan} meta={running} scope={scope}
+  return <PageShell title="主动科研" width="wide" actionPlan={reading ? undefined : actionPlan} meta={running} scope={scope}
     steps={reading ? undefined : { label: "课题进度", steps, activeSteps: team ? TAB_STEPS[tab] : [], trailing: resting ?? trailing, visible: true }}
     toolbar={team ? { label: "课题视图与操作", oneRow: true, views: { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" },
       summary, contextAction: mainAct, actionPlan: teamActs } : undefined}
@@ -311,7 +310,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       onSend={async (text, context) => {
         await noteResearchTeam(projectId, team.id, text, context);
         setAbout(null); setActionNotice("已交给课题组。"); await Promise.all([loadList(), loadDetail(team.id)]);
-      }} /> : nothing && available ? <InstructionBar key="first" notes={[]} about={null} onClearAbout={() => {}} placeholder="写下要研究的问题…" sendLabel="发起课题"
+      }} /> : nothing && available ? <InstructionBar key="first" notes={[]} about={null} onClearAbout={() => {}} placeholder="写下要研究的问题…" sendLabel="开始"
         onSend={async text => { setDraft(text); setStarting(true); }} /> : undefined}>
     <div className="space-y-6">
       {listError && <LoadError message="课题暂时无法载入。" onRetry={() => void loadList()} />}
@@ -392,7 +391,7 @@ function InstructionBar({ notes, about, onClearAbout, onSend, placeholder = "对
           className="block min-h-9 w-full resize-none bg-transparent py-1.5 text-ui text-text outline-none placeholder:text-text-3" />
       </div>
       {notes.length > 0 && <Button variant="text" size="sm" aria-expanded={history} onClick={() => setHistory(open => !open)}>你说过的 {notes.length} 条</Button>}
-      <Button loading={sending} disabled={!text.trim()} onClick={() => void send()}>{sendLabel}</Button>
+      <Button variant="secondary" loading={sending} disabled={!text.trim()} onClick={() => void send()}>{sendLabel}</Button>
     </div>
   </div>;
 }
