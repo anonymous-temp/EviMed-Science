@@ -1,8 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, useId, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Waves } from "lucide-react";
-import { IconButton } from "@/components/ui/IconButton";
-import { Toolbar } from "@/components/ui/Toolbar";
 import { ResultModalSurface, useResultModalFocus } from "@/components/workspace/WorkspaceResultActivity";
 import { isTopFocusLayer } from "@/lib/focusTrap";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -10,55 +7,27 @@ import { HaloFluxConsole } from "./haloflux/HaloFluxConsole";
 import type { HfScene } from "./haloflux/haloFluxScene";
 import { useHaloFluxMusic } from "./haloflux/useHaloFluxMusic";
 
-export type ObservationView = "flow" | "halo";
-export interface ObservationPosition {
-  view: ObservationView;
-  expanded: boolean;
-  member: string;
-  callId: string | null;
-}
-
-const VIEWS = [
-  { value: "halo" as const, label: "研究光环" },
-  { value: "flow" as const, label: "研究流程" },
-];
-
 /**
- * The observatory's two views of one round. 「研究流程」 is for reading it: the stage ring, the operations and their detail.
- * 「研究光环」 is for watching it: HALOFLUX's lab console with every counter and panel fed by the round, and 「全屏观测」 is that
- * console as upstream draws it, filling the screen. The toolbar's motion switch and the music carry into full screen.
+ * The research console in the page, and 「全屏观测」: the same console filling the screen. The motion switch and the music carry into
+ * full screen. There is one picture of a round (2026-12-02): the light ring drawing the real work; the operations one by one, with
+ * what went in and came out, are the 过程 tab's. The console's own controls (动效, 音乐, 全屏观测) stand in its corner: no row of
+ * controls is stacked over it.
  */
-export function ResearchPresentation({ view, setView, expanded, setExpanded, scene, children }: {
-  view: ObservationView; setView: (view: ObservationView) => void;
-  expanded: boolean; setExpanded: (expanded: boolean) => void;
-  scene: HfScene; children: ReactNode;
-}) {
+export function ResearchPresentation({ scene, footer }: { scene: HfScene; footer?: ReactNode }) {
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [motionWanted, setMotion] = useState(true);
+  const [expanded, setExpanded] = useState(false);
   const motion = motionWanted && !reduced;
   const music = useHaloFluxMusic();
-  const panelId = useId();
   const expand = useRef<HTMLButtonElement>(null);
-  const { on: musicOn, toggle: toggleMusic } = music;
-  // The music belongs to the console: leaving it stops the music.
-  useEffect(() => { if (view !== "halo" && musicOn) toggleMusic(); }, [view, musicOn, toggleMusic]);
-
-  const motionButton = view === "halo" && !reduced && <IconButton size="sm" icon={Waves} label="光环动效"
-    active={motionWanted} aria-pressed={motionWanted} onClick={() => setMotion(enabled => !enabled)} />;
   const close = () => setExpanded(false);
+  const toggleMotion = reduced ? undefined : () => setMotion(enabled => !enabled);
   return <>
-    <div className="obs-scene-toolbar" data-theme="dark">
-      <Toolbar label="观测图形" views={{ label: "观测视图", items: VIEWS, value: view, panelId,
-        onChange: value => setView(value === "halo" ? "halo" : "flow") }}
-        actions={view === "halo" && <div className="obs-scene-actions">{motionButton}
-          <button type="button" ref={expand} className="obs-expand" onClick={() => setExpanded(true)}><Maximize2 size={16} aria-hidden="true" />全屏观测</button>
-        </div>} />
-    </div>
-    <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-tab-${view}`} data-theme="dark">
-      {view === "flow" ? children : !expanded && <HaloFluxConsole scene={scene} mode="inline" motion={motion} music={music} />}
-    </div>
-    {expanded && view === "halo" && <FullScreen onClose={close} restoreFocus={() => expand.current?.focus({ preventScroll: true })}>
-      {(titleId, exitRef) => <HaloFluxConsole scene={scene} mode="full" motion={motion} music={music} onExit={close} exitRef={exitRef} titleId={titleId} />}
+    {!expanded && <HaloFluxConsole scene={scene} mode="inline" motion={motion} music={music} footer={footer}
+      motionWanted={motionWanted} onToggleMotion={toggleMotion} onExpand={() => setExpanded(true)} expandRef={expand} />}
+    {expanded && <FullScreen onClose={close} restoreFocus={() => expand.current?.focus({ preventScroll: true })}>
+      {(titleId, exitRef) => <HaloFluxConsole scene={scene} mode="full" motion={motion} music={music} onExit={close} exitRef={exitRef} titleId={titleId}
+        motionWanted={motionWanted} onToggleMotion={toggleMotion} />}
     </FullScreen>}
   </>;
 }
@@ -84,7 +53,7 @@ function FullScreen({ children, onClose, restoreFocus }: {
     return () => observer.disconnect();
   }, [modal.suspended]);
   return createPortal(<ResultModalSurface scoped={modal.scoped} suspended={modal.suspended}>
-    <div ref={panel} tabIndex={-1} onFocus={modal.onFocus} role="dialog" aria-modal="true" aria-labelledby={id} className="obs-focus" data-theme="dark">
+    <div ref={panel} tabIndex={-1} onFocus={modal.onFocus} role="dialog" aria-modal="true" aria-labelledby={id} className="hf-focus" data-theme="dark">
       {children(id, exit)}
     </div>
   </ResultModalSurface>, document.body);

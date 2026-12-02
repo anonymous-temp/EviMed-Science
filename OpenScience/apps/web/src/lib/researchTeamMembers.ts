@@ -26,6 +26,8 @@ const NOTEBOOK_COMMAND: Record<string, TeamMemberId> = {
   plan: "methods", data: "data", run: "stats", engine: "stats", finding: "stats", rerun: "verify", deliver: "writer", review: "reviewer",
   decision: "secretary", note: "secretary", close: "secretary", status: "secretary", init: "secretary",
 };
+/** A program that runs code (its name, a closed list), anywhere in a shell command line. */
+const INTERPRETER = /(?:^|[\s;&|(/])(?:python3?(?:\.\d+)?|Rscript|R|julia)(?=\s|$)/;
 /** The helper by its file name or by the `$NB` the method names it with. */
 const NOTEBOOK_CALL = /(?:notebook\.py|\$\{?NB\}?)["']?\s+(?:--workspace\s+\S+\s+)?([a-z]+)\b/;
 
@@ -45,7 +47,7 @@ function memberOfPath(path: string): TeamMemberId | null {
   if (!inside) return null;
   if (/^(?:plan[^/]*\.json)$/.test(inside)) return "methods";
   if (inside.startsWith("data/")) return "data";
-  if (inside.startsWith("analysis/") || inside.startsWith("runs/") || /^finding[^/]*\.json$/.test(inside)) return "stats";
+  if (inside.startsWith("analysis/") || inside.startsWith("runs/") || inside.startsWith("findings/") || /^finding[^/]*\.json$/.test(inside)) return "stats";
   if (inside.startsWith("reruns/")) return "verify";
   if (/^review[^/]*$/.test(inside)) return "reviewer";
   if (/^report|\.template\.md$/.test(inside)) return "writer";
@@ -72,7 +74,10 @@ export function memberOfCall(call: { tool: string; input?: unknown; agentLabel?:
     const command = commandOf(input);
     const sub = NOTEBOOK_CALL.exec(command)?.[1];
     if (sub && NOTEBOOK_COMMAND[sub]) return NOTEBOOK_COMMAND[sub];
-    return memberOfPath(command.split(/\s+/).find(part => part.includes("research/rt-")) ?? "") ?? "stats";
+    const byPath = memberOfPath(command.split(/\s+/).find(part => part.includes("research/rt-")) ?? "");
+    if (byPath) return byPath;
+    // Code run by an interpreter is the statistician's; looking at files, moving them, installing is whoever runs the round.
+    return INTERPRETER.test(command) ? "stats" : "secretary";
   }
   if (WRITE_TOOLS.has(tool)) return memberOfPath(pathOf(input)) ?? "secretary";
   return "secretary";

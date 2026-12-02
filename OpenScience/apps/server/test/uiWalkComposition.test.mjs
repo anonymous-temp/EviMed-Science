@@ -266,3 +266,10 @@ test("a named selection toolbar has one local primary; row markers and duplicate
     assert.ok(rules("inbox", "desktop", good({ primaries: [{ ...primary, localGroup }] })).includes("primary-action"));
   }
 });
+
+test("the band holds two rows at most: a context bar, a strip and the tabs stacked over a rail is the defect (rule 14)", () => {
+  assert.ok(!rules("geo-plan", "desktop", good({ chrome: { ...good().chrome, rows: 2 } })).includes("band-rows"));
+  const stacked = good({ chrome: { ...good().chrome, rows: 4 } });
+  assert.ok(rules("geo-plan", "desktop", stacked).includes("band-rows"));
+  assert.match(texts("geo-plan", "desktop", stacked).find((text) => text.includes("[band-rows]")), /stacks 4 rows/);
+});

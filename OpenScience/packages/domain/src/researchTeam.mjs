@@ -145,7 +145,7 @@ const STAGE_INDEX = new Map(RESEARCH_STAGES.map((stage, index) => [stage.id, ind
 
 /** The 课题's own states, as the control plane keeps them. */
 export const RESEARCH_TEAM_STATES = Object.freeze({
-  active: '进行中', paused: '已暂停', stopped: '已停止', finished: '已完成', interrupted: '已中断', waiting: '等你决定',
+  starting: '正在启动', active: '进行中', paused: '已暂停', stopped: '已停止', finished: '已完成', interrupted: '已中断', waiting: '等你决定',
 })
 
 const LIMITS = Object.freeze({ entries: 2000, text: 4000, numbers: 40, list: 40 })
@@ -248,11 +248,11 @@ export function parseNotebook(source) {
   return { entries, skipped }
 }
 
-/** @param {any} number */
-function numberLabel(number) {
-  if (number.matches === true) return { state: 'bound', label: '对得上运行结果' }
-  if (number.matches === false) return { state: 'mismatch', label: '与运行结果不一致' }
-  return { state: 'unbound', label: '没有对应的运行结果' }
+/** What a finding's number came to against its run. `label` stays the number's own name (「风险比」); this is `stateLabel`. @param {any} number */
+function numberState(number) {
+  if (number.matches === true) return { state: 'bound', stateLabel: '对得上运行结果' }
+  if (number.matches === false) return { state: 'mismatch', stateLabel: '与运行结果不一致' }
+  return { state: 'unbound', stateLabel: '没有对应的运行结果' }
 }
 
 /**
@@ -288,11 +288,26 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
   const rerunOf = new Map()
   for (const check of checks) if (check.check === 'rerun' && check.run) rerunOf.set(check.run, check)
 
+  // A run that failed (a non-zero exit) and was tried again — a later run for the same purpose or with the same script — is an
+  // attempt of that later run, not an analysis of its own: the page folds it under the run that stands.
+  /** @type {Map<string, string>} */
+  const retriedBy = new Map()
+  runs.forEach((run, index) => {
+    if (run.exitCode === null || run.exitCode === 0) return
+    const later = runs.slice(index + 1).find((next) => (run.purpose && next.purpose === run.purpose) || (run.script && next.script === run.script))
+    if (later?.runId && later.runId !== run.runId) retriedBy.set(run.runId, later.runId)
+  })
+  /** @param {string} id */
+  const standing = (id) => { let at = id; for (let hop = 0; hop < runs.length && retriedBy.has(at); hop += 1) at = /** @type {string} */ (retriedBy.get(at)); return at }
+
   const runViews = runs.map((run) => {
     const rerun = rerunOf.get(run.runId) ?? null
     // Before the first plan, or with no plan at all: what an analysis is when nothing said in advance what it was for.
     const exploratory = run.exploratory === true || !firstPlanAt || Date.parse(run.at) < Date.parse(firstPlanAt)
-    return { ...run, exploratory, rerun: rerun ? { outcome: rerun.outcome, label: RERUN_OUTCOMES[/** @type {keyof typeof RERUN_OUTCOMES} */ (rerun.outcome)], at: rerun.at, differences: rerun.differences, inputsChanged: rerun.inputsChanged } : null }
+    const retried = retriedBy.has(run.runId) ? standing(run.runId) : null
+    const attempts = runs.filter((other) => other.runId !== run.runId && retriedBy.has(other.runId) && standing(other.runId) === run.runId)
+      .map((other) => ({ runId: other.runId, at: other.at, exitCode: other.exitCode, durationMs: other.durationMs }))
+    return { ...run, exploratory, retriedBy: retried, attempts, rerun: rerun ? { outcome: rerun.outcome, label: RERUN_OUTCOMES[/** @type {keyof typeof RERUN_OUTCOMES} */ (rerun.outcome)], at: rerun.at, differences: rerun.differences, inputsChanged: rerun.inputsChanged } : null }
   })
   const runView = new Map(runViews.map((run) => [run.runId, run]))
 
@@ -307,7 +322,7 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
     if (entry.supersedes) superseded.add(entry.supersedes)
   }
   const findings = [...latestFinding.entries()].filter(([key]) => !superseded.has(key)).map(([key, finding]) => {
-    const numbers = finding.numbers.map((/** @type {any} */ number) => ({ ...number, ...numberLabel(number),
+    const numbers = finding.numbers.map((/** @type {any} */ number) => ({ ...number, ...numberState(number),
       ...(number.published !== null ? { publishedLabel: number.agrees === true ? '与发表值一致' : number.agrees === false ? '与发表值不同' : '未与发表值比较' } : {}) }))
     const used = [...new Set([...finding.runs, ...numbers.map((/** @type {any} */ number) => number.run).filter(Boolean)])]
     const usedRuns = used.map((id) => runView.get(id)).filter(Boolean)
@@ -377,7 +392,9 @@ export function notebookView(entries, { reopenedAt = null } = {}) {
     decisions: list.filter((entry) => entry.kind === 'decision' || entry.kind === 'note'),
     close: close ? { at: close.at, summary: close.summary } : null,
     stage, stageLabel: RESEARCH_STAGES[STAGE_INDEX.get(stage) ?? 0].label, complete, members,
-    counts: { entries: list.length, findings: findings.length, verified: findings.filter((finding) => finding.verified).length, runs: runs.length, data: data.length, deliverables: deliverables.length, reviews: reviews.length },
+    counts: { entries: list.length, findings: findings.length, verified: findings.filter((finding) => finding.verified).length, runs: runs.length, data: data.length, deliverables: deliverables.length, reviews: reviews.length,
+      analyses: runViews.filter((run) => !run.retriedBy).length, reproduced: runViews.filter((run) => !run.retriedBy && (run.rerun?.outcome === 'identical' || run.rerun?.outcome === 'within_tolerance')).length,
+      rerun: runViews.filter((run) => !run.retriedBy && run.rerun).length },
   }
 }
 
@@ -428,4 +445,134 @@ export function deliverableNumbers({ reportText, outputFiles }) {
     label: metrics.stated === 0 ? '没有需要核对的结果数字' : untraced === 0 ? `${metrics.stated} 个结果数字都对得上运行结果` : `${untraced} 个结果数字对不上运行结果`,
     tone: metrics.stated > 0 && untraced === 0 ? 'ok' : untraced > 0 ? 'warn' : 'info',
   }
+}
+
+/**
+ * The research as the person follows it: seven steps in the order the work's data dependency gives them. A step is done, the one
+ * the notebook stands at, or still to come; its count and its one line are what the notebook holds for it. The steps are the page's
+ * rail and the light ring's stations, so both say the same thing; the notebook's stage decides which one is current.
+ */
+export const RESEARCH_STEPS = Object.freeze([
+  Object.freeze({ id: 'plan', label: '方案', code: 'PLAN' }),
+  Object.freeze({ id: 'data', label: '数据', code: 'DATA' }),
+  Object.freeze({ id: 'analysis', label: '分析', code: 'ANALYZE' }),
+  Object.freeze({ id: 'verify', label: '复核', code: 'VERIFY' }),
+  Object.freeze({ id: 'write', label: '撰写', code: 'WRITE' }),
+  Object.freeze({ id: 'review', label: '审稿', code: 'REVIEW' }),
+  Object.freeze({ id: 'close', label: '结题', code: 'CLOSE' }),
+])
+/** The notebook's stage → the step it is at. An update of a closed research gathers evidence again first. */
+const STAGE_STEP = Object.freeze({ plan: 'plan', data: 'data', analysis: 'analysis', verify: 'verify', write: 'write', review: 'review', update: 'data', done: 'close' })
+/** Whose work belongs to which step: a closed field of the member, never a reading of what they wrote. The secretary and the person are wherever the research is. */
+const MEMBER_STEP = Object.freeze({ methods: 'plan', intel: 'data', data: 'data', stats: 'analysis', verify: 'verify', writer: 'write', reviewer: 'review' })
+
+/**
+ * The step a member's work stands in, with the research at `stage`.
+ * @param {string} member @param {string} stage a `RESEARCH_STAGES` id
+ */
+export function memberStep(member, stage) {
+  return /** @type {Record<string, string>} */ (MEMBER_STEP)[member] ?? /** @type {Record<string, string>} */ (STAGE_STEP)[stage] ?? 'plan'
+}
+
+/**
+ * The seven steps of one research, from its notebook.
+ * @param {ReturnType<typeof notebookView>} view
+ * @returns {{ id: string, label: string, code: string, state: 'done' | 'current' | 'waiting', count: number, summary: string }[]}
+ */
+export function researchSteps(view) {
+  const counts = view.counts
+  const plan = view.plan
+  const latest = view.deliverables.at(-1) ?? null
+  const current = view.complete ? -1 : RESEARCH_STEPS.findIndex((step) => step.id === (/** @type {Record<string, string>} */ (STAGE_STEP)[view.stage] ?? 'plan'))
+  const facts = {
+    plan: { count: plan ? 1 + plan.amendments.length : 0, summary: plan ? (plan.amendments.length ? `已写定 · 修订 ${plan.amendments.length} 次` : '已写定') : '' },
+    data: { count: counts.data, summary: counts.data ? `${counts.data} 份数据` : '' },
+    analysis: { count: counts.analyses, summary: counts.analyses ? `${counts.analyses} 项分析 · ${counts.findings} 条发现` : '' },
+    verify: { count: counts.rerun, summary: counts.rerun ? `${counts.reproduced}/${counts.rerun} 项重跑一致` : '' },
+    write: { count: counts.deliverables, summary: latest ? `${latest.title || latest.path || '成果'}${latest.versions > 1 ? ` · 第 ${latest.versions} 版` : ''}` : '' },
+    review: { count: counts.reviews, summary: counts.reviews ? `${counts.reviews} 次审稿` : '' },
+    close: { count: view.complete ? 1 : 0, summary: view.complete ? '已结题' : '' },
+  }
+  return RESEARCH_STEPS.map((step, index) => ({
+    ...step, ...facts[/** @type {keyof typeof facts} */ (step.id)],
+    state: view.complete || (current >= 0 && index < current) ? 'done' : index === current ? 'current' : 'waiting',
+  }))
+}
+
+/**
+ * What became of each thing the person said to the team: the notebook's next decision of the person's that came after it (in
+ * order, one each), and what the notebook gained since — closed counts of entries, never a reading of the words.
+ * @param {readonly { id: string, at: string, text: string }[]} notes oldest first
+ * @param {readonly any[]} entries the notebook, normalized, oldest first
+ */
+export function notesProgress(notes, entries) {
+  const list = Array.isArray(entries) ? entries : []
+  const decisions = list.filter((entry) => entry.kind === 'decision' && entry.by === 'pi')
+  const claimed = new Set()
+  return [...(Array.isArray(notes) ? notes : [])].sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).map((note) => {
+    const from = Date.parse(note.at)
+    const recorded = decisions.find((entry) => !claimed.has(entry.id) && Date.parse(entry.at) >= from) ?? null
+    if (recorded) claimed.add(recorded.id)
+    const since = list.filter((entry) => Date.parse(entry.at) >= from)
+    const after = {
+      amendments: since.filter((entry) => entry.kind === 'plan' && entry.amends).length,
+      runs: since.filter((entry) => entry.kind === 'run').length,
+      findings: since.filter((entry) => entry.kind === 'finding').length,
+      deliverables: since.filter((entry) => entry.kind === 'deliverable').length,
+    }
+    return { ...note, recorded: recorded ? { at: recorded.at, text: recorded.text } : null, after }
+  })
+}
+
+/** Files of a research that are the platform's own bookkeeping and never a reader's: by name, a closed list. */
+const RECORD_FILE = /(?:^|\/)(?:notebook\.jsonl|receipt\.json|[^/]*\.template\.md)$/
+
+/**
+ * A research's files in three kinds, by what its notebook says of them: what it produced (成果: each deliverable at its latest
+ * version, and what a round handed over), what that rests on (依据: the data, each analysis's code and results, the reviews), and
+ * the rest (记录: the notebook, receipts, templates, findings as files, re-run copies). `files` are what the rounds wrote, with
+ * the round that wrote each.
+ * @param {{ id: string, view: ReturnType<typeof notebookView>, files: readonly { path: string, runId: string | null, presented?: boolean }[] }} input
+ */
+export function classifyResearchFiles({ id, view, files }) {
+  const dir = `${researchTeamDir(id)}/`
+  /** @type {Map<string, { path: string, runId: string | null, presented: boolean }>} */
+  const known = new Map()
+  for (const file of Array.isArray(files) ? files : []) {
+    if (!file?.path || known.has(file.path)) continue
+    known.set(file.path, { path: file.path, runId: file.runId ?? null, presented: file.presented === true })
+  }
+  /** A notebook path is relative to the workspace (`research/rt-…/report.md`). @param {string | null | undefined} path */
+  const add = (path) => { if (path && !known.has(path)) known.set(path, { path, runId: null, presented: false }) }
+  const deliverables = view.deliverables
+  const standing = view.runs.filter((run) => !run.retriedBy)
+  for (const item of deliverables) add(item.path)
+  for (const item of view.data) add(item.path)
+  for (const run of standing) { add(run.script); add(run.results?.path) }
+  for (const review of view.reviews) add(review.path)
+
+  /** @type {Map<string, { role: string, title?: string, versions?: number, at?: string, runId?: string }>} */
+  const role = new Map()
+  for (const item of deliverables) if (item.path) role.set(item.path, { role: 'deliverable', title: item.title, versions: item.versions, at: item.at })
+  for (const item of view.data) if (item.path && !role.has(item.path)) role.set(item.path, { role: 'data', at: item.at })
+  for (const run of standing) {
+    if (run.script && !role.has(run.script)) role.set(run.script, { role: 'code', runId: run.runId, at: run.at })
+    if (run.results?.path && !role.has(run.results.path)) role.set(run.results.path, { role: 'result', runId: run.runId, at: run.at })
+  }
+  for (const review of view.reviews) if (review.path && !role.has(review.path)) role.set(review.path, { role: 'review', at: review.at })
+
+  const name = (/** @type {string} */ path) => path.split('/').pop() || path
+  const results = [], basis = [], records = []
+  for (const file of known.values()) {
+    const said = role.get(file.path)
+    const row = { path: file.path, name: name(file.path), runId: file.runId, ...(said ? { role: said.role, ...(said.title ? { title: said.title } : {}), ...(said.versions ? { versions: said.versions } : {}), ...(said.runId ? { analysis: said.runId } : {}) } : { role: 'record' }) }
+    if (said?.role === 'deliverable') results.push(row)
+    else if (said) basis.push(row)
+    else if (file.presented && !RECORD_FILE.test(file.path) && !/\.json$/.test(file.path)) results.push({ ...row, role: 'presented' })
+    else records.push(row)
+  }
+  const order = { data: 0, code: 1, result: 2, review: 3 }
+  basis.sort((a, b) => (/** @type {Record<string, number>} */ (order)[a.role] ?? 9) - (/** @type {Record<string, number>} */ (order)[b.role] ?? 9) || a.path.localeCompare(b.path))
+  records.sort((a, b) => Number(!a.path.startsWith(dir)) - Number(!b.path.startsWith(dir)) || a.path.localeCompare(b.path))
+  return { results, basis, records }
 }
