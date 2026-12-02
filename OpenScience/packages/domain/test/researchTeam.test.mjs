@@ -169,7 +169,7 @@ test('a failed run tried again is an attempt of the run that stands, not an anal
   const shown = view([question, plan, data, { ...failed, purpose: 'pool' }, again, later])
   const [first, second, third] = shown.runs
   assert.deepEqual([first.retriedBy, second.retriedBy, third.retriedBy], ['R2', 'R2', null])
-  assert.deepEqual(third.attempts.map((attempt) => attempt.runId), ['R0', 'R1b'])
+  assert.deepEqual(third.attempts.map((/** @type {{ runId: string }} */ attempt) => attempt.runId), ['R0', 'R1b'])
   assert.equal(shown.counts.analyses, 1)
   assert.equal(shown.counts.runs, 3)
 })
