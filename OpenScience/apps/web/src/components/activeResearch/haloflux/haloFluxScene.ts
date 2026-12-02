@@ -96,7 +96,7 @@ function hostSteps(steps: readonly ResearchTeamStep[], working: Map<number, Set<
   return source.map((step, index) => ({ label: step.label, code: step.code, state: step.state, note: step.summary, working: [...(working.get(index) ?? [])] }));
 }
 
-/** The console with no 课题: seven quiet stations, an empty ring, nothing moving. */
+/** The console with no 课题: eight quiet stations, an empty ring, nothing moving. */
 export function previewScene(): HfScene {
   const dash = (key: string, label: string): HfKpi => ({ key, label, value: "—", sub: "", ratio: null });
   return {

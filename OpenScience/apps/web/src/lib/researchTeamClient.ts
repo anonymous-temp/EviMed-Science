@@ -1,3 +1,4 @@
+import { webApiBase } from "./apiClient";
 import { productRequest } from "./productClient";
 
 /**
@@ -5,14 +6,31 @@ import { productRequest } from "./productClient";
  * server by `@evimed/domain`'s `notebookView`, so every ✓ and ⚠ the page shows is that one reading.
  */
 export type ResearchTeamStatus = "starting" | "active" | "paused" | "stopped" | "finished" | "interrupted" | "waiting";
+export type ResearchOutcome = "answered" | "partial" | "unanswered";
 export type LabelTone = "ok" | "warn" | "info";
+
+export interface ResearchOpenAsk { question: string; text: string; at: string }
+export interface ResearchQuestion {
+  id: string; text: string; state: "answered" | "asked" | "blocked" | "trying" | "open"; stateLabel: string; primary: boolean;
+}
+export interface NotebookResearchQuestion extends ResearchQuestion {
+  route: string; routeLabel: string; answeredBy: string[];
+  blocked: { route: string; routeLabel: string; reason: string; at: string }[];
+  ask: { text: string; at: string; open: boolean } | null;
+}
+export interface NotebookEvidence {
+  id: string; summary: string; known: string[]; gap: string;
+  sources: { id: string; title: string; idKind: "doi" | "pmid" | "nct" | "chictr" | "url" | "other" }[];
+  searches: { tool: string; query: string; hits: number }[];
+}
+export interface NotebookFigure { figureId: string; run: string; path: string | null; caption: string }
 
 export interface ResearchTeamCounts {
   entries: number; findings: number; verified: number; runs: number; data: number; deliverables: number; reviews: number;
   /** Runs that stand (a failed run tried again is an attempt of the later one), those re-run, and those whose re-run came out the same. */
   analyses: number; rerun: number; reproduced: number;
 }
-/** One of the seven steps (`RESEARCH_STEPS`), as the notebook stands. */
+/** One of the eight steps (`RESEARCH_STEPS`), as the notebook stands. */
 export interface ResearchTeamStep { id: string; label: string; code: string; state: "done" | "current" | "waiting"; count: number; summary: string }
 export interface ResearchTeamSummary {
   id: string;
@@ -32,6 +50,10 @@ export interface ResearchTeamSummary {
   stageLabel: string;
   counts: ResearchTeamCounts;
   complete: boolean;
+  outcome: ResearchOutcome | null;
+  outcomeLabel: string | null;
+  questions: ResearchQuestion[];
+  openAsk: ResearchOpenAsk | null;
   steps: ResearchTeamStep[];
   rounds: number;
   spendCny: number;
@@ -77,6 +99,12 @@ export interface NotebookReview { id: string; at: string; path: string | null; o
 export interface NotebookMember { id: string; label: string; holds: string; entries: number; lastAt: string | null; last: string | null }
 export interface NotebookViewModel {
   question: { text: string; type: string; at: string } | null;
+  questions: NotebookResearchQuestion[];
+  evidence: NotebookEvidence[];
+  figures: NotebookFigure[];
+  outcome: ResearchOutcome | null;
+  outcomeLabel: string | null;
+  openAsk: ResearchOpenAsk | null;
   plan: NotebookPlan | null;
   data: NotebookData[];
   runs: NotebookRun[];
@@ -95,7 +123,7 @@ export interface NotebookViewModel {
 /** A file of the research: what it produced, what that rests on, or a record. `runId` is the round that wrote it, for the run file reader. */
 export interface ResearchFile {
   path: string; name: string; runId: string | null;
-  role: "deliverable" | "presented" | "data" | "code" | "result" | "review" | "record";
+  role: "deliverable" | "presented" | "figure" | "data" | "code" | "result" | "review" | "record";
   title?: string; versions?: number; analysis?: string;
 }
 export interface NoteContext { kind: "finding" | "plan" | "deliverable" | "run" | "review"; id: string; label: string }
@@ -148,6 +176,16 @@ export function watchResearchTeam(projectId: string, id: string, enabled: boolea
 /** A text file under the 课题's own directory: a script, a results file, the review. */
 export function readResearchTeamFile(projectId: string, id: string, path: string) {
   return productRequest<{ path: string; text: string }>(`/research-teams/${encodeURIComponent(id)}/file?${query(projectId)}&path=${encodeURIComponent(path)}`);
+}
+function researchDownloadUrl(projectId: string, id: string) {
+  const root = webApiBase.endsWith("/api") ? webApiBase : `${webApiBase}/api`;
+  return `${root}/projects/${encodeURIComponent(projectId)}/research-teams/${encodeURIComponent(id)}`;
+}
+export function researchFileRawUrl(projectId: string, id: string, path: string) {
+  return `${researchDownloadUrl(projectId, id)}/files/raw?path=${encodeURIComponent(path)}`;
+}
+export function researchArchiveUrl(projectId: string, id: string) {
+  return `${researchDownloadUrl(projectId, id)}/archive`;
 }
 export function newResearchTeamRequestId(): string {
   return `rt${crypto.randomUUID().replace(/-/g, "")}`;

@@ -1212,24 +1212,25 @@ ring, a 课题 that could not be managed or steered, five rows over the content 
 
 - **Two rows over the content (rule 14).** The header: 主动科研, which 课题 (the page's `scope`: every 课题 under its state — 进行中 /
   暂停、停止或中断 / 已完成), 发起课题 and 接入数据. The band is one row: the views 概览 · 成果 · 发现 · 方案 · 数据与分析 · 过程 at the left;
-  at the right one sentence of where the 课题 stands (「正在推进 · 审稿 6/7 · 29 分」, 「已暂停 · 分析 3/7 · 共 2 轮」, or why it rests),
+  at the right one sentence of where the 课题 stands (「正在推进 · 审稿 7/8 · 29 分」, 「等你来定」 with the team's question, or
+  「已完成」 with 已回答 / 部分回答 / 未回答),
   its one act (停止 while a round goes, 继续 when it rests) and 更多: 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 · 删除 (restorable).
-  The seven steps (方案 → 数据 → 分析 → 复核 → 撰写 → 审稿 → 结题, `@evimed/domain` `researchSteps`) are not a row: the light ring draws
-  them and the sentence names the current one on every view; on a phone the sentence stands after the title. The console's own controls
+  The light ring draws the eight steps (证据 → 方案 → 数据 → 分析 → 复核 → 撰写 → 审稿 → 结题, `@evimed/domain` `researchSteps`).
+  The sentence names the current step on every view. On a phone it stands after the title. The console's own controls
   (动效, BGM, 全屏观测) are in its corner. The dock is the instruction bar: words to the team at any time, about a finding, the plan or a
   deliverable when sent from there (「这条不对」, 「修改方案」, 「修改这份成果」), with what was said and what became of it — into the
-  round at work or a new one, what the team recorded of it, what the notebook gained since. A project with no 课题 has the header's two
-  actions, the console with no signal and its one recipe sentence, and nothing else.
+  round at work or a new one, what the team recorded of it, what the notebook gained since. An open ask changes the prompt to 回复课题组.
+  A project with no 课题 has the header's two actions, the console with no signal, and one sentence about how to start.
 - **The light ring is the real round.** HALOFLUX's stage (MIT, `scripts/dev/vendor-haloflux.mjs`, every edit asserted) runs in host mode:
   no beat of its own — each beat is an operation that started or settled —, no camera, no comet between beats. Its ring holds one card per
   operation (`haloflux/haloResearch.ts`: the step, its number, what it did in words, who, how long, ✓ / ✕ / under way), the newest at the
   anchor near the top and the earlier ones below, and turns one notch per operation; an empty slot is empty. Over it, inside the ring,
-  the seven step stations: done, the current one (it pulses with each operation), still to come, each with what the notebook holds for it
+  the eight step stations: done, the current one (it pulses with each operation), still to come, each with what the notebook holds for it
   and who is working there now, and a line from the current station to the newest card. The status line says what is under way, by whom
   and since when, or 「等待模型响应 · 已 N 秒」 after twenty seconds of silence — never 「实时」 over a silence. With nothing running the
   stage is one still frame, dimmed; with no 课题 the stations are quiet, the ring empty, and the recipe stands where the panels would.
 - **Six instrument panels, each a fact** (three a row, two under 1000 px, a swipe row on a phone): 研究动态 (operations in words),
-  成员调度 (each member's last six operations by step colour), 课题进度 (the seven steps over the round, the notebook's count at the end),
+  成员调度 (each member's last six operations by step colour), 课题进度 (the eight steps over the round, the notebook's count at the end),
   运行信号 (operations, time, failures), 核对 (the plan, findings checked, re-runs that agree, the report's numbers that trace, reviews),
   模型 (推理 / 操作 / 等待 with how long, calls, tokens, spend). Upstream's other panels drew no fact of the round and are not drawn.
   「全屏观测」 is the same console with the six counters in its header.
@@ -1238,10 +1239,13 @@ ring, a 课题 that could not be managed or steered, five rows over the content 
   (运行脚本 verify_rr.py, 查看文件, 整理文件, 运行代码) — never the command line, never the model's reasoning text. Who did it: the tool,
   the helper's subcommand, the research's directories; code an interpreter runs is 统计's, looking at or moving files is whoever runs the
   round. The raw input and output are one press away in 过程.
-- **The views read the notebook.** 概览: the console, then the latest deliverable and the latest findings. 成果: each deliverable at its
-  latest version with how many of its result numbers trace to the runs, what a round handed over on one line, 依据 as one table (a row
+- **The views read the notebook.** 概览 starts with any open ask in plain text, then the question table (问题 · 路线 · 状态 · 依据, with
+  finding IDs that open 发现), the console, and the latest deliverable and findings. 成果 offers 下载 and 原文件 per deliverable, figures
+  with captions, and 全部文件（压缩包） at the end. Each deliverable shows its latest version and how many of its result numbers trace to
+  the runs. Files a round handed over sit on one line. 依据 is one table (a row
   for the data, a row per analysis that stands — its purpose, code, results —, a row for the reviews), the reviews, and the records
-  (notebook, receipts, templates, findings as files) folded as a run of names. 发现: each finding's numbers by their own names, as
+  (notebook, receipts, templates, findings as files) folded as a run of names. 发现 opens with the evidence table (已知 · 空白 · 来源数 · 检索数),
+  each row opening the summary and sources, followed by each finding's numbers by their own names, as
   written, as the run holds them and as published. 方案: the plan as registered and its amendments. 数据与分析: the data as a table; each
   analysis that stands, with the failed attempts before it folded under it. 过程: the round's operations, the notebook's record, the
   rounds as a table, and the whole conversation.
