@@ -28,7 +28,7 @@ const MODE_WORD = { think: "推理", call: "操作", wait: "等待" } as const;
  * The panels: 研究动态 (the operations in words), 成员调度 (each member's last operations), 课题进度 (the seven steps over the round),
  * 运行信号 (operations, time, failures), 核对 (plan, findings, re-runs, the report's numbers, reviews), 模型 (what the model is doing,
  * its calls, tokens and spend).
- * States: preview (no 课题: quiet stations, an empty ring, still), live (the pace of the work), idle (nothing running: one still
+ * States: preview (no 课题: quiet stations, an empty ring, still, and the recipe where the panels stand), live (the pace of the work), idle (nothing running: one still
  * frame, dimmed), a rendering failure keeps every panel and offers a retry.
  * Motion: off under reduced motion or the toolbar's switch — the ring and panels are drawn once per change.
  * Responsive: three panels a row, two under 1000 px, a swipe row under 620 px; a portrait phone full screen draws the ring turned.
@@ -184,8 +184,10 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       </div>
       <div className="hf-ov hf-status" role="status"><div className="big">{scene.status.big}</div>{scene.status.small && <div className="sm">{scene.status.small}</div>}</div>
     </div>
+    {/* With no 课题 the instruments have nothing to read: the recipe stands under the ring instead of six empty panels. */}
+    {scene.preview && footer}
     {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- on a phone the gauges scroll sideways, and a region that scrolls must be reachable by the keyboard. */}
-    <div className="hf-panels" role="group" aria-label="研究仪表" tabIndex={0}>
+    {!scene.preview && <div className="hf-panels" role="group" aria-label="研究仪表" tabIndex={0}>
       <div className="hf-p"><h3>研究动态 / ACTIVITY</h3>
         {scene.feed.length > 0 && <ol className="hf-feed" aria-label="研究动态">{scene.feed.map(line => <li key={line.id} data-state={line.state}>
           <span className="hf-n">{line.n}</span><span className="hf-vb" style={{ color: STEP_COLOR[line.step] }}>{line.code}</span>
@@ -218,8 +220,8 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
           <dl className="hf-rows">{scene.model.rows.map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
         </>}
       </div>
-    </div>
-    {footer}
+    </div>}
+    {!scene.preview && footer}
   </div>;
 }
 

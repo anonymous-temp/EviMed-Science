@@ -39,9 +39,8 @@ describe("the research console", () => {
     const console = screen.getByRole("group", { name: "研究光环" });
     expect(console).toHaveAttribute("data-idle", "true");
     expect(within(console).getByRole("status")).toHaveTextContent("等待课题启动");
-    expect(within(console).getByText(/方案：未开始；数据：未开始/)).toBeInTheDocument();
     expect(screen.getByText("recipe")).toBeInTheDocument();
-    for (const heading of ["研究动态 / ACTIVITY", "成员调度 / TEAM", "课题进度 / PROGRESS", "运行信号 / SIGNALS", "核对 / CHECKS", "模型 / MODEL"]) expect(within(console).getByText(heading)).toBeInTheDocument();
+    expect(within(console).queryByRole("group", { name: "研究仪表" })).not.toBeInTheDocument();
   });
 
   it("a round going: says who is doing what and since when, and its feed is in words", () => {
@@ -52,6 +51,8 @@ describe("the research console", () => {
     const feed = within(console).getByRole("list", { name: "研究动态" });
     expect(feed).toHaveTextContent("运行脚本 verify_rr.py");
     expect(feed).not.toHaveTextContent("/workspace");
+    for (const heading of ["研究动态 / ACTIVITY", "成员调度 / TEAM", "课题进度 / PROGRESS", "运行信号 / SIGNALS", "核对 / CHECKS", "模型 / MODEL"]) expect(within(console).getByText(heading)).toBeInTheDocument();
+    expect(within(console).getByText(/方案：已完成；数据：已完成；分析：进行中/)).toBeInTheDocument();
   });
 
   it("a 课题 being started says so before any round exists", () => {

@@ -88,7 +88,7 @@
 .hf-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 12px 12px; border-top: 1px solid var(--hf-line); background: var(--hf-head); }
 .hf[data-mode="full"] .hf-panels { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 .hf-p { display: flex; min-width: 0; height: clamp(124px, 17vh, 172px); flex-direction: column; overflow: hidden; padding: 7px 10px 6px; border: 1px solid var(--hf-line); background: var(--hf-panel); }
-.hf-p h3 { margin: 0 0 5px; overflow: hidden; color: var(--hf-white); font-size: 10px; font-weight: 800; letter-spacing: 1.3px; white-space: nowrap; text-overflow: ellipsis; }
+.hf-p h3 { flex: none; margin: 0 0 5px; overflow: hidden; color: var(--hf-white); font-size: 10px; font-weight: 800; letter-spacing: 1.3px; white-space: nowrap; text-overflow: ellipsis; }
 .hf-p .cap { margin-top: auto; padding-top: 3px; overflow: hidden; color: var(--hf-dim); font-size: 9px; white-space: nowrap; text-overflow: ellipsis; }
 .hf-p canvas { display: block; width: 100%; min-height: 0; flex: 1; }
 .hf-quiet { margin: auto 0; color: var(--hf-dim); font-size: 10px; }
@@ -114,8 +114,8 @@
 .hf-ag .st { overflow: hidden; color: var(--hf-dim); }
 .hf-ag .st[data-working="true"] { color: var(--hf-teal); }
 
-.hf-checks { display: grid; gap: 5px; margin: 0; font-size: 10px; }
-.hf-checks > div { position: relative; display: flex; justify-content: space-between; gap: 8px; padding-bottom: 3px; }
+.hf-checks { display: grid; gap: 4px; margin: 0; font-size: 10px; line-height: 16px; }
+.hf-checks > div { position: relative; display: flex; justify-content: space-between; gap: 8px; padding-bottom: 2px; }
 .hf-checks dt { color: var(--hf-dim); }
 .hf-checks dd { margin: 0; color: var(--hf-white); font-variant-numeric: tabular-nums; }
 .hf-checks [data-tone="warn"] dd { color: var(--hf-pink); }
@@ -123,7 +123,7 @@
 .hf-checks .seg { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--hf-line); }
 .hf-checks .seg i { display: block; height: 100%; background: var(--hf-text); }
 .hf-line { margin: 6px 0 4px; overflow: hidden; color: var(--hf-white); font-size: 10px; white-space: nowrap; text-overflow: ellipsis; }
-.hf-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin: auto 0 0; font-size: 10px; }
+.hf-rows { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin: auto 0 0; font-size: 10px; line-height: 16px; }
 .hf-rows > div { display: flex; justify-content: space-between; gap: 6px; }
 .hf-rows dt { color: var(--hf-dim); }
 .hf-rows dd { margin: 0; color: var(--hf-text); font-variant-numeric: tabular-nums; }
