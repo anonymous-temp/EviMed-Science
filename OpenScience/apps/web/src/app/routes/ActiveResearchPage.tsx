@@ -306,7 +306,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       { id: "rename", label: "改名", onSelect: () => setDialog("rename") },
       { id: "question", label: "修改研究问题", onSelect: () => setDialog("question") },
       { id: "restart", label: "重新开始", onSelect: () => setDialog("restart") },
-      ...(team.status === "finished" ? [{ id: "card", label: "生成证据卡草稿", disabled: busy, onSelect: () => void publishCard(team) }] : []),
+      ...(team.status === "finished" && list?.evidenceCards ? [{ id: "card", label: "生成证据卡草稿", disabled: busy, onSelect: () => void publishCard(team) }] : []),
       "separator",
       { id: "delete", label: "删除", destructive: true, onSelect: () => setDialog("delete") },
     ],

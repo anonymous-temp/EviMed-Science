@@ -193,7 +193,7 @@ describe("主动科研: the research team page", () => {
   });
 
   it("offers a finished 课题's findings as a draft evidence card and says what it left out", async () => {
-    teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [
+    teamMocks.listResearchTeams.mockResolvedValue({ available: true, evidenceCards: true, teams: [
       summary({ name: "SGLT2 核验", status: "finished", complete: true, outcome: "answered", outcomeLabel: "已回答", steps: steps(8), latestRun: null }),
     ] });
     teamMocks.publishResearchTeamCard.mockResolvedValue({ evidence: { id: "ev-1" }, zone: { id: "zone-1" }, created: true, outcome: "created",
@@ -204,6 +204,26 @@ describe("主动科研: the research team page", () => {
     await user.click(screen.getByRole("menuitem", { name: "生成证据卡草稿" }));
     expect(teamMocks.publishResearchTeamCard).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
     expect(useToastStore.getState().toasts.at(-1)?.message).toBe("证据卡草稿已生成，1 条发现未收入");
+    // A deployment without evidence zones offers nothing that could only fail.
+    cleanup();
+    teamMocks.listResearchTeams.mockResolvedValue({ available: true, evidenceCards: false, teams: [
+      summary({ name: "SGLT2 核验", status: "finished", complete: true, outcome: "answered", outcomeLabel: "已回答", steps: steps(8), latestRun: null }),
+    ] });
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "更多" }));
+    expect(screen.queryByRole("menuitem", { name: "生成证据卡草稿" })).not.toBeInTheDocument();
+  });
+
+  it("on a phone lists each question on its own line with what is known of it under it", async () => {
+    const media = vi.spyOn(window, "matchMedia").mockImplementation((query: string) => ({ matches: query.includes("max-width: 639px"), media: query, onchange: null,
+      addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false }) as unknown as MediaQueryList);
+    try {
+      teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary()] });
+      renderPage();
+      const list = await screen.findByRole("list", { name: "研究问题" });
+      expect(within(list).getAllByRole("listitem").length).toBeGreaterThan(0);
+      expect(screen.queryByRole("table", { name: "研究问题" })).not.toBeInTheDocument();
+    } finally { media.mockRestore(); }
   });
 
   it("shows an open ask above the overview and prepares the dock for a reply", async () => {

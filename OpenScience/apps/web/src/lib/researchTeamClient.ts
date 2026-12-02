@@ -141,7 +141,7 @@ export interface ResearchTeamDetail extends ResearchTeamSummary {
   notes: ResearchNote[];
   questionChanges: { at: string; from: string }[];
 }
-export interface ResearchTeamList { available: boolean; teams: ResearchTeamSummary[] }
+export interface ResearchTeamList { available: boolean; evidenceCards?: boolean; teams: ResearchTeamSummary[] }
 
 const query = (projectId: string) => `projectId=${encodeURIComponent(projectId)}`;
 const one = (id: string, projectId: string, action = "") => `/research-teams/${encodeURIComponent(id)}${action ? `/${action}` : ""}?${query(projectId)}`;

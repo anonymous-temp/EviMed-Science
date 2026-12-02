@@ -35,7 +35,7 @@ function downloadHeaders(filename, type, size) {
 /**
  * `/api/research-teams`: 「虚拟课题组」 on 主动科研.
  *
- *   GET  /api/research-teams?projectId=…                      { data: { available, teams: [summary] } }
+ *   GET  /api/research-teams?projectId=…                      { data: { available, evidenceCards, teams: [summary] } }
  *   POST /api/research-teams?projectId=…                      { title, kind, watch?, requestId, materials? } → 202 { data: summary }
  *   GET  /api/research-teams/:id?projectId=…                  { data: summary + notebook (read and labelled) + roundList }
  *   GET  /api/research-teams/:id/file?projectId=…&path=…      { data: { path, text } }  a text file under research/<id>/
@@ -67,7 +67,8 @@ export function createResearchTeamRoutes({ store, teams, zones = null, maxJsonBy
       .map((part) => decodeURIComponent(part));
     const method = req.method ?? "GET";
     if (parts.length === 0 && method === "GET") {
-      sendJson(res, 200, { data: { available: Boolean(teams), teams: teams ? await teams.list(project) : [] } });
+      // `evidenceCards`: whether a closed 课题 can become a draft card here (the evidence zones ride the frontier switch).
+      sendJson(res, 200, { data: { available: Boolean(teams), evidenceCards: Boolean(teams && store.config.frontierEnabled), teams: teams ? await teams.list(project) : [] } });
       return true;
     }
     if (!teams) throw new HttpError(409, "research_team_unavailable", "Research teams are not available on this deployment.");

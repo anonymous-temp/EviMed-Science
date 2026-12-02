@@ -11,6 +11,7 @@ import {
   type NotebookFigure, type NotebookFinding, type NotebookRun, type ResearchFile, type ResearchOpenAsk, type ResearchTeamDetail,
 } from "@/lib/researchTeamClient";
 import { memberLabel } from "@/lib/researchTeamMembers";
+import { useNarrow } from "@/lib/useMediaQuery";
 import { DocumentExportActions } from "@/components/document/DocumentExportActions";
 import { MarkdownViewer } from "@/components/markdown-viewer/MarkdownViewer";
 import { Button } from "@/components/ui/Button";
@@ -463,11 +464,20 @@ export function OverviewView({ team, openAsk, console: consoleView, onOpen }: {
   team: ResearchTeamDetail | null; openAsk: ResearchOpenAsk | null; console: ReactNode; onOpen: (tab: "outputs" | "findings") => void;
 }) {
   const questions = team?.notebook.questions ?? [];
+  const narrow = useNarrow();
   const latest = team?.notebook.deliverables.at(-1) ?? null;
   const findings = team?.notebook.findings.slice(-2).reverse() ?? [];
   return <div className="space-y-6">
     {openAsk && <p className="whitespace-pre-wrap break-words text-ui text-text">{openAsk.text}</p>}
-    {questions.length > 0 && <DataTable label="研究问题" rows={questions} rowKey={question => question.id} minWidth="min-w-[27rem]" columns={[
+    {/* On a phone a question is its own line and what is known of it the line under it: four columns would leave the question four characters wide. */}
+    {questions.length > 0 && narrow && <ul aria-label="研究问题" className="divide-y divide-border border-y border-border">
+      {questions.map(question => <li key={question.id} className="py-3">
+        <p className="break-words text-ui text-text">{question.text}</p>
+        <p className="mt-1 text-caption text-text-3">{question.routeLabel} · {question.stateLabel}{question.answeredBy.length > 0 && <> · {question.answeredBy.map(id =>
+          <a key={id} href="#research-view" className={`${LINK_CLASS} ml-1`} onClick={event => { event.preventDefault(); onOpen("findings"); }}>{id}</a>)}</>}</p>
+      </li>)}
+    </ul>}
+    {questions.length > 0 && !narrow && <DataTable label="研究问题" rows={questions} rowKey={question => question.id} minWidth="min-w-[27rem]" columns={[
       { key: "question", header: "问题", cell: question => <span className="break-words">{question.text}</span> },
       { key: "route", header: "路线", width: "w-32", cell: question => question.routeLabel },
       { key: "state", header: "状态", width: "w-24", cell: question => question.stateLabel },
