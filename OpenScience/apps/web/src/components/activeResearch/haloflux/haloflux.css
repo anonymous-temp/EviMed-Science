@@ -69,6 +69,7 @@
   background: rgba(8, 9, 11, .8); color: var(--hf-text); font: inherit; font-size: 11px; letter-spacing: 1px; cursor: pointer; user-select: none;
 }
 .hf-btn:hover { border-color: var(--hf-text); color: var(--hf-white); }
+.hf-btn[aria-pressed="true"] { color: var(--hf-white); }
 .hf-btn:focus-visible, .hf-music input:focus-visible { outline: 2px solid var(--hf-teal); outline-offset: 2px; }
 .hf-music { display: flex; align-items: center; gap: 6px; }
 .hf-music .eq { display: inline-flex; align-items: flex-end; gap: 1px; height: 8px; }

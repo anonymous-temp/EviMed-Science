@@ -1,8 +1,5 @@
 import { useEffect, useRef, useState, useId, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Maximize2, Waves } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { IconButton } from "@/components/ui/IconButton";
 import { ResultModalSurface, useResultModalFocus } from "@/components/workspace/WorkspaceResultActivity";
 import { isTopFocusLayer } from "@/lib/focusTrap";
 import { useMediaQuery } from "@/lib/useMediaQuery";
@@ -13,7 +10,8 @@ import { useHaloFluxMusic } from "./haloflux/useHaloFluxMusic";
 /**
  * The research console in the page, and 「全屏观测」: the same console filling the screen. The motion switch and the music carry into
  * full screen. There is one picture of a round (2026-12-02): the light ring drawing the real work; the operations one by one, with
- * what went in and came out, are the 过程 tab's.
+ * what went in and came out, are the 过程 tab's. The console's own controls (动效, 音乐, 全屏观测) stand in its corner: no row of
+ * controls is stacked over it.
  */
 export function ResearchPresentation({ scene, footer }: { scene: HfScene; footer?: ReactNode }) {
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -23,16 +21,15 @@ export function ResearchPresentation({ scene, footer }: { scene: HfScene; footer
   const music = useHaloFluxMusic();
   const expand = useRef<HTMLButtonElement>(null);
   const close = () => setExpanded(false);
-  return <div className="space-y-2">
-    <div className="flex items-center justify-end gap-2">
-      {!reduced && <IconButton size="sm" icon={Waves} label="光环动效" active={motionWanted} aria-pressed={motionWanted} onClick={() => setMotion(enabled => !enabled)} />}
-      <Button ref={expand} variant="text" size="sm" onClick={() => setExpanded(true)}><Maximize2 size={16} aria-hidden="true" />全屏观测</Button>
-    </div>
-    {!expanded && <HaloFluxConsole scene={scene} mode="inline" motion={motion} music={music} footer={footer} />}
+  const toggleMotion = reduced ? undefined : () => setMotion(enabled => !enabled);
+  return <>
+    {!expanded && <HaloFluxConsole scene={scene} mode="inline" motion={motion} music={music} footer={footer}
+      motionWanted={motionWanted} onToggleMotion={toggleMotion} onExpand={() => setExpanded(true)} expandRef={expand} />}
     {expanded && <FullScreen onClose={close} restoreFocus={() => expand.current?.focus({ preventScroll: true })}>
-      {(titleId, exitRef) => <HaloFluxConsole scene={scene} mode="full" motion={motion} music={music} onExit={close} exitRef={exitRef} titleId={titleId} />}
+      {(titleId, exitRef) => <HaloFluxConsole scene={scene} mode="full" motion={motion} music={music} onExit={close} exitRef={exitRef} titleId={titleId}
+        motionWanted={motionWanted} onToggleMotion={toggleMotion} />}
     </FullScreen>}
-  </div>;
+  </>;
 }
 
 /** The app's modal focus layer handles Escape, Tab and workspace suspension; the console's title names the dialog. */

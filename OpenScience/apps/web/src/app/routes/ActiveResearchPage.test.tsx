@@ -111,19 +111,15 @@ describe("主动科研: the research team page", () => {
     mocks.partition.mockImplementation((files: File[]) => ({ accepted: files, refused: [] }));
   });
 
-  it("with no 课题: the console with no signal and its recipe, the seven steps quiet, and the question typed into the bar starts one", async () => {
-    const user = userEvent.setup();
-    renderPage();
+  it("with no 课题: the header's two ways to begin, the console with no signal and its recipe, and nothing else over them", async () => {
+    const view = renderPage();
     expect(await screen.findByTestId("console")).toHaveTextContent("none");
     expect(screen.getByText(/课题组先写定方案/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "发起课题" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "接入数据" })).toBeInTheDocument();
-    expect(within(screen.getByRole("navigation", { name: "课题进度" })).getAllByText("结题").length).toBeGreaterThan(0);
+    expect(view.container.querySelector("[data-page-chrome]")).toBeNull();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("对课题组说")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "发起课题" })).toHaveLength(1);
-    await user.type(screen.getByRole("textbox", { name: "研究问题" }), "比较两种抗凝方案的出血风险");
-    await user.click(screen.getByRole("button", { name: "开始" }));
-    expect(within(screen.getByRole("dialog", { name: "发起课题" })).getByLabelText("研究问题")).toHaveValue("比较两种抗凝方案的出血风险");
   });
 
   it("does not offer a 课题 where the deployment has no research team", async () => {
@@ -154,19 +150,19 @@ describe("主动科研: the research team page", () => {
     await user.click(within(dialog).getByRole("button", { name: "开始课题" }));
     await waitFor(() => expect(teamMocks.startResearchTeam).toHaveBeenCalledTimes(3));
     expect(teamMocks.startResearchTeam.mock.calls.map(call => call[1].requestId)).toEqual(["request-1", "request-1", "request-2"]);
-    expect((await screen.findAllByText("正在启动")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/^正在启动/)).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "发起课题" })).not.toBeInTheDocument();
   });
 
-  it("shows the seven steps in the band, each opening its view", async () => {
-    const user = userEvent.setup();
+  it("says where the 课题 stands in one sentence at the end of the views' row: its state, the step it is at of seven, its rounds", async () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary()] });
+    const view = renderPage();
+    expect(await screen.findByText("两轮之间 · 审稿 6/7 · 共 3 轮")).toBeInTheDocument();
+    expect(view.container.querySelector("[data-step-rail]")).toBeNull();
+    cleanup();
+    teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ status: "finished", complete: true, steps: steps(7) })] });
     renderPage();
-    const rail = await screen.findByRole("navigation", { name: "课题进度" });
-    for (const label of ["方案", "数据", "分析", "复核", "撰写", "审稿", "结题"]) expect(within(rail).getAllByText(label).length).toBeGreaterThan(0);
-    await user.click(within(rail).getAllByRole("button", { name: /方案/ })[0]);
-    expect(screen.getByRole("tab", { name: "方案" })).toHaveAttribute("aria-selected", "true");
-    expect(await screen.findByText("合并 HR 的 95% CI 包含 1")).toBeInTheDocument();
+    expect(await screen.findByText(/^已结题，持续跟踪新证据 · 共 3 轮$/)).toBeInTheDocument();
   });
 
   it("shows a finding's numbers by their names, and 「这条不对」 opens the instruction bar about it", async () => {
@@ -228,14 +224,14 @@ describe("主动科研: the research team page", () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary()] });
     teamMocks.pauseResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", status: "paused" });
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "课题操作" }));
+    await user.click(await screen.findByRole("button", { name: "更多" }));
     await user.click(screen.getByRole("menuitem", { name: /^暂停/ }));
     expect(teamMocks.pauseResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
     cleanup();
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ status: "paused", reason: "no_progress" })] });
     teamMocks.resumeResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", status: "active" });
     renderPage();
-    expect((await screen.findAllByText("连续几轮没有新的进展，已暂停")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/^连续几轮没有新的进展，已暂停 · 审稿 6\/7/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "继续" }));
     expect(teamMocks.resumeResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
   });
@@ -249,7 +245,7 @@ describe("主动科研: the research team page", () => {
     teamMocks.deleteResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", deleted: true });
     teamMocks.restoreResearchTeam.mockResolvedValue(summary());
     renderPage();
-    const actions = async (label: string) => { await user.click(await screen.findByRole("button", { name: "课题操作" })); await user.click(screen.getByRole("menuitem", { name: label })); };
+    const actions = async (label: string) => { await user.click(await screen.findByRole("button", { name: "更多" })); await user.click(screen.getByRole("menuitem", { name: label })); };
     await actions("改名");
     await user.type(within(screen.getByRole("dialog", { name: "改名" })).getByLabelText("课题名称"), "SGLT2 核验");
     await user.click(screen.getByRole("button", { name: "保存" }));
@@ -271,12 +267,12 @@ describe("主动科研: the research team page", () => {
     await waitFor(() => expect(teamMocks.restoreResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa"));
   });
 
-  it("a round going shows as the header's chip with 停止 beside the views; its end reads the 课题 again", async () => {
+  it("a round going says so with its step and its time, with 停止 beside it; its end reads the 课题 again", async () => {
     const user = userEvent.setup();
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ latestRun: { id: "run-4", status: "running", startedAt: "2026-11-30T10:00:00Z", finishedAt: null } })] });
     teamMocks.stopResearchTeam.mockResolvedValue({ id: "rt-aaaaaaaaaaaaaa", status: "stopped" });
     renderPage();
-    expect(await screen.findByText("正在推进")).toBeInTheDocument();
+    expect(await screen.findByText(/^正在推进 · 审稿 6\/7 · /)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "停止" }));
     expect(teamMocks.stopResearchTeam).toHaveBeenCalledWith("project-a", "rt-aaaaaaaaaaaaaa");
     const reads = teamMocks.listResearchTeams.mock.calls.length;
@@ -308,22 +304,24 @@ describe("主动科研: the research team page", () => {
   });
 });
 
-describe("主动科研: the band is three rows", () => {
+describe("主动科研: two rows over the content", () => {
   afterEach(() => { cleanup(); });
-  it("the header holds the scope and the round's chip; the steps and one row of views and acts are the band; no other row", async () => {
+  it("the header holds the title, the scope and the two page actions; the band is one row of views, the state sentence and the 课题's acts", async () => {
     teamMocks.listResearchTeams.mockResolvedValue({ available: true, teams: [summary({ latestRun: { id: "run-4", status: "running", startedAt: "2026-11-30T10:00:00Z", finishedAt: null } })] });
     teamMocks.getResearchTeam.mockResolvedValue(detail());
     dbMocks.researchDatabaseStatus.mockResolvedValue({ available: false });
     const view = renderPage();
-    await screen.findByText("正在推进");
-    const header = view.container.querySelector("[data-page-header]")!;
-    expect(within(header as HTMLElement).getByRole("button", { name: /^课题：/ })).toBeInTheDocument();
-    expect(within(header as HTMLElement).getByText("正在推进")).toBeInTheDocument();
-    const band = view.container.querySelector("[data-page-chrome]")!;
-    expect(band.querySelector("[data-step-rail]")).not.toBeNull();
+    await screen.findByText(/^正在推进/);
+    const header = view.container.querySelector("[data-page-header]") as HTMLElement;
+    expect(within(header).getByRole("button", { name: /^课题：/ })).toBeInTheDocument();
+    expect(header.querySelector("[data-activity]")).toBeNull();
+    const band = view.container.querySelector("[data-page-chrome]") as HTMLElement;
+    expect([...band.children]).toHaveLength(1);
     expect(band.querySelectorAll("[data-toolbar]")).toHaveLength(1);
-    expect(band.querySelector("[data-activity='strip']")).toBeNull();
-    expect(band.querySelector("[data-page-context]")).toBeNull();
-    expect(within(band as HTMLElement).getByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(band.querySelector("[data-step-rail]")).toBeNull();
+    expect(within(band).getAllByRole("tab")).toHaveLength(6);
+    expect(within(band).getByText(/^正在推进 · 审稿 6\/7/)).toBeInTheDocument();
+    expect(within(band).getByRole("button", { name: "停止" })).toBeInTheDocument();
+    expect(within(band).getByRole("button", { name: "更多" })).toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, Waves } from "lucide-react";
 import type { createHaloFlux } from "@/vendor/haloflux/stage.js";
 import { createPanels } from "./haloFluxPanels";
 import type { HfScene } from "./haloFluxScene";
@@ -34,9 +34,11 @@ const MODE_WORD = { think: "推理", call: "操作", wait: "等待" } as const;
  * Responsive: three panels a row, two under 1000 px, a swipe row under 620 px; a portrait phone full screen draws the ring turned.
  * Verification: ResearchConsole.test.tsx, haloFluxScene.test.ts.
  */
-export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, titleId, footer }: {
+export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, titleId, footer, motionWanted, onToggleMotion, onExpand, expandRef }: {
   scene: HfScene; mode: "inline" | "full"; motion: boolean; music: HaloFluxMusic;
   onExit?: () => void; exitRef?: Ref<HTMLButtonElement>; titleId?: string;
+  /** The corner's own controls: the motion switch (absent under reduced motion) and, in the page, 全屏观测. */
+  motionWanted?: boolean; onToggleMotion?: () => void; onExpand?: () => void; expandRef?: Ref<HTMLButtonElement>;
   /** Under the panels: the recipe and the ways to begin, when there is no 课题. */
   footer?: ReactNode;
 }) {
@@ -114,9 +116,17 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       if (!pending && !closed && moving.current && visible && !document.hidden && sized) pending = requestAnimationFrame(frame);
     };
     const redraw = () => { if (moving.current && quality < 2) schedule(); else still(); };
+    // A resize rebuilds the stage and clears its canvas: when nothing is moving the art is settled again and drawn at once, so the
+    // canvas is never blank while the stills' throttle waits (the walk of 2026-12-02 photographed that second).
+    const settle = () => {
+      const current = engine.current;
+      if (!current || moving.current) return;
+      for (let i = 0; i < 8; i++) current.stage.draw(0.15);
+      lastStill = 0;
+    };
     const resize = new ResizeObserver(() => {
       window.clearTimeout(resizeTimer);
-      resizeTimer = window.setTimeout(() => { try { if (size()) redraw(); } catch { fail(); } }, sized ? 120 : 0);
+      resizeTimer = window.setTimeout(() => { try { if (size()) { settle(); redraw(); } } catch { fail(); } }, sized ? 120 : 0);
     });
     const viewport = typeof IntersectionObserver === "function" ? new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); }) : null;
     document.addEventListener("visibilitychange", schedule);
@@ -129,11 +139,8 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
         engine.current = { stage, panels, redraw };
         apply(engine.current, research, latest.current, null);
         applied.current = latest.current;
-        if (size()) {
-          // Settle the art once, so a still is never a blank ring: the web and the beams are drawn, the cards are the round's.
-          if (!moving.current) for (let i = 0; i < 8; i++) stage.draw(0.15);
-          redraw();
-        }
+        // Settle the art once, so a still is never a blank ring: the web and the beams are drawn, the cards are the round's.
+        if (size()) { settle(); redraw(); }
         resize.observe(element); viewport?.observe(element);
       } catch { fail(); }
     }).catch(fail);
@@ -173,15 +180,18 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       <div ref={callout} className="hf-ov hf-chk" hidden={!shown || failed} data-fade={turn.fading} aria-hidden="true">
         {shown && <><b>{shown.kicker}</b><span>{shown.value}</span></>}
       </div>
-      <div className="hf-ov hf-top">
+      {/* With no 课题 there is nothing to watch: the corner holds no control. */}
+      {!scene.preview && <div className="hf-ov hf-top">
+        {onToggleMotion && <button type="button" className="hf-btn" aria-pressed={motionWanted} onClick={onToggleMotion}><Waves size={16} aria-hidden="true" />动效</button>}
         <div className="hf-music" data-on={music.on}>
           <button type="button" className="hf-btn" aria-pressed={music.on} onClick={music.toggle}>
             <i className="eq" aria-hidden="true"><b /><b /><b /></i>{music.unavailable ? "音乐暂不可用" : music.on ? "BGM ON" : "BGM OFF"}
           </button>
           {music.on && <input type="range" min={0} max={100} step={1} value={music.volume} aria-label="音乐音量" onChange={e => music.setVolume(e.currentTarget.valueAsNumber)} />}
         </div>
+        {onExpand && <button type="button" ref={expandRef} className="hf-btn" onClick={onExpand}><Maximize2 size={16} aria-hidden="true" />全屏观测</button>}
         {onExit && <button type="button" ref={exitRef} className="hf-btn" onClick={onExit}><Minimize2 size={16} aria-hidden="true" />退出全屏</button>}
-      </div>
+      </div>}
       <div className="hf-ov hf-status" role="status"><div className="big">{scene.status.big}</div>{scene.status.small && <div className="sm">{scene.status.small}</div>}</div>
     </div>
     {/* With no 课题 the instruments have nothing to read: the recipe stands under the ring instead of six empty panels. */}

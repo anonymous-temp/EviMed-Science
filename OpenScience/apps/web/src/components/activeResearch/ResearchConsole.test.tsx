@@ -41,6 +41,9 @@ describe("the research console", () => {
     expect(within(console).getByRole("status")).toHaveTextContent("等待课题启动");
     expect(screen.getByText("recipe")).toBeInTheDocument();
     expect(within(console).queryByRole("group", { name: "研究仪表" })).not.toBeInTheDocument();
+    // Nothing to watch yet: the corner holds no control, and no row of controls stands over the console.
+    expect(screen.queryByRole("button", { name: "全屏观测" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /BGM/ })).not.toBeInTheDocument();
   });
 
   it("a round going: says who is doing what and since when, and its feed is in words", () => {
@@ -51,6 +54,8 @@ describe("the research console", () => {
     const feed = within(console).getByRole("list", { name: "研究动态" });
     expect(feed).toHaveTextContent("运行脚本 verify_rr.py");
     expect(feed).not.toHaveTextContent("/workspace");
+    // The console's own controls stand in its corner.
+    for (const name of ["动效", "全屏观测"]) expect(within(console).getByRole("button", { name })).toBeInTheDocument();
     for (const heading of ["研究动态 / ACTIVITY", "成员调度 / TEAM", "课题进度 / PROGRESS", "运行信号 / SIGNALS", "核对 / CHECKS", "模型 / MODEL"]) expect(within(console).getByText(heading)).toBeInTheDocument();
     expect(within(console).getByText(/方案：已完成；数据：已完成；分析：进行中/)).toBeInTheDocument();
   });

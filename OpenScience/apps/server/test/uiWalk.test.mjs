@@ -707,11 +707,6 @@ function compositionRead(pathname) {
     }
   }
   if (pathname === "/app/geo") read.geoAreas = { collections: 1, grid: true, cards: [{ status: true, links: [{ name: "项目", href: "/app/geo/geo_1" }] }] };
-  // 主动科研 is a module page since 2026-12-02: the seven steps and one toolbar row are its band, the empty project's included.
-  if (pathname === "/app/active-research") {
-    read.chrome = { ...box(60, 96, 272, 1200), rows: 2, position: "sticky", sticky: true, held: null };
-    read.stepRail = { ...box(60, 40), folded: false, count: 7, inChrome: true };
-  }
   if (mode === "orphans" && pathname === "/app/files") read.orphans = [1, 2].map((n) => ({ text: "第" + n + "句话单独站在页面上没有动作", tag: "p", ...box(300 + n * 40, 24) }));
   if (mode === "empty" && pathname === "/app/inbox") read.empties = [{ title: "暂无消息", icon: false, hasTitle: true, action: false, reason: false, ...box(300, 200) }];
   if (mode === "layers" && pathname === "/app/memory") read.toolbars = [1, 2].map((n) => ({ label: "工具条" + n, inChrome: n === 1, inSection: false, ...box(60 + n * 60, 28), controls: {} }));

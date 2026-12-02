@@ -633,12 +633,15 @@ page framework — the components above, `PageShell`'s slots, `layoutRules.test.
 Two more, adopted 2026-12-02 from the owner's screenshots of 主动科研 (「这种叠着好多行的……你不觉着丑吗」; 「依据这……一大行，除了开头有几个字母，
 全是空的」). Both had been broken before and both are what the page framework already offers:
 
-14. **At most three rows over a page's content: the header and two band rows.** A page's object and the work on it are not rows of
-    their own. Which object the page shows (a 课题, a project, a study) is the header's `scope`, after the title; the work going on is
-    the header's chip (`ActivityStrip variant="chip"`) wherever the band already holds a step rail — the strip row is for a page without
-    one; the object's state and acts are the end of the views' row (`Toolbar` `oneRow`: `summary`, `contextAction` for the one act the
-    state calls for, `actionPlan` overflow for the rest). The band is then the rail and that row, or that row alone. A context bar, a
-    subject row of buttons, a strip under the rail and a tab row stacked under each other are the defect.
+14. **Rows are not stacked over a page's content: the header, then one band row — two only where a page's filters need a row of their
+    own under its views.** A page's object and the work on it are never rows of their own. Which object the page shows (a 课题, a
+    project, a study) is the header's `scope`, after the title. Its state is one sentence at the end of the views' row (`Toolbar`
+    `oneRow` `summary`: what it is doing or why it rests, where it stands, for how long), with the one act the state calls for beside
+    it (`contextAction`) and the rest under 更多 (`actionPlan` overflow). Two rows of words that half repeat each other — a step rail
+    方案 · 数据 · 分析 over tabs 方案 · 数据与分析 — are one row too many: the steps are the tabs themselves (dotted tabs), or they are
+    drawn where the page's picture is and named in the state sentence (「审稿 6/7」). A picture's own controls (动效, 全屏) stand in its
+    corner, not in a row over it. A context bar, a subject row of buttons, a strip under a rail and a tab row stacked under each other
+    are the defect (the owner, three times on 2026-12-02; 前沿动态 on 2026-10-25). The walk's `band-rows` names a band of more than two.
 15. **A row is as wide as what it says.** A list whose items are a short name and a word or two — files, data sets, tags, rounds — is not
     a column of full-width rows: it is a table whose columns carry the item's facts (and whose rows group what belongs together, such as
     an analysis's code and results), or the names inline as a wrapping run of links. `ListRow` is for an item whose row carries a line of
@@ -1207,14 +1210,16 @@ The process picture is the page's core and its one brand moment (2026-10-28: 「
 explicit exception to “flat, no glow, no shimmer” for that one surface. On 2026-12-02 the owner found it a fixed animation beside a second
 ring, a 课题 that could not be managed or steered, five rows over the content and outputs nobody could read; the page is now:
 
-- **Three rows over the content (rule 14).** The header: 主动科研, the round going as the header's chip (正在推进 · 时长), which 课题 (the
-  page's `scope`: every 课题 under its state — 进行中 / 暂停、停止或中断 / 已完成), 发起课题 and 接入数据. The band: the seven steps of the
-  research (方案 → 数据 → 分析 → 复核 → 撰写 → 审稿 → 结题, `@evimed/domain` `researchSteps`) with what is under way at the end; then one
-  row — the views 概览 · 成果 · 发现 · 方案 · 数据与分析 · 过程 at the left, the 课题's state and spend, its one act (停止 while a round goes,
-  继续 when it rests) and 「⋯」: 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 · 删除 (restorable). The dock is the instruction bar:
-  words to the team at any time, about a finding, the plan or a deliverable when sent from there (「这条不对」, 「修改方案」,
-  「修改这份成果」), with what was said and what became of it — into the round at work or a new one, what the team recorded of it, what
-  the notebook gained since.
+- **Two rows over the content (rule 14).** The header: 主动科研, which 课题 (the page's `scope`: every 课题 under its state — 进行中 /
+  暂停、停止或中断 / 已完成), 发起课题 and 接入数据. The band is one row: the views 概览 · 成果 · 发现 · 方案 · 数据与分析 · 过程 at the left;
+  at the right one sentence of where the 课题 stands (「正在推进 · 审稿 6/7 · 29 分」, 「已暂停 · 分析 3/7 · 共 2 轮」, or why it rests),
+  its one act (停止 while a round goes, 继续 when it rests) and 更多: 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 · 删除 (restorable).
+  The seven steps (方案 → 数据 → 分析 → 复核 → 撰写 → 审稿 → 结题, `@evimed/domain` `researchSteps`) are not a row: the light ring draws
+  them and the sentence names the current one on every view; on a phone the sentence stands after the title. The console's own controls
+  (动效, BGM, 全屏观测) are in its corner. The dock is the instruction bar: words to the team at any time, about a finding, the plan or a
+  deliverable when sent from there (「这条不对」, 「修改方案」, 「修改这份成果」), with what was said and what became of it — into the
+  round at work or a new one, what the team recorded of it, what the notebook gained since. A project with no 课题 has the header's two
+  actions, the console with no signal and its one recipe sentence, and nothing else.
 - **The light ring is the real round.** HALOFLUX's stage (MIT, `scripts/dev/vendor-haloflux.mjs`, every edit asserted) runs in host mode:
   no beat of its own — each beat is an operation that started or settled —, no camera, no comet between beats. Its ring holds one card per
   operation (`haloflux/haloResearch.ts`: the step, its number, what it did in words, who, how long, ✓ / ✕ / under way), the newest at the

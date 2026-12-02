@@ -1,24 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import { FlaskConical, X } from "lucide-react";
-import { RESEARCH_STEPS, RESEARCH_TEAM_KINDS, RESEARCH_TEAM_STATES } from "@evimed/domain";
+import { RESEARCH_TEAM_KINDS, RESEARCH_TEAM_STATES } from "@evimed/domain";
 import { getWebProjectId, WebApiError } from "@/lib/apiClient";
 import { pickFiles, uploadFilesToWorkspace } from "@/lib/backend";
 import { isSubmitKey } from "@/lib/compositionKeys";
-import { formatClock, formatDay, formatLingdou } from "@/lib/format";
+import { formatClock, formatDay, formatDuration } from "@/lib/format";
 import { KNOWLEDGE_BASE_ACCEPT, partitionKnowledgeBaseFiles } from "@/lib/knowledgeBaseFiles";
 import { productErrorMessage } from "@/lib/productClient";
 import { useProjectStore } from "@/lib/projects";
 import { registerTaskPane } from "@/lib/taskPane";
 import { researchDatabaseStatus } from "@/lib/researchDatabaseClient";
-import { ROOT_AGENT } from "@/lib/researchObservation";
-import { plainCall } from "@/lib/researchTeamCalls";
 import {
   changeResearchQuestion, deleteResearchTeam, getResearchTeam, listResearchTeams, newResearchTeamRequestId, noteResearchTeam, pauseResearchTeam,
   renameResearchTeam, restartResearchTeam, restoreResearchTeam, resumeResearchTeam, startResearchTeam, stopResearchTeam, watchResearchTeam,
   type NoteContext, type ResearchNote, type ResearchTeamDetail, type ResearchTeamList, type ResearchTeamSummary,
 } from "@/lib/researchTeamClient";
-import { memberLabel } from "@/lib/researchTeamMembers";
 import { toast } from "@/lib/toast";
+import { useNarrow } from "@/lib/useMediaQuery";
 import { LoadError } from "@/components/cards/LoadError";
 import { PageShell } from "@/components/layout/PageShell";
 import type { PageActionPlan } from "@/components/layout/HeaderActions";
@@ -26,14 +24,12 @@ import { ResearchDatabaseDialog } from "@/components/activeResearch/ResearchData
 import { ResearchConsole, useResearchRound } from "@/components/activeResearch/ResearchConsole";
 import { DataRunsView, FindingsView, OutputsView, OverviewView, PlanView, ProcessView } from "@/components/activeResearch/ResearchTeamViews";
 import { runLive, streamEnded, type ObservedRun } from "@/components/activeResearch/researchRunState";
-import { ActivityStrip } from "@/components/ui/ActivityStrip";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FormDialog } from "@/components/ui/FormDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input, Textarea } from "@/components/ui/Input";
 import { Radio } from "@/components/ui/Radio";
-import type { StepRailStep } from "@/components/ui/StepRail";
 import { Switch } from "@/components/ui/Switch";
 
 class MaterialInputError extends Error {}
@@ -45,10 +41,6 @@ const at = (value: string | null | undefined) => [formatDay(value), formatClock(
 
 /** The views of the 课题 on show. */
 type TeamTab = "overview" | "outputs" | "findings" | "plan" | "data" | "process";
-/** The steps each view is made of, which the rail underlines; a step's press opens its view. */
-const TAB_STEPS: Record<TeamTab, readonly string[]> = { overview: [], outputs: ["write", "review", "close"], findings: ["analysis", "verify"], plan: ["plan"], data: ["data", "analysis", "verify"], process: [] };
-const STEP_TAB: Record<string, TeamTab> = { plan: "plan", data: "data", analysis: "data", verify: "data", write: "outputs", review: "outputs", close: "outputs" };
-
 const nameOf = (team: Pick<ResearchTeamSummary, "name" | "title">) => team.name || team.title;
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
@@ -64,6 +56,20 @@ function stateWord(team: ResearchTeamSummary, observed: ObservedRun | null): str
   if (team.status === "active" && !team.latestRun) return RESEARCH_TEAM_STATES.starting;
   if (team.status === "active") return "两轮之间";
   return RESEARCH_TEAM_STATES[team.status] ?? team.status;
+}
+
+/**
+ * Where the 课题 stands, as the one sentence at the end of the views' row: what it is doing or why it rests, the step it is at of the
+ * seven, and how long the round has been going (else how many rounds it took).
+ */
+function stateLine(team: ResearchTeamSummary, { live, starting, now, observed }: { live: boolean; starting: boolean; now: number; observed: ObservedRun | null }): string {
+  const steps = team.steps ?? [];
+  const at = steps.findIndex(step => step.state === "current");
+  const step = team.complete ? "" : at >= 0 ? `${steps[at].label} ${at + 1}/${steps.length}` : team.stageLabel;
+  const since = (value: string | null | undefined) => { const from = value ? Date.parse(value) : Number.NaN; return Number.isFinite(from) ? formatDuration(Math.max(0, now - from)) : ""; };
+  if (live) return ["正在推进", step, since(team.latestRun?.startedAt ?? team.statusAt)].filter(Boolean).join(" · ");
+  if (starting) return ["正在启动", since(team.statusAt)].filter(Boolean).join(" · ");
+  return [restingNote(team) ?? stateWord(team, observed), step, team.rounds ? `共 ${team.rounds} 轮` : ""].filter(Boolean).join(" · ");
 }
 
 /** Why a 课题 rests, when the person should know it. A pause or stop they asked for is not one. */
@@ -89,12 +95,13 @@ function restingNote(team: ResearchTeamSummary): string | null {
  * analysis, every data file's version, every analysis's code and output, findings bound to those outputs, independent re-runs, the
  * report and its review — and the page reads that notebook.
  *
- * Anatomy (2026-12-02, owner: 「页面太乱」, 「叠着好多行」): three rows over the content and no more. The header: the title, the round
- * going as the header's chip (正在推进 · 时长), which 课题 (the page's scope: every 课题 under its state), 发起课题 and 接入数据. The
- * band: the seven steps of the research with what is under way at its end; then one row — the views at the left, and at the right
- * the 课题's state and its acts (停止 while a round goes, else 继续 when it rests; ⋯ 暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 ·
- * 删除). The body is the open view: 概览 (the light ring drawing the round and the instrument panels, the latest deliverable and
- * findings), 成果, 发现, 方案, 数据与分析, 过程; the dock is the instruction bar, with what the person said and what became of it.
+ * Anatomy (2026-12-02, owner: 「页面太乱」, 「叠着好多行」, 「都叠在那堆在那」): two rows over the content and no more. The header: the
+ * title, which 课题 (the page's scope: every 课题 under its state), 发起课题 and 接入数据. The band is one row: the views at the left; at
+ * the right one sentence of where the 课题 stands (正在推进 · 审稿 6/7 · 29 分), the one act its state calls for (停止 while a round
+ * goes, 继续 when it rests) and 更多 (暂停 · 持续跟踪 · 改名 · 修改研究问题 · 重新开始 · 删除). The seven steps are not a row of their
+ * own: the light ring draws them, and the sentence names the one the 课题 is at. The body is the open view: 概览 (the light ring
+ * drawing the round and the instrument panels, the latest deliverable and findings), 成果, 发现, 方案, 数据与分析, 过程; the dock is
+ * the instruction bar, with what the person said and what became of it.
  * Variants: a project with no 课题 (the console switched on with no signal, the recipe and the two ways to begin); a 课题 starting,
  * going, resting or closed.
  * Keyboard: band, views and the open view in reading order; the instruction bar sends on Enter (Shift+Enter is a new line).
@@ -125,14 +132,13 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   const [databaseOpen, setDatabaseOpen] = useState(false);
   const [databaseAvailable, setDatabaseAvailable] = useState(false);
   const [about, setAbout] = useState<{ context: NoteContext; nonce: number } | null>(null);
-  // A question typed into the bar of a project with no 课题 yet, carried into 「发起课题」.
-  const [draft, setDraft] = useState("");
   const operating = useRef(false);
   // The request a 课题 is started with, kept across the dialog's closing and opening until the 课题 is known to have started.
   const startRequest = useRef<{ key: string; requestId: string } | null>(null);
   const listGeneration = useRef(0);
   const detailGeneration = useRef(0);
   const mounted = useRef(true);
+  const narrow = useNarrow();
 
   const teams = list?.teams ?? [];
   // Until the person chooses, the page shows what is at work: a 课题 with a round going, then the newest.
@@ -237,17 +243,6 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
     secondary: [{ id: "connect-data", label: "接入数据", kind: "set", disabled: busy, onSelect: connectData }],
   };
 
-  // What is under way now, in words, for the rail's end: the round's operations as the console says them.
-  const sessionLabel = (agent: string) => (agent === ROOT_AGENT ? null : round.model.agents.get(agent)?.label ?? null);
-  const runningNow = live ? round.model.calls.filter(call => call.state === "running").map(call => plainCall(call, team?.stage ?? "plan", sessionLabel(call.agent))) : [];
-  const trailing = !team ? undefined
-    : runningNow.length ? `${memberLabel(runningNow[0].member)}正在${runningNow[0].label}${runningNow[0].detail ? ` ${clip(runningNow[0].detail, 24)}` : ""}`
-      : live ? "课题组正在推进" : startingTeam ? "正在启动" : restingNote(team) ?? (team.complete ? "已结题" : undefined);
-  const steps: StepRailStep[] = (team?.steps ?? RESEARCH_STEPS.map(step => ({ ...step, state: "waiting" as const, count: 0, summary: "" }))).map(step => ({
-    id: step.id, label: step.label, summary: step.summary || null,
-    state: step.state === "done" ? "done" : step.state === "current" ? "active" : "todo",
-    onSelect: () => setTab(STEP_TAB[step.id] ?? "overview"),
-  }));
   const counts = shownDetail?.notebook.counts ?? team?.counts;
   const handed = shownDetail?.outputs?.results.filter(file => file.role === "presented").length ?? 0;
   const tabs = [
@@ -259,7 +254,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
     { value: "process" as const, label: "过程" },
   ];
 
-  // The recipe of an empty project: what a 课题 does. Its button is the header's 发起课题 (rule 3); the question can also be typed into the bar.
+  // The recipe of an empty project: what a 课题 does. Its button is the header's 发起课题 (rule 3).
   const consoleView = <ResearchConsole team={team} detail={shownDetail} round={round} footer={nothing ? <div className="hf-foot">
     <p>提出一个课题，课题组先写定方案，再取数、分析、独立重跑核对，最后成稿送审。每个数字都能追到算出它的数据和代码。</p>
   </div> : undefined} />;
@@ -273,8 +268,6 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
               : tab === "process" ? <ProcessView team={shownDetail} model={round.runId ? round.model : null} conversation={conversation} />
                 : <FindingsView team={shownDetail} projectId={projectId} onSay={say} />;
 
-  const running = team && (live || startingTeam) ? <ActivityStrip variant="chip" label={live ? "推进" : "启动"}
-    startedAt={live ? team.latestRun?.startedAt ?? team.statusAt : team.statusAt} /> : undefined;
   const groups = [
     { heading: "进行中", items: teams.filter(item => roundGoing(item, observed) || item.status === "active" || item.status === "starting") },
     { heading: "暂停、停止或中断", items: teams.filter(item => !roundGoing(item, observed) && ["paused", "stopped", "interrupted", "waiting"].includes(item.status)) },
@@ -282,13 +275,12 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   ].filter(group => group.items.length);
   const scope = team ? { label: "课题", value: team.id, onChange: (id: string | null) => { if (id) choose(id); },
     groups: groups.map(group => ({ heading: `${group.heading} · ${group.items.length}`, choices: group.items.map(item => ({ id: item.id, label: clip(nameOf(item), 28), icon: FlaskConical })) })) } : undefined;
-  const resting = team && !live ? restingNote(team) : null;
   const canResume = Boolean(team && !live && ["paused", "stopped", "interrupted", "waiting"].includes(team.status));
-  // The one act the 课题's state calls for stands at the row's end; the rest are in 「⋯」.
+  // The one act the 课题's state calls for stands at the row's end; the rest are in 更多.
   const mainAct = !team ? undefined : live || startingTeam ? { id: "stop", label: "停止", disabled: busy, loading: busy, onSelect: () => act(() => stopResearchTeam(projectId, team.id)) }
     : canResume ? { id: "resume", label: "继续", disabled: busy, loading: busy, onSelect: () => act(() => resumeResearchTeam(projectId, team.id)) } : undefined;
   const teamActs: PageActionPlan | undefined = team ? {
-    overflowLabel: "课题操作",
+    overflowLabel: "更多",
     overflow: [
       ...(team.status === "active" ? [{ id: "pause", label: "暂停（这一轮做完后不再继续）", disabled: busy, onSelect: () => act(() => pauseResearchTeam(projectId, team.id)) }] : []),
       { label: "持续跟踪新证据", toggle: true, checked: team.watch.enabled, disabled: busy, onSelect: () => act(() => watchResearchTeam(projectId, team.id, !team.watch.enabled)) },
@@ -300,18 +292,17 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       { id: "delete", label: "删除", destructive: true, onSelect: () => setDialog("delete") },
     ],
   } : undefined;
-  const summary = team ? [stateWord(team, observed), team.rounds ? `第 ${team.rounds} 轮` : "", team.spendCny > 0 ? formatLingdou(team.spendCny) : ""].filter(Boolean).join(" · ") : undefined;
+  const standing = team ? stateLine(team, { live, starting: startingTeam, now: round.now, observed }) : undefined;
 
-  return <PageShell title="主动科研" width="wide" actionPlan={reading ? undefined : actionPlan} meta={running} scope={scope}
-    steps={reading ? undefined : { label: "课题进度", steps, activeSteps: team ? TAB_STEPS[tab] : [], trailing: resting ?? trailing, visible: true }}
+  // On a phone the views' row has no room for the sentence: it stands after the title.
+  return <PageShell title="主动科研" width="wide" actionPlan={reading ? undefined : actionPlan} scope={scope} meta={narrow ? standing : undefined}
     toolbar={team ? { label: "课题视图与操作", oneRow: true, views: { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" },
-      summary, contextAction: mainAct, actionPlan: teamActs } : undefined}
+      summary: narrow ? undefined : standing, contextAction: mainAct, actionPlan: teamActs } : undefined}
     dock={team ? <InstructionBar key={team.id} notes={shownDetail?.notes ?? []} about={about} onClearAbout={() => setAbout(null)}
       onSend={async (text, context) => {
         await noteResearchTeam(projectId, team.id, text, context);
         setAbout(null); setActionNotice("已交给课题组。"); await Promise.all([loadList(), loadDetail(team.id)]);
-      }} /> : nothing && available ? <InstructionBar key="first" notes={[]} about={null} onClearAbout={() => {}} placeholder="写下要研究的问题…" sendLabel="开始"
-        onSend={async text => { setDraft(text); setStarting(true); }} /> : undefined}>
+      }} /> : undefined}>
     <div className="space-y-6">
       {listError && <LoadError message="课题暂时无法载入。" onRetry={() => void loadList()} />}
       {list && !available && <p className="text-ui text-text">这个部署暂未开通课题组。</p>}
@@ -321,7 +312,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
       {nothing && consoleView}
       {body}
       {databaseOpen && <ResearchDatabaseDialog key={projectId} projectId={projectId} onClose={() => setDatabaseOpen(false)} onCaptured={() => {}} />}
-      {starting && <StartTeamDialog projectId={projectId} request={startRequest} initial={draft} onClose={() => { setStarting(false); setDraft(""); }} onStarted={started => { setDraft(""); onStarted(started); }} />}
+      {starting && <StartTeamDialog projectId={projectId} request={startRequest} onClose={() => setStarting(false)} onStarted={onStarted} />}
       {dialog === "rename" && team && <RenameDialog team={team} onClose={() => setDialog(null)} onSave={async name => {
         await renameResearchTeam(projectId, team.id, name); setDialog(null); await loadList();
       }} />}
@@ -347,10 +338,9 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
  * finding, the plan or a deliverable) the words are about it. Above the box, what they said before and what became of it: taken
  * into the round or a new one, what the team recorded of it, what the notebook gained since.
  */
-function InstructionBar({ notes, about, onClearAbout, onSend, placeholder = "对课题组说：要求、修改、补充的资料…", sendLabel = "发送" }: {
+function InstructionBar({ notes, about, onClearAbout, onSend }: {
   notes: ResearchNote[]; about: { context: NoteContext; nonce: number } | null; onClearAbout: () => void;
   onSend: (text: string, context: NoteContext | null) => Promise<void>;
-  placeholder?: string; sendLabel?: string;
 }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -367,8 +357,7 @@ function InstructionBar({ notes, about, onClearAbout, onSend, placeholder = "对
     finally { setSending(false); }
   };
   const shown = [...notes].reverse().slice(0, 20);
-  // The module's conversation bar (DS23.5): the person's words to the team, or with no 课题 yet the question that starts one.
-  return <div className="mx-auto w-full max-w-wide space-y-2" data-instruction-bar="" data-conversation-bar="">
+  return <div className="mx-auto w-full max-w-wide space-y-2" data-instruction-bar="">
     {history && shown.length > 0 && <ol aria-label="你说过的" className="max-h-56 space-y-2 overflow-y-auto rounded-card border border-border bg-surface p-3">
       {shown.map(note => <li key={note.id} className="text-ui">
         <p className="text-text"><span className="mr-2 text-caption text-text-3">{at(note.at)}</span>{note.context ? <span className="mr-1 text-caption text-text-2">关于{note.context.label}：</span> : null}{note.text}</p>
@@ -386,12 +375,12 @@ function InstructionBar({ notes, about, onClearAbout, onSend, placeholder = "对
           关于{about.context.label}
           <IconButton size="sm" icon={X} label="不针对这一项" onClick={onClearAbout} />
         </span>}
-        <textarea ref={box} rows={1} aria-label={sendLabel === "发送" ? "对课题组说" : "研究问题"} placeholder={placeholder} value={text}
+        <textarea ref={box} rows={1} aria-label="对课题组说" placeholder="对课题组说：要求、修改、补充的资料…" value={text}
           onChange={event => setText(event.target.value)} onKeyDown={event => { if (isSubmitKey(event)) { event.preventDefault(); void send(); } }}
           className="block min-h-9 w-full resize-none bg-transparent py-1.5 text-ui text-text outline-none placeholder:text-text-3" />
       </div>
       {notes.length > 0 && <Button variant="text" size="sm" aria-expanded={history} onClick={() => setHistory(open => !open)}>你说过的 {notes.length} 条</Button>}
-      <Button variant="secondary" loading={sending} disabled={!text.trim()} onClick={() => void send()}>{sendLabel}</Button>
+      <Button variant="secondary" loading={sending} disabled={!text.trim()} onClick={() => void send()}>发送</Button>
     </div>
   </div>;
 }
@@ -407,9 +396,9 @@ function afterWords(note: ResearchNote): string {
  * lost answer cannot start it twice: the request lives with the page, not the dialog, until the page knows the 课题 started. A
  * refusal (no credits) leaves no 课题, so the next try is a new request.
  */
-function StartTeamDialog({ projectId, request, initial = "", onClose, onStarted }: { projectId: string; request: MutableRefObject<{ key: string; requestId: string } | null>; initial?: string; onClose: () => void; onStarted: (team: ResearchTeamSummary) => void }) {
+function StartTeamDialog({ projectId, request, onClose, onStarted }: { projectId: string; request: MutableRefObject<{ key: string; requestId: string } | null>; onClose: () => void; onStarted: (team: ResearchTeamSummary) => void }) {
   const [kind, setKind] = useState("verification");
-  const [text, setText] = useState(initial);
+  const [text, setText] = useState("");
   const [watch, setWatch] = useState(true);
   const [watchTouched, setWatchTouched] = useState(false);
   const [busy, setBusy] = useState(false);
