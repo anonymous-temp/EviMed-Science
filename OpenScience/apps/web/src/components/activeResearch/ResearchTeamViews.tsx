@@ -223,16 +223,15 @@ function BasisTable({ team, files, projectId }: { team: ResearchTeamDetail; file
   const data = of("data"), reviews = of("review");
   const cell = (list: ResearchFile[]) => (list.length ? <FileRun files={list} projectId={projectId} teamId={team.id} /> : <span className="text-text-3">—</span>);
   return <table className="w-full table-fixed text-left text-ui">
-    <thead className="text-caption text-text-3"><tr><th className="w-16 py-1 pr-4 font-normal" /><th className="py-1 pr-4 font-normal">内容</th><th className="w-1/4 py-1 pr-4 font-normal">代码</th><th className="w-1/4 py-1 font-normal">结果</th></tr></thead>
+    <thead className="text-caption text-text-3"><tr><th className="w-16 py-1 pr-4 font-normal" /><th className="py-1 pr-4 font-normal">内容</th><th className="w-2/5 py-1 font-normal">代码与结果</th></tr></thead>
     <tbody>
-      {data.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">数据</th><td colSpan={3} className="py-1.5">{cell(data)}</td></tr>}
+      {data.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">数据</th><td colSpan={2} className="py-1.5">{cell(data)}</td></tr>}
       {runs.map(run => <tr key={run.runId} className="border-t border-faint align-baseline">
         <th scope="row" className="py-1.5 pr-4 font-normal text-text-2">{run.runId}</th>
         <td className="truncate py-1.5 pr-4 text-text" title={run.purpose}>{run.purpose || "—"}</td>
-        <td className="py-1.5 pr-4">{cell(of("code", run.runId))}</td>
-        <td className="py-1.5">{cell(of("result", run.runId))}</td>
+        <td className="py-1.5">{cell([...of("code", run.runId), ...of("result", run.runId)])}</td>
       </tr>)}
-      {reviews.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">审稿</th><td colSpan={3} className="py-1.5">{cell(reviews)}</td></tr>}
+      {reviews.length > 0 && <tr className="border-t border-faint align-baseline"><th scope="row" className="py-1.5 pr-4 font-normal text-text-2">审稿</th><td colSpan={2} className="py-1.5">{cell(reviews)}</td></tr>}
     </tbody>
   </table>;
 }

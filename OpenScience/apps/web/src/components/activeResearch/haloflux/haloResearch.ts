@@ -39,6 +39,7 @@ const CARD = 40, GAP = 6;
 const pad = (n: number, width = 3) => String(Math.max(0, n)).padStart(width, "0");
 const seconds = (ms: number) => (ms < 1000 ? `${Math.round(ms)}ms` : ms < 60_000 ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s` : `${Math.floor(ms / 60_000)}m${String(Math.round((ms % 60_000) / 1000)).padStart(2, "0")}s`);
 
+/** Draws `text` at `x` in the context's own alignment, cut with an ellipsis to `width`. */
 function fill(c: CanvasRenderingContext2D, text: string, x: number, y: number, width: number) {
   if (!text) return;
   if (c.measureText(text).width <= width) { c.fillText(text, x, y); return; }
@@ -179,7 +180,7 @@ export function createResearchHost() {
         c.fillText(title, right - 6, top + 2);
         if (note) {
           c.font = `400 11px ${SANS}`; c.fillStyle = on && step.working.length ? TEAL : DIM;
-          fill(c, note, right - 6 - nw, top + 19, 150);
+          fill(c, note, right - 6, top + 19, 150);
         }
         c.textAlign = "left";
       });
