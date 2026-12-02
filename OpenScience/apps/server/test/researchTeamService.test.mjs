@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { appendFile, mkdtemp, readFile, rm, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import test from "node:test";
+import { unzipSync } from "fflate";
+import { researchTeamMetricFamilies } from "../src/researchTeamMetrics.mjs";
+import { createResearchTeamRoutes } from "../src/researchTeamRoutes.mjs";
 import { RESEARCH_TEAM_ROUTES, ResearchTeams, isResearchTeamRun } from "../src/researchTeamService.mjs";
 
 const T0 = Date.UTC(2026, 10, 30, 10, 0);
@@ -49,6 +53,7 @@ async function world({ limits = {}, changes = [], startWaitMs = 8_000, gate = nu
     cancelRound: async (_, run) => { calls.cancel.push(run.id); },
     sourceChanges: async (identifiers, since) => { calls.changes.push({ identifiers, since }); return state.changes; },
     notify: async (_, item) => { calls.notify.push(item); },
+    sessionBusy: async () => state.busy === true,
     limits: { roundGapMs: 10_000, maxQuietRounds: 3, maxCny: 50, maxRounds: 40, reviveAttempts: 3, reviveBackoffMs: [30_000, 300_000, 900_000], watchIntervalMs: 30 * 86_400_000, tickMs: 15_000, ...limits },
     startWaitMs,
     now: () => new Date(state.now),
@@ -99,7 +104,7 @@ test("a research starts with the person's question as the notebook's first line 
     assert.match(round.system, new RegExp(`research/${team.id}`));
     assert.match(round.system, /research-team/);
     assert.equal(team.watch.enabled, true, "a verification is tracked unless the person says otherwise");
-    assert.equal(team.stage, "plan");
+    assert.equal(team.stage, "evidence");
     const again = await start(w);
     assert.equal(again.id, team.id);
     assert.equal(w.calls.dispatch.length, 1, "the same request is the same research, started once");
@@ -178,6 +183,25 @@ test("a round the platform ended is taken up after its backoff; a failure going 
     await w.teams.observeRound(w.project, w.finish({ status: "failed", errorCode: "insufficient_credits" }));
     assert.equal(w.docs.get(team.id).payload.status, "interrupted");
     assert.equal(w.calls.notify.at(-1).title, "课题中断了");
+  } finally { await w.close(); }
+});
+
+test("a round is not sent while the kernel is still at work on the session's earlier turn, and waiting spends no revive", async () => {
+  // Lab, 2026-12-02: after a control-plane restart the ledger closed the round while the kernel went on with it; the next
+  // round queued behind it and recorded nothing of its own.
+  const w = await world();
+  try {
+    const team = await start(w);
+    await w.teams.observeRound(w.project, w.finish({ status: "failed", errorCode: "runtime_stopped" }));
+    w.state.now += 30_000;
+    w.state.busy = true;
+    await w.teams.tick(); await w.teams.ticking;
+    await w.teams.tick(); await w.teams.ticking;
+    assert.equal(w.calls.dispatch.length, 1, "nothing is queued behind the kernel's own turn");
+    assert.equal(Number(w.docs.get(team.id).payload.revive?.attempts ?? 0), 0, "waiting is not a revive attempt");
+    w.state.busy = false;
+    await w.teams.tick(); await w.teams.ticking;
+    assert.equal(w.calls.dispatch.length, 2, "the next pass sends it once the session is idle");
   } finally { await w.close(); }
 });
 
@@ -363,7 +387,7 @@ test("重新开始 keeps the old notebook aside and starts the same question in 
     assert.deepEqual(w.calls.cancel, ["run1"], "the round going is stopped first");
     assert.notEqual(again.sessionId, team.sessionId);
     assert.equal(again.status, "active");
-    assert.equal(again.stage, "plan");
+    assert.equal(again.stage, "evidence");
     assert.equal(w.calls.dispatch.at(-1).route, RESEARCH_TEAM_ROUTES.start);
     assert.equal(w.calls.dispatch.at(-1).sessionId, again.sessionId);
     const lines = (await readFile(await w.notebook(team), "utf8")).trim().split("\n");
@@ -423,5 +447,183 @@ test("a 课题's files come in three kinds: what it produced, what that rests on
     assert.deepEqual(outputs.basis.map((file) => [file.name, file.role]), [["a.py", "code"], ["results.json", "result"], ["review.md", "review"]]);
     assert.deepEqual(outputs.records.map((file) => file.name).sort(), ["F1.json", "notebook.jsonl", "receipt.json", "report.template.md"]);
     assert.equal(outputs.results[0].runId, "run1");
+  } finally { await w.close(); }
+});
+
+const metric = (event) => researchTeamMetricFamilies()[0].series.find((item) => item.labels.event === event).value;
+
+async function writeQuestions(w, team) {
+  await w.write(team, { id: "E2", kind: "plan", question: "Treatment outcomes", questions: [
+    { id: "Q1", text: "What was the effect?", route: "own-data", primary: true },
+    { id: "Q2", text: "What was the dropout rate?", route: "literature", primary: false },
+  ] });
+  await w.write(team, { id: "E3", kind: "blocked", question: "Q1", route: "own-data", reason: "No outcome column" });
+  await w.write(team, { id: "E4", kind: "blocked", question: "Q1", route: "public-data", reason: "No matching dataset" });
+}
+
+test("an open ask waits, notifies once, and a later note resumes the project and answers the ask in the view", async () => {
+  const w = await world();
+  try {
+    const team = await start(w);
+    await writeQuestions(w, team);
+    const ask = { question: "Q1", text: "Can you share the outcome sheet?", at: iso(w.state.now) };
+    await w.write(team, { id: "E5", kind: "ask", ...ask });
+    const before = metric("asked");
+    const run = w.finish();
+    await Promise.all([w.teams.observeRound(w.project, run), w.teams.observeRound(w.project, run)]);
+    await w.teams.tick();
+    assert.equal(w.calls.dispatch.length, 1);
+    assert.equal(w.calls.notify.length, 1);
+    const [notice] = w.calls.notify;
+    assert.deepEqual([notice.title, notice.body, notice.idempotencyKey],
+      ["课题需要你来定", ask.text, `research-team-ask:${team.id}:E5`]);
+    assert.equal(metric("asked"), before + 1);
+    for (const summary of [(await w.teams.list(w.project))[0], await w.teams.get(w.project, team.id)]) {
+      assert.deepEqual([summary.status, summary.reason, summary.stage], ["waiting", "asked", "ask"]);
+      assert.deepEqual(summary.openAsk, ask);
+      assert.deepEqual(summary.questions, [
+        { id: "Q1", text: "What was the effect?", state: "asked", stateLabel: "等你来定", primary: true },
+        { id: "Q2", text: "What was the dropout rate?", state: "open", stateLabel: "待回答", primary: false },
+      ]);
+      assert.deepEqual([summary.outcome, summary.outcomeLabel], [null, null]);
+    }
+    await w.teams.resume(w.project, team.id);
+    assert.equal(w.calls.dispatch.length, 1);
+    assert.equal(w.calls.notify.length, 1);
+    assert.equal(metric("asked"), before + 1);
+    assert.deepEqual(await w.teams.note(w.project, team.id, "I uploaded the outcome sheet."),
+      { id: team.id, status: "active", delivered: "round" });
+    assert.equal(w.calls.dispatch.at(-1).route, RESEARCH_TEAM_ROUTES.note);
+    await w.teams.observeRound(w.project, w.finish());
+    const after = await w.teams.get(w.project, team.id);
+    assert.equal(after.status, "active");
+    assert.equal(after.openAsk, null);
+    assert.equal(after.notebook.openAsk, null);
+    assert.equal(w.calls.notify.length, 1);
+  } finally { await w.close(); }
+});
+
+test("a close publishes the outcome and increments its metric once", async () => {
+  const w = await world();
+  try {
+    const team = await start(w);
+    await closeNotebook(w, team);
+    const before = metric("answered");
+    const run = w.finish();
+    await Promise.all([w.teams.observeRound(w.project, run), w.teams.observeRound(w.project, run)]);
+    const [summary] = await w.teams.list(w.project);
+    assert.deepEqual([summary.outcome, summary.outcomeLabel, summary.questions[0].state], ["answered", "已回答", "answered"]);
+    assert.equal(metric("answered"), before + 1);
+  } finally { await w.close(); }
+});
+
+test("progress ignores reviews and notes, counts runs, and treats a legacy entry count as an unobserved baseline", async () => {
+  const w = await world();
+  try {
+    const team = await start(w);
+    const first = w.calls.dispatch[0];
+    assert.ok(first.system.includes("Nobody answers questions during a round: keep going on your own, and when one route cannot answer a question take the next; the person is asked only through notebook.py ask."));
+    w.docs.get(team.id).payload.progress = { observedRunId: null, entries: 1000, quietRounds: 2 };
+    await writeQuestions(w, team);
+    await w.teams.observeRound(w.project, w.finish());
+    const before = w.docs.get(team.id).payload.progress;
+    assert.equal(before.quietRounds, 0);
+    assert.equal(Object.hasOwn(before, "entries"), false);
+    await w.write(team, { id: "E5", kind: "note", text: "Looking again." });
+    await w.write(team, { id: "E6", kind: "review", path: `research/${team.id}/review.md`, issues: 1 });
+    await w.teams.observeRound(w.project, w.finish());
+    const quiet = w.docs.get(team.id).payload.progress;
+    assert.equal(quiet.quietRounds, 1);
+    assert.equal(quiet.fingerprint, before.fingerprint);
+    const { system } = w.calls.dispatch.at(-1);
+    assert.ok(system.includes("The last 1 round(s) added no evidence, data, run, finding, answer or deliverable. Do not revise the report again; take the next route for an unanswered question or record it blocked."));
+    assert.ok(system.split("\n").includes("Q1 [blocked] What was the effect? (blocked: own-data, public-data)"));
+    assert.doesNotMatch(system, /^Q2 /m);
+    await w.write(team, { id: "E7", kind: "run", runId: "R1", interpreter: "python", script: `research/${team.id}/a.py`, exitCode: 0 });
+    await w.teams.observeRound(w.project, w.finish());
+    const progressed = w.docs.get(team.id).payload.progress;
+    assert.equal(progressed.quietRounds, 0);
+    assert.equal(JSON.parse(progressed.fingerprint).runs, 1);
+    assert.doesNotMatch(w.calls.dispatch.at(-1).system, /added no evidence/);
+  } finally { await w.close(); }
+});
+
+function downloadRequests(w) {
+  const route = createResearchTeamRoutes({ teams: w.teams, store: {
+    ensureSessionUser: async (_, __, options) => {
+      assert.deepEqual(options, { allowDevAuth: false });
+      return { user: { id: w.project.userId } };
+    },
+    assertCsrf: async () => {},
+    requireProject: async (user, projectId) => {
+      assert.equal(user.id, w.project.userId);
+      assert.equal(projectId, w.project.id);
+      return w.project;
+    },
+  } });
+  return async (url) => {
+    const response = new PassThrough();
+    const chunks = [];
+    let headers;
+    response.on("data", (chunk) => chunks.push(chunk));
+    response.writeHead = (status, value) => { assert.equal(status, 200); headers = value; };
+    assert.equal(await route({ method: "GET", url }, response), true);
+    return { headers, bytes: Buffer.concat(chunks) };
+  };
+}
+
+test("a raw download streams exact bytes and refuses paths outside the research or through a symlink", async () => {
+  const w = await world();
+  try {
+    const team = await start(w);
+    const dir = `research/${team.id}`;
+    const relative = `${dir}/分析图.png`;
+    const data = Buffer.from([137, 80, 78, 71, 0, 255]);
+    await writeFile(path.join(w.dir, relative), data);
+    await writeFile(path.join(w.dir, "outside.txt"), "outside");
+    await symlink(path.join(w.dir, "outside.txt"), path.join(w.dir, dir, "link.txt"));
+    await symlink(w.dir, path.join(w.dir, dir, "linkdir"));
+    const request = downloadRequests(w);
+    const raw = (file) => request(`/api/projects/p/research-teams/${team.id}/files/raw?path=${encodeURIComponent(file)}`);
+    const { headers, bytes } = await raw(relative);
+    assert.deepEqual(bytes, data);
+    assert.equal(headers["Content-Type"], "image/png");
+    assert.equal(headers["Content-Length"], String(data.length));
+    assert.match(headers["Content-Disposition"], /^attachment;.*filename\*=UTF-8''%E5%88%86%E6%9E%90%E5%9B%BE\.png$/);
+    for (const file of ["outside.txt", `${dir}/../../outside.txt`]) {
+      await assert.rejects(raw(file), { status: 404, code: "research_file_not_found" });
+    }
+    for (const file of [`${dir}/link.txt`, `${dir}/linkdir/outside.txt`]) {
+      await assert.rejects(raw(file), { status: 403, code: "path_forbidden" });
+    }
+    await truncate(path.join(w.dir, relative), 64 * 1024 * 1024 + 1);
+    await assert.rejects(raw(relative), { status: 413, code: "file_too_large" });
+  } finally { await w.close(); }
+});
+
+test("the research archive contains regular files at their relative paths and excludes reruns and symlinks", async () => {
+  const w = await world();
+  try {
+    const team = await start(w);
+    await w.teams.rename(w.project, team.id, "Study / figures");
+    const root = path.join(w.dir, "research", team.id);
+    await mkdir(path.join(root, "figures"));
+    await mkdir(path.join(root, "reruns"));
+    await writeFile(path.join(root, "report.md"), "# Findings\n");
+    await writeFile(path.join(root, "figures", "plot.svg"), "<svg/>");
+    await writeFile(path.join(root, "reruns", "scratch.txt"), "excluded");
+    await symlink(path.join(root, "report.md"), path.join(root, "alias.md"));
+    const request = downloadRequests(w);
+    const url = `/api/research-teams/${team.id}/archive?projectId=p`;
+    const { headers, bytes } = await request(url);
+    assert.equal(headers["Content-Type"], "application/zip");
+    assert.equal(headers["Content-Length"], String(bytes.length));
+    assert.equal(headers["Content-Disposition"], `attachment; filename="Study _ figures-${team.id}.zip"; filename*=UTF-8''Study%20_%20figures-${team.id}.zip`);
+    const files = unzipSync(bytes);
+    assert.deepEqual(Object.keys(files).sort(), ["figures/plot.svg", "notebook.jsonl", "report.md"]);
+    assert.equal(Buffer.from(files["report.md"]).toString(), "# Findings\n");
+    assert.equal(Buffer.from(files["figures/plot.svg"]).toString(), "<svg/>");
+    await truncate(path.join(root, "report.md"), 256 * 1024 * 1024 + 1);
+    await assert.rejects(request(url), { status: 413, code: "archive_too_large" });
   } finally { await w.close(); }
 });

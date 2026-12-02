@@ -3995,6 +3995,51 @@ const unattendedIndex = (extra = {}) => {
 };
 /** @param {string} requestId @param {string} [text] */
 const claimedUser = (requestId, text = 'Do the task') => ({ role: 'user', source: { kind: 'user', rpcId: requestId }, content: [{ type: 'text', text }] });
+test('the research-team engine list is frozen and uses known MCP base names', async () => {
+  const { MCP_TOOL_BASE_NAMES, RESEARCH_TEAM_ENGINE_TOOLS } = await import('@evimed/domain');
+  assert.ok(Object.isFrozen(RESEARCH_TEAM_ENGINE_TOOLS));
+  for (const tool of RESEARCH_TEAM_ENGINE_TOOLS) assert.ok(MCP_TOOL_BASE_NAMES.includes(tool), tool);
+});
+
+test('a claimed research round grants only registered engines on its first request and keeps them on a later note', async () => {
+  const { RESEARCH_TEAM_ENGINE_TOOLS, mcpToolName } = await import('@evimed/domain');
+  const engines = RESEARCH_TEAM_ENGINE_TOOLS.map(mcpToolName);
+  const installed = engines.slice(1);
+  const registered = [...installed, mcpToolName('literature_search'), mcpToolName('comprehensive_drug_evaluation'), 'bash'];
+  const f = await nativePolicyFixture({ registered });
+  f.ctx.provide('evimedNativeRoute', async (/** @type {string} */ _sessionId, /** @type {{ requestId: string, textDigest: string }[]} */ inputs) => inputs
+    .filter(input => input.requestId === 'note')
+    .map(input => ({ ...input, digest: 'd'.repeat(64), route: { effectiveAgentId: 'open-domain-answer' } })));
+  f.start();
+  await f.step(1, { inputs: [claimedUser('ordinary')] });
+  assert.deepEqual(f.requests[0].tools.filter(tool => engines.includes(tool)), []);
+
+  await f.step(2, { inputs: [claimedUser('round', '<evimed-research-team>Run the round</evimed-research-team>')] });
+  assert.deepEqual(f.requests[1].tools, [...f.requests[0].tools, ...installed].sort());
+
+  await f.step(3, { inputs: [claimedUser('note', 'Here is my note')] });
+  assert.deepEqual(f.requests[2].tools, f.requests[1].tools);
+});
+
+test('a research round whose context file carries the research tag sees the engines on its first request', async () => {
+  // The control plane writes the round's <evimed-research-team> block into the run context file (dispatchPrompt's
+  // `system`), not into the prompt the kernel claims.
+  const { RESEARCH_TEAM_ENGINE_TOOLS, mcpToolName } = await import('@evimed/domain');
+  const engines = RESEARCH_TEAM_ENGINE_TOOLS.map(mcpToolName);
+  const registered = [...engines, mcpToolName('literature_search'), 'bash'];
+  const f = await nativePolicyFixture({ registered });
+  dispatchContext(f, '\n\n<evimed-research-team>\nThis conversation is a research project.\n</evimed-research-team>\n');
+  f.start();
+  await f.step(1);
+  for (const tool of engines) assert.ok(f.requests[0].tools.includes(tool), tool);
+
+  const plain = await nativePolicyFixture({ registered });
+  dispatchContext(plain, '本轮的题面与记忆。\n');
+  plain.start();
+  await plain.step(1);
+  assert.deepEqual(plain.requests[0].tools.filter((/** @type {string} */ tool) => engines.includes(tool)), []);
+});
+
 const RECEIPTS = `/workspace/${attendanceReceiptsFileFor('native-session')}`;
 /** Add one signed receipt to the session's receipts file, the way the control plane writes it before forwarding a prompt.
  * @param {any} fixture @param {string} requestId @param {boolean} unattended @param {{ text?: string|null, runId?: string, receipt?: any }} [options]

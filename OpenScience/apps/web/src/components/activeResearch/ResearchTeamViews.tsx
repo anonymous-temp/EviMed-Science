@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { FALSIFICATION_OUTCOMES, RESEARCH_STEPS, entrySummary } from "@evimed/domain";
 import { formatClock, formatDay, formatDuration } from "@/lib/format";
@@ -7,13 +7,19 @@ import { snapshotHref } from "@/lib/readPages";
 import { ROOT_AGENT, type ObservedCall, type Observation } from "@/lib/researchObservation";
 import { plainCall } from "@/lib/researchTeamCalls";
 import {
-  readResearchTeamFile, type LabelTone, type NoteContext, type NotebookFinding, type NotebookRun, type ResearchFile, type ResearchTeamDetail,
+  readResearchTeamFile, researchArchiveUrl, researchFileRawUrl, type LabelTone, type NoteContext, type NotebookEvidence,
+  type NotebookFigure, type NotebookFinding, type NotebookRun, type ResearchFile, type ResearchOpenAsk, type ResearchTeamDetail,
 } from "@/lib/researchTeamClient";
 import { memberLabel } from "@/lib/researchTeamMembers";
+import { useNarrow } from "@/lib/useMediaQuery";
+import { DocumentExportActions } from "@/components/document/DocumentExportActions";
+import { MarkdownViewer } from "@/components/markdown-viewer/MarkdownViewer";
 import { Button } from "@/components/ui/Button";
+import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Drawer } from "@/components/ui/Drawer";
 import { FactList } from "@/components/ui/FactList";
+import { List, ListRow } from "@/components/ui/ListRow";
 import { Section } from "@/components/ui/Section";
 import { Tag, type TagTone } from "@/components/ui/Tag";
 
@@ -27,6 +33,8 @@ function Mark({ tone, children }: { tone: LabelTone; children: string }) {
 const fileName = (path: string | null | undefined) => (path ? path.split("/").pop() || path : "");
 const number = (value: number | null | undefined) => (typeof value === "number" && Number.isFinite(value) ? String(Number(value.toPrecision(8))) : "—");
 const short = (hash: string | null | undefined) => (hash ? hash.slice(0, 10) : "—");
+const LINK_CLASS = "text-ui text-accent underline-offset-2 hover:underline";
+const FilePreviewInspector = lazy(() => import("@/components/inspector/FilePreviewInspector").then(module => ({ default: module.FilePreviewInspector })));
 
 /** Something the person says to the team, from where they are reading: the instruction bar opens with this context. */
 export type SayAbout = (context: NoteContext) => void;
@@ -62,7 +70,8 @@ function FileLink({ file, projectId, teamId, label }: { file: Pick<ResearchFile,
     {open && <Drawer title={file.name} description={file.path} onClose={() => setOpen(false)} widthClassName="max-w-3xl">
       {state?.error ? <p className="text-ui text-error">{state.error}</p>
         : state?.text === undefined ? <p className="text-ui text-text-3">正在读取</p>
-          : <pre className="whitespace-pre-wrap break-words text-caption text-text">{state.text}</pre>}
+          : /\.md$/i.test(file.path) ? <MarkdownViewer variant="document">{state.text}</MarkdownViewer>
+            : <pre className="whitespace-pre-wrap break-words text-caption text-text">{state.text}</pre>}
     </Drawer>}
   </>;
 }
@@ -81,6 +90,41 @@ function Labels({ labels }: { labels: NotebookFinding["labels"] }) {
   return <span className="flex flex-wrap gap-1">{labels.map(label => <Mark key={label.id} tone={label.tone}>{label.label}</Mark>)}</span>;
 }
 
+function evidenceSourceUrl({ id, idKind }: NotebookEvidence["sources"][number]) {
+  if (idKind === "doi") return `https://doi.org/${id.split("/").map(encodeURIComponent).join("/")}`;
+  if (idKind === "pmid") return `https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(id)}/`;
+  if (idKind === "nct") return `https://clinicaltrials.gov/study/${encodeURIComponent(id)}`;
+  return null;
+}
+
+function EvidenceTable({ evidence }: { evidence: NotebookEvidence[] }) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = evidence.find(item => item.id === selectedId);
+  const open = (item: NotebookEvidence) => setSelectedId(item.id);
+  return <Section title="证据">
+    <DataTable label="证据" rows={evidence} rowKey={item => item.id} onRowOpen={open} minWidth="min-w-[22rem]" columns={[
+      { key: "known", header: "已知", cell: item => <button type="button" className={`${LINK_CLASS} text-left`} onClick={() => open(item)}>
+        <span className="line-clamp-2 break-words">{item.known.join("；") || "查看证据"}</span>
+      </button> },
+      { key: "gap", header: "空白", cell: item => <span className="line-clamp-2 break-words">{item.gap || "—"}</span> },
+      { key: "sources", header: "来源数", align: "right", width: "w-20", cell: item => item.sources.length },
+      { key: "searches", header: "检索数", align: "right", width: "w-20", cell: item => item.searches.length },
+    ]} />
+    {selected && <Drawer title="证据" onClose={() => setSelectedId(null)} widthClassName="max-w-3xl">
+      <p className="mb-4 whitespace-pre-wrap break-words text-ui text-text">{selected.summary}</p>
+      <FactList rows={[
+        { label: "已知", value: selected.known.length ? <ul className="list-disc space-y-1 pl-5">{selected.known.map((item, index) => <li key={index}>{item}</li>)}</ul> : "—" },
+        { label: "空白", value: selected.gap || "—" },
+        { label: "来源", value: selected.sources.length ? <ul className="space-y-1">{selected.sources.map((source, index) => {
+          const href = evidenceSourceUrl(source);
+          const label = source.title ? `${source.title}（${source.id}）` : source.id;
+          return <li key={`${source.id}-${index}`} className="break-words">{href ? <a className={LINK_CLASS} href={href} target="_blank" rel="noreferrer">{label}</a> : label}</li>;
+        })}</ul> : "—" },
+      ]} />
+    </Drawer>}
+  </Section>;
+}
+
 /**
  * Anatomy: the research's findings, newest last as the notebook has them — each a statement with its kind and its labels, its
  * numbers (the number's name, what was stated, what the run holds at that key, where from, the published value), the
@@ -89,10 +133,11 @@ function Labels({ labels }: { labels: NotebookFinding["labels"] }) {
  * Verification: ActiveResearchPage.test.tsx.
  */
 export function FindingsView({ team, projectId, onSay }: { team: ResearchTeamDetail; projectId: string; onSay: SayAbout }) {
-  const { findings, runs } = team.notebook;
+  const { evidence = [], findings, runs } = team.notebook;
   const runOf = (id: string) => runs.find(run => run.runId === id) ?? null;
-  if (!findings.length) return <p className="text-ui text-text-2">还没有发现</p>;
-  return <Section title="发现" count={`${team.notebook.counts.verified} / ${findings.length} 条已核对`}>
+  return <div className="space-y-6">
+    {evidence.length > 0 && <EvidenceTable evidence={evidence} />}
+    {findings.length > 0 ? <Section title="发现" count={`${team.notebook.counts.verified} / ${findings.length} 条已核对`}>
     <ol className="space-y-3">{findings.map(finding => <li key={finding.id} className="rounded-card border border-border p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-2">
@@ -121,7 +166,8 @@ export function FindingsView({ team, projectId, onSay }: { team: ResearchTeamDet
         return run ? <RunLine key={id} run={run} projectId={projectId} teamId={team.id} /> : <p key={id} className="text-caption text-warn-strong">{id} 不在分析记录里</p>;
       })}</div>}
     </li>)}</ol>
-  </Section>;
+    </Section> : <p className="text-ui text-text-2">还没有发现</p>}
+  </div>;
 }
 
 /** One analysis: what it was for, how long it took, whether it re-ran the same, its code and results on demand, and the attempts before it. */
@@ -236,6 +282,32 @@ function BasisTable({ team, files, projectId }: { team: ResearchTeamDetail; file
   </table>;
 }
 
+function OutputFigure({ figure, projectId, teamId }: { figure: NotebookFigure; projectId: string; teamId: string }) {
+  const [open, setOpen] = useState(false);
+  const { path } = figure;
+  if (!path) return null;
+  const url = researchFileRawUrl(projectId, teamId, path);
+  const caption = figure.caption || figure.figureId;
+  const pdf = /\.pdf$/i.test(path);
+  const close = () => setOpen(false);
+  return <figure className="w-fit max-w-[240px]">
+    <button type="button" aria-label={caption} onClick={() => setOpen(true)} className={`${LINK_CLASS} max-w-full`}>
+      {pdf ? fileName(path) : <img src={url} alt="" loading="lazy" className="block h-auto max-w-full rounded-card" />}
+    </button>
+    <figcaption className="break-words text-caption text-text-2">{caption}</figcaption>
+    {open && <Drawer title={caption} onClose={close} widthClassName="max-w-3xl">
+      {pdf ? <>
+        <a className={LINK_CLASS} href={url} download>原文件</a>
+        <div className="mt-2 h-[65dvh]">
+          <Suspense fallback={<p role="status" className="text-ui text-text-3">正在打开预览</p>}>
+            <FilePreviewInspector embedded onClose={close} data={{ variant: "file", path, filename: fileName(path), artifact: "figure", root: "workspace", projectId }} />
+          </Suspense>
+        </div>
+      </> : <img src={url} alt={caption} className="h-auto max-w-full" />}
+    </Drawer>}
+  </figure>;
+}
+
 /**
  * Anatomy: what the research produced and what it rests on. 成果: each deliverable at its latest version with how its numbers trace
  * to the runs, then what a round handed over. 依据: the data, each analysis's code and results, the reviews. Then the reviews and the
@@ -243,12 +315,13 @@ function BasisTable({ team, files, projectId }: { team: ResearchTeamDetail; file
  * States: nothing yet; a deliverable whose numbers do not all trace carries a warn tag.
  */
 export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDetail; projectId: string; onSay: SayAbout }) {
-  const { deliverables, reviews, close } = team.notebook;
+  const { deliverables, figures = [], reviews, close } = team.notebook;
   const outputs = team.outputs ?? { results: [], basis: [], records: [] };
   const handed = outputs.results.filter(file => file.role === "presented");
-  if (!deliverables.length && !handed.length && !outputs.basis.length && !reviews.length) return <p className="text-ui text-text-2">还没有成果</p>;
+  const hasResults = deliverables.length > 0 || handed.length > 0 || figures.some(figure => figure.path);
   const fileOf = (path: string | null) => outputs.results.find(file => file.path === path) ?? null;
   return <div className="space-y-8">
+    {!hasResults && !outputs.basis.length && !reviews.length && <p className="text-ui text-text-2">还没有成果</p>}
     {close && <p className="text-ui text-text"><span className="text-caption text-text-3">{at(close.at)} 结题</span> {close.summary}</p>}
     {(deliverables.length > 0 || handed.length > 0) && <Section title="成果" count={deliverables.length + handed.length}>
       <ul className="space-y-3">
@@ -264,6 +337,10 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
               {item.path && (file?.runId || item.runId ? <Link className="text-caption text-accent underline-offset-2 hover:underline" to={snapshotHref((file?.runId ?? item.runId)!, item.path)}>打开</Link>
                 : <ResearchFileText projectId={projectId} teamId={team.id} path={item.path} summary="查看全文" />)}
+              {item.path && <>
+                <DocumentExportActions source={{ artifactId: item.path, root: "workspace" }} groupLabel="下载" projectId={projectId} />
+                <a className={LINK_CLASS} href={researchFileRawUrl(projectId, team.id, item.path)} download>原文件</a>
+              </>}
               <Button variant="text" size="sm" onClick={() => onSay({ kind: "deliverable", id: "", label: `成果“${item.title || fileName(item.path)}”` })}>修改这份成果</Button>
             </div>
           </li>;
@@ -273,6 +350,9 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
         </li>}
       </ul>
     </Section>}
+    {figures.some(figure => figure.path) && <div className="flex flex-wrap items-start gap-4">
+      {figures.map(figure => <OutputFigure key={figure.figureId} figure={figure} projectId={projectId} teamId={team.id} />)}
+    </div>}
     {outputs.basis.length > 0 && <Section title="依据" count={outputs.basis.length} level="sub">
       <BasisTable team={team} files={outputs.basis} projectId={projectId} />
     </Section>}
@@ -284,6 +364,7 @@ export function OutputsView({ team, projectId, onSay }: { team: ResearchTeamDeta
     {outputs.records.length > 0 && <Disclosure summary={`记录文件 ${outputs.records.length} 个`} summaryClassName="text-caption text-text-3">
       <div className="mt-2"><FileRun files={outputs.records} projectId={projectId} teamId={team.id} max={24} /></div>
     </Disclosure>}
+    <a className={LINK_CLASS} href={researchArchiveUrl(projectId, team.id)} download>全部文件（压缩包）</a>
   </div>;
 }
 
@@ -377,14 +458,32 @@ function notebookLines(team: ResearchTeamDetail): { id: string; at: string; by: 
 }
 
 /**
- * Anatomy: 概览 — the research console (the light ring drawing the round and the instrument panels), then the latest deliverable
- * and the latest findings, each opening its tab.
+ * Anatomy: 概览 — the open ask, the question table, the research console, then the latest deliverable and findings.
  * States: nothing produced yet shows the console alone.
  */
-export function OverviewView({ team, console: consoleView, onOpen }: { team: ResearchTeamDetail | null; console: ReactNode; onOpen: (tab: "outputs" | "findings") => void }) {
+export function OverviewView({ team, openAsk, console: consoleView, onOpen }: {
+  team: ResearchTeamDetail | null; openAsk: ResearchOpenAsk | null; console: ReactNode; onOpen: (tab: "outputs" | "findings") => void;
+}) {
+  const questions = team?.notebook.questions ?? [];
+  const narrow = useNarrow();
   const latest = team?.notebook.deliverables.at(-1) ?? null;
   const findings = team?.notebook.findings.slice(-2).reverse() ?? [];
   return <div className="space-y-6">
+    {openAsk && <p className="whitespace-pre-wrap break-words text-ui text-text">{openAsk.text}</p>}
+    {/* On a phone a question is its own line and what is known of it the line under it: four columns would leave the question four characters wide. */}
+    {questions.length > 0 && narrow && <List label="研究问题" divided className="border-y border-border">
+      {questions.map(question => <ListRow key={question.id} title={<span className="break-words">{question.text}</span>} chevron={false}
+        meta={<>{question.routeLabel} · {question.stateLabel}{question.answeredBy.length > 0 && <> · {question.answeredBy.map(id =>
+          <a key={id} href="#research-view" className={`${LINK_CLASS} ml-1`} onClick={event => { event.preventDefault(); onOpen("findings"); }}>{id}</a>)}</>}</>} />)}
+    </List>}
+    {questions.length > 0 && !narrow && <DataTable label="研究问题" rows={questions} rowKey={question => question.id} minWidth="min-w-[27rem]" columns={[
+      { key: "question", header: "问题", cell: question => <span className="break-words">{question.text}</span> },
+      { key: "route", header: "路线", width: "w-32", cell: question => question.routeLabel },
+      { key: "state", header: "状态", width: "w-24", cell: question => question.stateLabel },
+      { key: "findings", header: "依据", width: "w-24", cell: question => question.answeredBy.length ? <span className="flex flex-wrap gap-x-2">
+        {question.answeredBy.map(id => <a key={id} href="#research-view" className={LINK_CLASS} onClick={event => { event.preventDefault(); onOpen("findings"); }}>{id}</a>)}
+      </span> : "—" },
+    ]} />}
     {consoleView}
     {(latest || findings.length > 0) && <div className="grid gap-4 md:grid-cols-2">
       {latest && <section aria-label="最新成果" className="rounded-card border border-border p-4">

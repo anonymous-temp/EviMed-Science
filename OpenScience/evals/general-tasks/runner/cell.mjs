@@ -312,7 +312,12 @@ async function runResearchTeam({ api, spec, projectId, projectDir, outDir, log }
   if (started.status !== 202) throw new Error(`research team start ${started.status} ${started.raw.slice(0, 400)}`);
   const id = started.json.data.id;
   const deadline = Date.now() + (team.timeout_min ?? 90) * 60_000;
+  const startedMs = Date.now();
+  // Notes the person sends while the research runs: `after` is "first_round" (once the first round has started) or a number of
+  // seconds since the start; `after_round` (a round count) is the older spelling and stays readable.
   const notes = [...(team.notes ?? [])];
+  /** @type {{ after: string | number, text: string, at: string, afterSeconds: number, status: number, rounds: number, stage: string | null }[]} */
+  const notesSent = [];
   let detail = null;
   let lastLine = '';
   while (Date.now() < deadline) {
@@ -322,13 +327,17 @@ async function runResearchTeam({ api, spec, projectId, projectDir, outDir, log }
     detail = read.json.data;
     const line = `${detail.status}/${detail.stage} rounds=${detail.rounds} findings=${detail.counts.findings} verified=${detail.counts.verified} runs=${detail.counts.runs} cny=${detail.spendCny}`;
     if (line !== lastLine) { log(`  team ${line}`); lastLine = line; }
-    // A scripted note from the lead, once the research has reached the round it names.
-    if (notes.length && detail.rounds >= (notes[0].after_round ?? 1) && detail.status === 'active') {
+    // A scripted note from the person, once the research has reached what it names.
+    if (notes.length && detail.status === 'active' && noteIsDue(notes[0], { rounds: detail.rounds, elapsedMs: Date.now() - startedMs })) {
       const note = notes.shift();
+      // The same route the page's dock sends to: POST …/research-teams/:id/note (researchTeamRoutes.mjs).
+      const at = new Date().toISOString();
       const sent = await api.call('POST', `/api/research-teams/${id}/note?projectId=${encodeURIComponent(projectId)}`, { text: note.text });
+      notesSent.push({ after: note.after ?? `round:${note.after_round ?? 1}`, text: note.text, at, afterSeconds: Math.round((Date.now() - startedMs) / 1000), status: sent.status, rounds: detail.rounds, stage: detail.stage ?? null });
       log(`  note to the team: ${sent.status}`);
     }
-    if (detail.status !== 'active' && !(detail.latestRun && RUNNING.has(String(detail.latestRun.status)))) break;
+    // `starting`: the first round is being sent (a cold runtime takes a while); the research has not ended.
+    if (detail.status !== 'active' && detail.status !== 'starting' && !(detail.latestRun && RUNNING.has(String(detail.latestRun.status)))) break;
   }
   const timedOut = detail?.status === 'active';
   if (timedOut) await api.call('POST', `/api/research-teams/${id}/stop?projectId=${encodeURIComponent(projectId)}`, {});
@@ -340,7 +349,20 @@ async function runResearchTeam({ api, spec, projectId, projectDir, outDir, log }
   }
   const dir = `${projectDir}/workspace/research/${id}`;
   if (fsSync.existsSync(dir)) await fs.cp(dir, `${outDir}/research`, { recursive: true }).catch(() => {});
-  return { id, timedOut, detail };
+  return { id, timedOut, detail, notesSent, startedAt: new Date(startedMs).toISOString() };
+}
+
+/**
+ * Whether a scripted note's moment has come: `after` "first_round" (a round has started), a number of seconds since the start,
+ * or the older `after_round` (that many rounds have started; one when neither is given).
+ * @param {{ after?: string | number, after_round?: number }} note
+ * @param {{ rounds: number, elapsedMs: number }} now
+ */
+export function noteIsDue(note, { rounds, elapsedMs }) {
+  if (note.after === 'first_round') return rounds >= 1;
+  const seconds = typeof note.after === 'number' ? note.after : /^\d+(\.\d+)?$/.test(String(note.after ?? '')) ? Number(note.after) : null;
+  if (seconds !== null) return elapsedMs >= seconds * 1000;
+  return rounds >= (note.after_round ?? 1);
 }
 
 /** Poll for the memory a preference turn should have left (extraction is asynchronous). */

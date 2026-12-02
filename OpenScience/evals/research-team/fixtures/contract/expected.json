@@ -1,0 +1,73 @@
+{
+  "old-closed.jsonl": {
+    "stage": "done",
+    "outcome": "answered",
+    "questions": {
+      "Q1": "answered"
+    },
+    "openAsk": false
+  },
+  "no-data-open-ask.jsonl": {
+    "stage": "ask",
+    "outcome": null,
+    "questions": {
+      "Q1": "asked"
+    },
+    "openAsk": true
+  },
+  "no-data-answered-ask.jsonl": {
+    "stage": "data",
+    "outcome": null,
+    "questions": {
+      "Q1": "blocked"
+    },
+    "openAsk": false
+  },
+  "literature-answered.jsonl": {
+    "stage": "done",
+    "outcome": "answered",
+    "questions": {
+      "Q1": "answered"
+    },
+    "openAsk": false
+  },
+  "partial-closed.jsonl": {
+    "stage": "done",
+    "outcome": "partial",
+    "questions": {
+      "Q1": "answered",
+      "Q2": "blocked"
+    },
+    "openAsk": false
+  },
+  "methods-simulated.jsonl": {
+    "stage": "write",
+    "outcome": null,
+    "questions": {
+      "Q1": "answered"
+    },
+    "openAsk": false
+  },
+  "evidence-no-plan.jsonl": {
+    "stage": "plan",
+    "outcome": null,
+    "questions": {},
+    "openAsk": false
+  },
+  "gap-closed.jsonl": {
+    "stage": "done",
+    "outcome": "unanswered",
+    "questions": {
+      "Q1": "blocked"
+    },
+    "openAsk": false
+  },
+  "self-supersede.jsonl": {
+    "stage": "done",
+    "outcome": "answered",
+    "questions": {
+      "Q1": "answered"
+    },
+    "openAsk": false
+  }
+}

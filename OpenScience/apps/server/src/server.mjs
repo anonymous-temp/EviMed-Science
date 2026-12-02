@@ -9325,7 +9325,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       effectiveAgentId: answerAgent?.id ?? null, effectiveAgentVersion: answerAgent?.version ?? null,
       effectiveRuntimeAgent: answerAgent?.runtimeAgent ?? null, effectiveRouteReason: round.route,
     }, async (/** @type {any} */ session, /** @type {any} */ dispatchedRun) => {
-      const resident = await residentProfiles.forDispatch(project.userId, { projectId: project.id, sessionId: session.sessionId, attended: round.attended });
+      const resident = await residentProfiles.forDispatch(project.userId, { projectId: project.id, sessionId: session.sessionId, attended: round.attended, projectCard: true });
       const prepared = await prepareOwnedResearchContext(project, session, { query: round.text, resident, specialists: [], attended: round.attended, routedSpecialist: null }, dispatchedRun);
       await runtimeManager.startWhenRoom(project);
       await runtimeManager.dispatchPrompt(project, session.sessionId, {
@@ -9349,6 +9349,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   researchTeams = productDocuments && productDatabase && config.researchTeamEnabled !== false ? new ResearchTeams({
     documents: productDocuments, database: productDatabase, agentRuns, store,
     dispatchRound: dispatchResearchTeamRound,
+    // The kernel's own running bit for the session (`session/list`), without waking a runtime that is not up.
+    sessionBusy: (project, sessionId) => runtimeManager.sessionStatus(project, sessionId, { wake: false }).then((state) => state === "busy", () => false),
     // The person's own words to a round at work: a correction, by the road every correction takes.
     steerRound: async (project, run, text) => {
       const requestId = randomId("req_");
@@ -9383,7 +9385,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     limits: config.researchTeamLimits,
     log: (line) => process.stderr.write(`${line}\n`),
   }) : null;
-  const researchTeamRoutes = createResearchTeamRoutes({ store, teams: researchTeams, maxJsonBytes: config.maxJsonBytes });
+  // The assembled zone service, so a 课题's draft card reaches the upkeep and challenge callbacks every other card write reaches.
+  const researchTeamRoutes = createResearchTeamRoutes({ store, teams: researchTeams, zones: frontier?.evidenceZones ?? null, maxJsonBytes: config.maxJsonBytes });
   scheduleWakes = productDatabase && config.scheduleWakeEnabled !== false ? new ScheduleWakes({
     database: productDatabase,
     runtimes: runtimeManager.scheduleWakeFace(),

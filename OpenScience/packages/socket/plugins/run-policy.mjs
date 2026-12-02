@@ -35,6 +35,7 @@ import {
   FILE_DELIVERABLE_KIND,
   MCP_TOOL_PREFIX,
   RECEIPT_FORMAT_VERSION,
+  RESEARCH_TEAM_ENGINE_TOOLS,
   SOCKET_TOOL_NAMES,
   canTransition,
   claimAppraisal,
@@ -399,6 +400,9 @@ function revisionSubmissionGrantMatches(entry, item, grant) {
     && item.status !== 'accepted'
 }
 
+/** The platform tag of a 课题's round block (`researchTeamService.mjs`). */
+const RESEARCH_TEAM_TAG = '<evimed-research-team>'
+
 export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
   if (config.enabled === false) return
   if (config.guidanceEnabled === false) {
@@ -648,7 +652,8 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
    */
   const applyRootNarrowing = (agent, allowed) => {
     const sessionId = String(agent?.session?.id ?? '')
-    const keep = new Set(allowed)
+    // Route changes replace capability grants. The research engines ride the whole session.
+    const keep = new Set([...allowed, ...(state.get(sessionId)?.researchTeamEngineTools ?? [])])
     const current = rootScopes.get(agent)
     if (current && current.allowed.size === keep.size && [...keep].every((tool) => current.allowed.has(tool))) return false
     for (const dispose of current?.disposers ?? []) {
@@ -810,6 +815,16 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     try {
       const revision = entry.contextRevision
       await loadBrief(ctx, agent, sessionState, config)
+      // A research round runs the platform's engines itself (owner ruling 2026-12-02). The control plane writes the round's
+      // block, tag and all, into the run context file (`context.md`), not the prompt; the claimed text is read too.
+      const scope = rootScopes.get(agent)
+      const researchRound = entry.researchTeamContext === true || entry.claimedInputText.includes(RESEARCH_TEAM_TAG)
+      if (scope && researchRound) {
+        const registered = new Set(registeredToolNames(ctx))
+        const granted = RESEARCH_TEAM_ENGINE_TOOLS.map(mcpToolName).filter(tool => registered.has(tool))
+        entry.researchTeamEngineTools = granted
+        changed = applyRootNarrowing(agent, [...scope.allowed, ...granted]) || changed
+      }
       // The session's one receipts file, read once. A receipt restricts by its request id alone; it lifts a restriction only when it
       // also signs the exact text the kernel claimed (`inputDigest`): a request id used again with other words proves nobody.
       const receiptsFile = claimed.inputs.length ? parseJson((await readFileAt(ctx, entry.cwd, attendanceReceiptsFileFor(entry.sessionId))) ?? undefined) : null
@@ -839,7 +854,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         entry.nativeManagedDispatch = true
         entry.nativeGeoGrantOrphaned = false
         entry.inlineCapabilities.clear()
-        changed = applyRootNarrowing(agent, [])
+        changed = applyRootNarrowing(agent, []) || changed
       }
       if (claimed.inputs.length && !entry.nativeGeoContextRef && !entry.nativeGeoModuleScope) {
         const resolve = ctx.get('evimedNativeRoute')
@@ -3488,6 +3503,8 @@ async function loadBriefRevision(ctx, agent, entry, config) {
   const memory = await readFileAt(ctx, cwd, `${sessionBriefDir}/memory.md`)
     ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefMemoryFile) : null)
   entry.briefText = brief
+  // A research round's block rides in this revision's context (`prepareRootRequest` grants it the engines).
+  if (typeof context === 'string' && context.includes(RESEARCH_TEAM_TAG)) entry.researchTeamContext = true
   entry.memoryText = typeof memory === 'string' && memory.trim() ? memory : null
   entry.knowledgeEntries = (await listDirAt(ctx, cwd, workspaceLayout.knowledgeDir)).length
   const parts = []

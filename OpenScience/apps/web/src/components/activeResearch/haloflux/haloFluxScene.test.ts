@@ -3,12 +3,13 @@ import { emptyObservation, foldObservation, type Observation } from "@/lib/resea
 import type { RunStreamEvent } from "@/lib/runEvents";
 import type { ResearchTeamStep } from "@/lib/researchTeamClient";
 import { previewScene, researchScene, type SceneInput } from "./haloFluxScene";
+import { STEP_COLOR } from "./haloResearch";
 
 const T0 = Date.parse("2026-12-02T01:00:00Z");
 const frame = (seq: number, event: Record<string, unknown>, extra: Record<string, unknown> = {}): RunStreamEvent =>
   ({ seq, type: "run/event", time: new Date(T0 + seq * 1000).toISOString(), event, ...extra });
-const steps = (current: number): ResearchTeamStep[] => ["方案", "数据", "分析", "复核", "撰写", "审稿", "结题"].map((label, index) => ({
-  id: String(index), label, code: "X", count: index <= current ? index + 1 : 0, summary: index === 2 ? "3 项分析" : "",
+const steps = (current: number): ResearchTeamStep[] => ["证据", "方案", "数据", "分析", "复核", "撰写", "审稿", "结题"].map((label, index) => ({
+  id: String(index), label, code: "X", count: index <= current ? index + 1 : 0, summary: index === 3 ? "3 项分析" : "",
   state: index < current ? "done" : index === current ? "current" : "waiting",
 }));
 
@@ -26,19 +27,21 @@ const base = (over: Partial<SceneInput> = {}): SceneInput => ({
     frame(2, { type: "tool/result", callId: "a", status: "ok", output: "10 results", durationMs: 800 }),
     frame(3, { type: "tool/call", callId: "b", tool: "bash", input: { command: `cd /workspace && python3 ${NB} run --id R5 --purpose "四种区间构造的对照" --script analysis/t.py` } }),
   ]),
-  stage: "analysis", steps: steps(2), sessionLabel: () => null,
+  stage: "analysis", steps: steps(3), sessionLabel: () => null,
   metrics: { requests: 12, tokensIn: 30_000, tokensOut: 1_500, toolTotal: 3, cost: 0.42 },
   notebook: { findings: 3, verified: 2, analyses: 4, reproduced: 3, report: { stated: 23, untraced: 1, version: 2 }, reviews: 1, issues: 3, amendments: 1, planned: true },
   pinned: null, startedMs: T0, endedMs: null, now: T0 + 70_000, ...over,
 });
 
 describe("the research console's scene", () => {
-  it("with no 课题: seven quiet stations, an empty ring, nothing moving and no panel content", () => {
+  it("with no 课题: eight quiet stations, an empty ring, nothing moving and no panel content", () => {
     const scene = previewScene();
     expect(scene.idle).toBe(true);
     expect(scene.energy).toBe(0);
     expect(scene.ops).toEqual([]);
-    expect(scene.steps.map(step => [step.label, step.state])).toEqual(["方案", "数据", "分析", "复核", "撰写", "审稿", "结题"].map(label => [label, "waiting"]));
+    expect(scene.steps.map(step => [step.label, step.state])).toEqual(["证据", "方案", "数据", "分析", "复核", "撰写", "审稿", "结题"].map(label => [label, "waiting"]));
+    expect(scene.steps[0].code).toBe("EVIDENCE");
+    expect(STEP_COLOR).toHaveLength(8);
     expect(scene.feed).toEqual([]);
     expect(scene.checks).toEqual([]);
   });
@@ -46,8 +49,8 @@ describe("the research console's scene", () => {
   it("puts one ring card per operation, numbered in order, in the step of the member whose work it is, in words", () => {
     const scene = researchScene(base());
     expect(scene.ops.map(op => [op.n, op.step, op.label, op.who, op.state])).toEqual([
-      [1, 1, "网页搜索", "情报", "done"],
-      [2, 2, "运行分析", "统计", "running"],
+      [1, 0, "网页搜索", "情报", "done"],
+      [2, 3, "运行分析", "统计", "running"],
     ]);
     expect(scene.ops[1].detail).toBe("R5 · 四种区间构造的对照");
     expect(scene.total).toBe(2);
@@ -57,7 +60,7 @@ describe("the research console's scene", () => {
     const scene = researchScene(base());
     expect(scene.status.big).toBe("分析 · 统计正在运行分析 R5 · 四种区间构造的对照");
     expect(scene.status.small).toMatch(/^第 2 项操作 · 已 /);
-    expect(scene.steps[2]).toMatchObject({ state: "current", working: ["统计"], note: "3 项分析" });
+    expect(scene.steps[3]).toMatchObject({ state: "current", working: ["统计"], note: "3 项分析" });
     expect(scene.energy).toBe(1);
     expect(scene.idle).toBe(false);
   });
@@ -87,7 +90,7 @@ describe("the research console's scene", () => {
 
   it("the panels read facts: the feed in words, each member's work, the notebook's checks and the model's numbers", () => {
     const scene = researchScene(base());
-    expect(scene.feed.map(line => `${line.code} ${line.text} · ${line.who}`)).toEqual(["数据 网页搜索 “SGLT2 heart failure” · 情报", "分析 运行分析 R5 · 四种区间构造的对照 · 统计"]);
+    expect(scene.feed.map(line => `${line.code} ${line.text} · ${line.who}`)).toEqual(["证据 网页搜索 “SGLT2 heart failure” · 情报", "分析 运行分析 R5 · 四种区间构造的对照 · 统计"]);
     expect(scene.team.find(member => member.label === "统计")).toMatchObject({ working: true, state: "进行中" });
     expect(scene.team.find(member => member.label === "审稿")).toMatchObject({ working: false, state: "待命" });
     expect(scene.checks.map(check => [check.label, check.value, check.tone])).toEqual([

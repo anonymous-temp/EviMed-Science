@@ -376,6 +376,22 @@ test("a dispatch does not wait on a card the engine is slow to give: past the de
   assert.equal(cardOutcome("read"), 1);
 });
 
+test("an unattended research dispatch can receive the project card", async () => {
+  const reader = cardReader();
+  let presentationReads = 0;
+  const profiles = new ResidentProfiles({
+    config: { memoryEngineEnabled: true, memoryAccountPresentationEnabled: true }, store: store(), capsules: capsuleDouble(),
+    projectCard: reader.read, presentation: async () => { presentationReads += 1; return []; },
+  });
+  const scope = { projectId: "proj_1", sessionId: "ses_research", attended: false };
+  const regular = await profiles.forDispatch("u1", scope);
+  const research = await profiles.forDispatch("u1", { ...scope, projectCard: true });
+  assert.doesNotMatch(regular.text, /领域/);
+  assert.match(research.text, /领域：心血管流行病学/);
+  assert.deepEqual(reader.asked, [["u1", "proj_1"]]);
+  assert.equal(presentationReads, 0);
+});
+
 
 test("other people cannot become the owner's opening profile", () => {
  const rendered = renderResidentProfile({capsuleFacts:[fact({factKind:"person",content:"Patient A allergy"}),fact({factKind:"note",content:"Ordinary separate note"}),fact({factKind:"profile",content:"Owner profession"})]});

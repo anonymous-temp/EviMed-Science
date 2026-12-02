@@ -1,3 +1,5 @@
+import { RESEARCH_STEPS } from "@evimed/domain";
+
 /**
  * The research drawn on HALOFLUX's stage (the stage's `host`, see scripts/dev/vendor-haloflux.mjs). Owner, 2026-12-02: keep the light
  * ring's look and make it the real progress. So every mark here is a fact of the round:
@@ -5,7 +7,7 @@
  *  - **The ring's cards are the operations.** One card per operation the team ran — its step, its number, what it did in words, who
  *    did it, how long it took, ✓ / ✕ / under way — the newest at the anchor near the top and the earlier ones below it. The ring
  *    turns one notch when an operation starts, and only then; a card that settles flashes. An empty slot is an empty slot.
- *  - **The seven stations are the research's steps** (方案 → 结题) along the inside of the ring: done, the one the notebook stands at
+ *  - **The eight stations are the research's steps** (证据 → 结题) along the inside of the ring: done, the one the notebook stands at
  *    (it pulses with each operation), still to come; each with what the notebook holds for it and who is working there now. A line
  *    joins the current station to the newest card.
  *
@@ -29,7 +31,7 @@ interface Slot { a: number; da: number; hpx: number; c: HTMLCanvasElement | null
 interface Geometry { R: number; RO: number; thV: number; thS: number; T: number; ringRot: number; env: number; W: number; H: number; rot: boolean }
 
 /** Each step's colour, from HALOFLUX's dispatch palette (lab.html ROLE_COL): teal gathers, pink builds, silver and white check and close. */
-export const STEP_COLOR = ["#e6e8ec", "#98e0cf", "#f0a6c6", "#d7dae0", "#f0a6c6", "#cfd2d8", "#f4f5f7"];
+export const STEP_COLOR = ["#98e0cf", "#e6e8ec", "#98e0cf", "#f0a6c6", "#d7dae0", "#f0a6c6", "#cfd2d8", "#f4f5f7"];
 const WHITE = "#f4f5f7", TEXT = "rgba(207,210,216,.92)", DIM = "rgba(154,158,167,.95)", TEAL = "#98e0cf", PINK = "#f0a6c6", LINE = "#3a3e46";
 const MONO = '"JetBrains Mono",Consolas,monospace';
 const SANS = '"PingFang SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif';
@@ -131,8 +133,8 @@ export function createResearchHost() {
       const span = Math.asin(Math.min(0.95, Math.max(0.1, (g.H / 2 - 34) / rNode)));
       const angle = (i: number) => -span + (2 * span * i) / Math.max(1, steps.length - 1);
       const current = steps.findIndex(step => step.state === "current");
-      // How far apart the stations stand: a small stage has room for a station's name, a smaller one only for the current one's.
-      const apart = rNode * ((2 * span) / Math.max(1, steps.length - 1));
+      // Labels sit above one another, so use the closest vertical spacing, at the ends of the arc.
+      const apart = rNode * (Math.sin(angle(1)) - Math.sin(angle(0)));
       const roomy = apart >= 40, named = apart >= 22;
       c.save();
       c.globalCompositeOperation = "source-over";
@@ -204,4 +206,4 @@ export function createResearchHost() {
   };
 }
 
-const STEP_CODES = ["PLAN", "DATA", "ANALYZE", "VERIFY", "WRITE", "REVIEW", "CLOSE"];
+const STEP_CODES = RESEARCH_STEPS.map(step => step.code);

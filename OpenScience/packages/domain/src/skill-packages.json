@@ -1535,9 +1535,16 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:1ed6e9e6269607a110072e5a618474095b5987d3de37ade05d1c9720cca7891b",
+      "digest": "sha256:54969cdde0a6a0071ffc365e3aaade243040a5d99982a39d074012b43197628a",
       "digestAlgorithm": "release-directory-v1",
-      "scripts": [{"path":"notebook.py","sha256":"76bfaad0dfafa88e6955e3e8bfad517ae0d3cc053f4a60111b1abab8d747c90a"}]
+      "scripts": [{"path":"notebook.py","sha256":"0604eef656652ccb1ceec790d51bd6c1ddef777f2a57cd238fc5edc2ceb6becc"}],
+      "references": [
+        {"path":"references/engines.md","sha256":"e10599aa3bb025bed1a258d01600d27d86c6522eafa78971028525cca25f34e4"},
+        {"path":"references/experiment.md","sha256":"0f9a077eb46394fea6e869132ea6c205bc45583bb49f7e9cc84863dcd1f2f2eb"},
+        {"path":"references/manuscript.md","sha256":"a89d7c9eec837e0449ab9a7cb93a8652d7942b330a8a76509854b6461fa4cc90"},
+        {"path":"references/methods-note.md","sha256":"97f59630bfc676cb45d0018f1cb105ba03a277428cecfed9143a4f632c2f35c5"},
+        {"path":"references/routes.md","sha256":"0911a06993574075450f2ba60123d8cb69d10bfb2676c7e9ed73d44753f4e9be"}
+      ]
     },
     {
       "schemaVersion": 1,
