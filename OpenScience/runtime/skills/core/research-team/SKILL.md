@@ -188,6 +188,9 @@ fix seeds; report Monte Carlo error. Every finding is `simulated`.
 written as a letter: read `references/methods-note.md`.
 
 **Other** (`open`). Anything else that can be done at a computer: find the route that answers it in the order above.
+A request for research directions in a field (「帮我选题」) is answered with `mcp__evimed__research_topic_selection` and the
+literature: the questions are where the gaps are, the deliverable lists candidate questions, each with the evidence that
+it is open and what data would answer it; the person starts the next research from the one they pick.
 
 ## What the team does not do
 
