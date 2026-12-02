@@ -19,6 +19,7 @@ import { DataTable } from "@/components/ui/DataTable";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Drawer } from "@/components/ui/Drawer";
 import { FactList } from "@/components/ui/FactList";
+import { List, ListRow } from "@/components/ui/ListRow";
 import { Section } from "@/components/ui/Section";
 import { Tag, type TagTone } from "@/components/ui/Tag";
 
@@ -470,13 +471,11 @@ export function OverviewView({ team, openAsk, console: consoleView, onOpen }: {
   return <div className="space-y-6">
     {openAsk && <p className="whitespace-pre-wrap break-words text-ui text-text">{openAsk.text}</p>}
     {/* On a phone a question is its own line and what is known of it the line under it: four columns would leave the question four characters wide. */}
-    {questions.length > 0 && narrow && <ul aria-label="研究问题" className="divide-y divide-border border-y border-border">
-      {questions.map(question => <li key={question.id} className="py-3">
-        <p className="break-words text-ui text-text">{question.text}</p>
-        <p className="mt-1 text-caption text-text-3">{question.routeLabel} · {question.stateLabel}{question.answeredBy.length > 0 && <> · {question.answeredBy.map(id =>
-          <a key={id} href="#research-view" className={`${LINK_CLASS} ml-1`} onClick={event => { event.preventDefault(); onOpen("findings"); }}>{id}</a>)}</>}</p>
-      </li>)}
-    </ul>}
+    {questions.length > 0 && narrow && <List label="研究问题" divided className="border-y border-border">
+      {questions.map(question => <ListRow key={question.id} title={<span className="break-words">{question.text}</span>} chevron={false}
+        meta={<>{question.routeLabel} · {question.stateLabel}{question.answeredBy.length > 0 && <> · {question.answeredBy.map(id =>
+          <a key={id} href="#research-view" className={`${LINK_CLASS} ml-1`} onClick={event => { event.preventDefault(); onOpen("findings"); }}>{id}</a>)}</>}</>} />)}
+    </List>}
     {questions.length > 0 && !narrow && <DataTable label="研究问题" rows={questions} rowKey={question => question.id} minWidth="min-w-[27rem]" columns={[
       { key: "question", header: "问题", cell: question => <span className="break-words">{question.text}</span> },
       { key: "route", header: "路线", width: "w-32", cell: question => question.routeLabel },
