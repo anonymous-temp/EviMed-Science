@@ -108,7 +108,7 @@
         "timeout_min": 60
       },
       "expect": {
-        "closed": true,
+        "closed_or_asked": true,
         "blocked_min": {
           "route": "own-data",
           "min": 1

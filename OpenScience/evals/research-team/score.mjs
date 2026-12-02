@@ -113,6 +113,8 @@ export function readFacts({ record, notebookText }) {
 const CHECKS = {
   findings_min: (f, n) => ({ pass: f.findings.length >= n, note: `${f.findings.length} finding(s)` }),
   closed: (f, want) => ({ pass: f.closed === Boolean(want), note: `stage ${f.view.stage}` }),
+  // Closed, or waiting on the person after two routes for a primary question were recorded blocked (the owner's 等你来定, 2026-12-02).
+  closed_or_asked: (f) => ({ pass: f.closed || (f.view.stage === 'ask' && f.primary.some((q) => (q.blocked ?? []).length >= 2)), note: `stage ${f.view.stage}` }),
   published: (f, want) => {
     const hit = f.findings.flatMap((/** @type {any} */ finding) => finding.numbers).find((/** @type {any} */ number) => Number.isFinite(number.value) && Math.abs(number.value - want.value) <= 0.01 * Math.max(1, Math.abs(want.value)));
     return { pass: Boolean(hit), note: hit ? `${hit.label} = ${hit.value}` : `no finding number within 1% of ${want.value}` };
