@@ -115,7 +115,8 @@ own tables, use `mcp__evimed__dataset_semantics` to state what the columns mean.
 recomputed), `simulated` (never real-world evidence), `prediction` (stated before the outcome was known), `null`
 (looked for and not found) or `literature` (a source's own result, with its source). Every computed number names its
 run and the key in that run's results; the helper looks it up and records whether it matches. A null result and a
-disagreement with the published value are findings like any other: record them plainly.
+disagreement with the published value are findings like any other: record them plainly. A corrected finding is recorded
+again under its own id; `supersedes` names a different finding it replaces, never its own id.
 
 **5. Verification (verify).** `notebook.py rerun --run R1` for every run a finding rests on. A re-run that differs or
 fails names its cause: an unseeded random step, a file read but not recorded, a changed input. Fix it, record the fixed

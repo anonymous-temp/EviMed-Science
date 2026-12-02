@@ -319,9 +319,9 @@ def plan_questions(plan: dict, research_type: str | None) -> list:
 
 def current_findings(entries: list) -> dict:
     findings = {entry["findingId"]: entry for entry in entries if entry.get("findingId")}
-    for entry in list(findings.values()):
-        findings.pop(entry.get("supersedes"), None)
-    return findings
+    # Only a finding as it now stands retires another, and never itself ("F1 supersedes F1" is F1 recorded again).
+    retired = {entry.get("supersedes") for key, entry in findings.items() if entry.get("supersedes") and entry.get("supersedes") != key}
+    return {key: entry for key, entry in findings.items() if key not in retired}
 
 
 class NotebookState:

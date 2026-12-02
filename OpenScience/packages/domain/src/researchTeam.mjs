@@ -445,13 +445,14 @@ export function notebookView(entries, { reopenedAt = null, personAt = null } = {
   // A finding recorded again under its id replaces the earlier one; `supersedes` names an earlier id it replaces.
   /** @type {Map<string, any>} */
   const latestFinding = new Map()
-  const superseded = new Set()
   for (const entry of list) {
     if (entry.kind !== 'finding') continue
-    const key = entry.findingId || entry.id
-    latestFinding.set(key, entry)
-    if (entry.supersedes) superseded.add(entry.supersedes)
+    latestFinding.set(entry.findingId || entry.id, entry)
   }
+  // Only a finding as it now stands retires another, and never itself: a correction recorded as "F1 supersedes F1" (lab,
+  // 2026-12-02) is F1 recorded again, and once took F1–F4 out of the view for good while the helper still counted them.
+  const superseded = new Set()
+  for (const [key, entry] of latestFinding) if (entry.supersedes && entry.supersedes !== key) superseded.add(entry.supersedes)
   const findings = [...latestFinding.entries()].filter(([key]) => !superseded.has(key)).map(([key, finding]) => {
     const numbers = finding.numbers.map((/** @type {any} */ number) => ({ ...number, ...numberState(number),
       ...(number.published !== null ? { publishedLabel: number.agrees === true ? '与发表值一致' : number.agrees === false ? '与发表值不同' : '未与发表值比较' } : {}) }))

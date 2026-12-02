@@ -1535,9 +1535,9 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:ed18f67fe51ee66bc6704d1c5db61f85e4adb6a8dbcaf5e27f4b20ecf85fa152",
+      "digest": "sha256:e0e05e65192742704dd75d631a57bb110b28a1f38b1b2d16267d5c6a1bd2362f",
       "digestAlgorithm": "release-directory-v1",
-      "scripts": [{"path":"notebook.py","sha256":"21d32407e2442b316417f313a166ec9af6a2bc2db026c780ed7ddd6751251461"}],
+      "scripts": [{"path":"notebook.py","sha256":"0604eef656652ccb1ceec790d51bd6c1ddef777f2a57cd238fc5edc2ceb6becc"}],
       "references": [
         {"path":"references/engines.md","sha256":"af001df74a8e158902a67c5e683d8bc453bd500d1e9bf7981ed807beb9a0571a"},
         {"path":"references/experiment.md","sha256":"0f9a077eb46394fea6e869132ea6c205bc45583bb49f7e9cc84863dcd1f2f2eb"},

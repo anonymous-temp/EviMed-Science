@@ -61,5 +61,13 @@
       "Q1": "blocked"
     },
     "openAsk": false
+  },
+  "self-supersede.jsonl": {
+    "stage": "done",
+    "outcome": "answered",
+    "questions": {
+      "Q1": "answered"
+    },
+    "openAsk": false
   }
 }
