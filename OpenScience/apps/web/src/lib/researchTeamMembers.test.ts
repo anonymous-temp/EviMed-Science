@@ -31,6 +31,7 @@ describe("which member an operation belongs to", () => {
   it("places a file write by the research's own directories, and anything else with the secretary", () => {
     expect(memberOfCall({ tool: "write", input: { path: "research/rt-ab12cd34ef/plan.json" } })).toBe("methods");
     expect(memberOfCall({ tool: "write", input: { path: "research/rt-ab12cd34ef/report.template.md" } })).toBe("writer");
+    expect(memberOfCall({ tool: "write", input: { path: "/workspace/research/rt-ab12cd34ef/findings/F1b.json" } })).toBe("stats");
     expect(memberOfCall({ tool: "write", input: { path: "notes.md" } })).toBe("secretary");
     expect(memberOfCall({ tool: "todo" })).toBe("secretary");
   });

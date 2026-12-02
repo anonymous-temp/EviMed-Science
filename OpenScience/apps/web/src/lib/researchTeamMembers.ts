@@ -47,7 +47,7 @@ function memberOfPath(path: string): TeamMemberId | null {
   if (!inside) return null;
   if (/^(?:plan[^/]*\.json)$/.test(inside)) return "methods";
   if (inside.startsWith("data/")) return "data";
-  if (inside.startsWith("analysis/") || inside.startsWith("runs/") || /^finding[^/]*\.json$/.test(inside)) return "stats";
+  if (inside.startsWith("analysis/") || inside.startsWith("runs/") || inside.startsWith("findings/") || /^finding[^/]*\.json$/.test(inside)) return "stats";
   if (inside.startsWith("reruns/")) return "verify";
   if (/^review[^/]*$/.test(inside)) return "reviewer";
   if (/^report|\.template\.md$/.test(inside)) return "writer";

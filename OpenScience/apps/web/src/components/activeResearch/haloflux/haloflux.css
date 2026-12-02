@@ -108,7 +108,7 @@
 
 .hf-agents { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; list-style: none; gap: 4px 12px; align-content: start; font-size: 10px; }
 .hf-ag { display: flex; min-width: 0; align-items: center; gap: 6px; white-space: nowrap; }
-.hf-ag .rl { width: 3.2em; flex: none; overflow: hidden; color: var(--hf-text); text-overflow: ellipsis; }
+.hf-ag .rl { width: 4.2em; flex: none; overflow: hidden; color: var(--hf-text); text-overflow: ellipsis; }
 .hf-ag .cells { display: flex; gap: 1px; }
 .hf-ag .cells i { width: 7px; height: 7px; }
 .hf-ag .st { overflow: hidden; color: var(--hf-dim); }

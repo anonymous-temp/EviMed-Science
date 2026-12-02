@@ -28,6 +28,16 @@ const HEARTBEAT_MS = 25_000;
 
 /** How many events one run keeps for a reconnecting client. */
 const REPLAY_BUFFER = 500;
+/**
+ * How many of the frames that say what happened — an operation started or settled, a sub-agent began, the run's progress or
+ * state — one run keeps besides. A round's model streams its reasoning a few characters a frame, so the replay buffer above holds
+ * seconds of tokens and none of the operations before them; a tab opened in the middle of a round (主动科研, 2026-12-02) got an
+ * empty list of what the round had done. These are bounded too, and a token is never one of them.
+ */
+const LANDMARK_BUFFER = 600;
+
+/** A frame that is a piece of streamed text (a reasoning or reply token), as opposed to a frame that says something happened. @param {StreamEnvelope} envelope */
+const isToken = (envelope) => envelope.type === "run/event" && typeof envelope.data?.event?.type === "string" && envelope.data.event.type.endsWith("/delta");
 
 /**
  * @typedef {object} StreamEnvelope
@@ -48,6 +58,8 @@ export class RunEventChannel {
     this.seq = 0;
     /** @type {StreamEnvelope[]} */
     this.buffer = [];
+    /** @type {StreamEnvelope[]} */
+    this.landmarks = [];
     /** @type {Set<{ write: (chunk: string) => void, close: () => void }>} */
     this.subscribers = new Set();
     this.closed = false;
@@ -68,6 +80,10 @@ export class RunEventChannel {
     // turns a long run plus a closed laptop into a memory leak with a user's
     // name on it. A client that fell further behind than this re-reads the run.
     if (this.buffer.length > REPLAY_BUFFER) this.buffer.splice(0, this.buffer.length - REPLAY_BUFFER);
+    if (!isToken(envelope)) {
+      this.landmarks.push(envelope);
+      if (this.landmarks.length > LANDMARK_BUFFER) this.landmarks.splice(0, this.landmarks.length - LANDMARK_BUFFER);
+    }
     for (const subscriber of this.subscribers) {
       // isolated: evimed_run_stream_write_failures_total — one dead socket must
       // not stop the other tabs watching the same run.
@@ -87,7 +103,9 @@ export class RunEventChannel {
    */
   subscribe(subscriber, since = 0) {
     if(this.revoked){subscriber.close();return ()=>{};}
-    const missed = this.buffer.filter((envelope) => envelope.seq > since);
+    // What happened before the replay buffer's first frame, then the buffer: one sequence, in order.
+    const first = this.buffer[0]?.seq ?? Infinity;
+    const missed = [...this.landmarks.filter((envelope) => envelope.seq > since && envelope.seq < first), ...this.buffer.filter((envelope) => envelope.seq > since)];
     // A client that asks for a sequence older than the buffer is told so
     // explicitly, so it can re-read rather than believe it caught up.
     if (since > 0 && missed.length && missed[0].seq > since + 1) {
