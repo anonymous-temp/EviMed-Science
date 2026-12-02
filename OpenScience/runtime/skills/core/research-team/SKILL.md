@@ -48,8 +48,9 @@ Every question in the plan names the route it starts on. When that route cannot 
 
 1. **Your data** (`own-data`) — what the person connected: the project's knowledge base (`mcp__evimed__kb_browse`,
    `mcp__evimed__kb_search`) and files in the workspace. Check each question's `needs` against the columns before you
-   analyse: a question whose exposure or outcome is not in the data is blocked on this route, recorded at once — never
-   after a report about it.
+   analyse: a question whose exposure or outcome is not in the data is blocked on this route, recorded at once with
+   `notebook.py blocked` — never after a report about it, and never as a finding that answers the question. A `null`
+   finding answers a question only when the analysis ran and found nothing; "the data does not hold it" is a block.
 2. **Public data** (`public-data`) — `mcp__evimed__data_source_catalog` names what is reachable; registry results
    (`mcp__evimed__clinical_trial_snapshot`), the tables of published papers (`mcp__evimed__open_access_full_text`; the source is the
    DOI and the table), GEO series, FAERS. Register what you take with `notebook.py data --source`.

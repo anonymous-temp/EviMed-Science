@@ -15,7 +15,8 @@ unit of a row. Typical blocks, recorded at once:
 - too few events for the planned model (say how many, from a run);
 - nothing was connected at all.
 
-A finding of kind `null` about what the data lacks is useful to the person; one is enough. Then take the next route.
+Record the block with `notebook.py blocked`. A finding of kind `null` about what the data lacks is useful to the person
+(one is enough), but it names no question in `answers`: the question is still open. Then take the next route.
 
 ## 2. Public data (`public-data`)
 
