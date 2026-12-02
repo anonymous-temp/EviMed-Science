@@ -360,6 +360,7 @@ test('a gap closes without findings only when the primary questions and asks per
 })
 
 test('the same figure file recorded under new ids is one figure, the latest', () => {
+  /** @param {string} id @param {number} n @param {number} at_ */
   const figure = (id, n, at_) => ({ id: `Ef${n}`, at: at(at_), kind: 'figure', figureId: id, run: 'R1', path: 'research/rt-abcdefgh/figures/coverage.png', caption: `v${n}` })
   const other = { id: 'Ef9', at: at(9), kind: 'figure', figureId: 'G9', run: 'R1', path: 'research/rt-abcdefgh/figures/forest.png', caption: 'forest' }
   const shown = view([question, evidence, currentPlan, data, run, figure('G1', 1, 6), figure('G2', 2, 7), other, figure('G3', 3, 8)])
