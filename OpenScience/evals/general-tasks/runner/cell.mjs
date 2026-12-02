@@ -336,7 +336,8 @@ async function runResearchTeam({ api, spec, projectId, projectDir, outDir, log }
       notesSent.push({ after: note.after ?? `round:${note.after_round ?? 1}`, text: note.text, at, afterSeconds: Math.round((Date.now() - startedMs) / 1000), status: sent.status, rounds: detail.rounds, stage: detail.stage ?? null });
       log(`  note to the team: ${sent.status}`);
     }
-    if (detail.status !== 'active' && !(detail.latestRun && RUNNING.has(String(detail.latestRun.status)))) break;
+    // `starting`: the first round is being sent (a cold runtime takes a while); the research has not ended.
+    if (detail.status !== 'active' && detail.status !== 'starting' && !(detail.latestRun && RUNNING.has(String(detail.latestRun.status)))) break;
   }
   const timedOut = detail?.status === 'active';
   if (timedOut) await api.call('POST', `/api/research-teams/${id}/stop?projectId=${encodeURIComponent(projectId)}`, {});
