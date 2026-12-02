@@ -1535,7 +1535,7 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:e0e05e65192742704dd75d631a57bb110b28a1f38b1b2d16267d5c6a1bd2362f",
+      "digest": "sha256:3ac04d4a31f086126372c256b28e9c21ed604464230563b1e44232b453391827",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [{"path":"notebook.py","sha256":"0604eef656652ccb1ceec790d51bd6c1ddef777f2a57cd238fc5edc2ceb6becc"}],
       "references": [

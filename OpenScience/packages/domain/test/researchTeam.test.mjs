@@ -359,6 +359,14 @@ test('a gap closes without findings only when the primary questions and asks per
   assert.equal(view([...entries, report, tiedReview, { ...gapClose, at: report.at }]).complete, true)
 })
 
+test('the same figure file recorded under new ids is one figure, the latest', () => {
+  const figure = (id, n, at_) => ({ id: `Ef${n}`, at: at(at_), kind: 'figure', figureId: id, run: 'R1', path: 'research/rt-abcdefgh/figures/coverage.png', caption: `v${n}` })
+  const other = { id: 'Ef9', at: at(9), kind: 'figure', figureId: 'G9', run: 'R1', path: 'research/rt-abcdefgh/figures/forest.png', caption: 'forest' }
+  const shown = view([question, evidence, currentPlan, data, run, figure('G1', 1, 6), figure('G2', 2, 7), other, figure('G3', 3, 8)])
+  assert.deepEqual(shown.figures.map(({ figureId, caption }) => [figureId, caption]), [['G3', 'v3'], ['G9', 'forest']])
+  assert.equal(shown.progress.figures, 2)
+})
+
 test('progress counts current findings, answers, figures and deliverables and ignores bookkeeping', () => {
   const figure = { id: 'Ef1', at: at(6), kind: 'figure', figureId: 'G1', run: 'R1', path: 'research/rt-abcdefgh/figure.png', caption: '第一版' }
   const revised = { ...figure, id: 'Ef2', at: at(7), path: 'research/rt-abcdefgh/final.svg', caption: 'Final' }

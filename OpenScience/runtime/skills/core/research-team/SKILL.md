@@ -42,6 +42,10 @@ Every round: read `status`; do as much of the next work as the round allows; end
 person — what was found, what comes next, any choice that is theirs. Never describe the notebook, the helper or the
 rounds; write about the research.
 
+Write what the person reads — the questions, finding statements, decisions, the ask, the close summary and the
+round's last sentences — in the language of their question. A manuscript or letter is in the language they asked for;
+when they named none, in their language too.
+
 ## Routes: how a question gets answered
 
 Every question in the plan names the route it starts on. When that route cannot answer it, the next one is yours to take:
@@ -99,7 +103,7 @@ own tables, use `mcp__evimed__dataset_semantics` to state what the columns mean.
 - A platform calculation or engine job: save its machine values to a JSON file and record it with
   `notebook.py engine --id R2 --engine <method or tool> --job <jobId> --results … [--package <dir the job wrote>]`.
 - A figure: the run's script writes it under `<dir>/figures/` (PNG or SVG, every point shown when n is small);
-  record it with `notebook.py figure --id G1 --run R1 --path … --caption …`.
+  record it with `notebook.py figure --id G1 --run R1 --path … --caption …`. A redrawn figure keeps its id.
 
 **4. Findings.** One finding per claim, in `finding.json`, recorded with `notebook.py finding`:
 

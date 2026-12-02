@@ -520,7 +520,9 @@ export function notebookView(entries, { reopenedAt = null, personAt = null } = {
   const primary = questions.filter((item) => item.primary)
   const settled = primary.every((item) => item.answeredBy.length || item.blocked.length >= 2)
   /** @type {Extract<NonNullable<ReturnType<typeof normalizeEntry>>, { figureId: string }>[]} */
-  const figures = [...new Map(list.filter((entry) => entry.kind === 'figure').map((entry) => [entry.figureId, entry])).values()]
+  // A figure recorded again — under its id, or the same file under a new id (lab R09, 2026-12-02: one file as G1–G5) — is one figure.
+  const figureById = [...new Map(list.filter((entry) => entry.kind === 'figure').map((entry) => [entry.figureId, entry])).values()]
+  const figures = [...new Map(figureById.sort((a, b) => list.indexOf(a) - list.indexOf(b)).map((entry) => [entry.path ?? entry.figureId, entry])).values()]
   const latestDeliverable = deliverables.at(-1) ?? null
   const deliveredAt = Date.parse(latestDeliverable?.at ?? '')
   const deliveryIndex = list.findLastIndex((entry) => entry.kind === 'deliverable' && Date.parse(entry.at) === deliveredAt)
