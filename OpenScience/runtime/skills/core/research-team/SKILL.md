@@ -62,7 +62,9 @@ Every question in the plan names the route it starts on. When that route cannot 
    `mcp__evimed__clinical_trial_search`, `mcp__evimed__frontier_search`, the knowledge base. A pooled estimate from published
    studies is computed (a run or `meta.dl`), not quoted from one paper; a source's own result is a `literature` finding
    with its source.
-4. **Platform engines** (`engine`) — read `references/engines.md` before the first engine job.
+4. **Platform engines** (`engine`) — read `references/engines.md` before the first engine job. Where an engine
+   computes the method you need (pooled estimates, disproportionality, GEO expression, MR), its number is the one the
+   finding states, whichever route brought the data.
 5. **Simulation** (`simulation`) — only for a question that is about a method or a design. A simulation never answers a
    question about real patients or real experiments, and the helper refuses a simulated finding for one. Synthetic data
    may test your code; nothing computed from it is a finding about the world.

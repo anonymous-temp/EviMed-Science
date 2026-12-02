@@ -1,7 +1,10 @@
 # Platform engines
 
-An engine is the platform's own implementation of a method or a whole pipeline. Use one when the question needs exactly
-what it computes; write your own script when it does not. Either way the numbers come from a recorded run.
+An engine is the platform's own implementation of a method or a whole pipeline. Where the platform has an engine for
+the method — a pooled estimate (`meta.dl`), a disproportionality signal (`faers.signals`), a GEO differential expression,
+an MR estimate — the number a finding states comes from the engine, and your own script is the check beside it: the
+engine's receipt is what lets the result travel (an evidence card carries only engine-computed numbers). For anything
+else write your own script. Either way the numbers come from a recorded run.
 
 ## Which engine for which need
 
