@@ -34,13 +34,16 @@ describe("the research console", () => {
     mocks.subscribe.mockImplementation(() => () => {});
   });
 
-  it("with no 课题 is the console switched on with no signal: still, the seven steps quiet, the recipe under it", () => {
+  it("with no 课题 is the console switched on with no signal: still, the seven steps quiet, the recipe under it", async () => {
     render(<ResearchConsole team={null} detail={null} round={roundOf({ runId: null, model: emptyObservation(), live: false, state: null })} footer={<p>recipe</p>} />);
     const console = screen.getByRole("group", { name: "研究光环" });
     expect(console).toHaveAttribute("data-idle", "true");
     expect(within(console).getByRole("status")).toHaveTextContent("等待课题启动");
     expect(screen.getByText("recipe")).toBeInTheDocument();
     expect(within(console).queryByRole("group", { name: "研究仪表" })).not.toBeInTheDocument();
+    // The stage is drawn all the same (2026-12-02: without its panels' canvases the engine never started, and the console was a black box).
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    expect(mocks.created).toBe(1);
     // Nothing to watch yet: the corner holds no control, and no row of controls stands over the console.
     expect(screen.queryByRole("button", { name: "全屏观测" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /BGM/ })).not.toBeInTheDocument();

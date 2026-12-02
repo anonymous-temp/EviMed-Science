@@ -8,7 +8,8 @@ import type { HaloFluxMusic } from "./useHaloFluxMusic";
 import "./haloflux.css";
 
 type Stage = ReturnType<typeof createHaloFlux>;
-type Panels = ReturnType<typeof createPanels>;
+/** The drawn panels, or none: with no 课题 the console has no panels, and the stage is drawn all the same. */
+type Panels = ReturnType<typeof createPanels> | null;
 type Host = ReturnType<typeof createResearchHost>;
 
 /** HALOFLUX's callout turns every 3.6 s, fading for 0.4 s (lab.html CHECKS). */
@@ -58,8 +59,8 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
   // One loop for the stage and the two drawn panels, paused when the console is off screen or the tab is hidden.
   useEffect(() => {
     const element = root.current, canvas = stageCanvas.current;
-    if (failed || !element || !canvas || !val.current || !idx.current || !host.current) return;
-    const canvases = { val: val.current, idx: idx.current };
+    if (failed || !element || !canvas || !host.current) return;
+    const canvases = val.current && idx.current ? { val: val.current, idx: idx.current } : null;
     const research = host.current;
     let closed = false, visible = true, pending = 0, last = 0, sized = false, resizeTimer = 0, heartbeat = 0;
     let quality = 0, drawn = 0, lastStill = 0, stillTimer = 0, sampleFrom = 0;
@@ -70,7 +71,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       const current = engine.current;
       if (!current || canvas.clientWidth < 20 || canvas.clientHeight < 20) return false;
       const dpr = quality > 0 ? 1 : Math.min(window.devicePixelRatio || 1, lite ? 1.75 : 2);
-      current.stage.resize(dpr); current.panels.resize(dpr); sized = true;
+      current.stage.resize(dpr); current.panels?.resize(dpr); sized = true;
       return true;
     };
     const frame = (now: number) => {
@@ -95,7 +96,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
         }
         const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
         last = now; drawn = now;
-        current.stage.draw(dt); current.panels.draw();
+        current.stage.draw(dt); current.panels?.draw();
       } catch { fail(); return; }
       pending = requestAnimationFrame(frame);
     };
@@ -107,7 +108,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       const wait = lastStill + 1000 - performance.now();
       if (wait > 0) { if (!stillTimer) stillTimer = window.setTimeout(() => { stillTimer = 0; still(); }, wait); return; }
       window.clearTimeout(heartbeat); heartbeat = 0;
-      try { const step = moving.current ? 0.25 : 0; current.stage.draw(step); current.panels.draw(); } catch { fail(); return; }
+      try { const step = moving.current ? 0.25 : 0; current.stage.draw(step); current.panels?.draw(); } catch { fail(); return; }
       lastStill = performance.now();
       if (moving.current && latest.current.live) heartbeat = window.setTimeout(() => { heartbeat = 0; if (visible && !document.hidden) still(); }, STILL_HEARTBEAT_MS);
     };
@@ -135,7 +136,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       if (closed) return;
       try {
         const stage = createHaloFlux(canvas, { lite, callout: callout.current, host: research.host });
-        const panels = createPanels(canvases);
+        const panels = canvases ? createPanels(canvases) : null;
         engine.current = { stage, panels, redraw };
         apply(engine.current, research, latest.current, null);
         applied.current = latest.current;
@@ -150,7 +151,7 @@ export function HaloFluxConsole({ scene, mode, motion, music, onExit, exitRef, t
       document.removeEventListener("visibilitychange", schedule);
       canvas.removeEventListener("contextlost", fail);
     };
-  }, [failed]);
+  }, [failed, scene.preview]);
 
   // The round's changes reach the stage: its pace, its cards and stations, its panels, and a beat for each operation.
   useEffect(() => {
@@ -245,7 +246,7 @@ function drawnKey(scene: HfScene | null) {
 function apply(current: { stage: Stage; panels: Panels }, research: Host, scene: HfScene, previous: HfScene | null): boolean {
   current.stage.setEnergy(scene.energy);
   const moved = research.set({ ops: scene.ops, total: scene.total, steps: scene.steps, live: scene.live });
-  current.panels.setData({ points: scene.points, window: scene.window, live: scene.live, stepNow: scene.stepNow, stepCounts: scene.stepCounts });
+  current.panels?.setData({ points: scene.points, window: scene.window, live: scene.live, stepNow: scene.stepNow, stepCounts: scene.stepCounts });
   if (previous && scene.pulse && scene.pulse.key !== previous.pulse?.key) current.stage.pulse(scene.pulse.kind);
   return moved || drawnKey(scene) !== drawnKey(previous);
 }
