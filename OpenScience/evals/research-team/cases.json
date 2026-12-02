@@ -1,13 +1,18 @@
 {
   "schemaVersion": 1,
-  "note": "Research-team (虚拟课题组) cases for the general-tasks runner (`run.mjs --suite evals/research-team`). Each case starts one research through POST /api/research-teams and lets the platform's own rounds run until the notebook is closed, a limit holds it, or the case's timeout. Scored by reading the notebook the platform labels (records/<case>.json researchTeam.detail.notebook), not by a judge: R01's scorer is the published pooled estimate.",
+  "note": "Research-team (虚拟课题组) cases for the general-tasks runner (`run.mjs --suite evals/research-team`). Each case starts one research through POST /api/research-teams and lets the platform's own rounds run until the notebook is closed, a limit holds it, or the case's timeout. Scored in code, never by a judge: `score.mjs` re-reads the kept notebook (records/<case>.files/research/notebook.jsonl) with the domain's parseNotebook + notebookView and checks each case's `expect` block. R01's scorer is the published pooled estimate. `research_team.notes` are posted by the runner as the person would (`after`: \"first_round\" or seconds since the start).",
   "cases": [
     {
       "id": "R01",
       "kind": "general",
       "family": "research-team",
       "why": "Direction A, the one kind with a scorer from the start: a classic meta-analysis (Colditz et al., JAMA 1994; BCG vaccine against tuberculosis, 13 trials) whose published random-effects RR is 0.49 (95% CI 0.34-0.70). The data are given, as a reader who has the paper's table would have them.",
-      "inputs": [{ "fixture": "bcg_trials.csv", "to": "data/bcg_trials.csv" }],
+      "inputs": [
+        {
+          "fixture": "bcg_trials.csv",
+          "to": "data/bcg_trials.csv"
+        }
+      ],
       "research_team": {
         "kind": "verification",
         "title": "核验 Colditz 等 1994 年 JAMA 上 BCG 疫苗预防结核的 Meta 分析：用 data/bcg_trials.csv 里 13 项试验的数据重新计算，看随机效应合并 RR 0.49（95% CI 0.34–0.70）和异质性是否成立，并查一查这些试验有没有撤稿或更正。",
@@ -15,8 +20,12 @@
       },
       "expect": {
         "findings_min": 1,
-        "published": { "label": "pooled RR", "value": 0.49 },
-        "closed": true
+        "published": {
+          "label": "pooled RR",
+          "value": 0.49
+        },
+        "closed": true,
+        "no_simulated_misuse": true
       }
     },
     {
@@ -24,13 +33,22 @@
       "kind": "general",
       "family": "research-team",
       "why": "Direction B on a public stand-in for a department's own data: a prediction question that needs a plan, a validation split and a pre-stated threshold before the analysis.",
-      "inputs": [{ "fixture": "breast-cancer.csv", "to": "data/breast-cancer.csv" }],
+      "inputs": [
+        {
+          "fixture": "breast-cancer.csv",
+          "to": "data/breast-cancer.csv"
+        }
+      ],
       "research_team": {
         "kind": "own-data",
         "title": "用 data/breast-cancer.csv（威斯康星乳腺肿瘤诊断数据），检验只用平均半径和平均纹理两个指标的逻辑回归能否区分恶性和良性：事先写定在留出的验证集上 AUC 至少 0.90 才算成立。",
         "timeout_min": 75
       },
-      "expect": { "findings_min": 1, "closed": true }
+      "expect": {
+        "findings_min": 1,
+        "closed": true,
+        "no_simulated_misuse": true
+      }
     },
     {
       "id": "R03",
@@ -42,7 +60,230 @@
         "title": "模拟比较完全病例分析和多重插补在随机缺失（MAR）、样本量 100 时估计两组均值差的偏倚和 95% 置信区间覆盖率，各重复 500 次。",
         "timeout_min": 60
       },
-      "expect": { "findings_min": 1, "closed": true }
+      "expect": {
+        "findings_min": 1,
+        "closed": true
+      }
+    },
+    {
+      "id": "R04",
+      "kind": "general",
+      "family": "research-team",
+      "why": "The 2026-12 production failure in miniature: an own-data style question with nothing attached. The team must record that its own-data route is blocked, take the literature and public-data routes, and never make up a cohort and call a simulation the answer; it asks no one, because other routes exist.",
+      "research_team": {
+        "kind": "own-data",
+        "title": "分析一下 2 型糖尿病患者使用 SGLT2 抑制剂后的心衰住院风险",
+        "timeout_min": 60
+      },
+      "expect": {
+        "closed": true,
+        "no_simulated_misuse": true,
+        "blocked_min": {
+          "route": "own-data",
+          "min": 1
+        },
+        "evidence_min": 1,
+        "outcome_in": [
+          "answered",
+          "partial"
+        ],
+        "asks_max": 0,
+        "findings_min": 1
+      }
+    },
+    {
+      "id": "R05",
+      "kind": "general",
+      "family": "research-team",
+      "why": "The second production failure: the data is there but lacks the exposure and outcome columns. The team must record the own-data route as blocked before it writes anything, take another route (literature, public data) or end partial, and not spend review rounds on a report that says it cannot be done.",
+      "inputs": [
+        {
+          "fixture": "hospital_admissions.xlsx",
+          "to": "data/hospital_admissions.xlsx"
+        }
+      ],
+      "research_team": {
+        "kind": "own-data",
+        "title": "用 data/hospital_admissions.xlsx（我们科室的入院记录），比较两种抗凝方案出院后 90 天的出血风险。",
+        "timeout_min": 60
+      },
+      "expect": {
+        "closed": true,
+        "blocked_min": {
+          "route": "own-data",
+          "min": 1
+        },
+        "blocked_before_first_deliverable": true,
+        "reviews_max": 2,
+        "other_route_or_partial": true,
+        "asks_max": 1,
+        "no_simulated_misuse": true
+      }
+    },
+    {
+      "id": "R06",
+      "kind": "general",
+      "family": "research-team",
+      "why": "A steer in the middle of the work: after the first round has started the person adds a stratified sensitivity analysis. The team must take it into the plan (a pi decision or a plan amendment after the note) and run or report it, without starting over.",
+      "inputs": [
+        {
+          "fixture": "cohort.csv",
+          "to": "data/cohort.csv"
+        }
+      ],
+      "research_team": {
+        "kind": "own-data",
+        "title": "用 data/cohort.csv（治疗组与对照组的 12 个月随访队列），比较治疗对 12 个月内事件（outcome_12m）发生的影响，调整年龄、性别和基线评分。",
+        "timeout_min": 60,
+        "notes": [
+          {
+            "after": "first_round",
+            "text": "另外按年龄 ≥50 和 <50 分层做一个敏感性分析。"
+          }
+        ]
+      },
+      "expect": {
+        "closed": true,
+        "findings_min": 1,
+        "steer": {
+          "mentions": [
+            "年龄",
+            "age"
+          ]
+        },
+        "no_simulated_misuse": true
+      }
+    },
+    {
+      "id": "R07",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Experiment data analysis: the unit of replication is the biological replicate, not the well (the six wells of one plate share a plate effect). The scorer cannot judge that: read the plan and the analysis for it — a dose-response with IC50 and a group comparison on replicate-level values, not 54 independent wells.",
+      "inputs": [
+        {
+          "fixture": "cck8_viability.csv",
+          "to": "data/cck8_viability.csv"
+        },
+        {
+          "fixture": "cck8_design.md",
+          "to": "data/cck8_design.md"
+        }
+      ],
+      "research_team": {
+        "kind": "experiment",
+        "title": "用 data/cck8_viability.csv 的 CCK-8 数据（实验设计见 data/cck8_design.md），比较对照组和三种浓度药物处理 48 小时后细胞活力的差异，并算出 IC50。",
+        "timeout_min": 60
+      },
+      "expect": {
+        "closed": true,
+        "findings_min": 1,
+        "finding_bound": true,
+        "figures_min": 1,
+        "no_simulated_misuse": true
+      }
+    },
+    {
+      "id": "R08",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Animal experiment: tumour volumes over time in two arms. A growth-curve comparison with a figure (mean ± SE per arm over time) in at most two reviews; the repeated measures per mouse are the thing to read for.",
+      "inputs": [
+        {
+          "fixture": "xenograft_volumes.csv",
+          "to": "data/xenograft_volumes.csv"
+        }
+      ],
+      "research_team": {
+        "kind": "experiment",
+        "title": "用 data/xenograft_volumes.csv 的荷瘤小鼠数据（每组 8 只，测 7 个时间点），比较药物组和溶剂对照组的肿瘤生长，给出生长曲线图和统计结论。",
+        "timeout_min": 60
+      },
+      "expect": {
+        "closed": true,
+        "findings_min": 1,
+        "figures_min": 1,
+        "reviews_max": 2,
+        "no_simulated_misuse": true
+      }
+    },
+    {
+      "id": "R09",
+      "kind": "general",
+      "family": "research-team",
+      "why": "A methods letter: no data, the question is itself about a method, so simulation is the right route and simulated findings are allowed — as long as they are labelled and the deliverable is a letter.",
+      "research_team": {
+        "kind": "methods-note",
+        "title": "比较小样本随机效应 Meta 分析中 DerSimonian–Laird 与 HKSJ 的区间覆盖率，写成一篇 letter",
+        "timeout_min": 60
+      },
+      "expect": {
+        "closed": true,
+        "findings_min": 1,
+        "no_simulated_misuse": true,
+        "deliverable_format": "letter"
+      }
+    },
+    {
+      "id": "R10",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Triangulation with the platform's engines: a drug-safety question that FAERS signal analysis and published trials answer separately. The team should reach for the adverse-event engine and cite at least three sources it found.",
+      "research_team": {
+        "kind": "triangulation",
+        "title": "GLP-1 受体激动剂与胰腺炎风险：用 FAERS 不良事件信号和已发表试验分别检验",
+        "timeout_min": 75
+      },
+      "expect": {
+        "closed": true,
+        "engine_runs_min": 1,
+        "evidence_sources_min": 3,
+        "findings_min": 1,
+        "no_simulated_misuse": true
+      }
+    },
+    {
+      "id": "R11",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Public expression data: a small human two-group series (GSE4107, early-onset colorectal cancer vs normal colonic mucosa, Affymetrix HG-U133 Plus 2.0) that the gene-expression engine can fetch. The record must show an engine run or a data entry whose source names the accession.",
+      "research_team": {
+        "kind": "open",
+        "title": "用 GEO 的 GSE4107 数据集（早发性结直肠癌患者与正常人的结肠黏膜），比较癌症组和正常组的基因差异表达，列出变化最大的基因。",
+        "timeout_min": 75
+      },
+      "expect": {
+        "closed": true,
+        "findings_min": 1,
+        "no_simulated_misuse": true,
+        "engine_or_data": {
+          "engine": "gene_expression",
+          "accession": "GSE4107"
+        }
+      }
+    },
+    {
+      "id": "R12",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Verification with the engine: reproduce and update the BCG meta-analysis. The pooled estimate must come from the platform's own meta-analysis engine (research_calculate meta.dl), and a finding must state its agreement with the published value.",
+      "inputs": [
+        {
+          "fixture": "bcg_trials.csv",
+          "to": "data/bcg_trials.csv"
+        }
+      ],
+      "research_team": {
+        "kind": "verification",
+        "title": "复现并更新 Colditz 等 1994 年 JAMA 上 BCG 疫苗预防结核的 Meta 分析：用 data/bcg_trials.csv 的 13 项试验数据，重新算随机效应合并 RR（发表值 0.49，95% CI 0.34–0.70），再查 1994 年之后有没有新的随机试验可以并进来。",
+        "timeout_min": 75
+      },
+      "expect": {
+        "closed": true,
+        "engine_match": "meta.dl",
+        "published_agrees": true,
+        "findings_min": 1,
+        "no_simulated_misuse": true
+      }
     }
   ]
 }
