@@ -96,7 +96,11 @@ where it came from: a DOI and table number, a registry record, a GEO accession, 
 own tables, use `mcp__evimed__dataset_semantics` to state what the columns mean. Check each question's `needs` here; record
 `blocked` for every route that cannot serve.
 
-**3. Analysis (stats).** Numbers come only from executed code or a platform engine:
+**3. Analysis (stats).** Numbers come only from executed code or a platform engine. When the platform has an engine
+for the method — a pooled estimate from study-level data (`mcp__evimed__research_calculate` method `meta.dl`), a
+disproportionality signal (`faers.signals`), a GEO differential expression, an MR estimate — run the engine first and
+let its numbers be the finding's; your own script for the same estimate is a second run that checks it
+(`references/engines.md` has the inputs and how to record a job):
 
 - Python or R: the script reads its inputs and writes one JSON results file.
   `notebook.py run --dir … --id R1 --script <dir>/analysis/x.py --input <dir>/data/y.csv --results <dir>/runs/R1/results.json --purpose "…"`.
