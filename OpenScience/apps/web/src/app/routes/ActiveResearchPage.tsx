@@ -301,7 +301,7 @@ function ResearchWorkspace({ projectId }: { projectId: string }) {
   const summary = team ? [stateWord(team, observed), team.rounds ? `第 ${team.rounds} 轮` : "", team.spendCny > 0 ? formatLingdou(team.spendCny) : ""].filter(Boolean).join(" · ") : undefined;
 
   return <PageShell title="主动科研" width="wide" actionPlan={nothing || reading ? undefined : actionPlan} meta={running} scope={scope}
-    steps={team ? { label: "课题进度", steps, activeSteps: TAB_STEPS[tab], trailing: resting ?? trailing, visible: true } : undefined}
+    steps={reading ? undefined : { label: "课题进度", steps, activeSteps: team ? TAB_STEPS[tab] : [], trailing: resting ?? trailing, visible: true }}
     toolbar={team ? { label: "课题视图与操作", oneRow: true, views: { label: "课题视图", items: tabs, value: tab, onChange: value => setTab(value as TeamTab), panelId: "research-view" },
       summary, contextAction: mainAct, actionPlan: teamActs } : undefined}
     dock={team ? <InstructionBar key={team.id} notes={shownDetail?.notes ?? []} about={about} onClearAbout={() => setAbout(null)}
