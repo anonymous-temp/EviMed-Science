@@ -145,11 +145,12 @@ export class ResearchTeams {
    *   notify?: (userId: string, item: any) => Promise<any>,
    *   claimingAllowed?: () => boolean,
    *   sessionBusy?: (project: any, sessionId: string) => Promise<boolean>,
+   *   runCosts?: (project: any, runs: readonly any[]) => Promise<Map<string, number>>,
    *   limits: { roundGapMs: number, maxQuietRounds: number, maxCny: number, maxRounds: number, reviveAttempts: number, reviveBackoffMs: readonly number[], watchIntervalMs: number, tickMs: number },
    *   startWaitMs?: number, now?: () => Date, log?: (line: string) => void }} dependencies
    */
   constructor({ documents, database, agentRuns, store, dispatchRound, steerRound, cancelRound, sourceChanges = async () => [], notify = async () => {},
-    claimingAllowed = () => true, sessionBusy = async () => false, limits, startWaitMs = 8_000, now = () => new Date(), log = () => {} }) {
+    claimingAllowed = () => true, sessionBusy = async () => false, runCosts = async () => new Map(), limits, startWaitMs = 8_000, now = () => new Date(), log = () => {} }) {
     this.documents = documents;
     this.database = database;
     this.agentRuns = agentRuns;
@@ -158,6 +159,7 @@ export class ResearchTeams {
     this.steerRound = steerRound;
     this.cancelRound = cancelRound;
     this.sessionBusy = sessionBusy;
+    this.runCosts = runCosts;
     this.sourceChanges = sourceChanges;
     this.notify = notify;
     this.claimingAllowed = claimingAllowed;
@@ -282,7 +284,21 @@ export class ResearchTeams {
 
   /** @param {any} project @param {string} sessionId */
   async #rounds(project, sessionId) {
-    return (await this.agentRuns.list(project)).filter((run) => run?.sessionId === sessionId).sort((a, b) => startOf(a) - startOf(b));
+    return (await this.#runs(project)).filter((run) => run?.sessionId === sessionId).sort((a, b) => startOf(a) - startOf(b));
+  }
+
+  /**
+   * The project's runs, each research round with what it cost. The run ledger keeps no cost (`usage` is empty on a listed run);
+   * the usage ledger does, by run — read here, so the spend a 课题 shows and the ¥ limit that pauses it are real (2026-12-03:
+   * both read 0, so the limit could never hold). A run the usage ledger cannot price keeps what it had.
+   * @param {any} project
+   */
+  async #runs(project) {
+    const runs = await this.agentRuns.list(project);
+    const rounds = runs.filter(isResearchTeamRun);
+    if (!rounds.length) return runs;
+    const costs = await this.runCosts(project, rounds).catch(() => new Map());
+    return runs.map((run) => (costs.has(run.id) ? { ...run, usage: { ...(run.usage ?? {}), costCny: costs.get(run.id) } } : run));
   }
 
   // ---- what the page does -------------------------------------------------------------------------------------------
@@ -360,7 +376,7 @@ export class ResearchTeams {
   /** Every 课题 of the project, newest first, with where its notebook stands. @param {any} project */
   async list(project) {
     const page = await this.documents.list(project.userId, KIND, { limit: 100, projectId: project.id });
-    const runs = await this.agentRuns.list(project);
+    const runs = await this.#runs(project);
     const items = [];
     for (const item of page.items) items.push(await this.#summary(project, item, runs));
     return items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -370,7 +386,7 @@ export class ResearchTeams {
   async #summary(project, document, runs = null) {
     const payload = document.payload;
     const view = await this.#view(project, payload.id, payload);
-    const rounds = (runs ?? await this.agentRuns.list(project)).filter((run) => run?.sessionId === payload.sessionId).sort((a, b) => startOf(a) - startOf(b));
+    const rounds = (runs ?? await this.#runs(project)).filter((run) => run?.sessionId === payload.sessionId).sort((a, b) => startOf(a) - startOf(b));
     const latest = rounds.at(-1) ?? null;
     return {
       id: payload.id, sessionId: payload.sessionId, title: payload.title, name: typeof payload.name === "string" && payload.name ? payload.name : null,
@@ -390,7 +406,7 @@ export class ResearchTeams {
    */
   async get(project, id) {
     const document = await this.#require(project, id);
-    const runs = await this.agentRuns.list(project);
+    const runs = await this.#runs(project);
     const summary = await this.#summary(project, document, runs);
     const view = await this.#view(project, id, document.payload);
     const outputFiles = [];

@@ -54,6 +54,7 @@ async function world({ limits = {}, changes = [], startWaitMs = 8_000, gate = nu
     sourceChanges: async (identifiers, since) => { calls.changes.push({ identifiers, since }); return state.changes; },
     notify: async (_, item) => { calls.notify.push(item); },
     sessionBusy: async () => state.busy === true,
+    runCosts: async (_, runs) => new Map(runs.filter((run) => state.costs?.has(run.id)).map((run) => [run.id, state.costs.get(run.id)])),
     limits: { roundGapMs: 10_000, maxQuietRounds: 3, maxCny: 50, maxRounds: 40, reviveAttempts: 3, reviveBackoffMs: [30_000, 300_000, 900_000], watchIntervalMs: 30 * 86_400_000, tickMs: 15_000, ...limits },
     startWaitMs,
     now: () => new Date(state.now),
@@ -151,6 +152,21 @@ test("past its spend limit a research is paused", async () => {
     await w.teams.observeRound(w.project, w.finish({ usage: { costCny: 1.2 } }));
     assert.equal(w.docs.get(team.id).payload.reason, "budget");
     assert.match(w.calls.notify.at(-1).body, /花费上限/);
+  } finally { await w.close(); }
+});
+
+test("a round's cost comes from the usage ledger, where the run ledger keeps none, and the spend limit holds on it", async () => {
+  // 2026-12-03: listed runs carry no usage, so every 课题 read ¥0 and the limit could never pause one.
+  const w = await world({ limits: { maxCny: 1 } });
+  try {
+    const team = await start(w);
+    await w.write(team, { id: "E2", kind: "note", text: "x" });
+    const run = w.state.runs.at(-1);
+    w.state.costs = new Map([[run.id, 1.2]]);
+    await w.teams.observeRound(w.project, w.finish());
+    assert.equal(w.docs.get(team.id).payload.reason, "budget");
+    const listed = (await w.teams.list(w.project)).find((item) => item.id === team.id);
+    assert.equal(listed.spendCny, 1.2);
   } finally { await w.close(); }
 });
 
