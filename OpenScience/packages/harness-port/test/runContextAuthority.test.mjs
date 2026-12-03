@@ -5,6 +5,7 @@ import { ATTENDANCE_RECEIPTS_KEPT, appendAttendanceReceipt, attendanceInputDiges
 const secret = 'server-only-attendance-signing-secret'
 const index = { protocol: 2, runId: 'run-one', sessionId: 'session-one', contextRevision: 'request-one', unattended: true }
 const expected = { publicKey: runContextAuthorityPublicKey(secret), userId: 'owner', projectId: 'project-one', sessionId: index.sessionId }
+/** @param {Record<string, any>} [extra] */
 const signed = (extra = {}) => { const value = { ...index, ...extra }; return { ...value, attendanceAuthority: signRunContextAuthority(value, { signingSecret: secret, userId: expected.userId, projectId: expected.projectId }) } }
 
 test('the control-plane secret derives a stable Ed25519 public verifier and signs attended and unattended context', () => {
@@ -77,4 +78,12 @@ test('a receipt binds the exact input text: its digest is signed, and cannot be 
   assert.equal(verifyRunContextAuthority({ ...signed({ unattended: false }), inputDigest: digest }, expected), null, 'a digest cannot be added to a receipt signed without one')
   assert.equal(verifyRunContextAuthority(signed({ unattended: false }), expected)?.inputDigest, null, 'a receipt without a digest proves no text')
   assert.throws(() => signed({ inputDigest: 'not-a-digest' }))
+})
+
+test('only a signed round claim authorizes the research team session', () => {
+  const value = signed({ researchTeam: true })
+  assert.equal(verifyRunContextAuthority(value, expected)?.researchTeam, true)
+  assert.equal(verifyRunContextAuthority({ ...signed(), researchTeam: true }, expected), null)
+  const stripped = { ...value, researchTeam: undefined }
+  assert.equal(verifyRunContextAuthority(stripped, expected), null)
 })

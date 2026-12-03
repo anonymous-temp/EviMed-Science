@@ -37,6 +37,8 @@ const matrix = [
   ["geo on for everyone, no social channel", { geoEnabled: true, geoAudience: "all", geoSocialUrl: "" }],
   ["geo on, operators only", { geoEnabled: true, geoAudience: "operators", geoSocialUrl: "http://social.internal:9966" }],
   ["geo on, operators only, the account is one", { geoEnabled: true, geoAudience: "operators", operatorUsers: ["user-1"], geoSocialUrl: "http://s:1" }],
+  ["geo probe on for everyone", { geoEnabled: true, geoAudience: "all", geoProbeUrl: "http://probe.internal:9999",
+    geoProbeGatewayInternalUrl: "http://127.0.0.1:8787/internal/geo-probe/v1" }],
   ["vcr on for everyone, engine composed", { vcrEnabled: true, vcrAudience: "all", vcrEngineConfigured: true, vcrEngineUrl: "http://vcr-engine:8080" }],
   ["vcr on for everyone, no engine", { vcrEnabled: true, vcrAudience: "all", vcrEngineConfigured: false, vcrEngineUrl: "http://vcr-engine:8080" }],
   ["vcr on, operators only", { vcrEnabled: true, vcrAudience: "operators", vcrEngineConfigured: true }],

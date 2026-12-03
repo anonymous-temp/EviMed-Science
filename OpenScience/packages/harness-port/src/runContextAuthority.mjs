@@ -30,19 +30,19 @@ function claimsOf(index, envelope) {
   if (envelope.version !== 1 || !Number.isSafeInteger(index.protocol) || index.protocol <= 0
     || ![index.runId, index.sessionId, index.contextRevision, userId, projectId].every(value => identity(value) !== null)
     || (index.unattended !== undefined && typeof index.unattended !== 'boolean')
+    || (index.researchTeam !== undefined && index.researchTeam !== true)
     || (index.inputDigest !== undefined && (typeof index.inputDigest !== 'string' || !DIGEST.test(index.inputDigest)))
     || !Number.isSafeInteger(issuedAtMs) || issuedAtMs <= 0) return null
   return { protocol: index.protocol, runId: String(index.runId), sessionId: String(index.sessionId), contextRevision: String(index.contextRevision),
     userId: String(userId), projectId: String(projectId), unattended: index.unattended === true, issuedAtMs: Number(issuedAtMs),
-    inputDigest: typeof index.inputDigest === 'string' ? index.inputDigest : null }
+    inputDigest: typeof index.inputDigest === 'string' ? index.inputDigest : null, researchTeam: index.researchTeam === true }
 }
 /** Ordered fields survive JSONB/property-order changes without making unbound metadata authoritative.
  * @param {NonNullable<ReturnType<typeof claimsOf>>} claims */
 function canonical(claims) {
-  // The input digest is signed when the claim carries one, after the original fields: a receipt signed without it keeps its bytes,
-  // and none can gain or lose a digest without breaking its signature.
+  // Optional claims extend the original tuple. Older signatures keep their bytes, and adding or removing a claim breaks verification.
   return Buffer.from(JSON.stringify([DOMAIN, claims.protocol, claims.runId, claims.sessionId, claims.contextRevision,
-    claims.userId, claims.projectId, claims.unattended, claims.issuedAtMs, ...(claims.inputDigest ? [claims.inputDigest] : [])]), 'utf8')
+    claims.userId, claims.projectId, claims.unattended, claims.issuedAtMs, ...(claims.inputDigest ? [claims.inputDigest] : []), ...(claims.researchTeam ? ['research-team'] : [])]), 'utf8')
 }
 
 /** The digest a receipt binds an input by: SHA-256 of the input's text as the kernel hands it to the runtime (`nativeInputText`).

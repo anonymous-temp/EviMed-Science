@@ -1946,6 +1946,7 @@ function evimedMcpEnvironment(config, project, plan, { workloadTokenPath } = {})
   const geoDisabled = !environment.EVIMED_GEO_GATEWAY_URL
     ? [...GEO_RUNTIME_TOOLS]
     : String(config.geoSocialUrl ?? "").trim() ? [] : ["social_posts_search"];
+  if (!environment.EVIMED_GEO_PROBE_GATEWAY_URL) geoDisabled.push("geo_visibility_probe");
   if (geoDisabled.length) {
     environment.EVIMED_DISABLED_TOOLS = [...new Set([...environment.EVIMED_DISABLED_TOOLS.split(",").filter(Boolean), ...geoDisabled])].join(",");
   }
@@ -6282,7 +6283,7 @@ export class RuntimeManager {
    * or null when it was routed to none; the index states it, and that is where the runtime reads it. A dispatch that writes
    * no context (a steer) leaves it out, and the index keeps what the context on disk was routed to.
    *
-   * @param {{ text: string, system?: string | null, routedCapability?: string | null, memoryContext?: string | null, agent?: string | null, model?: string | null, runId?: string | null, requestId?: string, strictContext?: boolean, allowBounded?: boolean, unattended?: boolean, mode?: 'queue' | 'steer', recordPromptActor?:(request:any)=>Promise<void>, beforePrompt?: ((context?:{signal:AbortSignal})=>Promise<void>) | null }} input
+   * @param {{ text: string, system?: string | null, routedCapability?: string | null, memoryContext?: string | null, agent?: string | null, model?: string | null, runId?: string | null, requestId?: string, strictContext?: boolean, researchTeam?: boolean, allowBounded?: boolean, unattended?: boolean, mode?: 'queue' | 'steer', recordPromptActor?:(request:any)=>Promise<void>, beforePrompt?: ((context?:{signal:AbortSignal})=>Promise<void>) | null }} input
    * `unattended`: whether nobody is in this turn to answer a question, signed into the turn's attendance receipt. Stated by every
    * caller from the same decision its research context gets (`attended`); a person-initiated path says `false`.
    * @returns {Promise<void>}
@@ -6299,7 +6300,7 @@ export class RuntimeManager {
     }
   }
 
-  async dispatchAdmittedPrompt(project, sessionId, { text, system = null, routedCapability = undefined, memoryContext = null, runId = null, requestId = randomId("req_"), strictContext = false, allowBounded = false, unattended = undefined, mode = "queue", recordPromptActor = null, beforePrompt = null, timeBudgetMinutes = undefined }) {
+  async dispatchAdmittedPrompt(project, sessionId, { text, system = null, routedCapability = undefined, memoryContext = null, runId = null, requestId = randomId("req_"), strictContext = false, researchTeam = false, allowBounded = false, unattended = undefined, mode = "queue", recordPromptActor = null, beforePrompt = null, timeBudgetMinutes = undefined }) {
     // Background work whose runtime a researcher's start just took says so, so
     // its owner waits and asks again instead of counting a failed attempt
     // (`RUNTIME_YIELDED_CODE`). Nothing was sent: the prompt is refused whole.
@@ -6366,6 +6367,7 @@ export class RuntimeManager {
         contextRevision: requestId,
         capability: routedCapability,
         unattended,
+        researchTeam,
         // A steer continues the turn whose clock the runtime already holds: it states no budget and is not given a default.
         timeBudgetMinutes: mode === "steer" ? 0 : timeBudgetMinutes,
       });
@@ -6554,10 +6556,10 @@ export class RuntimeManager {
    * is a run without a budget, which is what every index was before it. It is context for the model, not authority, so it is not
    * one of the signed claims.
    * @param {Record<string, any>} project @param {string} runId
-   * @param {{ sessionId?: string, required?: boolean, contextRevision?: string | null, capability?: string | null, unattended?: boolean, timeBudgetMinutes?: number }} [options] `sessionId` is not optional in practice: it is refused when absent
+   * @param {{ sessionId?: string, required?: boolean, contextRevision?: string | null, capability?: string | null, unattended?: boolean, researchTeam?: boolean, timeBudgetMinutes?: number }} [options] `sessionId` is not optional in practice: it is refused when absent
    * @returns {Promise<{unattended:boolean}|undefined>}
    */
-  async writeRunBriefIndex(project, runId, { sessionId, required = false, contextRevision = null, capability = undefined, unattended = undefined, timeBudgetMinutes = undefined } = {}) {
+  async writeRunBriefIndex(project, runId, { sessionId, required = false, contextRevision = null, capability = undefined, unattended = undefined, researchTeam = false, timeBudgetMinutes = undefined } = {}) {
     const session = safeId(sessionId, "session id");
     const write = async () => {
       const relative = `.evimed-brief/sessions/${session}/index.json`;
@@ -6578,6 +6580,7 @@ export class RuntimeManager {
         ? previousAuthority.unattended === true : true;
       const budgetMinutes = runTimeBudgetMinutes(timeBudgetMinutes)
         || (timeBudgetMinutes === undefined && withoutReader ? runTimeBudgetMinutes(this.config.runTimeBudgetMinutes) : 0);
+      // The signed research-team identity belongs to the session and survives a later index revision.
       const index = {
         // The hand-off revision this index was written under; the runtime image reads an index under its own revision and
         // refuses any other by name (`RUN_CONTEXT_PROTOCOL`).
@@ -6587,6 +6590,7 @@ export class RuntimeManager {
         ...(typeof contextRevision === "string" && contextRevision ? { contextRevision } : {}),
         ...(routed ? { capability: routed } : {}),
         ...(withoutReader ? { unattended: true } : {}),
+        ...(researchTeam || previousAuthority?.researchTeam ? { researchTeam: true } : {}),
         ...(budgetMinutes ? { timeBudgetMinutes: budgetMinutes } : {}),
       };
       const signed = signingSecret && contextRevision ? { ...index, attendanceAuthority: signRunContextAuthority(index, {

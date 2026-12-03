@@ -376,7 +376,7 @@ test("循证 GEO's tools reach a runtime only where the module is on and open to
     const disabled = (/** @type {any} */ env) => String(env.EVIMED_DISABLED_TOOLS).split(",").filter((name) => /^(?:geo_|social_)/.test(name)).sort();
     const on = environment({});
     assert.equal(on.EVIMED_GEO_GATEWAY_URL, url);
-    assert.deepEqual(disabled(on), []);
+    assert.deepEqual(disabled(on), ["geo_visibility_probe"]);
     for (const [overrides, reason] of [
       [{ geoEnabled: false }, "off"],
       [{ geoAudience: "operators" }, "operators only, and user-1 is none"],
@@ -384,11 +384,11 @@ test("循证 GEO's tools reach a runtime only where the module is on and open to
     ]) {
       const env = environment(overrides);
       assert.equal(env.EVIMED_GEO_GATEWAY_URL, undefined, reason);
-      assert.deepEqual(disabled(env), ["geo_read", "geo_write", "social_posts_search"], reason);
+      assert.deepEqual(disabled(env), ["geo_read", "geo_visibility_probe", "geo_write", "social_posts_search"], reason);
     }
     assert.equal(environment({ geoAudience: "operators", operatorUsers: ["user-1"] }).EVIMED_GEO_GATEWAY_URL, url);
     assert.equal(environment({ geoAudience: "operators", geoPreviewUsers: ["user-1"] }).EVIMED_GEO_GATEWAY_URL, url);
-    assert.deepEqual(disabled(environment({ geoSocialUrl: "" })), ["social_posts_search"], "no channel, no social search");
+    assert.deepEqual(disabled(environment({ geoSocialUrl: "" })), ["geo_visibility_probe", "social_posts_search"], "no channel, no social search");
     const remote = { ...plan, gateways: { model: "https://evimed.example/runtime-gateway/model/v1", publicSource: "https://evimed.example/runtime-gateway/sources/v1/fetch",
       geo: "https://evimed.example/runtime-gateway/geo/v1", adapters: {} } };
     const remoteEnv = dshProfileInput(dshConfig({ geoEnabled: true, geoAudience: "all", geoSocialUrl: "http://social.internal:9966" }), project, remote,
@@ -410,19 +410,26 @@ test("the GEO probe's address reaches a runtime only where 循证 GEO is on and 
       publicSourceGatewayInternalUrl: "https://gateway.internal/internal/sources/v1/fetch",
       geoProbeUrl: "http://geo-probe.internal:9999", geoProbeGatewayInternalUrl: "https://gateway.internal/internal/geo-probe/v1",
       geoEnabled: true, geoAudience: "all", operatorUsers: [], geoPreviewUsers: [], ...overrides,
-    }), project, thePlan, "deepseek-v4-pro", "/runtime/dsh-home/evimed-workload-token").mcpEnvironment.EVIMED_GEO_PROBE_GATEWAY_URL;
+    }), project, thePlan, "deepseek-v4-pro", "/runtime/dsh-home/evimed-workload-token").mcpEnvironment;
+    const address = (overrides, thePlan = plan) => {
+      const env = environment(overrides, thePlan);
+      const available = Boolean(env.EVIMED_GEO_PROBE_GATEWAY_URL);
+      assert.equal(String(env.EVIMED_DISABLED_TOOLS).split(",").includes("geo_visibility_probe"), !available);
+      return env.EVIMED_GEO_PROBE_GATEWAY_URL;
+    };
     const url = "https://gateway.internal/internal/geo-probe/v1";
-    assert.equal(environment({}), url);
-    assert.equal(environment({ geoEnabled: false }), undefined, "the module is off");
-    assert.equal(environment({ geoAudience: "operators" }), undefined, "operators only, and user-1 is none");
-    assert.equal(environment({ geoAudience: "operators", operatorUsers: ["user-1"] }), url);
-    assert.equal(environment({ geoAudience: "operators", geoPreviewUsers: ["user-1"] }), url);
-    assert.equal(environment({ geoProbeUrl: "" }), undefined, "no probe host, no address");
+    assert.equal(address({}), url);
+    assert.equal(address({ geoEnabled: false }), undefined, "the module is off");
+    assert.equal(address({ geoAudience: "operators" }), undefined, "operators only, and user-1 is none");
+    assert.equal(address({ geoAudience: "operators", operatorUsers: ["user-1"] }), url);
+    assert.equal(address({ geoAudience: "operators", geoPreviewUsers: ["user-1"] }), url);
+    assert.equal(address({ geoProbeUrl: "" }), undefined, "no probe host, no address");
+    assert.equal(address({ publicSourceGatewayInternalUrl: "" }), undefined, "no workload token");
     const remote = { ...plan, gateways: { model: "https://evimed.example/runtime-gateway/model/v1", publicSource: "https://evimed.example/runtime-gateway/sources/v1/fetch",
       geoProbe: "https://evimed.example/runtime-gateway/geo-probe/v1", adapters: {} } };
-    assert.equal(environment({}, remote), "https://evimed.example/runtime-gateway/geo-probe/v1", "a remote session is given the public prefix");
-    assert.equal(environment({ geoEnabled: false }, remote), undefined, "and none where the module is off");
-    assert.equal(environment({ geoAudience: "operators" }, remote), undefined, "or closed to the account");
+    assert.equal(address({}, remote), "https://evimed.example/runtime-gateway/geo-probe/v1", "a remote session is given the public prefix");
+    assert.equal(address({ geoEnabled: false }, remote), undefined, "and none where the module is off");
+    assert.equal(address({ geoAudience: "operators" }, remote), undefined, "or closed to the account");
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
@@ -485,7 +492,7 @@ test("the generated patch mounts the research MCP and hands it a token, never a 
       // withholds all six, gateway address and engine alike: a tool that can
       // only answer 「未接入」 is not offered. Scheduling a task from a conversation
       // needs the product ledger and its gateway, which this deployment has not got.
-      EVIMED_DISABLED_TOOLS: "research_calculate,frontier_search,geo_read,geo_write,social_posts_search,vcr_read,vcr_write,vcr_simulate,trial_registry_record,curve_digitize,evidence_pool,patent_search",
+      EVIMED_DISABLED_TOOLS: "research_calculate,frontier_search,geo_read,geo_write,social_posts_search,geo_visibility_probe,vcr_read,vcr_write,vcr_simulate,trial_registry_record,curve_digitize,evidence_pool,patent_search",
       // The NCBI Gene Expression Omnibus workflow's six resource limits, the defaults here: the tools enforce them in the runtime.
       EVIMED_GENE_EXPRESSION_MAX_ANNOTATION_BYTES: "134217728",
       EVIMED_GENE_EXPRESSION_MAX_MATRIX_BYTES: "67108864",

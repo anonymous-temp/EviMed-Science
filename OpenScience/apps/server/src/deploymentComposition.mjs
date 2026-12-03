@@ -136,6 +136,10 @@ export function declinedTools(config, user) {
     decline("social_posts_search", "no-social-channel", "runtime", "geo");
   }
 
+  if (!gateway || !geoAudienceAllows(config, user) || !String(config.geoProbeUrl ?? "").trim()) {
+    decline("geo_visibility_probe", whyNot("geo", ""), "runtime", "geo");
+  }
+
   const vcrUrl = providerUrl(() => vcrGatewayProviderUrl(config));
   const vcrEngineComposed = config.vcrEngineConfigured ?? Boolean(String(config.vcrEngineUrl ?? "").trim());
   if (!addressed("vcr", vcrUrl)) {

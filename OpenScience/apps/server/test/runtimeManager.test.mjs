@@ -2498,6 +2498,35 @@ test("scheduled dispatch authority is session scoped and survives a steer only f
   assert.notEqual((await index()).unattended, true);
 });
 
+test("a research team's first prompt is queued after its signed session index and context are visible", async (t) => {
+  const { rootDir, project, manager } = await dshDispatchFixture();
+  manager.config.modelGatewaySigningSecret = "fixture-research-team-dispatch-secret";
+  t.after(async () => { await manager.closeAll(); await rm(rootDir, { recursive: true, force: true }); });
+  await manager.start(project);
+  const sessionId = "ses_research_team";
+  const requestId = "req_first_round";
+  const system = "<evimed-research-team>Run the round</evimed-research-team>";
+  const brief = path.join(project.workspaceDir, ".evimed-brief", "sessions", sessionId);
+  const publicKey = runContextAuthorityPublicKey(manager.config.modelGatewaySigningSecret);
+  const call = manager.callKernel.bind(manager);
+  const visited = [];
+  manager.callKernel = async (runtime, target, method, args, signal) => {
+    if (method === "session/create" || method === "session/prompt") {
+      const index = JSON.parse(await readFile(path.join(brief, "index.json"), "utf8"));
+      const proof = verifyRunContextAuthority(index, { publicKey, userId: project.userId, projectId: project.id, sessionId });
+      assert.equal(proof?.researchTeam, true);
+      assert.equal(proof?.contextRevision, requestId);
+      assert.equal(await readFile(path.join(brief, "context.md"), "utf8"), system);
+      visited.push(method);
+    }
+    return call(runtime, target, method, args, signal);
+  };
+  await manager.dispatchPrompt(project, sessionId, {
+    text: "first round", system, runId: "run_first_round", requestId, strictContext: true, unattended: true, researchTeam: true,
+  });
+  assert.deepEqual(visited, ["session/create", "session/prompt"]);
+});
+
 test("a dispatch that does not say whether a person attends it is signed unattended, in its index and its receipt", async (t) => {
   const { rootDir, project, manager } = await dshDispatchFixture();
   manager.config.modelGatewaySigningSecret = "only-the-control-plane-knows-this-fixture-secret";

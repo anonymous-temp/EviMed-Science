@@ -1091,10 +1091,9 @@ def disabled_tools():
 # frontier_search: 「前沿动态」 is a module a deployment may not run at all
 # (`OPEN_SCIENCE_FRONTIER_ENABLED`, off by default), and its results were only
 # ever leads; without it every question is still answered (2026-09-22).
-# geo_read, geo_write, social_posts_search: 「循证 GEO」 is a module a deployment
-# may not run at all (`OPEN_SCIENCE_GEO_ENABLED`, off by default), and the
-# social channel is a separate host a deployment may not have; every research
-# question is answered without them (2026-09-25).
+# geo_read, geo_write, social_posts_search, geo_visibility_probe: 「循证 GEO」
+# may be off (`OPEN_SCIENCE_GEO_ENABLED`, off by default). Social search and
+# the visibility probe also require their respective upstream services.
 # vcr_read, vcr_write, vcr_simulate, trial_registry_record, curve_digitize, evidence_pool:
 # 「虚拟临床研究」 is a module a deployment may not run at all
 # (`OPEN_SCIENCE_VCR_ENABLED`, off by default), and its six tools answer
@@ -1102,7 +1101,7 @@ def disabled_tools():
 # research question is answered without them (2026-09-28).
 # clinical_score: a local calculator with no dependency, so nothing here withholds it; an operator may still switch it off
 # with EVIMED_DISABLED_TOOLS, and every question is answered without it, as it was before it existed (2026-11-02).
-OPTIONAL_TOOLS = frozenset({"patent_search", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search",
+OPTIONAL_TOOLS = frozenset({"patent_search", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
                             "vcr_read", "vcr_write", "vcr_simulate", "trial_registry_record", "curve_digitize", "evidence_pool", "research_calculate",
                             "clinical_score"})
 

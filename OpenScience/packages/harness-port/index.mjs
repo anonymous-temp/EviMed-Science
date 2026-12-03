@@ -17,6 +17,7 @@
  * @module @evimed/harness-port
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import SEAMS from './seam-manifest.json' with { type: 'json' }
 import {
   KNOWN_TURN_END_KINDS,
@@ -746,19 +747,8 @@ export function onPromptAssemble(ctx, fn) {
   })
 }
 
-/** Current inputs claimed by the loop before assembly, never pending inbox
- * entries or session history. Verified against the pinned loop's preStep:
- * claim -> inbox/claimed -> assemble -> pre-step.
- * `fn` also receives the assembly itself (`assembly.sections`, `.tools`, `.contexts`), which it may change before the step's request is
- * sent: what the kernel composed from the registry at the moment is replaced by what this agent should be told. Only what a plugin owns
- * should be changed there, and what is changed is changed on every assembly of the agent, not only the one that claimed.
- * @param {any} ctx
- * Waited on as `onPreStep` waits (`hookWait.mjs`): a cancel ends the wait, a long one leaves a line, `hardMs` releases it.
- * @param {(agent:any, claimed:{inputs:{requestId:string,text:string}[],turn:number,signal?:AbortSignal}, assembly?:any)=>Promise<boolean>} fn
- * @param {{ label?: string, hardMs?: number }} [options]
- * @returns {()=>void}
- */
-export function onClaimedPromptAssemble(ctx, fn, options = {}) {
+/** Current inputs claimed by the loop, excluding pending inbox entries and session history. @param {any} ctx */
+function claimedStepInputs(ctx) {
   /** @type {Map<any,{messages:any[],turn:number}>} */ const batches = new Map()
   const claimed = ctx.on(SEAMS.events.inputClaimed, (/** @type {any} */ payload) => {
     if (!payload?.agent || !payload.message) return
@@ -772,14 +762,33 @@ export function onClaimedPromptAssemble(ctx, fn, options = {}) {
     if (!['turn/start', 'turn/end'].includes(event?.type)) return
     for (const agent of batches.keys()) if (agent.session === session) batches.delete(agent)
   })
+  return {
+    take(/** @type {any} */ agent, /** @type {AbortSignal | undefined} */ signal) {
+      const batch = batches.get(agent)
+      batches.delete(agent)
+      return { inputs: stepUserInputs(batch), turn: batch?.turn ?? 0, signal }
+    },
+    dispose() { batches.clear(); claimed(); ended() },
+  }
+}
+
+/**
+ * Current inputs claimed by the loop before the prompt waterfall. The assembly
+ * is passed to the handler for changes to the sections it owns.
+ * @param {any} ctx
+ * @param {(agent:any, claimed:{inputs:{requestId:string,text:string}[],turn:number,signal?:AbortSignal}, assembly?:any)=>Promise<boolean>} fn
+ * @param {{ label?: string, hardMs?: number }} [options]
+ * @returns {()=>void}
+ */
+export function onClaimedPromptAssemble(ctx, fn, options = {}) {
+  const claims = claimedStepInputs(ctx)
   const assemble = ctx.on(SEAMS.events.promptAssemble, async (/** @type {any} */ assembly, /** @type {any} */ context, /** @type {any} */ next) => {
     const agent = context?.agent
     if (agent) {
-      const batch = batches.get(agent)
-      batches.delete(agent)
+      const claimed = claims.take(agent, context?.signal)
       const changed = context?.signal?.aborted ? false : (await waitOnHook({
         name: `system-prompt/assemble${options.label ? ` (${options.label})` : ''}`,
-        work: () => fn(agent, { inputs: stepUserInputs(batch), turn: batch?.turn ?? 0, signal: context?.signal }, assembly),
+        work: () => fn(agent, claimed, assembly),
         fallback: false,
         signal: context?.signal,
         hardMs: options.hardMs,
@@ -800,7 +809,114 @@ export function onClaimedPromptAssemble(ctx, fn, options = {}) {
     }
     return next()
   })
-  return () => { batches.clear(); claimed(); ended(); assemble() }
+  return () => { claims.dispose(); assemble() }
+}
+
+/** @type {WeakMap<object, { handlers: Set<(context: any) => Promise<void>>, restore: () => void }>} */
+const toolResolutionHooks = new WeakMap()
+const toolPreparationStack = new AsyncLocalStorage()
+const PREPARATION_SCOPE = 'evimed/tool-preparation-scope'
+
+/** @typedef {{ inputs: {requestId:string,text:string}[], turn: number, signal: AbortSignal }} ToolPreparation */
+
+/**
+ * Prepare tool restrictions on a root after inbox claim and before the
+ * pinned loop snapshots tool admission in `tools.resolve`. There is no
+ * awaited event in that interval. The prompt waterfall only owns presentation:
+ * the kernel takes its schemas and callable set from that earlier snapshot.
+ * Remove this adapter when the kernel exposes a before-resolution hook.
+ * @param {any} ctx
+ * @param {(agent:any, claimed:ToolPreparation)=>Promise<void>} fn
+ * @param {{ label?: string, hardMs?: number, fallback?: (agent:any) => void }} [options]
+ * @returns {()=>void}
+ */
+export function beforeClaimedToolResolution(ctx, fn, options = {}) {
+  // All Cordis callers must see the wrapper, while the original resolver
+  // must still receive the scope of the caller that actually invokes it.
+  const tools = ctx.get('tools')
+  const registry = tools?.[Symbol.for('cordis.original')] ?? tools
+  if (typeof registry?.resolve !== 'function') return () => {}
+  let hooks = toolResolutionHooks.get(registry)
+  if (!hooks) {
+    const original = registry.resolve
+    const descriptor = Object.getOwnPropertyDescriptor(registry, 'resolve')
+    /** @type {Set<(context: any) => Promise<void>>} */
+    const handlers = new Set()
+    /** @this {any} */
+    const resolve = async function (/** @type {any} */ context) {
+      const { agent } = context
+      /** @type {any[]} */
+      const stack = toolPreparationStack.getStore() ?? []
+      // Nested resolution for the same agent is unsupported. Bypass preparation
+      // so the nested call cannot consume the outer call's claim or wait on itself.
+      if (stack.includes(agent)) {
+        console.error('evimed: nested tools.resolve for the same agent during preparation')
+      } else {
+        await toolPreparationStack.run([...stack, agent], async () => {
+          for (const prepare of [...handlers]) if (handlers.has(prepare)) await prepare(context)
+        })
+      }
+      return original.call(this, context)
+    }
+    registry.resolve = resolve
+    hooks = { handlers, restore() {
+      if (registry.resolve !== resolve) return
+      if (descriptor) Object.defineProperty(registry, 'resolve', descriptor)
+      else delete registry.resolve
+    } }
+    toolResolutionHooks.set(registry, hooks)
+  }
+  const claims = claimedStepInputs(ctx)
+  // Ask the kernel's scope carrier, which routes to the current preset even
+  // for agents created before this mount. Each listener owns its own token.
+  const scope = {}
+  const scoped = ctx.on(PREPARATION_SCOPE, (/** @type {{owners: Set<object>}} */ { owners }) => { owners.add(scope) })
+  /** @type {Map<any, AbortController>} */
+  const active = new Map()
+  const prepare = async (/** @type {any} */ { agent, signal }) => {
+    if (!agent?.session || isSubagentSession(agent)) return
+    const owners = new Set()
+    agent.dispatch?.emit(PREPARATION_SCOPE, { owners })
+    if (!owners.has(scope)) return
+    const claimed = claims.take(agent, signal)
+    active.get(agent)?.abort()
+    const attempt = new AbortController()
+    active.set(agent, attempt)
+    const preparationSignal = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal
+    let completed = false
+    try {
+      const result = await waitOnHook({
+        name: `tools.resolve${options.label ? ` (${options.label})` : ''}`,
+        work: () => fn(agent, { ...claimed, signal: preparationSignal }),
+        fallback: undefined,
+        signal: preparationSignal,
+        abortGraceMs: 0,
+        hardMs: options.hardMs,
+        report: hookWaitReporter(ctx, agent),
+      })
+      completed = result.outcome === 'done' && !preparationSignal.aborted
+    } catch (error) {
+      console.error(`evimed: tool preparation failed before resolution: ${errorMessage(error)}`)
+    } finally {
+      attempt.abort()
+      if (active.get(agent) === attempt) {
+        active.delete(agent)
+        if (!completed) options.fallback?.(agent)
+      }
+    }
+  }
+  hooks.handlers.add(prepare)
+  return () => {
+    if (!hooks.handlers.delete(prepare)) return
+    for (const attempt of active.values()) attempt.abort()
+    active.clear()
+    claims.dispose()
+    scoped()
+    if (hooks.handlers.size === 0) {
+      hooks.restore()
+      toolResolutionHooks.delete(registry)
+    }
+  }
 }
 
 /**
