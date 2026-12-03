@@ -14,6 +14,9 @@ const DISCOVERY_PARAMETERS = {
 const LIST_MODES = ["names", "basic", "categories", "by_category", "summary"];
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const unavailable = () => new HttpError(502, "tooluniverse_upstream_unavailable", "The optional scientific tool service is unavailable.");
+const QUERY_OPERATORS = new Set(["AND", "OR", "NOT"]);
+const GSRS_SUBSTANCE_CLASSES = new Set(["chemical", "protein", "mixture", "polymer", "nucleicAcid", "structurallyDiverse", "specifiedSubstanceG1"]);
+const VARIANT_ID = /^(?:rs[1-9][0-9]*|chr(?:[1-9][0-9]*|X|Y|M|MT):[gm]\.[0-9]+(?:_[0-9]+)?(?:[ACGTN]+>[ACGTN]+|(?:delins|del|ins|dup|inv)[ACGTN0-9]*|=))$/i;
 
 /** @param {string} grammar @param {unknown} value */
 function validPathValue(grammar, value) {
@@ -21,6 +24,11 @@ function validPathValue(grammar, value) {
     const items = typeof value === "string" ? value.split(",").map(item => item.trim()) : value;
     return Array.isArray(items) && items.length > 0 && items.length <= 32
       && items.every(item => typeof item === "string" && validPathValue("identifier", item));
+  }
+  if (grammar === "biothingsFields") {
+    if (typeof value !== "string" || value.length > 1024) return false;
+    const fields = value.split(",").map(field => field.trim());
+    return fields.length <= 32 && fields.every(field => /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*$/.test(field));
   }
   if (typeof value !== "string" && (typeof value !== "number" || !Number.isSafeInteger(value))) return false;
   const text = String(value);
@@ -32,6 +40,30 @@ function validPathValue(grammar, value) {
   }
   if (grammar === "ontologyTerm" && /^https?:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._:+-]+(?:\/[A-Za-z0-9._:+-]+)*(?:#[A-Za-z0-9._:+-]+)?$/.test(text)) return true;
   if (grammar === "pathLabel") return /^[A-Za-z0-9][A-Za-z0-9._:+-]*(?: [A-Za-z0-9][A-Za-z0-9._:+-]*)*$/.test(text);
+  if (grammar === "preprintDoi") return /^(?:10\.1101\/)?(?:[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.)?[0-9]+$/.test(text);
+  if (grammar === "preprintServer") return text === "biorxiv" || text === "medrxiv";
+  if (grammar === "splSetId") return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text);
+  if (grammar === "splFormat") return text === "xml";
+  if (grammar === "unii") return /^[A-Za-z0-9]{10}$/.test(text);
+  if (grammar === "gsrsSubstanceClass") return GSRS_SUBSTANCE_CLASSES.has(text);
+  if (grammar === "geneSymbol") return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(text);
+  // The slash in a CPIC level is part of the PostgREST filter value.
+  if (grammar === "cpicLevel") return /^[A-D](?:\/[A-D])?$/.test(text);
+  if (grammar === "variantId") return VARIANT_ID.test(text);
+  if (grammar === "queryTerms") {
+    return /^[A-Za-z0-9][A-Za-z0-9._-]*(?: [A-Za-z0-9][A-Za-z0-9._-]*)*$/.test(text)
+      && text.split(" ").every(term => !QUERY_OPERATORS.has(term));
+  }
+  if (grammar === "hgncSearch") return validPathValue("queryTerms", text.endsWith("*") ? text.slice(0, -1) : text);
+  if (grammar === "biothingsQuery") {
+    if (validPathValue("queryTerms", text) || VARIANT_ID.test(text)) return true;
+    const field = /^([A-Za-z_][A-Za-z0-9_.]*):(.+)$/.exec(text);
+    if (!field) return false;
+    const term = field[2];
+    if (/^[<>]=?-?[0-9]+(?:\.[0-9]+)?$/.test(term) || VARIANT_ID.test(term)) return true;
+    if (term.startsWith('"') && term.endsWith('"')) return validPathValue("queryTerms", term.slice(1, -1));
+    return !term.includes(" ") && validPathValue("queryTerms", term);
+  }
   return (grammar === "identifier" || grammar === "ontologyTerm") && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(text);
 }
 
@@ -87,8 +119,7 @@ function validateRequest(body) {
       && arguments_.operation !== catalogue.operations[tool]) throw invalid();
     // Upstream also accepts a local CSV path in this field. The hosted input is inline rows.
     if (tool === "DataQuality_assess" && !Array.isArray(arguments_.data)) throw invalid();
-    // These fields are interpolated into provider paths by the pinned code.
-    // Search text is provider query data; identifiers are a closed grammar.
+    // The pinned code also interpolates these shared fields into provider paths.
     if (arguments_.pmid !== undefined && !/^[1-9][0-9]{0,11}$/.test(String(arguments_.pmid))) throw invalid();
     if (arguments_.nct_id !== undefined && !/^NCT[0-9]{8}$/.test(String(arguments_.nct_id))) throw invalid();
     if (arguments_.nct_ids !== undefined && (!Array.isArray(arguments_.nct_ids) || arguments_.nct_ids.length > 100

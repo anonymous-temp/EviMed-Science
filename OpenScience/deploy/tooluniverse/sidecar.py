@@ -14,7 +14,7 @@ import urllib.request
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
 CATALOGUE = {
     "total_categories": 76,
-    "total_tools": 656,
+    "total_tools": 653,
     "categories": {
         "pubmed": 5,
         "EuropePMC": 3,
@@ -91,7 +91,7 @@ CATALOGUE = {
         "mondo": 3,
         "monarch_v3": 7,
         "panelapp": 3,
-        "clingen": 8
+        "clingen": 5
     }
 }
 MAX_REPLY_BYTES = 2 * 1024 * 1024

@@ -86,6 +86,17 @@ PROBES = {
     }),
     "clinical_calculators": ("ClinicalCalc_qSOFA", {"high_resp_rate": False, "altered_mentation": False, "low_sbp": False}),
     "data_quality": ("DataQuality_assess", {"data": [{"value": 1}, {"value": 2}, {"value": None}]}),
+    "medrxiv": ("MedRxiv_get_preprint", {"doi": "10.1101/2021.04.29.21256344"}),
+    "biorxiv": ("BioRxiv_get_preprint", {"doi": "10.1101/2023.12.01.569554"}),
+    "dailymed": ("DailyMed_search_spls", {"drug_name": "aspirin", "pagesize": 1}),
+    "fda_gsrs": ("FDAGSRS_search_substances", {"query": "aspirin", "limit": 1}),
+    "drugcentral": ("DrugCentral_search", {"query": "metformin", "size": 1}),
+    "cpic": ("CPIC_get_gene_info", {"symbol": "CYP2D6"}),
+    "hgnc": ("HGNC_fetch_gene_by_symbol", {"symbol": "TP53"}),
+    "mondo": ("Mondo_get_disease", {"disease_id": "MONDO:0005148"}),
+    "monarch_v3": ("MonarchV3_get_entity", {"entity_id": "HGNC:11998"}),
+    "panelapp": ("PanelApp_get_panel", {"panel_id": 504}),
+    "clingen": ("ClinGen_get_variant_classifications", {"variant": "CA114360"}),
 }
 
 

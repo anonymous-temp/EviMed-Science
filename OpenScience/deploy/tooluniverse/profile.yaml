@@ -110,7 +110,10 @@
       "MedlinePlus_get_genetics_index",
       "ICD11_search_diseases",
       "ICD11_get_entity",
-      "ICD11_browse_hierarchy"
+      "ICD11_browse_hierarchy",
+      "ClinGen_get_actionability_adult",
+      "ClinGen_get_actionability_pediatric",
+      "ClinGen_search_actionability"
     ],
     "exclude_tool_types": []
   },
