@@ -1,0 +1,25 @@
+{
+  "results": {
+    "hr": 0.791,
+    "lower": 0.71,
+    "upper": 0.88,
+    "events": 2357,
+    "rate": 3.19,
+    "heterogeneity": {
+      "I2_pct": 92.117
+    },
+    "irrelevant": 99
+  },
+  "report": "HR 0.79（95% CI 0.71–0.88），2,357 例。每 1000 人年 3.19 次。\n1961–1975 年 HR 0.69。\nPublished HR 0.54 [3].\n| Missing estimate | 4.372 |\nI² > 90%.\nI² ≥ 99%.\n## 9. References\n1. doi:10.1234/abc",
+  "missing": [
+    "0.69",
+    "4.372",
+    "99"
+  ],
+  "finding": {
+    "label": "I²（%）",
+    "run": "R1",
+    "key": "heterogeneity.I2_pct",
+    "value": 92.117
+  }
+}

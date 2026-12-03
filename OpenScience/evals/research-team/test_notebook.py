@@ -351,6 +351,17 @@ class NotebookTest(unittest.TestCase):
                          ("figure", "stats", "G1", "R1", image, "Updated figure", 6))
         self.assertEqual(entry["sha256"], hashlib.sha256(b"<svg/>").hexdigest())
 
+    def test_deliver_traces_the_same_report_numbers_as_the_page(self):
+        example = json.loads((CONTRACT / "report-numbers.json").read_text())
+        self.command("init", "--question", "q")
+        path = self.write("results.json", example["results"])
+        self.command("engine", "--id", "R1", "--engine", "meta", "--job", "job-rt-1", "--results", path)
+        self.command("finding", "--file", self.write("bound.json", {"statement": "Heterogeneity", "runs": ["R1"],
+                                                                     "numbers": [example["finding"]]}))
+        report = self.write("report.md", example["report"])
+        reply = json.loads(self.command("deliver", "--path", report, "--format", "gap").stdout)
+        self.assertEqual(reply["decimalsNoRunHolds"], example["missing"])
+
     def test_deliver_identifiers_are_compared_to_evidence_and_finding_sources(self):
         self.command("init", "--question", "q")
         self.plan(self.question())

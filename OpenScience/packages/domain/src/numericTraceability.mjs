@@ -298,11 +298,11 @@ const VERDICT_RANK = { verified: 2, mismatched: 1, unsupported: 0 }
 /**
  * The report's stated results, each traced to the engine's output.
  *
- * @param {{ reportText: string, outputs: readonly number[], outputLabel?: string }} input
+ * @param {{ reportText: string, outputs: readonly number[], outputLabel?: string, quantities?: (line: string) => Iterable<string | {literal: string, verdict: 'verified'|'mismatched'|'unsupported'}> }} input
  *   `outputLabel` names the job whose files were read, for the message
  * @returns {{ findings: NumericFinding[], metrics: { stated: number, verified: number, mismatched: number, unsupported: number, outputNumbers: number } }}
  */
-export function numericTraceFindings({ reportText, outputs, outputLabel = '引擎输出' }) {
+export function numericTraceFindings({ reportText, outputs, outputLabel = '引擎输出', quantities = conclusoryQuantities }) {
   const metrics = { stated: 0, verified: 0, mismatched: 0, unsupported: 0, outputNumbers: outputs.length }
   /** @type {NumericFinding[]} */
   const findings = []
@@ -327,12 +327,12 @@ export function numericTraceFindings({ reportText, outputs, outputLabel = '引�
     const mismatched = []
     /** @type {string[]} */
     const unsupported = []
-    for (const token of conclusoryQuantities(scannable)) {
-      for (const literal of token.split('-').filter(Boolean)) {
+    for (const token of quantities(scannable)) {
+      for (const literal of typeof token === 'string' ? token.split('-').filter(Boolean) : [token.literal]) {
         metrics.stated += 1
         // As written, and at each power of ten it was written with; the best
         // reading stands (a mantissa can also appear plain on the same line).
-        const verdict = [0, ...(powers.exponents.get(literal) ?? [])]
+        const verdict = typeof token !== 'string' ? token.verdict : [0, ...(powers.exponents.get(literal) ?? [])]
           .map((exponent) => traceNumber(literal, outputs, exponent))
           .reduce((best, next) => (VERDICT_RANK[next] > VERDICT_RANK[best] ? next : best))
         if (verdict === 'verified') metrics.verified += 1

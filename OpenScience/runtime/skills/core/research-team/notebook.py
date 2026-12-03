@@ -763,8 +763,6 @@ def cmd_rerun(notebook: Notebook, args):
     return entry, detail
 
 
-GROUPED = re.compile(r"\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])")
-DECIMAL = re.compile(r"(?<![\w.])-?\d+\.\d+(?!\w)(?!\.\d)")
 REPORT_IDENTIFIERS = re.compile(
     # A PMID in prose counts only when it is written as one ("PMID: 12345678"): a bare number is a number.
     rf"(?<!\w)(?:{DOI.pattern}|{NCT.pattern}(?!\w)|PMID:?\s*[0-9]{{1,9}}(?!\w|\.[0-9]))",
@@ -799,31 +797,22 @@ def unrecorded_identifiers(state: NotebookState, text: str) -> list:
     return missing
 
 
-def untraced_decimals(notebook: Notebook, text: str) -> list:
-    """The decimals a report states that no recorded run's results hold at the precision written: for the team to fix or cite
-    while it can. An orientation, like `status`; the platform's own labels come from its numeric trace."""
-    values = []
-    for run in notebook.runs().values():
-        path = (run.get("results") or {}).get("path")
-        if not path:
-            continue
-        try:
-            values.extend(leaves(read_json(inside(notebook.root, path, "results file"), "results")).values())
-        except Refused:
-            continue
-    if not values:
-        return []
-    text = GROUPED.sub(lambda match: re.sub(r"[,\u2009\u202f ]", "", match.group(0)), text)
-    missing = []
-    for literal in DECIMAL.findall(text):
-        number, places = abs(float(literal)), decimals(literal)
-        half = 0.5 * 10 ** (-places) + 1e-12
-        # As written, as a percentage of a fraction the run holds (51.0 for 0.510) and as a fraction of a percentage.
-        found = any(abs(abs(value) - number) <= half or abs(abs(value) * 100 - number) <= half or abs(abs(value) / 100 - number) <= half / 100
-                    for value in values)
-        if not found and literal not in missing:
-            missing.append(literal)
-    return missing[:40]
+def untraced_decimals(notebook: Notebook, text: str) -> list | None:
+    """Use the same result trace as the project page, including its 2 MiB per-result read limit."""
+    here = Path(__file__).resolve()
+    domain = Path("/opt/evimed/socket/node_modules/@evimed/domain/src/researchTeam.mjs")
+    if not domain.is_file():
+        domain = here.parents[4] / "packages/domain/src/researchTeam.mjs"
+    if len(text) > 1024 * 1024 or len(text.encode("utf-8")) > 1024 * 1024:
+        return None
+    try:
+        response = subprocess.run(["node", str(here.with_name("trace-numbers.mjs")), str(domain),
+                                   str(notebook.root), notebook.directory],
+                                  input=text, text=True, capture_output=True, check=True)
+        return json.loads(response.stdout)
+    except (OSError, subprocess.CalledProcessError, ValueError):
+        print("Result-number trace unavailable for this report.", file=sys.stderr)
+        return None
 
 
 def cmd_deliver(notebook: Notebook, args):
@@ -1011,10 +1000,12 @@ def main(argv=None) -> int:
         report = {"recorded": entry["id"], "kind": entry["kind"]}
         if args.command == "deliver":
             report["identifiersNotInNotebook"] = entry["identifiersNotInNotebook"]
+            if entry["untraced"] is None:
+                report["note"] = "Result-number trace unavailable for this report."
         if entry.get("untraced"):
             report["decimalsNoRunHolds"] = entry["untraced"]
-            report["note"] = ("These decimals in the deliverable are in no recorded run's results at the precision written. "
-                              "Render them from the runs, correct them, or give a literature number its citation; then deliver again.")
+            report["note"] = ("Check the source of these numbers. Render computed estimates from the recorded runs and cite "
+                              "literature values where they appear. A design parameter or unit may also be listed.")
         print(json.dumps(report, ensure_ascii=False))
         return 0
     except Refused as error:
