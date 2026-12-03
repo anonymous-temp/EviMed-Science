@@ -166,6 +166,29 @@ test("new path, operation and file restrictions are enforced before calling the 
 });
 
 
+test("a refused argument is named with the tool's own parameters or the form it must take", async t => {
+  // Lab round 2026-12-03: a run sent `efo_trait` for `trait_id` and `exposure` for `exposure_trait`, was told only that
+  // the source was unavailable, and gave the public-data route up. The refusal now says what to correct.
+  const f = await fixture(t);
+  const refusal = async (name, args) => {
+    const response = await f.request(execute(name, args));
+    assert.equal(response.status, 400, name);
+    const body = await response.json();
+    assert.equal(body.code, "tooluniverse_request_invalid");
+    return body.error;
+  };
+  const unknown = await refusal("GWASSumStats_get_trait_studies", { efo_trait: "coronary heart disease", limit: 20 });
+  assert.match(unknown, /takes no efo_trait, limit\. Its parameters: trait_id/);
+  assert.match(unknown, /get_tool_info/);
+  assert.doesNotMatch(unknown, /coronary/, "a value the run sent is not echoed");
+  assert.match(await refusal("EpiGraphDB_get_mendelian_randomization", { exposure: "IL6R", outcome: "CHD" }),
+    /Its parameters: exposure_trait, outcome_trait, pval_threshold/);
+  assert.match(await refusal("GWASSumStats_get_trait_studies", { trait_id: "coronary heart disease" }), /trait_id must be one identifier/);
+  assert.match(await refusal("ROC_analysis", { "bad name!": 1 }), /takes no \(unreadable name\)/);
+  assert.match(await refusal("Not_a_tool", {}), /find one with grep_tools/);
+  assert.equal(f.calls.length, 0);
+});
+
 test("tool information exposes the same safe argument surface execution accepts", async t => {
   const f = await fixture(t, { info: true });
   const response = await f.request({ method: "tools/call", params: { name: "get_tool_info", arguments: { tool_names: "EuropePMC_search_articles" } } });

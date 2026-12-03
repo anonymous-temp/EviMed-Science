@@ -26,8 +26,10 @@ GATEWAY_CODES = {"tooluniverse_upstream_unavailable", "tooluniverse_unavailable"
 
 class GatewayUnavailable(Exception):
     """A bounded, credential-free failure classification from the control plane."""
-    def __init__(self, code):
+    def __init__(self, code, reason=None):
         self.code = code if code in GATEWAY_CODES else "tooluniverse_upstream_unavailable"
+        # Only a refused request carries the gateway's sentence: it names the argument to correct, never a credential.
+        self.reason = reason[:600] if self.code == "tooluniverse_request_invalid" and isinstance(reason, str) else None
         super().__init__(self.code)
 
 
@@ -102,11 +104,12 @@ def call_gateway(body):
         try:
             payload = json.loads(error.read(4097))
             code = payload.get("code") if isinstance(payload, dict) else None
+            reason = payload.get("error") if isinstance(payload, dict) else None
         except (ValueError, OSError):
-            code = None
+            code = reason = None
         finally:
             error.close()
-        raise GatewayUnavailable(code) from None
+        raise GatewayUnavailable(code, reason) from None
     except (urllib.error.URLError, TimeoutError, OSError):
         raise GatewayUnavailable("tooluniverse_upstream_unavailable") from None
     if len(raw) > MAX_RESPONSE_BYTES:
@@ -144,8 +147,14 @@ def handle_request(request):
         except GatewayUnavailable as error:
             if method == "tools/list":
                 return _rpc_error(request_id, -32000, error.code)
-            failed = {"status": "error", "errorCode": error.code,
-                      "message": "The optional scientific source is unavailable; use other available sources."}
+            if error.code == "tooluniverse_request_invalid":
+                # The source is there; this request's arguments were refused. Say which, so the run corrects them.
+                failed = {"status": "error", "errorCode": error.code,
+                          "message": error.reason or "The request's arguments were refused.",
+                          "next": "Call get_tool_info for this tool, then send execute_tool again with its parameter names and forms."}
+            else:
+                failed = {"status": "error", "errorCode": error.code,
+                          "message": "The optional scientific source is unavailable; use other available sources."}
             result = {"isError": True, "structuredContent": failed,
                       "content": [{"type": "text", "text": json.dumps(failed)}]}
     else:

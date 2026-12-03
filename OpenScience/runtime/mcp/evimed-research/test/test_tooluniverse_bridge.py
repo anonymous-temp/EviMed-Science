@@ -60,6 +60,20 @@ class ToolUniverseBridgeTests(unittest.TestCase):
             self.assertNotIn("result", listed)
 
 
+    def test_a_refused_request_says_what_to_correct_instead_of_source_unavailable(self):
+        reason = "GWASSumStats_get_trait_studies takes no efo_trait. Its parameters: trait_id. get_tool_info states each one's meaning and form."
+        with patch.object(bridge, "call_gateway", side_effect=bridge.GatewayUnavailable("tooluniverse_request_invalid", reason)):
+            called = bridge.handle_request({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {
+                "name": "execute_tool", "arguments": {"tool_name": "GWASSumStats_get_trait_studies", "arguments": {"efo_trait": "x"}}}})
+        failed = called["result"]["structuredContent"]
+        self.assertTrue(called["result"]["isError"])
+        self.assertEqual(failed["message"], reason)
+        self.assertIn("get_tool_info", failed["next"])
+        self.assertNotIn("unavailable", failed["message"])
+        # Every other failure keeps the plain sentence, and never a gateway text.
+        self.assertIsNone(bridge.GatewayUnavailable("tooluniverse_upstream_unavailable", "internal detail").reason)
+
+
 class ToolUniverseCaptureTests(unittest.TestCase):
     RAW = ('{ "result": { "content": [{"type":"text","text":"résultat"}], '
            '"structuredContent": {"value": 1.2500e-3}, "isError": false } }\n').encode()

@@ -67,6 +67,34 @@ function validPathValue(grammar, value) {
   return (grammar === "identifier" || grammar === "ontologyTerm") && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(text);
 }
 
+// What a refused value should look like, said back to the run so it can correct the one argument (lab round 2026-12-03:
+// a run guessed `efo_trait` for `trait_id`, was told only "the source is unavailable", and gave the public-data route up).
+/** @type {Record<string, string>} */
+const GRAMMAR_HINTS = {
+  identifier: "one identifier: letters, digits and . _ : - with no spaces (an EFO, Ensembl, ChEMBL or UniProt id, for example)",
+  identifierList: "up to 32 identifiers, each letters, digits and . _ : - with no spaces",
+  ontologyTerm: "one ontology term id (letters, digits and . _ : -) or its URL",
+  positiveInteger: "a positive whole number",
+  doi: "a DOI such as 10.1056/NEJMoa2034577",
+  funderId: "a funder DOI or its numeric id",
+  pathLabel: "a label of letters, digits and . _ : + - in words separated by single spaces",
+  preprintDoi: "a 10.1101 DOI or its numeric suffix",
+  preprintServer: "biorxiv or medrxiv",
+  splSetId: "a DailyMed set id (a UUID)",
+  splFormat: "xml",
+  unii: "a ten-character UNII",
+  gsrsSubstanceClass: `one of ${[...GSRS_SUBSTANCE_CLASSES].join(", ")}`,
+  geneSymbol: "a gene symbol such as IL6R",
+  cpicLevel: "a CPIC level such as A or B/C",
+  variantId: "an rsID or a genomic HGVS such as chr1:g.12345A>G",
+  queryTerms: "plain search terms (letters, digits and . _ -) without AND, OR or NOT",
+  hgncSearch: "plain search terms, optionally ending in *",
+  biothingsQuery: "plain search terms, an rsID or HGVS, or one field:value expression",
+  biothingsFields: "comma-separated field names",
+};
+/** A name the run sent, said back only when it is a plain parameter name. @param {string} name */
+const shown = (name) => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) ? name : "(unreadable name)";
+
 /** @param {Response} response */
 async function readResponse(response) {
   if (!response.body) return "";
@@ -91,7 +119,7 @@ async function readResponse(response) {
 /** @param {unknown} body */
 function validateRequest(body) {
   const value = /** @type {any} */ (body);
-  const invalid = () => new HttpError(400, "tooluniverse_request_invalid", "Unsupported scientific tool request.");
+  const invalid = (reason = "Unsupported scientific tool request.") => new HttpError(400, "tooluniverse_request_invalid", reason);
   if (!value || typeof value !== "object" || Array.isArray(value)
     || Object.keys(value).some(key => !["method", "params"].includes(key))) throw invalid();
   if (value.method === "tools/list") {
@@ -103,25 +131,35 @@ function validateRequest(body) {
     || Object.keys(params).some(key => !["name", "arguments"].includes(key)) || !MCP_TOOLS.has(params.name)) throw invalid();
   if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) throw invalid();
   if (params.name === "execute_tool") {
-    if (!CATALOGUE_TOOLS.has(params.arguments?.tool_name) || MCP_TOOLS.has(params.arguments?.tool_name)
-      || Object.keys(params.arguments).some(key => !["tool_name", "arguments"].includes(key))) throw invalid();
+    if (!CATALOGUE_TOOLS.has(params.arguments?.tool_name) || MCP_TOOLS.has(params.arguments?.tool_name)) {
+      throw invalid("Not a tool of this catalogue: find one with grep_tools and use its exact name.");
+    }
+    if (Object.keys(params.arguments).some(key => !["tool_name", "arguments"].includes(key))) {
+      throw invalid("execute_tool takes tool_name and arguments only.");
+    }
     const tool = params.arguments.tool_name;
     let arguments_ = params.arguments.arguments ?? {};
     if (typeof arguments_ === "string") {
-      try { arguments_ = JSON.parse(arguments_); } catch { throw invalid(); }
+      try { arguments_ = JSON.parse(arguments_); } catch { throw invalid("arguments must be a JSON object."); }
     }
-    if (!arguments_ || typeof arguments_ !== "object" || Array.isArray(arguments_)
-      || Object.keys(arguments_).some(key => !catalogue.parameters[tool].includes(key))) throw invalid();
+    if (!arguments_ || typeof arguments_ !== "object" || Array.isArray(arguments_)) throw invalid("arguments must be a JSON object.");
+    const unknown = Object.keys(arguments_).filter(key => !catalogue.parameters[tool].includes(key));
+    if (unknown.length) {
+      throw invalid(`${tool} takes no ${unknown.slice(0, 8).map(shown).join(", ")}. Its parameters: ${catalogue.parameters[tool].join(", ") || "none"}. `
+        + "get_tool_info states each one's meaning and form.");
+    }
     for (const [key, grammar] of Object.entries(catalogue.pathParameters[tool] ?? {})) {
-      if (arguments_[key] !== undefined && !validPathValue(String(grammar), arguments_[key])) throw invalid();
+      if (arguments_[key] !== undefined && !validPathValue(String(grammar), arguments_[key])) {
+        throw invalid(`${tool}: ${key} must be ${GRAMMAR_HINTS[String(grammar)] ?? "in the form get_tool_info states"}.`);
+      }
     }
     if (arguments_.operation !== undefined && Object.hasOwn(catalogue.operations, tool)
-      && arguments_.operation !== catalogue.operations[tool]) throw invalid();
+      && arguments_.operation !== catalogue.operations[tool]) throw invalid(`${tool}: operation must be ${catalogue.operations[tool]}.`);
     // Upstream also accepts a local CSV path in this field. The hosted input is inline rows.
-    if (tool === "DataQuality_assess" && !Array.isArray(arguments_.data)) throw invalid();
+    if (tool === "DataQuality_assess" && !Array.isArray(arguments_.data)) throw invalid("DataQuality_assess: data must be the rows inline, an array of objects (no file path).");
     // The pinned code also interpolates these shared fields into provider paths.
-    if (arguments_.pmid !== undefined && !/^[1-9][0-9]{0,11}$/.test(String(arguments_.pmid))) throw invalid();
-    if (arguments_.nct_id !== undefined && !/^NCT[0-9]{8}$/.test(String(arguments_.nct_id))) throw invalid();
+    if (arguments_.pmid !== undefined && !/^[1-9][0-9]{0,11}$/.test(String(arguments_.pmid))) throw invalid(`${tool}: pmid must be a PubMed id (digits).`);
+    if (arguments_.nct_id !== undefined && !/^NCT[0-9]{8}$/.test(String(arguments_.nct_id))) throw invalid(`${tool}: nct_id must be NCT followed by eight digits.`);
     if (arguments_.nct_ids !== undefined && (!Array.isArray(arguments_.nct_ids) || arguments_.nct_ids.length > 100
       || arguments_.nct_ids.some(id => typeof id !== "string" || !/^NCT[0-9]{8}$/.test(id)))) throw invalid();
     if (tool.startsWith("EuropePMC_") && arguments_.source !== undefined
