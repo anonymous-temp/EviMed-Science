@@ -662,7 +662,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     if (!current) {
       current = { disposers: [], allowed: new Set(), fallback: [], lifetime: agent.ctx.effect?.(() => () => { rootScopes.delete(agent) }) }
       rootScopes.set(agent, current)
-    } else if (current.allowed.size === keep.size && [...keep].every((tool) => current.allowed.has(tool))) return false
+    } else {
+      const known = current.allowed
+      if (known.size === keep.size && [...keep].every((tool) => known.has(tool))) return false
+    }
     for (const dispose of current.disposers) {
       try {
         dispose()

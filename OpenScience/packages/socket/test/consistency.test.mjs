@@ -207,6 +207,15 @@ function harness() {
   return ctx;
 }
 
+/** A promise with its settle functions (Promise.withResolvers is ES2024; the package's typecheck targets an earlier lib).
+ * @returns {{ promise: Promise<any>, resolve: (value?: any) => void, reject: (reason?: any) => void }} */
+function deferred() {
+  /** @type {(value?: any) => void} */ let resolve = () => {};
+  /** @type {(reason?: any) => void} */ let reject = () => {};
+  const promise = new Promise((settle, fail) => { resolve = settle; reject = fail; });
+  return { promise, resolve, reject };
+}
+
 test("the guidance the model reads names every mounted capability and no unmounted one", () => {
   const capabilities = [
     { id: "clinical-evidence-synthesis", description: "d1", whenToUse: "w1", produces: [{ contractKind: "clinical-evidence-report" }] },
@@ -4057,8 +4066,8 @@ test('a research round sees the complete grant on its first request and keeps th
   const round = await nativePolicyFixture({ registered });
   const fs = round.ctx.get('fs');
   const readText = fs.readText;
-  const startupReading = Promise.withResolvers();
-  const finishStartupRead = Promise.withResolvers();
+  const startupReading = deferred();
+  const finishStartupRead = deferred();
   let firstIndexRead = true;
   fs.readText = async (/** @type {string} */ path) => {
     if (firstIndexRead && path.endsWith('/sessions/native-session/index.json')) {
@@ -4131,8 +4140,8 @@ test('a timed-out request uses base tools and ignores route proof arriving after
   assert.ok(f.requests[0].tools.includes(research[0]));
   assert.equal((await f.execute('ask_user_question', {})).value?.ok, true);
 
-  const lookupStarted = Promise.withResolvers();
-  const lateRoute = Promise.withResolvers();
+  const lookupStarted = deferred();
+  const lateRoute = deferred();
   f.ctx.provide('evimedNativeRoute', async (/** @type {string} */ _sessionId, /** @type {any[]} */ inputs) => {
     if (inputs[0].requestId !== 'late') return [];
     lookupStarted.resolve(undefined);
