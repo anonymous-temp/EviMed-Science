@@ -41,7 +41,7 @@ For `R` repetitions with estimates `θ̂ᵣ`, true `θ`, and coverage/rejection 
 | Coverage | proportion of CIs containing `θ` | `sqrt(p̂(1−p̂)/R)` |
 | Power / type I error | rejection proportion under alternative / null | `sqrt(p̂(1−p̂)/R)` |
 
-Use `rsimsum::simsum()` in R or equivalent audited code. Report MCSEs beside estimates, not as a supplement afterthought.
+Compute bias, empirical and model-based SE, coverage and their Monte Carlo SEs in your own code from the formulas of Morris et al. (2019) (rsimsum is not installed). Report MCSEs beside estimates, not as a supplement afterthought.
 
 **Justify repetitions from required precision.** For a proportion, use `R ≥ p(1−p)/MCSE²`; conservative `p=0.5` gives `R ≥ 1/(4 MCSE²)`. Example: expected coverage 0.95 and target MCSE 0.005 requires at least `0.95×0.05/0.005² = 1,900` valid repetitions per scenario. Increase for bias/SE precision, rare failures, and scenario multiplicity; do not cite “1,000 is standard.” Record seeds and independent streams (`set.seed()` with reproducible parallel RNG; `numpy.random.SeedSequence` in Python). Report attempted, valid, and failed repetitions by method and scenario; never silently discard failures.
 

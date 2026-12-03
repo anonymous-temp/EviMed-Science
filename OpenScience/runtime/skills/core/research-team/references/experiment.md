@@ -24,7 +24,7 @@ Pre-specify outcome, estimand, contrasts, population, covariance structure, and 
 | Design | R / Python | Requirements |
 |---|---|---|
 | Two groups | Independent Welch: `t.test(y~g)` / `scipy.stats.ttest_ind(..., equal_var=False)`; paired: `t.test(..., paired=TRUE)` / `ttest_rel()` | Mean or paired difference with CI. For ordinal/skew: `wilcox.test()` / `mannwhitneyu()`; name the location estimand. |
-| Several groups | `lm()`/`aov()` then `emmeans::emmeans(fit, pairwise~g, adjust="tukey")`; `statsmodels.formula.api.ols()`, `pairwise_tukeyhsd()` | Omnibus result plus adjusted planned contrasts; use `p.adjust(...,"holm")` for other pre-defined families. Rank alternative: `kruskal.test()`, `FSA::dunnTest()` with Holm adjustment. |
+| Several groups | `lm()`/`aov()` then `emmeans::emmeans(fit, pairwise~g, adjust="tukey")`; `statsmodels.formula.api.ols()`, `pairwise_tukeyhsd()` | Omnibus result plus adjusted planned contrasts; use `p.adjust(...,"holm")` for other pre-defined families. Rank alternative: `kruskal.test()`, then `pairwise.wilcox.test(y, g, p.adjust.method = "holm")` (or `scipy.stats.kruskal`, `mannwhitneyu` and `statsmodels.stats.multitest.multipletests(method="holm")`). |
 | Factorial | `lm(y~A*B)` / `ols('y~A*B')`; `emmeans()` | Assess interaction first; report adjusted simple effects when present. Do not portray main effects as universal. |
 | Repeated measures/growth | `lme4::lmer(y~g*time+(time|id))` / `statsmodels.MixedLM.from_formula()`; serial correlation via `nlme::lme()` | Random effects at biological-unit level; consider slopes and serial correlation; use flexible time if nonlinear. Test group×time and adjusted contrasts, not separate time-wise tests; examine dropout. |
 

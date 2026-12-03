@@ -1,37 +1,85 @@
-# Platform engines
+# Platform engines, calculators and libraries
 
 An engine is the platform's own implementation of a method or a whole pipeline. Where the platform has an engine for
-the method — a pooled estimate (`meta.dl`), a disproportionality signal (`faers.signals`), a GEO differential expression,
-an MR estimate — the number a finding states comes from the engine, and your own script is the check beside it: the
+the method, the number a finding states comes from the engine, and your own script is the check beside it: the
 engine's receipt is what lets the result travel (an evidence card carries only engine-computed numbers). For anything
 else write your own script. Either way the numbers come from a recorded run.
 
-## Which engine for which need
+## Engines: `mcp__evimed__research_calculate`
 
-| Need | Tool | Notes |
-|---|---|---|
-| Pool study-level effects (random effects, DerSimonian–Laird) | `mcp__evimed__research_calculate` method `meta.dl` | `inputPath` is a JSON file in the shape the tool's description states. A second implementation (R `metafor`, your own script) as a check is welcome: both are runs. |
-| Disproportionality on a 2×2 table | `mcp__evimed__research_calculate` method `faers.signals` | Build the table from `mcp__evimed__adr_case_query` counts; the table file is data. |
-| Adverse-event signals with their source evidence | `mcp__evimed__adr_signal_analysis` | Returns signals and where they came from. |
-| A full pharmacovigilance analysis and report | `mcp__evimed__drug_safety_analysis` | Managed job (below). |
-| Mendelian randomization on public summary statistics | `mcp__evimed__mendelian_randomization` | Managed job. When the source refuses (an expired access token, a missing trait), that is the engine route blocked: record it and take the next route. |
-| A GEO series and two-group differential expression | `mcp__evimed__gene_expression_series`, then `mcp__evimed__gene_expression_differential` | Welch t-test with Benjamini–Hochberg; write "not limma" wherever the method is named. The series' capture directory is the data; register its files. |
-| A new systematic review and meta-analysis from a topic | `mcp__evimed__meta_analysis` | Managed job, tens of minutes. Only when no usable review exists and the question needs one. Its included-studies table is data; its pooled numbers are engine results. |
-| Publication networks and trends | `mcp__evimed__bibliometric_analysis`, or `research_calculate` `bibliometric.network` on records you hold | |
-| Sample size, power, assurance, E-values, accrual | `mcp__evimed__research_calculate` `design.analytic`, `design.simulate`, `design.assurance`, `comparator.evalue`, `accrual.poisson_gamma`, `comparator.map_prior` | |
-| Research directions on a topic | `mcp__evimed__research_topic_selection` | Only when the person asked for directions or the question is about where the gaps are. |
-| A second review of a manuscript | `mcp__evimed__peer_review` | Never instead of the reviewer sub-agent. Record its report with `notebook.py note --by reviewer`. |
+One aggregate JSON input file in the workspace (`inputPath`), a fixed method, a result with an engine receipt. The
+tool's description states each method's input shape; write the file in that shape, by a script from registered data.
 
-## Managed jobs
+| Method | What it computes |
+|---|---|
+| `meta.dl` | random-effects pooling (DerSimonian–Laird) of study effects `yi` with variances `vi` (log scale for OR, RR, HR) |
+| `faers.signals` | ROR, PRR, χ² and IC on 2×2 report tables (build them from `mcp__evimed__adr_case_query` counts) |
+| `bibliometric.network` | a co-occurrence network from weighted pairs |
+| `design.analytic` | sample size and power: two-arm fixed, group sequential, Simon two-stage, single-arm exact binomial |
+| `design.simulate`, `design.assurance` | simulated power, bias and duration; assurance over a design prior |
+| `comparator.evalue` | the E-value of an observed ratio and its confidence limit |
+| `comparator.map_prior` | a meta-analytic-predictive prior from historical control arms |
+| `accrual.poisson_gamma` | an accrual forecast from site rates |
+
+`action=render` renders a report template from results files (step 6 of the skill).
+
+## Engines: managed jobs
+
+| Need | Tool |
+|---|---|
+| A full pharmacovigilance analysis and report | `mcp__evimed__drug_safety_analysis` |
+| Adverse-event signals with their source evidence | `mcp__evimed__adr_signal_analysis` |
+| Mendelian randomization on public summary statistics | `mcp__evimed__mendelian_randomization` — needs an OpenGWAS token the deployment may not hold; when it refuses, record the engine route blocked and take the genetic line from ToolUniverse (below) |
+| A GEO series and two-group differential expression | `mcp__evimed__gene_expression_series`, then `mcp__evimed__gene_expression_differential` (Welch t-test with Benjamini–Hochberg; write "not limma" wherever the method is named; the series' capture directory is the data) |
+| A new systematic review and meta-analysis from a topic | `mcp__evimed__meta_analysis` — tens of minutes; only when no usable review exists and the question needs one. Its included-studies table is data; its pooled numbers are engine results |
+| Publication networks and trends | `mcp__evimed__bibliometric_analysis`, or `bibliometric.network` on records you hold |
+| Research directions on a topic | `mcp__evimed__research_topic_selection` — only when the person asked for directions or the question is where the gaps are |
+| A second review of a manuscript | `mcp__evimed__peer_review` — never instead of the reviewer sub-agent; record its report with `notebook.py note --by reviewer` |
 
 `action=start` returns a job id; `action=status` with `waitSeconds` waits for it. Poll until it is completed or failed,
 doing other work between polls when there is some. A failed job is a result too: record the route blocked with the
 error it gave. Never write down what the engine would probably have returned.
 
-## Recording an engine result
+## Calculators
 
-1. Save the job's machine values to `<dir>/runs/Rk/results.json` exactly as the tool returned them — copied by a script
-   from the tool's output or the job's result file, never retyped.
+- `mcp__evimed__clinical_score` — clinical scales and multi-step clinical formulas from their published definitions.
+- ToolUniverse calculators (`mcp__tooluniverse__execute_tool`, inline data only, no file paths): `MetaAnalysis_run`
+  (fixed and random effects from effects and standard errors), `Survival_kaplan_meier`, `Survival_log_rank_test`,
+  `Survival_cox_regression`, `Epidemiology_nnt`, `Epidemiology_diagnostic` (sensitivity, specificity, PPV, NPV and
+  likelihood ratios from a 2×2 table), `Epidemiology_bayesian` (post-test probability), `ROC_analysis`,
+  `DoseResponse_fit_curve`, `DoseResponse_calculate_ic50` and `DoseResponse_compare_potency` (Hill 4PL; IC50/EC50 for
+  cell experiments), `DataQuality_assess`, and the clinical calculators (`ClinicalCalc_*`).
+
+A calculator's answer is recorded like an engine job: its returned values in `<dir>/runs/Rk/results.json`, its inline
+input saved beside them, recorded with `notebook.py engine --engine <tool name> --job inline --input <the input file>`. A second implementation in your own script
+is welcome; for a number a finding rests on, it is expected.
+
+## Public data: ToolUniverse
+
+`mcp__tooluniverse__grep_tools` finds a tool by what it does (`pattern` "GWAS", "MR", "ClinVar", "FAERS",
+"expression" …); `mcp__tooluniverse__get_tool_info` gives its parameters; `mcp__tooluniverse__execute_tool` runs it.
+Among them: Open Targets (target–disease associations and their evidence), GWAS Catalog, GWAS summary statistics,
+FinnGen, EpiGraphDB (precomputed MR and genetic correlations), ClinVar, gnomAD, dbSNP, Ensembl, UniProt, HPA,
+Reactome, KEGG, STRING, g:Profiler, Enrichr, cBioPortal, GDC, ChEMBL, PubChem, DGIdb, DrugCentral, openFDA and FAERS
+analytics, DailyMed, RxNorm, WHO GHO, NHANES, HPO, MONDO, ClinGen, PanelApp, Crossref and retractions, iCite,
+OpenCitations, PubTator, medRxiv and bioRxiv. What a tool returns is data: keep its returned JSON under `<dir>/data/`
+and register it with `notebook.py data --path … --source "tooluniverse:<tool> <arguments>"`; every number taken from it
+afterwards comes from a run on that file. A provider that does not answer is that source blocked, not a reason to stop.
+
+## Libraries for your own scripts
+
+Installed, and nothing else can be installed during a round:
+
+- Python: numpy, scipy, pandas, pyarrow, statsmodels (including `statsmodels.stats.meta_analysis.combine_effects` for
+  fixed, DerSimonian–Laird and Paule–Mandel pooling, and `multipletests`), scikit-learn, lifelines (Kaplan–Meier,
+  log-rank, Cox), pydeseq2, gseapy, scanpy and anndata, biopython, rdkit, xgboost, lightgbm, shap, matplotlib,
+  openpyxl.
+- R 4.2: survival, nlme, MASS, mgcv, boot, splines, ggplot2, DESeq2, edgeR, limma, org.Hs.eg.db.
+
+## Managed jobs and calculators: recording
+
+1. Save the machine values to `<dir>/runs/Rk/results.json` exactly as the tool returned them — copied by a script from
+   the job's result file where there is one, never rounded or retyped.
 2. `notebook.py engine --dir … --id Rk --engine <method or tool name> --job <jobId> --results <dir>/runs/Rk/results.json
    [--input <files it read>] [--package <the directory the job wrote>] --purpose "…"`.
 3. Findings bind their numbers to `Rk` and a key in that file, as for any run. An engine run is not re-run by

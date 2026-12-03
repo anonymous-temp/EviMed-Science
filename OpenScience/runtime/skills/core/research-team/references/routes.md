@@ -26,7 +26,11 @@ Record the block with `notebook.py blocked`. A finding of kind `null` about what
 - The tables of published papers: `mcp__evimed__open_access_full_text`; numbers taken from a paper's table are data whose
   source is the DOI and the table number. Write them into a CSV with a script or by hand once, register it, and every
   later number comes from runs on it.
-- GEO expression series, FAERS reports, GWAS summary statistics: see `references/engines.md`.
+- GEO expression series, FAERS reports: see `references/engines.md`.
+- Genetic associations and precomputed MR, variants, expression, pathways, cancer genomics, drug targets, population
+  health: the ToolUniverse catalogue (`mcp__tooluniverse__grep_tools`, then `execute_tool`; `references/engines.md`
+  lists what it covers). Keep each returned record as a file under `<dir>/data/` and register it; a provider that does
+  not answer is that source blocked, and the next source in the catalogue is yours to try.
 
 ## 3. Literature and platform knowledge (`literature`)
 

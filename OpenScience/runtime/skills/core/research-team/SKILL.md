@@ -42,8 +42,8 @@ Every round: read `status`; do as much of the next work as the round allows; end
 person — what was found, what comes next, any choice that is theirs. Never describe the notebook, the helper or the
 rounds; write about the research.
 
-Write what the person reads — the questions, finding statements, decisions, the ask, the close summary and the
-round's last sentences — in the language of their question. A manuscript or letter is in the language they asked for;
+Write what the person reads — the questions, finding statements, figure captions, axis labels, table headings,
+decisions, the ask, the close summary and the round's last sentences — in the language of their question. A manuscript or letter is in the language they asked for;
 when they named none, in their language too.
 
 ## Routes: how a question gets answered
@@ -57,14 +57,19 @@ Every question in the plan names the route it starts on. When that route cannot 
    finding answers a question only when the analysis ran and found nothing; "the data does not hold it" is a block.
 2. **Public data** (`public-data`) — `mcp__evimed__data_source_catalog` names what is reachable; registry results
    (`mcp__evimed__clinical_trial_snapshot`), the tables of published papers (`mcp__evimed__open_access_full_text`; the source is the
-   DOI and the table), GEO series, FAERS. Register what you take with `notebook.py data --source`.
+   DOI and the table), GEO series, FAERS, and the public biomedical catalogue behind `mcp__tooluniverse__grep_tools` /
+   `mcp__tooluniverse__execute_tool`: target–disease evidence (Open Targets), GWAS, FinnGen and precomputed Mendelian
+   randomization (EpiGraphDB), variants (ClinVar, gnomAD), expression and pathways (HPA, Reactome, KEGG, STRING), cancer
+   genomics (cBioPortal, GDC), drugs and safety (ChEMBL, DGIdb, openFDA/FAERS, DailyMed), population health (WHO GHO,
+   NHANES). Register what you take with `notebook.py data --source`.
 3. **Literature and platform knowledge** (`literature`) — `mcp__evimed__literature_search`, `mcp__evimed__guideline_search`,
    `mcp__evimed__clinical_trial_search`, `mcp__evimed__frontier_search`, the knowledge base. A pooled estimate from published
    studies is computed (a run or `meta.dl`), not quoted from one paper; a source's own result is a `literature` finding
    with its source.
-4. **Platform engines** (`engine`) — read `references/engines.md` before the first engine job. Where an engine
-   computes the method you need (pooled estimates, disproportionality, GEO expression, MR), its number is the one the
-   finding states, whichever route brought the data.
+4. **Platform engines** (`engine`) — read `references/engines.md` before the first engine job: it lists the engines,
+   the calculators and the libraries installed for your own scripts (nothing can be installed during a round). Where an
+   engine computes the method you need (pooled estimates, disproportionality, GEO expression, MR, sample size), its
+   number is the one the finding states, whichever route brought the data.
 5. **Simulation** (`simulation`) — only for a question that is about a method or a design. A simulation never answers a
    question about real patients or real experiments, and the helper refuses a simulated finding for one. Synthetic data
    may test your code; nothing computed from it is a finding about the world.
@@ -96,7 +101,10 @@ where it came from: a DOI and table number, a registry record, a GEO accession, 
 own tables, use `mcp__evimed__dataset_semantics` to state what the columns mean. Check each question's `needs` here; record
 `blocked` for every route that cannot serve.
 
-**3. Analysis (stats).** Numbers come only from executed code or a platform engine. When the platform has an engine
+**3. Analysis (stats).** Numbers come only from executed code or a platform engine. Before writing an analysis, load
+the platform skill for its method — `statistical-analysis`, `survival-analysis`, `statistical-power`,
+`bayesian-modeling`, `experimental-design`, `bulk-rna-seq`, `pathway-enrichment`, `clinical-machine-learning`,
+`exploratory-data-analysis` — and draw figures with `publication-figures`. When the platform has an engine
 for the method — a pooled estimate from study-level data (`mcp__evimed__research_calculate` method `meta.dl`), a
 disproportionality signal (`faers.signals`), a GEO differential expression, an MR estimate — run the engine first and
 let its numbers be the finding's; your own script for the same estimate is a second run that checks it
@@ -138,8 +146,10 @@ reference `{{n:alias.key|f2}}`, then render it with `mcp__evimed__research_calcu
 `{"resultsPath": "<dir>/runs/R1/results.json", "receiptPath": "<dir>/runs/R1/receipt.json"}` (omit receiptPath for an
 engine run), into a new file `<dir>/report.md`; record it with
 `notebook.py deliver --path <dir>/report.md --template … --title … --format report|manuscript|letter|gap`.
-`deliver` lists any decimal no recorded run holds and any DOI, PMID or NCT id no notebook entry holds: fix those before
-you go on. Figures go in as Markdown images with paths relative to the report. The page turns the Markdown into Word and
+Render every computed estimate, interval and derived change from a named run's results; a sentence or table row that
+repeats an external result carries its citation. `deliver` lists numbers no recorded run holds and any DOI, PMID or NCT
+id no notebook entry holds: fix those before you go on. Render and record the deliverable when it holds every finding,
+and again after a review — not after each edit. Figures go in as Markdown images with paths relative to the report. The page turns the Markdown into Word and
 PDF for the person, so plain Markdown headings, tables and images are all it needs.
 
 - `report` (the default): the question; the evidence it started from; the plan as registered and every amendment; the
@@ -152,7 +162,8 @@ PDF for the person, so plain Markdown headings, tables and images are all it nee
 - `gap` only when no primary question could be answered: what was tried on each route, what blocked it, what would
   unblock it.
 
-References list only records a search tool returned in this research, each with its DOI or PMID.
+References list only records a search tool returned in this research, each with its DOI or PMID, and each identifier
+resolves (`mcp__evimed__identifier_resolve`) to the title you cite.
 
 **7. Review (reviewer).** Only once a question is answered (the helper refuses earlier). Start a sub-agent described as
 `审稿` whose prompt gives only the directory and the deliverable path, and asks it to read `notebook.jsonl`, the plan, the
@@ -190,7 +201,9 @@ blocked, and answer the question from public data or the literature.
 
 **Triangulation** (`triangulation`). Each line of evidence — genetic (Mendelian randomization on public summary
 statistics), pharmacovigilance, trials, expression data — is its own runs and its own findings, most of them from
-platform engines. A joint conclusion states where the lines agree and where they do not; one line alone is never the
+platform engines. When the MR engine refuses (its source needs an access token the deployment may not hold), take
+the genetic line from EpiGraphDB's precomputed MR, Open Targets and GWAS summary statistics through ToolUniverse, and
+compute IVW and MR-Egger yourself from the harmonised instruments you registered. A joint conclusion states where the lines agree and where they do not; one line alone is never the
 conclusion.
 
 **Simulation** (`simulation`). Plan the aims, data-generating mechanisms, estimands, methods and performance measures;
