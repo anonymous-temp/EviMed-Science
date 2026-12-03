@@ -96,6 +96,25 @@ class NotebookTest(unittest.TestCase):
         result = self.nb("status", "--dir", "research/../etc", check=False)
         self.assertEqual(result.returncode, 2)
 
+    def test_register_a_tooluniverse_capture_as_data(self):
+        self.command("init", "--question", "q", "--type", "verification")
+        relative = f".evimed-sources/tooluniverse/EuropePMC_search_articles/{'a' * 64}/result.json"
+        path = self.root / relative
+        payload = b'{ "result": {"structuredContent": {"value": 1.2500e-3}} }\n'
+        path.parent.mkdir(parents=True)
+        path.write_bytes(payload)
+
+        source = "tooluniverse:EuropePMC_search_articles query=sample"
+        result = self.command("data", "--path", relative, "--source", source)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        entry = self.entries()[-1]
+        self.assertEqual(entry["kind"], "data")
+        self.assertEqual(entry["path"], relative)
+        self.assertEqual(entry["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(entry["bytes"], len(payload))
+        self.assertEqual(entry["source"], source)
+        self.assertEqual(path.read_bytes(), payload)
+
     def test_the_plan_needs_its_falsification_and_a_second_plan_is_an_amendment(self):
         self.nb("init", "--dir", DIR, "--question", "q", "--type", "verification")
         incomplete = self.nb("plan", "--dir", DIR, "--file", self.write("p0.json", {**PLAN, "falsification": []}), check=False)

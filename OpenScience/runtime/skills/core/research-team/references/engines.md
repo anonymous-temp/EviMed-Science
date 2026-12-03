@@ -62,9 +62,10 @@ Among them: Open Targets (target–disease associations and their evidence), GWA
 FinnGen, EpiGraphDB (precomputed MR and genetic correlations), ClinVar, gnomAD, dbSNP, Ensembl, UniProt, HPA,
 Reactome, KEGG, STRING, g:Profiler, Enrichr, cBioPortal, GDC, ChEMBL, PubChem, DGIdb, DrugCentral, openFDA and FAERS
 analytics, DailyMed, RxNorm, WHO GHO, NHANES, HPO, MONDO, ClinGen, PanelApp, Crossref and retractions, iCite,
-OpenCitations, PubTator, medRxiv and bioRxiv. What a tool returns is data: keep its returned JSON under `<dir>/data/`
-and register it with `notebook.py data --path … --source "tooluniverse:<tool> <arguments>"`; every number taken from it
-afterwards comes from a run on that file. A provider that does not answer is that source blocked, not a reason to stop.
+OpenCitations, PubTator, medRxiv and bioRxiv. Register the returned `capture.path` directly with
+`notebook.py data --path … --source "tooluniverse:<tool> <arguments>"` and read the tool output from the preserved
+gateway JSON's `result` field in your analysis script.
+A provider that does not answer is that source blocked, not a reason to stop.
 
 ## Libraries for your own scripts
 
