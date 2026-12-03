@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { HttpError } from "../src/security.mjs";
 import { createToolUniverseGateway, TOOL_UNIVERSE_GATEWAY_PATH } from "../src/toolUniverseGateway.mjs";
@@ -91,7 +93,7 @@ test("URL-bearing fulltext tools and hidden URL parameters cannot bypass the pub
 test("the actual application routes the bridge through workload authentication", async t => {
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { createWebApiApp } = await import("../src/server.mjs");
-  const dataDir = await mkdtemp("/tmp/evimed-tooluniverse-app-");
+  const dataDir = await mkdtemp(join(tmpdir(), "evimed-tooluniverse-app-"));
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local", bootstrapUser: "", bootstrapPassword: "" });
   t.after(async () => { await app.close(); await rm(dataDir, { recursive: true, force: true }); });
   const address = await app.listen(0, "127.0.0.1");
@@ -99,6 +101,50 @@ test("the actual application routes the bridge through workload authentication",
     method: "POST", headers: { authorization: "Bearer invalid", "content-type": "application/json" }, body: JSON.stringify({ method: "tools/list" }) });
   assert.equal(response.status, 401);
   assert.equal((await response.json()).code, "evimed_workload_token_invalid");
+});
+
+function execute(tool_name, arguments_) {
+  return { method: "tools/call", params: { name: "execute_tool", arguments: { tool_name, arguments: arguments_ } } };
+}
+
+test("public research lookups and inline calculators pass through without rewriting their arguments", async t => {
+  const f = await fixture(t);
+  for (const [name, args] of [
+    ["Crossref_get_work", { doi: "10.1038/nature12373" }],
+    ["Reactome_get_pathway", { stId: "R-HSA-73817" }],
+    ["PubChem_get_substances_by_source", { source: "ChEMBL" }],
+    ["PubChem_get_compound_properties_by_CID", { cid: 2244, properties: ["MolecularWeight", "IUPACName"] }],
+    ["OpenTargets_multi_entity_search_by_query_string", { queryString: 'Crohn disease (type 1)', entityNames: ["disease"] }],
+    ["OpenFDA_search_drug_ndc", { search: 'generic_name:"acetyl salicylic acid" AND marketing_category:ANDA', limit: 1 }],
+    ["EpiGraphDB_get_mendelian_randomization", { exposure_trait: "Body mass index", outcome_trait: "Type 2 diabetes" }],
+    ["ROC_analysis", { scores: [0.1, 0.9], labels: [0, 1] }],
+    ["DataQuality_assess", { data: [{ outcome: "a/b % # data" }] }],
+  ]) {
+    const body = execute(name, args);
+    assert.equal((await f.request(body)).status, 200, name);
+    assert.deepEqual(f.calls.findLast(call => call.body?.method === "tools/call").body.params, body.params);
+  }
+});
+
+test("new path, operation and file restrictions are enforced before calling the sidecar", async t => {
+  const f = await fixture(t);
+  for (const [name, args] of [
+    ["openalex_get_work", { openalex_id: "W123" }],
+    ["ICD11_get_entity", { entity_id: "123" }],
+    ["execute_tool", { tool_name: "list_tools" }],
+    ["Crossref_get_work", { doi: "10.1038/../outside" }],
+    ["Reactome_get_pathway", { stId: "R-HSA-73817/extra" }],
+    ["ensembl_get_variation", { variant_id: "rs429358?extra" }],
+    ["ChEMBL_get_molecule", { molecule_chembl_id: "CHEMBL25%20" }],
+    ["cBioPortal_get_copy_number_alterations", { study_id: "brca_tcga", molecular_profile_id: "gistic#extra" }],
+    ["PubChem_get_compound_properties_by_CID", { cid: 2244, properties: ["MolecularWeight", "invalid path"] }],
+    ["ols_search_terms", { query: "diabetes", operation: "get_term_children" }],
+    ["ROC_analysis", { csv_path: "/tmp/scores.csv" }],
+    ["DataQuality_assess", { data: "/tmp/data.csv" }],
+  ]) {
+    assert.equal((await f.request(execute(name, args))).status, 400, name);
+  }
+  assert.equal(f.calls.length, 0);
 });
 
 

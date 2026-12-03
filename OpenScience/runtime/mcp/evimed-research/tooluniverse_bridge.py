@@ -9,6 +9,11 @@ import urllib.request
 from server import NO_REDIRECT_OPENER, PROTOCOL_VERSION, _read_workload_token, _rpc_error, main, process_frame
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+CATALOGUE_DESCRIPTION = (
+    "Use grep_tools to find public biomedical data on papers and citations, trials, drug safety, "
+    "targets, variants, pathways, expression, population health, and precomputed genetic evidence. "
+    "The catalogue also includes statistical and clinical calculators for inline data."
+)
 GATEWAY_CODES = {"tooluniverse_upstream_unavailable", "tooluniverse_unavailable", "tooluniverse_busy",
                  "tooluniverse_rate_limited", "tooluniverse_request_invalid", "evimed_workload_token_invalid"}
 
@@ -66,6 +71,10 @@ def handle_request(request):
             body["params"] = request["params"]
         try:
             result = call_gateway(body)
+            if method == "tools/list":
+                for tool in result.get("tools", []):
+                    if tool.get("name") in {"list_tools", "grep_tools"}:
+                        tool["description"] = f"{tool.get('description', '')} {CATALOGUE_DESCRIPTION}".strip()
         except GatewayUnavailable as error:
             if method == "tools/list":
                 return _rpc_error(request_id, -32000, error.code)

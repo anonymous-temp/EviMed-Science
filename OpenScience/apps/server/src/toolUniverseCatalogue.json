@@ -1,11 +1,63 @@
 {
   "version": "1.4.1",
   "wheelSha256": "7a09a88ce493dbd1411cd467464fe48dd84b16a05a94de9a469b6097c320fd3a",
-  "excludedTools": [
-    "EuropePMC_get_fulltext",
-    "EuropePMC_get_fulltext_snippets",
-    "EuropePMC_get_full_text"
-  ],
+  "excludedCategories": {
+    "OpenAlex": "The pinned client reports that anonymous requests are rejected.",
+    "medrxiv": "api.biorxiv.org was not in the reachability sample.",
+    "biorxiv": "api.biorxiv.org was not in the reachability sample.",
+    "adverse_event": "Runs an agent with provider credentials. Use openFDA or FAERS analytics.",
+    "dailymed": "dailymed.nlm.nih.gov was not in the reachability sample.",
+    "fda_gsrs": "gsrs.ncats.nih.gov was not in the reachability sample.",
+    "drugcentral": "The pinned tool calls mychem.info, while the probe covered drugcentral.org.",
+    "sider": "sideeffects.embl.de was not in the reachability sample.",
+    "cpic": "api.cpicpgx.org was not in the reachability sample.",
+    "gtopdb": "www.guidetopharmacology.org was not in the reachability sample.",
+    "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) was not in the reachability sample.",
+    "go": "The pinned GOlr host was not in the reachability sample. QuickGO covers GO terms.",
+    "hgnc": "rest.genenames.org was not in the reachability sample.",
+    "mondo": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
+    "monarch_v3": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
+    "orphanet": "The pinned provider calls use a bundled RDcode key or the unprobed Orphadata host.",
+    "panelapp": "panelapp.genomicsengland.co.uk was not in the reachability sample.",
+    "clingen": "The pinned clinicalgenome.org subdomains were not in the reachability sample."
+  },
+  "excludedTools": {
+    "EuropePMC_get_fulltext": "Full-text and URL retrieval belongs to the managed source gateway.",
+    "EuropePMC_get_fulltext_snippets": "Full-text and URL retrieval belongs to the managed source gateway.",
+    "EuropePMC_get_full_text": "Full-text and URL retrieval belongs to the managed source gateway.",
+    "MyVariant_query_variants": "myvariant.info was not in the reachability sample.",
+    "MyVariant_get_variant_annotation": "myvariant.info was not in the reachability sample.",
+    "MyVariant_get_pathogenicity_scores": "myvariant.info was not in the reachability sample.",
+    "MyChem_query_chemicals": "mychem.info was not in the reachability sample.",
+    "MyChem_get_chemical_annotation": "mychem.info was not in the reachability sample.",
+    "Ensembl_get_transcript_haplotypes": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "ensembl_get_sequence": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "ensembl_get_alignment": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "UniProt_get_entry_by_accession": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "UniProt_get_sequence_by_accession": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "UniProt_get_uniparc_entry": "Raw sequence retrieval falls outside this metadata catalogue.",
+    "ensembl_vep_region": "This endpoint runs a predictor on a submitted allele.",
+    "OpenTargets_get_target_enabling_packages_by_ensemblID": "Experimental enabling packages fall outside the evidence catalogue.",
+    "PubChem_get_CID_by_SMILES": "These templates interpolate unescaped SMILES whose syntax includes URL delimiters.",
+    "PubChem_search_compounds_by_substructure": "These templates interpolate unescaped SMILES whose syntax includes URL delimiters.",
+    "PubChem_search_compounds_by_similarity": "These templates interpolate unescaped SMILES whose syntax includes URL delimiters.",
+    "ChEMBL_search_substructure": "These templates interpolate unescaped SMILES whose syntax includes URL delimiters.",
+    "ChEMBL_search_similarity": "These templates interpolate unescaped SMILES whose syntax includes URL delimiters.",
+    "ChEMBL_search_similar_molecules": "Parses caller-supplied SMILES in a native library and interpolates them into a provider path.",
+    "PubChem_get_compound_2D_image_by_CID": "Image payloads are outside this data and calculator catalogue.",
+    "ChEMBL_get_molecule_image": "Image payloads are outside this data and calculator catalogue.",
+    "geo_list_supplementary_files": "ftp.ncbi.nlm.nih.gov was not in the reachability sample.",
+    "gwas_get_snps_for_gene": "The pinned tool calls a retired GWAS REST v1 path.",
+    "G2P_download_panel": "Panel downloads belong to the managed source gateway.",
+    "NHANES_download_and_parse": "Reads and parses whole XPT files before applying the output row limit.",
+    "MedlinePlus_search_topics_by_keyword": "wsearch.nlm.nih.gov was not in the reachability sample.",
+    "MedlinePlus_get_genetics_condition_by_name": "medlineplus.gov was not in the reachability sample (the Connect subdomain was).",
+    "MedlinePlus_get_genetics_gene_by_name": "medlineplus.gov was not in the reachability sample (the Connect subdomain was).",
+    "MedlinePlus_get_genetics_index": "medlineplus.gov was not in the reachability sample (the Connect subdomain was).",
+    "ICD11_search_diseases": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API.",
+    "ICD11_get_entity": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API.",
+    "ICD11_browse_hierarchy": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API."
+  },
   "categories": {
     "pubmed": [
       "PubMed_search_articles",
@@ -194,6 +246,546 @@
       "FDA_get_drug_names_by_indication_aggregated",
       "FDA_get_drug_names_by_indication_stats",
       "FDA_get_drug_label_info_by_field_value"
+    ],
+    "compact_mode": [
+      "list_tools",
+      "grep_tools",
+      "get_tool_info",
+      "execute_tool"
+    ],
+    "crossref": [
+      "Crossref_search_works",
+      "Crossref_get_work",
+      "Crossref_get_journal",
+      "Crossref_list_funders",
+      "Crossref_get_funder",
+      "Crossref_list_types",
+      "Crossref_search_members",
+      "Crossref_get_member"
+    ],
+    "retraction": [
+      "Crossref_check_retraction"
+    ],
+    "icite": [
+      "iCite_get_publications",
+      "iCite_search_publications"
+    ],
+    "opencitations": [
+      "OpenCitations_get_references",
+      "OpenCitations_get_citations",
+      "OpenCitations_get_citation_count"
+    ],
+    "pubtator": [
+      "PubTator3_EntityAutocomplete",
+      "PubTator3_LiteratureSearch"
+    ],
+    "pubtator3_ext": [
+      "PubTator3_GetEntityRelations",
+      "PubTator3_get_annotations"
+    ],
+    "litvar": [
+      "LitVar_search_variants",
+      "LitVar_get_variant_publications",
+      "LitVar_get_variant_details"
+    ],
+    "openfda": [
+      "OpenFDA_search_drug_labels",
+      "OpenFDA_search_drug_events",
+      "OpenFDA_search_drug_ndc",
+      "OpenFDA_search_drug_enforcement",
+      "OpenFDA_search_device_enforcement",
+      "OpenFDA_search_device_510k",
+      "OpenFDA_search_food_enforcement",
+      "OpenFDA_search_drug_shortages",
+      "OpenFDA_search_device_adverse_events",
+      "OpenFDA_search_device_recalls",
+      "OpenFDA_search_food_adverse_events",
+      "OpenFDA_search_animalvet_adverse_events"
+    ],
+    "openfda_labels": [
+      "FDA_search_drug_labels",
+      "FDA_get_drug_label",
+      "FDA_list_drug_classes"
+    ],
+    "faers_analytics": [
+      "FAERS_calculate_disproportionality",
+      "FAERS_stratify_by_demographics",
+      "FAERS_filter_serious_events",
+      "FAERS_compare_drugs",
+      "FAERS_analyze_temporal_trends",
+      "FAERS_rollup_meddra_hierarchy"
+    ],
+    "fda_orange_book": [
+      "FDA_OrangeBook_search_drug",
+      "FDA_OrangeBook_get_approval_history",
+      "FDA_OrangeBook_get_patent_info",
+      "FDA_OrangeBook_get_exclusivity",
+      "FDA_OrangeBook_check_generic_availability",
+      "FDA_OrangeBook_get_te_code"
+    ],
+    "isrctn": [
+      "ISRCTN_search_trials",
+      "ISRCTN_search_trials_fielded",
+      "ISRCTN_get_trial"
+    ],
+    "ctis": [
+      "CTIS_search_trials",
+      "CTIS_search_trials_filtered",
+      "CTIS_get_trial"
+    ],
+    "ChEMBL": [
+      "ChEMBL_get_molecule",
+      "ChEMBL_search_molecules",
+      "ChEMBL_get_molecule_targets",
+      "ChEMBL_get_target",
+      "ChEMBL_search_targets",
+      "ChEMBL_get_target_assays",
+      "ChEMBL_get_target_activities",
+      "ChEMBL_get_assay",
+      "ChEMBL_search_assays",
+      "ChEMBL_get_assay_activities",
+      "ChEMBL_search_activities",
+      "ChEMBL_get_activity",
+      "ChEMBL_get_drug",
+      "ChEMBL_search_drugs",
+      "ChEMBL_get_drug_mechanisms",
+      "ChEMBL_search_mechanisms",
+      "ChEMBL_search_binding_sites",
+      "ChEMBL_get_compound_record",
+      "ChEMBL_get_compound_record_activities",
+      "ChEMBL_search_protein_classification",
+      "ChEMBL_search_atc_classification",
+      "ChEMBL_search_documents",
+      "ChEMBL_search_cell_lines",
+      "ChEMBL_search_tissue",
+      "ChEMBL_search_compound_structural_alerts"
+    ],
+    "pubchem": [
+      "PubChem_get_associated_patents_by_CID",
+      "PubChem_get_compound_properties_by_CID",
+      "PubChem_get_CID_by_compound_name",
+      "PubChem_get_compound_synonyms_by_CID",
+      "PubChem_get_compound_xrefs_by_CID",
+      "PubChem_get_assay_description",
+      "PubChem_get_assay_summary",
+      "PubChem_get_assay_targets",
+      "PubChem_search_assays_by_target_gene",
+      "PubChem_search_assays_by_type",
+      "PubChem_get_compound_bioactivity",
+      "PubChem_get_assay_active_compounds",
+      "PubChem_get_assay_dose_response",
+      "PubChem_get_assays_for_compound_active",
+      "PubChem_get_substance_by_SID",
+      "PubChem_get_substances_by_source",
+      "PubChem_list_substance_sources"
+    ],
+    "pubchem_tox": [
+      "PubChemTox_get_ghs_classification",
+      "PubChemTox_get_toxicity_values",
+      "PubChemTox_get_ecotoxicity_values",
+      "PubChemTox_get_human_toxicity_values",
+      "PubChemTox_get_carcinogen_classification",
+      "PubChemTox_get_target_organs",
+      "PubChemTox_get_acute_effects",
+      "PubChemTox_get_toxicity_summary"
+    ],
+    "rxnorm": [
+      "RxNorm_get_drug_names"
+    ],
+    "rxnorm_extended": [
+      "RxNorm_find_rxcui",
+      "RxNorm_get_drug_info",
+      "RxNorm_get_related_drugs",
+      "RxNorm_get_ndc_status_history",
+      "RxNorm_get_ndc_properties"
+    ],
+    "rxclass": [
+      "RxClass_get_drug_classes",
+      "RxClass_get_class_members",
+      "RxClass_find_classes",
+      "RxClass_get_class_hierarchy",
+      "RxClass_get_disease_relations"
+    ],
+    "dgidb": [
+      "DGIdb_get_drug_gene_interactions",
+      "DGIdb_get_gene_druggability",
+      "DGIdb_get_gene_info",
+      "DGIdb_get_drug_info"
+    ],
+    "unichem": [
+      "UniChem_search_compound",
+      "UniChem_list_sources",
+      "UniChem_connectivity_search"
+    ],
+    "opentarget": [
+      "OpenTargets_get_associated_targets_by_disease_efoId",
+      "OpenTargets_get_diseases_phenotypes_by_target_ensembl",
+      "OpenTargets_target_disease_evidence",
+      "OpenTargets_get_evidence_by_datasource",
+      "OpenTargets_get_drug_warnings_by_chemblId",
+      "OpenTargets_get_drug_mechanisms_of_action_by_chemblId",
+      "OpenTargets_get_associated_drugs_by_disease_efoId",
+      "OpenTargets_get_similar_entities_by_disease_efoId",
+      "OpenTargets_get_similar_entities_by_drug_chemblId",
+      "OpenTargets_get_similar_entities_by_target_ensemblID",
+      "OpenTargets_get_associated_phenotypes_by_disease_efoId",
+      "OpenTargets_get_drug_blackbox_status_by_chembl_ID",
+      "OpenTargets_search_category_counts_by_query_string",
+      "OpenTargets_get_disease_id_description_by_name",
+      "OpenTargets_get_drug_id_description_by_name",
+      "OpenTargets_get_drug_chembId_by_generic_name",
+      "OpenTargets_get_drug_indications_by_chemblId",
+      "OpenTargets_get_target_gene_ontology_by_ensemblID",
+      "OpenTargets_get_target_homologues_by_ensemblID",
+      "OpenTargets_get_target_safety_profile_by_ensemblID",
+      "OpenTargets_get_biological_mouse_models_by_ensemblID",
+      "OpenTargets_get_target_genomic_location_by_ensemblID",
+      "OpenTargets_get_target_subcell_locations_by_ensembl_ID",
+      "OpenTargets_get_target_synonyms_by_ensemblID",
+      "OpenTargets_get_target_tractability_by_ensemblID",
+      "OpenTargets_get_target_classes_by_ensemblID",
+      "OpenTargets_get_target_interactions_by_ensemblID",
+      "OpenTargets_get_disease_ancestors_parents_by_efoId",
+      "OpenTargets_get_disease_descendants_children_by_efoId",
+      "OpenTargets_get_disease_locations_by_efoId",
+      "OpenTargets_get_disease_synonyms_by_efoId",
+      "OpenTargets_get_disease_description_by_efoId",
+      "OpenTargets_get_disease_therapeutic_areas_by_efoId",
+      "OpenTargets_get_drug_adverse_events_by_chemblId",
+      "OpenTargets_get_known_drugs_by_drug_chemblId",
+      "OpenTargets_get_parent_child_molecules_by_chembl_ID",
+      "OpenTargets_get_approved_indications_by_drug_chemblId",
+      "OpenTargets_get_drug_description_by_chemblId",
+      "OpenTargets_get_drug_synonyms_by_chemblId",
+      "OpenTargets_get_drug_trade_names_by_chemblId",
+      "OpenTargets_get_drug_names_by_chemblId",
+      "OpenTargets_get_drug_approval_status_by_chemblId",
+      "OpenTargets_get_chemical_probes_by_target_ensemblID",
+      "OpenTargets_drug_pharmacogenomics_data",
+      "OpenTargets_get_associated_drugs_by_target_ensemblID",
+      "OpenTargets_get_associated_diseases_by_drug_chemblId",
+      "OpenTargets_get_associated_targets_by_drug_chemblId",
+      "OpenTargets_multi_entity_search_by_query_string",
+      "OpenTargets_get_gene_ontology_terms_by_goID",
+      "OpenTargets_get_target_constraint_info_by_ensemblID",
+      "OpenTargets_get_publications_by_disease_efoId",
+      "OpenTargets_get_publications_by_target_ensemblID",
+      "OpenTargets_get_publications_by_drug_chemblId",
+      "OpenTargets_get_target_id_description_by_name",
+      "OpenTargets_get_target_info_by_ensemblID",
+      "OpenTargets_get_target_expression_by_ensemblID",
+      "OpenTargets_get_target_pathways_by_ensemblID",
+      "OpenTargets_get_target_depmap_essentiality",
+      "OpenTargets_get_target_prioritisation",
+      "OpenTargets_get_target_cancer_hallmarks"
+    ],
+    "ensembl": [
+      "ensembl_lookup_gene",
+      "ensembl_get_variants",
+      "ensembl_get_variation",
+      "ensembl_get_variation_phenotypes",
+      "ensembl_get_xrefs",
+      "ensembl_get_xrefs_by_name",
+      "ensembl_get_regulatory_features",
+      "ensembl_get_genetree",
+      "ensembl_get_homology",
+      "ensembl_get_taxonomy",
+      "ensembl_get_species",
+      "ensembl_get_archive",
+      "ensembl_get_ontology_ancestors",
+      "ensembl_get_ontology_descendants",
+      "ensembl_get_ontology_term",
+      "ensembl_get_overlap_features",
+      "ensembl_get_structural_variants",
+      "ensembl_get_sv_detail"
+    ],
+    "clinvar": [
+      "ClinVar_search_variants",
+      "ClinVar_get_variant_details",
+      "ClinVar_get_clinical_significance"
+    ],
+    "dbsnp": [
+      "dbsnp_get_variant_by_rsid",
+      "dbsnp_search_by_gene",
+      "dbsnp_get_frequencies"
+    ],
+    "gnomad": [
+      "gnomad_get_gene_constraints",
+      "gnomad_search_genes",
+      "gnomad_get_gene",
+      "gnomad_get_transcript",
+      "gnomad_search_variants",
+      "gnomad_get_variant",
+      "gnomad_get_variant_populations",
+      "gnomad_get_region",
+      "gnomad_get_sv_by_gene",
+      "gnomad_get_sv_by_region",
+      "gnomad_get_sv_detail"
+    ],
+    "ncbi_gene": [
+      "NCBIGene_search",
+      "NCBIGene_get_summary",
+      "NCBIProtein_get_summary"
+    ],
+    "biothings": [
+      "MyGene_query_genes",
+      "MyGene_get_gene_annotation",
+      "MyGene_batch_query"
+    ],
+    "uniprot": [
+      "UniProt_get_function_by_accession",
+      "UniProt_get_recommended_name_by_accession",
+      "UniProt_get_alternative_names_by_accession",
+      "UniProt_get_organism_by_accession",
+      "UniProt_get_subcellular_location_by_accession",
+      "UniProt_get_disease_variants_by_accession",
+      "UniProt_get_ptm_processing_by_accession",
+      "UniProt_get_isoform_ids_by_accession",
+      "UniProt_search",
+      "UniProt_id_mapping",
+      "UniProt_get_proteome",
+      "UniProt_get_uniref_cluster",
+      "UniProt_search_uniref",
+      "UniProt_search_uniparc",
+      "UniProt_get_features_by_accession"
+    ],
+    "hpa": [
+      "HPA_generic_search",
+      "HPA_search_genes_by_query",
+      "HPA_get_comparative_expression_by_gene_and_cellline",
+      "HPA_get_disease_expression_by_gene_tissue_disease",
+      "HPA_get_biological_processes_by_gene",
+      "HPA_get_comprehensive_gene_details_by_ensembl_id",
+      "HPA_get_cancer_prognostics_by_gene",
+      "HPA_get_protein_interactions_by_gene",
+      "HPA_get_rna_expression_in_specific_tissues",
+      "HPA_get_contextual_biological_process_analysis",
+      "HPA_get_rna_expression_by_source",
+      "HPA_get_subcellular_location",
+      "HPA_get_gene_basic_info_by_ensembl_id",
+      "HPA_get_gene_tsv_data_by_ensembl_id"
+    ],
+    "reactome": [
+      "Reactome_get_pathway_reactions",
+      "Reactome_get_pathway",
+      "Reactome_get_pathway_hierarchy",
+      "Reactome_list_top_pathways",
+      "Reactome_get_reaction",
+      "Reactome_get_complex",
+      "Reactome_get_interactor",
+      "Reactome_list_species",
+      "Reactome_query_by_ids",
+      "Reactome_get_database_version",
+      "Reactome_get_event_ancestors",
+      "Reactome_map_uniprot_to_pathways",
+      "Reactome_map_uniprot_to_reactions",
+      "Reactome_get_participants",
+      "Reactome_get_participant_reference_entities",
+      "Reactome_get_pathways_low_entity",
+      "Reactome_get_entity_events",
+      "Reactome_get_entity_compartment",
+      "Reactome_get_events_hierarchy",
+      "Reactome_get_diseases"
+    ],
+    "kegg": [
+      "kegg_search_pathway",
+      "kegg_get_pathway_info",
+      "kegg_find_genes",
+      "kegg_get_gene_info",
+      "kegg_list_organisms"
+    ],
+    "quickgo": [
+      "QuickGO_annotations_by_gene",
+      "QuickGO_annotations_by_goterm",
+      "QuickGO_get_term_detail",
+      "QuickGO_get_term_children"
+    ],
+    "string_network": [
+      "STRING_get_network",
+      "STRING_get_interaction_partners"
+    ],
+    "gprofiler": [
+      "gProfiler_enrichment",
+      "gProfiler_convert_ids",
+      "gProfiler_find_orthologs",
+      "gProfiler_annotate_snps"
+    ],
+    "Enrichr": [
+      "enrichr_gene_enrichment_analysis"
+    ],
+    "cbioportal": [
+      "cBioPortal_get_cancer_studies",
+      "cBioPortal_get_mutations",
+      "cBioPortal_get_copy_number_alterations",
+      "cBioPortal_get_molecular_profiles",
+      "cBioPortal_get_samples",
+      "cBioPortal_get_patients",
+      "cBioPortal_get_genes",
+      "cBioPortal_get_cancer_types",
+      "cBioPortal_get_gene_panels",
+      "cBioPortal_get_gene_panel_genes",
+      "cBioPortal_get_clinical_attributes",
+      "cBioPortal_get_clinical_data",
+      "cBioPortal_get_sample_lists",
+      "cBioPortal_get_gene_info"
+    ],
+    "gdc": [
+      "GDC_search_cases",
+      "GDC_list_files",
+      "GDC_list_projects",
+      "GDC_get_ssm_by_gene",
+      "GDC_get_gene_expression",
+      "GDC_get_cnv_data",
+      "GDC_get_mutation_frequency",
+      "GDC_get_mutation_frequency_by_project",
+      "GDC_get_clinical_data",
+      "GDC_get_survival"
+    ],
+    "geo": [
+      "geo_search_datasets",
+      "geo_get_dataset_info",
+      "geo_get_sample_info"
+    ],
+    "gwas": [
+      "gwas_search_associations",
+      "gwas_search_studies",
+      "gwas_search_snps",
+      "gwas_get_association_by_id",
+      "gwas_get_study_by_id",
+      "gwas_get_snp_by_id",
+      "gwas_get_variants_for_trait",
+      "gwas_get_associations_for_trait",
+      "gwas_get_associations_for_snp",
+      "gwas_get_studies_for_trait",
+      "gwas_get_associations_for_study",
+      "GWAS_search_associations_by_gene"
+    ],
+    "gwas_sumstats": [
+      "GWASSumStats_list_studies",
+      "GWASSumStats_get_trait_studies",
+      "GWASSumStats_get_region_associations"
+    ],
+    "finngen": [
+      "FinnGen_list_phenotypes",
+      "FinnGen_get_phenotype",
+      "FinnGen_get_variant_finemapping",
+      "FinnGen_get_region_associations"
+    ],
+    "epigraphdb": [
+      "EpiGraphDB_get_mendelian_randomization",
+      "EpiGraphDB_get_genetic_correlations",
+      "EpiGraphDB_get_drugs_for_trait",
+      "EpiGraphDB_map_gwas_to_efo",
+      "EpiGraphDB_search_gene",
+      "EpiGraphDB_get_gene_drug_associations",
+      "EpiGraphDB_search_opengwas",
+      "EpiGraphDB_get_literature_evidence"
+    ],
+    "hpo": [
+      "HPO_get_term",
+      "HPO_search_terms",
+      "HPO_get_term_hierarchy",
+      "HPO_get_genes_by_phenotype",
+      "HPO_get_diseases_by_phenotype",
+      "HPO_get_disease_annotations"
+    ],
+    "gene2phenotype": [
+      "G2P_search",
+      "G2P_get_record",
+      "G2P_get_gene",
+      "G2P_get_panel"
+    ],
+    "EFO": [
+      "OSL_get_efo_id_by_disease_name",
+      "ols_search_efo_terms",
+      "ols_get_efo_term",
+      "ols_get_efo_term_children",
+      "ols_get_efo_term_descendants",
+      "ols_get_efo_ontology_info",
+      "ols_list_ontologies"
+    ],
+    "ols": [
+      "ols_search_terms",
+      "ols_get_ontology_info",
+      "ols_search_ontologies",
+      "ols_get_term_info",
+      "ols_get_term_children",
+      "ols_get_term_ancestors",
+      "ols_find_similar_terms",
+      "ols_get_term_xrefs"
+    ],
+    "civic": [
+      "civic_search_genes",
+      "civic_get_variants_by_gene",
+      "civic_get_variant",
+      "civic_search_variants",
+      "civic_get_evidence_item",
+      "civic_search_evidence_items",
+      "civic_get_assertion",
+      "civic_search_assertions",
+      "civic_get_molecular_profile",
+      "civic_search_molecular_profiles",
+      "civic_search_diseases",
+      "civic_search_therapies"
+    ],
+    "who_gho": [
+      "WHOGHO_search_indicators",
+      "WHOGHO_get_indicator_data",
+      "WHOGHO_list_dimension_values"
+    ],
+    "nhanes": [
+      "nhanes_get_dataset_info",
+      "nhanes_search_datasets"
+    ],
+    "medlineplus": [
+      "MedlinePlus_connect_lookup_by_code"
+    ],
+    "clinical_tables": [
+      "RxTerms_search_drugs",
+      "HealthConditions_search",
+      "DiseaseNames_search"
+    ],
+    "icd": [
+      "ICD10_search_codes",
+      "ICD10_get_code_info"
+    ],
+    "meta_analysis": [
+      "MetaAnalysis_run"
+    ],
+    "survival": [
+      "Survival_kaplan_meier",
+      "Survival_log_rank_test",
+      "Survival_cox_regression"
+    ],
+    "epidemiology": [
+      "Epidemiology_r0_herd",
+      "Epidemiology_vaccine_coverage",
+      "Epidemiology_nnt",
+      "Epidemiology_diagnostic",
+      "Epidemiology_bayesian"
+    ],
+    "roc_analysis": [
+      "ROC_analysis"
+    ],
+    "dose_response": [
+      "DoseResponse_fit_curve",
+      "DoseResponse_calculate_ic50",
+      "DoseResponse_compare_potency"
+    ],
+    "clinical_calculators": [
+      "ClinicalCalc_CHA2DS2_VASc",
+      "ClinicalCalc_HAS_BLED",
+      "ClinicalCalc_CURB_65",
+      "ClinicalCalc_qSOFA",
+      "ClinicalCalc_Child_Pugh",
+      "ClinicalCalc_Wells_DVT",
+      "ClinicalCalc_Wells_PE",
+      "ClinicalCalc_MELD_Na",
+      "ClinicalCalc_eGFR_CKD_EPI",
+      "ClinicalCalc_ASCVD_risk"
+    ],
+    "data_quality": [
+      "DataQuality_assess"
     ]
   },
   "parameters": {
@@ -1150,6 +1742,2402 @@
       "return_fields",
       "limit",
       "skip"
+    ],
+    "Crossref_search_works": [
+      "query",
+      "limit",
+      "filter"
+    ],
+    "Crossref_get_work": [
+      "doi"
+    ],
+    "Crossref_get_journal": [
+      "issn"
+    ],
+    "Crossref_list_funders": [
+      "query",
+      "limit"
+    ],
+    "Crossref_get_funder": [
+      "funder_id"
+    ],
+    "Crossref_list_types": [],
+    "Crossref_search_members": [
+      "query",
+      "limit"
+    ],
+    "Crossref_get_member": [
+      "member_id"
+    ],
+    "Crossref_check_retraction": [
+      "doi"
+    ],
+    "iCite_get_publications": [
+      "pmids"
+    ],
+    "iCite_search_publications": [
+      "query",
+      "limit",
+      "offset"
+    ],
+    "OpenCitations_get_references": [
+      "doi"
+    ],
+    "OpenCitations_get_citations": [
+      "doi",
+      "limit"
+    ],
+    "OpenCitations_get_citation_count": [
+      "doi"
+    ],
+    "PubTator3_EntityAutocomplete": [
+      "text",
+      "entity_type",
+      "max_results"
+    ],
+    "PubTator3_LiteratureSearch": [
+      "query",
+      "page",
+      "page_size",
+      "limit"
+    ],
+    "PubTator3_GetEntityRelations": [
+      "e1",
+      "type",
+      "e2",
+      "limit"
+    ],
+    "PubTator3_get_annotations": [
+      "pmids",
+      "concepts"
+    ],
+    "LitVar_search_variants": [
+      "query"
+    ],
+    "LitVar_get_variant_publications": [
+      "rsid",
+      "format",
+      "max"
+    ],
+    "LitVar_get_variant_details": [
+      "rsid"
+    ],
+    "OpenFDA_search_drug_labels": [
+      "search",
+      "limit"
+    ],
+    "OpenFDA_search_drug_events": [
+      "search",
+      "limit",
+      "count",
+      "drug_name",
+      "reaction",
+      "adverse_event"
+    ],
+    "OpenFDA_search_drug_ndc": [
+      "search",
+      "limit"
+    ],
+    "OpenFDA_search_drug_enforcement": [
+      "search",
+      "limit",
+      "count"
+    ],
+    "OpenFDA_search_device_enforcement": [
+      "search",
+      "limit",
+      "count"
+    ],
+    "OpenFDA_search_device_510k": [
+      "search",
+      "limit"
+    ],
+    "OpenFDA_search_food_enforcement": [
+      "search",
+      "limit",
+      "count"
+    ],
+    "OpenFDA_search_drug_shortages": [
+      "search",
+      "limit",
+      "skip"
+    ],
+    "OpenFDA_search_device_adverse_events": [
+      "search",
+      "limit",
+      "skip"
+    ],
+    "OpenFDA_search_device_recalls": [
+      "search",
+      "limit",
+      "skip"
+    ],
+    "OpenFDA_search_food_adverse_events": [
+      "search",
+      "limit",
+      "skip"
+    ],
+    "OpenFDA_search_animalvet_adverse_events": [
+      "search",
+      "limit",
+      "skip"
+    ],
+    "FDA_search_drug_labels": [
+      "drug_name",
+      "indication",
+      "limit",
+      "max_section_chars"
+    ],
+    "FDA_get_drug_label": [
+      "drug_name",
+      "max_section_chars"
+    ],
+    "FDA_list_drug_classes": [
+      "limit"
+    ],
+    "FAERS_calculate_disproportionality": [
+      "operation",
+      "drug_name",
+      "adverse_event",
+      "reaction",
+      "drug"
+    ],
+    "FAERS_stratify_by_demographics": [
+      "operation",
+      "drug_name",
+      "adverse_event",
+      "stratify_by",
+      "reaction",
+      "demographic",
+      "drug"
+    ],
+    "FAERS_filter_serious_events": [
+      "operation",
+      "drug_name",
+      "seriousness_type",
+      "drug",
+      "event_type",
+      "adverse_event"
+    ],
+    "FAERS_compare_drugs": [
+      "operation",
+      "drug1",
+      "drug2",
+      "adverse_event",
+      "reaction",
+      "drugs"
+    ],
+    "FAERS_analyze_temporal_trends": [
+      "operation",
+      "drug_name",
+      "adverse_event",
+      "reaction",
+      "drug"
+    ],
+    "FAERS_rollup_meddra_hierarchy": [
+      "operation",
+      "drug_name",
+      "drug"
+    ],
+    "FDA_OrangeBook_search_drug": [
+      "operation",
+      "brand_name",
+      "generic_name",
+      "drug_name",
+      "application_number",
+      "limit"
+    ],
+    "FDA_OrangeBook_get_approval_history": [
+      "operation",
+      "application_number"
+    ],
+    "FDA_OrangeBook_get_patent_info": [
+      "operation",
+      "application_number",
+      "brand_name"
+    ],
+    "FDA_OrangeBook_get_exclusivity": [
+      "operation",
+      "application_number",
+      "brand_name"
+    ],
+    "FDA_OrangeBook_check_generic_availability": [
+      "operation",
+      "brand_name",
+      "generic_name"
+    ],
+    "FDA_OrangeBook_get_te_code": [
+      "operation",
+      "brand_name",
+      "generic_name"
+    ],
+    "ISRCTN_search_trials": [
+      "query",
+      "limit"
+    ],
+    "ISRCTN_search_trials_fielded": [
+      "q",
+      "query",
+      "condition",
+      "phase",
+      "gender",
+      "intervention",
+      "sponsor",
+      "funder",
+      "country",
+      "drug_name",
+      "limit"
+    ],
+    "ISRCTN_get_trial": [
+      "isrctn_id"
+    ],
+    "CTIS_search_trials": [
+      "query",
+      "limit",
+      "page"
+    ],
+    "CTIS_search_trials_filtered": [
+      "query",
+      "medical_condition",
+      "status",
+      "trial_phase_code",
+      "age_group_code",
+      "gender_code",
+      "therapeutic_area",
+      "has_study_results",
+      "sponsor",
+      "sponsor_type_code",
+      "country",
+      "msc",
+      "trial_region_code",
+      "sort_by",
+      "limit",
+      "page"
+    ],
+    "CTIS_get_trial": [
+      "ct_number"
+    ],
+    "ChEMBL_get_molecule": [
+      "chembl_id",
+      "format",
+      "molecule_chembl_id"
+    ],
+    "ChEMBL_search_molecules": [
+      "molecule_chembl_id",
+      "pref_name__contains",
+      "query",
+      "max_results",
+      "molecule_type",
+      "fields",
+      "limit",
+      "offset",
+      "format"
+    ],
+    "ChEMBL_get_molecule_targets": [
+      "molecule_chembl_id__exact",
+      "molecule_chembl_id",
+      "chembl_id",
+      "limit"
+    ],
+    "ChEMBL_get_target": [
+      "target_chembl_id",
+      "format"
+    ],
+    "ChEMBL_search_targets": [
+      "target_chembl_id",
+      "pref_name__contains",
+      "organism",
+      "target_type",
+      "fields",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_get_target_assays": [
+      "target_chembl_id__exact",
+      "limit",
+      "offset",
+      "fields"
+    ],
+    "ChEMBL_get_target_activities": [
+      "target_chembl_id__exact",
+      "limit",
+      "offset",
+      "target_chembl_id"
+    ],
+    "ChEMBL_get_assay": [
+      "assay_chembl_id",
+      "format"
+    ],
+    "ChEMBL_search_assays": [
+      "assay_chembl_id",
+      "assay_type",
+      "target_chembl_id",
+      "fields",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_get_assay_activities": [
+      "assay_chembl_id__exact",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_activities": [
+      "molecule_chembl_id",
+      "target_chembl_id",
+      "assay_chembl_id",
+      "standard_type",
+      "standard_value__lte",
+      "standard_value__gte",
+      "fields",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_get_activity": [
+      "activity_id"
+    ],
+    "ChEMBL_get_drug": [
+      "drug_chembl_id",
+      "format"
+    ],
+    "ChEMBL_search_drugs": [
+      "query",
+      "max_phase",
+      "limit",
+      "offset",
+      "molecule_chembl_id"
+    ],
+    "ChEMBL_get_drug_mechanisms": [
+      "limit",
+      "offset",
+      "drug_chembl_id",
+      "drug_name",
+      "molecule_chembl_id",
+      "chembl_id"
+    ],
+    "ChEMBL_search_mechanisms": [
+      "drug_chembl_id",
+      "target_chembl_id",
+      "mechanism_of_action__contains",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_binding_sites": [
+      "target_chembl_id",
+      "site_name__contains",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_get_compound_record": [
+      "compound_record_id"
+    ],
+    "ChEMBL_get_compound_record_activities": [
+      "compound_record_id__exact",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_protein_classification": [
+      "target_chembl_id",
+      "protein_class_id",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_atc_classification": [
+      "level4",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_documents": [
+      "document_id",
+      "title__contains",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_cell_lines": [
+      "cell_chembl_id",
+      "cell_name__contains",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_tissue": [
+      "tissue_chembl_id",
+      "pref_name__contains",
+      "limit",
+      "offset"
+    ],
+    "ChEMBL_search_compound_structural_alerts": [
+      "molecule_chembl_id",
+      "alert_name__contains",
+      "limit",
+      "offset"
+    ],
+    "PubChem_get_associated_patents_by_CID": [
+      "cid"
+    ],
+    "PubChem_get_compound_properties_by_CID": [
+      "cid",
+      "properties"
+    ],
+    "PubChem_get_CID_by_compound_name": [
+      "name",
+      "compound_name"
+    ],
+    "PubChem_get_compound_synonyms_by_CID": [
+      "cid"
+    ],
+    "PubChem_get_compound_xrefs_by_CID": [
+      "cid",
+      "xref_types"
+    ],
+    "PubChem_get_assay_description": [
+      "aid"
+    ],
+    "PubChem_get_assay_summary": [
+      "aid"
+    ],
+    "PubChem_get_assay_targets": [
+      "aid"
+    ],
+    "PubChem_search_assays_by_target_gene": [
+      "gene_symbol"
+    ],
+    "PubChem_search_assays_by_type": [
+      "assay_type"
+    ],
+    "PubChem_get_compound_bioactivity": [
+      "cid"
+    ],
+    "PubChem_get_assay_active_compounds": [
+      "aid"
+    ],
+    "PubChem_get_assay_dose_response": [
+      "aid"
+    ],
+    "PubChem_get_assays_for_compound_active": [
+      "cid"
+    ],
+    "PubChem_get_substance_by_SID": [
+      "sid"
+    ],
+    "PubChem_get_substances_by_source": [
+      "source",
+      "vendor"
+    ],
+    "PubChem_list_substance_sources": [],
+    "PubChemTox_get_ghs_classification": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_toxicity_values": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_ecotoxicity_values": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_human_toxicity_values": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_carcinogen_classification": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_target_organs": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_acute_effects": [
+      "cid",
+      "compound_name"
+    ],
+    "PubChemTox_get_toxicity_summary": [
+      "cid",
+      "compound_name"
+    ],
+    "RxNorm_get_drug_names": [
+      "drug_name"
+    ],
+    "RxNorm_find_rxcui": [
+      "drug_name"
+    ],
+    "RxNorm_get_drug_info": [
+      "rxcui",
+      "drug_name"
+    ],
+    "RxNorm_get_related_drugs": [
+      "rxcui",
+      "drug_name",
+      "tty"
+    ],
+    "RxNorm_get_ndc_status_history": [
+      "ndc"
+    ],
+    "RxNorm_get_ndc_properties": [
+      "ndc"
+    ],
+    "RxClass_get_drug_classes": [
+      "drug_name",
+      "rxcui",
+      "rela_source",
+      "limit"
+    ],
+    "RxClass_get_class_members": [
+      "class_id",
+      "rela_source",
+      "ttys",
+      "limit"
+    ],
+    "RxClass_find_classes": [
+      "query",
+      "class_type",
+      "limit"
+    ],
+    "RxClass_get_class_hierarchy": [
+      "class_id",
+      "source"
+    ],
+    "RxClass_get_disease_relations": [
+      "drug_name",
+      "rxcui",
+      "class_id",
+      "rela",
+      "ttys"
+    ],
+    "DGIdb_get_drug_gene_interactions": [
+      "genes",
+      "gene_name",
+      "gene",
+      "interaction_sources",
+      "interaction_types"
+    ],
+    "DGIdb_get_gene_druggability": [
+      "genes",
+      "gene_name",
+      "gene"
+    ],
+    "DGIdb_get_gene_info": [
+      "genes",
+      "gene_name",
+      "gene"
+    ],
+    "DGIdb_get_drug_info": [
+      "drugs"
+    ],
+    "UniChem_search_compound": [
+      "compound",
+      "type",
+      "sourceID"
+    ],
+    "UniChem_list_sources": [],
+    "UniChem_connectivity_search": [
+      "compound",
+      "type",
+      "sourceID"
+    ],
+    "OpenTargets_get_associated_targets_by_disease_efoId": [
+      "efoId",
+      "size",
+      "index"
+    ],
+    "OpenTargets_get_diseases_phenotypes_by_target_ensembl": [
+      "ensemblId",
+      "page"
+    ],
+    "OpenTargets_target_disease_evidence": [
+      "efoId",
+      "ensemblId",
+      "gene_symbol",
+      "disease_name"
+    ],
+    "OpenTargets_get_evidence_by_datasource": [
+      "efoId",
+      "ensemblId",
+      "gene_symbol",
+      "disease_name",
+      "datasourceIds",
+      "size"
+    ],
+    "OpenTargets_get_drug_warnings_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_mechanisms_of_action_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_associated_drugs_by_disease_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_similar_entities_by_disease_efoId": [
+      "efoId",
+      "threshold",
+      "size"
+    ],
+    "OpenTargets_get_similar_entities_by_drug_chemblId": [
+      "chemblId",
+      "threshold",
+      "size"
+    ],
+    "OpenTargets_get_similar_entities_by_target_ensemblID": [
+      "ensemblId",
+      "threshold",
+      "size"
+    ],
+    "OpenTargets_get_associated_phenotypes_by_disease_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_drug_blackbox_status_by_chembl_ID": [
+      "chemblId"
+    ],
+    "OpenTargets_search_category_counts_by_query_string": [
+      "queryString"
+    ],
+    "OpenTargets_get_disease_id_description_by_name": [
+      "diseaseName"
+    ],
+    "OpenTargets_get_drug_id_description_by_name": [
+      "drugName"
+    ],
+    "OpenTargets_get_drug_chembId_by_generic_name": [
+      "drugName"
+    ],
+    "OpenTargets_get_drug_indications_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_target_gene_ontology_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_homologues_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_safety_profile_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_biological_mouse_models_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_genomic_location_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_subcell_locations_by_ensembl_ID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_synonyms_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_tractability_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_classes_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_interactions_by_ensemblID": [
+      "ensemblId",
+      "page"
+    ],
+    "OpenTargets_get_disease_ancestors_parents_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_disease_descendants_children_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_disease_locations_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_disease_synonyms_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_disease_description_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_disease_therapeutic_areas_by_efoId": [
+      "efoId"
+    ],
+    "OpenTargets_get_drug_adverse_events_by_chemblId": [
+      "chemblId",
+      "page"
+    ],
+    "OpenTargets_get_known_drugs_by_drug_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_parent_child_molecules_by_chembl_ID": [
+      "chemblId"
+    ],
+    "OpenTargets_get_approved_indications_by_drug_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_description_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_synonyms_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_trade_names_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_names_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_drug_approval_status_by_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_chemical_probes_by_target_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_drug_pharmacogenomics_data": [
+      "chemblId"
+    ],
+    "OpenTargets_get_associated_drugs_by_target_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_associated_diseases_by_drug_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_get_associated_targets_by_drug_chemblId": [
+      "chemblId"
+    ],
+    "OpenTargets_multi_entity_search_by_query_string": [
+      "queryString",
+      "entityNames",
+      "page"
+    ],
+    "OpenTargets_get_gene_ontology_terms_by_goID": [
+      "goIds"
+    ],
+    "OpenTargets_get_target_constraint_info_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_publications_by_disease_efoId": [
+      "entityId",
+      "additionalIds",
+      "startYear",
+      "startMonth",
+      "endYear",
+      "endMonth"
+    ],
+    "OpenTargets_get_publications_by_target_ensemblID": [
+      "entityId",
+      "additionalIds",
+      "startYear",
+      "startMonth",
+      "endYear",
+      "endMonth"
+    ],
+    "OpenTargets_get_publications_by_drug_chemblId": [
+      "entityId",
+      "additionalIds",
+      "startYear",
+      "startMonth",
+      "endYear",
+      "endMonth"
+    ],
+    "OpenTargets_get_target_id_description_by_name": [
+      "targetName"
+    ],
+    "OpenTargets_get_target_info_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_expression_by_ensemblID": [
+      "ensemblId",
+      "size",
+      "index"
+    ],
+    "OpenTargets_get_target_pathways_by_ensemblID": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_depmap_essentiality": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_prioritisation": [
+      "ensemblId"
+    ],
+    "OpenTargets_get_target_cancer_hallmarks": [
+      "ensemblId"
+    ],
+    "ensembl_lookup_gene": [
+      "gene_id",
+      "species"
+    ],
+    "ensembl_get_variants": [
+      "region",
+      "species",
+      "feature"
+    ],
+    "ensembl_get_variation": [
+      "id",
+      "variant_id",
+      "species",
+      "phenotypes"
+    ],
+    "ensembl_get_variation_phenotypes": [
+      "id",
+      "species",
+      "phenotypes"
+    ],
+    "ensembl_get_xrefs": [
+      "id",
+      "external_db",
+      "object_type"
+    ],
+    "ensembl_get_xrefs_by_name": [
+      "name",
+      "species",
+      "external_db"
+    ],
+    "ensembl_get_regulatory_features": [
+      "region",
+      "species",
+      "feature"
+    ],
+    "ensembl_get_genetree": [
+      "id",
+      "prune_species",
+      "prune_taxon",
+      "aligned",
+      "sequence"
+    ],
+    "ensembl_get_homology": [
+      "species",
+      "symbol",
+      "target_species",
+      "target_taxon",
+      "type",
+      "sequence",
+      "aligned"
+    ],
+    "ensembl_get_taxonomy": [
+      "id"
+    ],
+    "ensembl_get_species": [
+      "division"
+    ],
+    "ensembl_get_archive": [
+      "id"
+    ],
+    "ensembl_get_ontology_ancestors": [
+      "id"
+    ],
+    "ensembl_get_ontology_descendants": [
+      "id",
+      "closest_term"
+    ],
+    "ensembl_get_ontology_term": [
+      "id",
+      "relation"
+    ],
+    "ensembl_get_overlap_features": [
+      "species",
+      "region",
+      "feature",
+      "biotype"
+    ],
+    "ensembl_get_structural_variants": [
+      "species",
+      "region",
+      "feature"
+    ],
+    "ensembl_get_sv_detail": [
+      "species",
+      "id"
+    ],
+    "ClinVar_search_variants": [
+      "gene",
+      "condition",
+      "variant_id",
+      "variant_name",
+      "max_results",
+      "limit",
+      "clinical_significance",
+      "gene_symbol",
+      "significance",
+      "query"
+    ],
+    "ClinVar_get_variant_details": [
+      "variant_id"
+    ],
+    "ClinVar_get_clinical_significance": [
+      "variant_id"
+    ],
+    "dbsnp_get_variant_by_rsid": [
+      "rsid"
+    ],
+    "dbsnp_search_by_gene": [
+      "gene_symbol",
+      "limit"
+    ],
+    "dbsnp_get_frequencies": [
+      "rsid"
+    ],
+    "gnomad_get_gene_constraints": [
+      "gene_symbol",
+      "reference_genome"
+    ],
+    "gnomad_search_genes": [
+      "query",
+      "reference_genome"
+    ],
+    "gnomad_get_gene": [
+      "gene_symbol",
+      "gene_id",
+      "reference_genome"
+    ],
+    "gnomad_get_transcript": [
+      "transcript_id",
+      "reference_genome"
+    ],
+    "gnomad_search_variants": [
+      "query",
+      "dataset"
+    ],
+    "gnomad_get_variant": [
+      "variant_id",
+      "dataset"
+    ],
+    "gnomad_get_variant_populations": [
+      "variant_id",
+      "dataset"
+    ],
+    "gnomad_get_region": [
+      "chrom",
+      "start",
+      "stop",
+      "reference_genome",
+      "dataset"
+    ],
+    "gnomad_get_sv_by_gene": [
+      "gene_symbol",
+      "reference_genome"
+    ],
+    "gnomad_get_sv_by_region": [
+      "chrom",
+      "start",
+      "stop",
+      "reference_genome"
+    ],
+    "gnomad_get_sv_detail": [
+      "variant_id",
+      "dataset"
+    ],
+    "NCBIGene_search": [
+      "term",
+      "retmax"
+    ],
+    "NCBIGene_get_summary": [
+      "id"
+    ],
+    "NCBIProtein_get_summary": [
+      "id"
+    ],
+    "MyGene_query_genes": [
+      "query",
+      "species",
+      "fields",
+      "size"
+    ],
+    "MyGene_get_gene_annotation": [
+      "gene_id",
+      "fields"
+    ],
+    "MyGene_batch_query": [
+      "gene_ids",
+      "species",
+      "fields"
+    ],
+    "UniProt_get_function_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_recommended_name_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_alternative_names_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_organism_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_subcellular_location_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_disease_variants_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_ptm_processing_by_accession": [
+      "accession"
+    ],
+    "UniProt_get_isoform_ids_by_accession": [
+      "accession"
+    ],
+    "UniProt_search": [
+      "query",
+      "organism",
+      "limit",
+      "min_length",
+      "max_length"
+    ],
+    "UniProt_id_mapping": [
+      "ids",
+      "from_db",
+      "to_db",
+      "max_wait_time"
+    ],
+    "UniProt_get_proteome": [
+      "proteome_id"
+    ],
+    "UniProt_get_uniref_cluster": [
+      "cluster_id"
+    ],
+    "UniProt_search_uniref": [
+      "query",
+      "cluster_type",
+      "limit"
+    ],
+    "UniProt_search_uniparc": [
+      "query",
+      "limit"
+    ],
+    "UniProt_get_features_by_accession": [
+      "accession"
+    ],
+    "HPA_generic_search": [
+      "search_query",
+      "columns",
+      "format"
+    ],
+    "HPA_search_genes_by_query": [
+      "search_query",
+      "max_results"
+    ],
+    "HPA_get_comparative_expression_by_gene_and_cellline": [
+      "gene_name",
+      "cell_line"
+    ],
+    "HPA_get_disease_expression_by_gene_tissue_disease": [
+      "gene_name",
+      "tissue_type",
+      "disease_name"
+    ],
+    "HPA_get_biological_processes_by_gene": [
+      "gene_name",
+      "filter_processes"
+    ],
+    "HPA_get_comprehensive_gene_details_by_ensembl_id": [
+      "ensembl_id",
+      "include_images",
+      "include_antibodies",
+      "include_expression"
+    ],
+    "HPA_get_cancer_prognostics_by_gene": [
+      "ensembl_id"
+    ],
+    "HPA_get_protein_interactions_by_gene": [
+      "gene_name"
+    ],
+    "HPA_get_rna_expression_in_specific_tissues": [
+      "ensembl_id",
+      "tissue_names"
+    ],
+    "HPA_get_contextual_biological_process_analysis": [
+      "gene_name",
+      "context_name"
+    ],
+    "HPA_get_rna_expression_by_source": [
+      "gene_name",
+      "source_type",
+      "source_name"
+    ],
+    "HPA_get_subcellular_location": [
+      "gene_name"
+    ],
+    "HPA_get_gene_basic_info_by_ensembl_id": [
+      "ensembl_id"
+    ],
+    "HPA_get_gene_tsv_data_by_ensembl_id": [
+      "ensembl_id"
+    ],
+    "Reactome_get_pathway_reactions": [
+      "stId"
+    ],
+    "Reactome_get_pathway": [
+      "stId"
+    ],
+    "Reactome_get_pathway_hierarchy": [
+      "stId"
+    ],
+    "Reactome_list_top_pathways": [
+      "species"
+    ],
+    "Reactome_get_reaction": [
+      "stId"
+    ],
+    "Reactome_get_complex": [
+      "stId"
+    ],
+    "Reactome_get_interactor": [
+      "stId"
+    ],
+    "Reactome_list_species": [],
+    "Reactome_query_by_ids": [
+      "ids",
+      "species",
+      "types"
+    ],
+    "Reactome_get_database_version": [],
+    "Reactome_get_event_ancestors": [
+      "stId"
+    ],
+    "Reactome_map_uniprot_to_pathways": [
+      "uniprot_id"
+    ],
+    "Reactome_map_uniprot_to_reactions": [
+      "uniprot_id"
+    ],
+    "Reactome_get_participants": [
+      "stId"
+    ],
+    "Reactome_get_participant_reference_entities": [
+      "stId"
+    ],
+    "Reactome_get_pathways_low_entity": [
+      "id"
+    ],
+    "Reactome_get_entity_events": [
+      "stId"
+    ],
+    "Reactome_get_entity_compartment": [
+      "stId"
+    ],
+    "Reactome_get_events_hierarchy": [
+      "species"
+    ],
+    "Reactome_get_diseases": [],
+    "kegg_search_pathway": [
+      "keyword"
+    ],
+    "kegg_get_pathway_info": [
+      "pathway_id"
+    ],
+    "kegg_find_genes": [
+      "keyword",
+      "organism"
+    ],
+    "kegg_get_gene_info": [
+      "gene_id"
+    ],
+    "kegg_list_organisms": [],
+    "QuickGO_annotations_by_gene": [
+      "gene_product_id",
+      "aspect",
+      "taxon_id",
+      "limit"
+    ],
+    "QuickGO_annotations_by_goterm": [
+      "go_id",
+      "taxon_id",
+      "limit"
+    ],
+    "QuickGO_get_term_detail": [
+      "go_id"
+    ],
+    "QuickGO_get_term_children": [
+      "go_id"
+    ],
+    "STRING_get_network": [
+      "identifiers",
+      "species",
+      "limit",
+      "required_score"
+    ],
+    "STRING_get_interaction_partners": [
+      "identifiers",
+      "species",
+      "limit",
+      "required_score"
+    ],
+    "gProfiler_enrichment": [
+      "gene_list",
+      "organism",
+      "sources"
+    ],
+    "gProfiler_convert_ids": [
+      "gene_list",
+      "target_namespace",
+      "organism"
+    ],
+    "gProfiler_find_orthologs": [
+      "gene_list",
+      "source_organism",
+      "target_organism"
+    ],
+    "gProfiler_annotate_snps": [
+      "snp_list",
+      "organism"
+    ],
+    "enrichr_gene_enrichment_analysis": [
+      "gene_list",
+      "libs"
+    ],
+    "cBioPortal_get_cancer_studies": [
+      "limit",
+      "offset"
+    ],
+    "cBioPortal_get_mutations": [
+      "study_id",
+      "gene_list",
+      "sample_list_id"
+    ],
+    "cBioPortal_get_copy_number_alterations": [
+      "study_id",
+      "gene_list",
+      "gene",
+      "alteration_type",
+      "sample_list_id",
+      "molecular_profile_id"
+    ],
+    "cBioPortal_get_molecular_profiles": [
+      "study_id"
+    ],
+    "cBioPortal_get_samples": [
+      "study_id",
+      "page_size",
+      "page_number"
+    ],
+    "cBioPortal_get_patients": [
+      "study_id",
+      "page_size",
+      "page_number"
+    ],
+    "cBioPortal_get_genes": [
+      "keyword",
+      "query"
+    ],
+    "cBioPortal_get_cancer_types": [],
+    "cBioPortal_get_gene_panels": [
+      "page_size"
+    ],
+    "cBioPortal_get_gene_panel_genes": [
+      "gene_panel_id"
+    ],
+    "cBioPortal_get_clinical_attributes": [
+      "study_id"
+    ],
+    "cBioPortal_get_clinical_data": [
+      "study_id",
+      "clinical_attribute_id",
+      "page_size"
+    ],
+    "cBioPortal_get_sample_lists": [
+      "study_id"
+    ],
+    "cBioPortal_get_gene_info": [
+      "entrez_gene_id"
+    ],
+    "GDC_search_cases": [
+      "project_id",
+      "size",
+      "offset"
+    ],
+    "GDC_list_files": [
+      "data_type",
+      "size",
+      "offset"
+    ],
+    "GDC_list_projects": [
+      "program",
+      "size"
+    ],
+    "GDC_get_ssm_by_gene": [
+      "gene_symbol",
+      "project_id",
+      "size"
+    ],
+    "GDC_get_gene_expression": [
+      "project_id",
+      "gene_id",
+      "size"
+    ],
+    "GDC_get_cnv_data": [
+      "project_id",
+      "gene_symbol",
+      "size"
+    ],
+    "GDC_get_mutation_frequency": [
+      "gene_symbol",
+      "gene"
+    ],
+    "GDC_get_mutation_frequency_by_project": [
+      "gene_symbol",
+      "gene",
+      "size"
+    ],
+    "GDC_get_clinical_data": [
+      "project_id",
+      "primary_site",
+      "disease_type",
+      "vital_status",
+      "gender",
+      "size",
+      "offset"
+    ],
+    "GDC_get_survival": [
+      "project_id",
+      "gene_symbol"
+    ],
+    "geo_search_datasets": [
+      "query",
+      "organism",
+      "study_type",
+      "platform",
+      "limit"
+    ],
+    "geo_get_dataset_info": [
+      "dataset_id"
+    ],
+    "geo_get_sample_info": [
+      "dataset_id"
+    ],
+    "gwas_search_associations": [
+      "disease_trait",
+      "query",
+      "efo_uri",
+      "efo_id",
+      "efo_trait",
+      "rs_id",
+      "accession_id",
+      "p_value",
+      "p_value_threshold",
+      "sort",
+      "direction",
+      "size",
+      "page"
+    ],
+    "gwas_search_studies": [
+      "disease_trait",
+      "efo_uri",
+      "efo_id",
+      "efo_trait",
+      "cohort",
+      "gxe",
+      "full_pvalue_set",
+      "size",
+      "page"
+    ],
+    "gwas_search_snps": [
+      "rs_id",
+      "mapped_gene",
+      "size",
+      "page"
+    ],
+    "gwas_get_association_by_id": [
+      "association_id"
+    ],
+    "gwas_get_study_by_id": [
+      "study_id",
+      "accession_id"
+    ],
+    "gwas_get_snp_by_id": [
+      "rs_id"
+    ],
+    "gwas_get_variants_for_trait": [
+      "disease_trait",
+      "trait",
+      "efo_uri",
+      "efo_id",
+      "efo_trait",
+      "size",
+      "limit",
+      "page",
+      "sort",
+      "direction"
+    ],
+    "gwas_get_associations_for_trait": [
+      "disease_trait",
+      "efo_uri",
+      "efo_id",
+      "efo_trait",
+      "size",
+      "page"
+    ],
+    "gwas_get_associations_for_snp": [
+      "rs_id",
+      "sort",
+      "direction",
+      "size",
+      "page"
+    ],
+    "gwas_get_studies_for_trait": [
+      "disease_trait",
+      "efo_uri",
+      "efo_id",
+      "efo_trait",
+      "cohort",
+      "gxe",
+      "full_pvalue_set",
+      "size",
+      "page"
+    ],
+    "gwas_get_associations_for_study": [
+      "accession_id",
+      "size",
+      "page"
+    ],
+    "GWAS_search_associations_by_gene": [
+      "gene_name",
+      "size"
+    ],
+    "GWASSumStats_list_studies": [
+      "size"
+    ],
+    "GWASSumStats_get_trait_studies": [
+      "trait_id"
+    ],
+    "GWASSumStats_get_region_associations": [
+      "chromosome",
+      "bp_lower",
+      "bp_upper",
+      "p_upper",
+      "study_accession",
+      "size"
+    ],
+    "FinnGen_list_phenotypes": [
+      "query",
+      "category",
+      "min_cases",
+      "limit"
+    ],
+    "FinnGen_get_phenotype": [
+      "phenocode"
+    ],
+    "FinnGen_get_variant_finemapping": [
+      "variant"
+    ],
+    "FinnGen_get_region_associations": [
+      "phenocode",
+      "region"
+    ],
+    "EpiGraphDB_get_mendelian_randomization": [
+      "exposure_trait",
+      "outcome_trait",
+      "pval_threshold"
+    ],
+    "EpiGraphDB_get_genetic_correlations": [
+      "trait",
+      "pval_threshold"
+    ],
+    "EpiGraphDB_get_drugs_for_trait": [
+      "trait",
+      "pval_threshold"
+    ],
+    "EpiGraphDB_map_gwas_to_efo": [
+      "trait"
+    ],
+    "EpiGraphDB_search_gene": [
+      "gene_name",
+      "gene_id",
+      "limit"
+    ],
+    "EpiGraphDB_get_gene_drug_associations": [
+      "gene_name",
+      "gene_symbol",
+      "pval_threshold"
+    ],
+    "EpiGraphDB_search_opengwas": [
+      "query"
+    ],
+    "EpiGraphDB_get_literature_evidence": [
+      "trait",
+      "pval_threshold"
+    ],
+    "HPO_get_term": [
+      "term_id"
+    ],
+    "HPO_search_terms": [
+      "query",
+      "max_results"
+    ],
+    "HPO_get_term_hierarchy": [
+      "term_id",
+      "direction"
+    ],
+    "HPO_get_genes_by_phenotype": [
+      "term_id",
+      "limit",
+      "offset"
+    ],
+    "HPO_get_diseases_by_phenotype": [
+      "term_id",
+      "limit",
+      "offset"
+    ],
+    "HPO_get_disease_annotations": [
+      "disease_id"
+    ],
+    "G2P_search": [
+      "query",
+      "page"
+    ],
+    "G2P_get_record": [
+      "stable_id"
+    ],
+    "G2P_get_gene": [
+      "gene_symbol"
+    ],
+    "G2P_get_panel": [
+      "panel"
+    ],
+    "OSL_get_efo_id_by_disease_name": [
+      "disease"
+    ],
+    "ols_search_efo_terms": [
+      "query",
+      "rows"
+    ],
+    "ols_get_efo_term": [
+      "iri",
+      "obo_id"
+    ],
+    "ols_get_efo_term_children": [
+      "iri",
+      "obo_id",
+      "size"
+    ],
+    "ols_get_efo_term_descendants": [
+      "iri",
+      "obo_id",
+      "size"
+    ],
+    "ols_get_efo_ontology_info": [],
+    "ols_list_ontologies": [
+      "size"
+    ],
+    "ols_search_terms": [
+      "operation",
+      "query",
+      "rows",
+      "size",
+      "ontology",
+      "exact_match",
+      "include_obsolete",
+      "limit"
+    ],
+    "ols_get_ontology_info": [
+      "operation",
+      "ontology_id",
+      "ontology"
+    ],
+    "ols_search_ontologies": [
+      "operation",
+      "search",
+      "page",
+      "size"
+    ],
+    "ols_get_term_info": [
+      "operation",
+      "id",
+      "term_id",
+      "term_iri"
+    ],
+    "ols_get_term_children": [
+      "operation",
+      "term_iri",
+      "term_id",
+      "ontology",
+      "include_obsolete",
+      "size"
+    ],
+    "ols_get_term_ancestors": [
+      "operation",
+      "term_iri",
+      "term_id",
+      "ontology",
+      "include_obsolete",
+      "size"
+    ],
+    "ols_find_similar_terms": [
+      "operation",
+      "term_iri",
+      "ontology",
+      "size",
+      "term_id"
+    ],
+    "ols_get_term_xrefs": [
+      "operation",
+      "id",
+      "term_id",
+      "obo_id",
+      "term_iri",
+      "ontology"
+    ],
+    "civic_search_genes": [
+      "limit",
+      "name",
+      "query",
+      "gene_name"
+    ],
+    "civic_get_variants_by_gene": [
+      "gene_id",
+      "gene_name",
+      "gene_symbol",
+      "gene",
+      "limit"
+    ],
+    "civic_get_variant": [
+      "variant_id"
+    ],
+    "civic_search_variants": [
+      "limit",
+      "query",
+      "gene",
+      "gene_name",
+      "variant_name"
+    ],
+    "civic_get_evidence_item": [
+      "evidence_id"
+    ],
+    "civic_search_evidence_items": [
+      "limit",
+      "status",
+      "therapy",
+      "therapy_name",
+      "disease",
+      "disease_name",
+      "molecular_profile",
+      "evidence_type",
+      "significance"
+    ],
+    "civic_get_assertion": [
+      "assertion_id"
+    ],
+    "civic_search_assertions": [
+      "limit",
+      "therapy",
+      "therapy_name",
+      "disease",
+      "disease_name",
+      "variant_name"
+    ],
+    "civic_get_molecular_profile": [
+      "molecular_profile_id",
+      "evidence_limit"
+    ],
+    "civic_search_molecular_profiles": [
+      "limit",
+      "query",
+      "name"
+    ],
+    "civic_search_diseases": [
+      "limit",
+      "name",
+      "query"
+    ],
+    "civic_search_therapies": [
+      "limit",
+      "name",
+      "query"
+    ],
+    "WHOGHO_search_indicators": [
+      "filter",
+      "top"
+    ],
+    "WHOGHO_get_indicator_data": [
+      "indicator_code",
+      "filter",
+      "top",
+      "orderby"
+    ],
+    "WHOGHO_list_dimension_values": [
+      "dimension_code"
+    ],
+    "nhanes_get_dataset_info": [
+      "year",
+      "component"
+    ],
+    "nhanes_search_datasets": [
+      "search_term",
+      "year",
+      "limit"
+    ],
+    "MedlinePlus_connect_lookup_by_code": [
+      "cs",
+      "c",
+      "dn",
+      "language",
+      "format"
+    ],
+    "RxTerms_search_drugs": [
+      "terms",
+      "max_results"
+    ],
+    "HealthConditions_search": [
+      "terms",
+      "max_results"
+    ],
+    "DiseaseNames_search": [
+      "terms",
+      "max_results"
+    ],
+    "ICD10_search_codes": [
+      "query",
+      "limit"
+    ],
+    "ICD10_get_code_info": [
+      "code"
+    ],
+    "MetaAnalysis_run": [
+      "studies",
+      "method"
+    ],
+    "Survival_kaplan_meier": [
+      "operation",
+      "durations",
+      "event_observed",
+      "group_labels"
+    ],
+    "Survival_log_rank_test": [
+      "operation",
+      "durations_a",
+      "events_a",
+      "durations_b",
+      "events_b"
+    ],
+    "Survival_cox_regression": [
+      "operation",
+      "durations",
+      "event_observed",
+      "covariates"
+    ],
+    "Epidemiology_r0_herd": [
+      "operation",
+      "R0",
+      "VE",
+      "coverage"
+    ],
+    "Epidemiology_vaccine_coverage": [
+      "operation",
+      "R0",
+      "PCV",
+      "PPV"
+    ],
+    "Epidemiology_nnt": [
+      "operation",
+      "control_rate",
+      "treatment_rate"
+    ],
+    "Epidemiology_diagnostic": [
+      "operation",
+      "tp",
+      "fp",
+      "tn",
+      "fn"
+    ],
+    "Epidemiology_bayesian": [
+      "operation",
+      "prevalence",
+      "sensitivity",
+      "specificity",
+      "test_result"
+    ],
+    "ROC_analysis": [
+      "scores",
+      "labels",
+      "positive_label",
+      "cutoff"
+    ],
+    "DoseResponse_fit_curve": [
+      "operation",
+      "concentrations",
+      "responses"
+    ],
+    "DoseResponse_calculate_ic50": [
+      "operation",
+      "concentrations",
+      "responses"
+    ],
+    "DoseResponse_compare_potency": [
+      "operation",
+      "conc_a",
+      "resp_a",
+      "conc_b",
+      "resp_b"
+    ],
+    "ClinicalCalc_CHA2DS2_VASc": [
+      "age",
+      "chf",
+      "hypertension",
+      "diabetes",
+      "stroke_history",
+      "vascular_disease",
+      "female",
+      "sex"
+    ],
+    "ClinicalCalc_HAS_BLED": [
+      "age",
+      "hypertension",
+      "renal_disease",
+      "liver_disease",
+      "stroke_history",
+      "bleeding_history",
+      "labile_inr",
+      "drugs",
+      "alcohol"
+    ],
+    "ClinicalCalc_CURB_65": [
+      "age",
+      "confusion",
+      "elevated_urea",
+      "high_resp_rate",
+      "low_bp"
+    ],
+    "ClinicalCalc_qSOFA": [
+      "high_resp_rate",
+      "altered_mentation",
+      "low_sbp"
+    ],
+    "ClinicalCalc_Child_Pugh": [
+      "bilirubin",
+      "albumin",
+      "inr",
+      "ascites",
+      "encephalopathy"
+    ],
+    "ClinicalCalc_Wells_DVT": [
+      "active_cancer",
+      "immobilization",
+      "recent_surgery",
+      "localized_tenderness",
+      "leg_swollen",
+      "calf_swelling",
+      "pitting_edema",
+      "collateral_veins",
+      "previous_dvt",
+      "alternative_diagnosis"
+    ],
+    "ClinicalCalc_Wells_PE": [
+      "clinical_dvt",
+      "pe_most_likely",
+      "tachycardia",
+      "immobilization",
+      "previous_vte",
+      "hemoptysis",
+      "malignancy"
+    ],
+    "ClinicalCalc_MELD_Na": [
+      "creatinine",
+      "bilirubin",
+      "inr",
+      "sodium",
+      "dialysis"
+    ],
+    "ClinicalCalc_eGFR_CKD_EPI": [
+      "creatinine",
+      "age",
+      "female",
+      "sex"
+    ],
+    "ClinicalCalc_ASCVD_risk": [
+      "age",
+      "total_cholesterol",
+      "hdl_cholesterol",
+      "systolic_bp",
+      "bp_treated",
+      "smoker",
+      "diabetes",
+      "female",
+      "sex",
+      "race"
+    ],
+    "DataQuality_assess": [
+      "data",
+      "columns"
     ]
+  },
+  "pathParameters": {
+    "EuropePMC_get_citations": {
+      "source": "identifier",
+      "article_id": "identifier"
+    },
+    "EuropePMC_get_references": {
+      "source": "identifier",
+      "article_id": "identifier"
+    },
+    "ClinicalTrials_get_study": {
+      "nct_id": "identifier"
+    },
+    "Crossref_get_work": {
+      "doi": "doi"
+    },
+    "Crossref_get_journal": {
+      "issn": "identifier"
+    },
+    "Crossref_get_funder": {
+      "funder_id": "funderId"
+    },
+    "Crossref_get_member": {
+      "member_id": "identifier"
+    },
+    "Crossref_check_retraction": {
+      "doi": "doi"
+    },
+    "OpenCitations_get_references": {
+      "doi": "doi"
+    },
+    "OpenCitations_get_citations": {
+      "doi": "doi"
+    },
+    "OpenCitations_get_citation_count": {
+      "doi": "doi"
+    },
+    "LitVar_get_variant_publications": {
+      "rsid": "identifier"
+    },
+    "LitVar_get_variant_details": {
+      "rsid": "identifier"
+    },
+    "CTIS_get_trial": {
+      "ct_number": "identifier"
+    },
+    "ChEMBL_get_molecule": {
+      "chembl_id": "identifier",
+      "molecule_chembl_id": "identifier"
+    },
+    "ChEMBL_get_target": {
+      "target_chembl_id": "identifier"
+    },
+    "ChEMBL_get_assay": {
+      "assay_chembl_id": "identifier"
+    },
+    "ChEMBL_get_activity": {
+      "activity_id": "identifier"
+    },
+    "ChEMBL_get_drug": {
+      "drug_chembl_id": "identifier"
+    },
+    "ChEMBL_get_compound_record": {
+      "compound_record_id": "identifier"
+    },
+    "PubChem_get_associated_patents_by_CID": {
+      "cid": "positiveInteger"
+    },
+    "PubChem_get_compound_properties_by_CID": {
+      "cid": "positiveInteger",
+      "properties": "identifierList"
+    },
+    "PubChem_get_CID_by_compound_name": {
+      "name": "pathLabel",
+      "compound_name": "pathLabel"
+    },
+    "PubChem_get_compound_synonyms_by_CID": {
+      "cid": "positiveInteger"
+    },
+    "PubChem_get_compound_xrefs_by_CID": {
+      "cid": "positiveInteger",
+      "xref_types": "identifierList"
+    },
+    "PubChem_get_assay_description": {
+      "aid": "positiveInteger"
+    },
+    "PubChem_get_assay_summary": {
+      "aid": "positiveInteger"
+    },
+    "PubChem_get_assay_targets": {
+      "aid": "positiveInteger"
+    },
+    "PubChem_search_assays_by_target_gene": {
+      "gene_symbol": "identifier"
+    },
+    "PubChem_search_assays_by_type": {
+      "assay_type": "identifier"
+    },
+    "PubChem_get_compound_bioactivity": {
+      "cid": "positiveInteger"
+    },
+    "PubChem_get_assay_active_compounds": {
+      "aid": "positiveInteger"
+    },
+    "PubChem_get_assay_dose_response": {
+      "aid": "positiveInteger"
+    },
+    "PubChem_get_assays_for_compound_active": {
+      "cid": "positiveInteger"
+    },
+    "PubChem_get_substance_by_SID": {
+      "sid": "positiveInteger"
+    },
+    "PubChem_get_substances_by_source": {
+      "source": "pathLabel",
+      "vendor": "pathLabel"
+    },
+    "PubChemTox_get_ghs_classification": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_toxicity_values": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_ecotoxicity_values": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_human_toxicity_values": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_carcinogen_classification": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_target_organs": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_acute_effects": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "PubChemTox_get_toxicity_summary": {
+      "cid": "positiveInteger",
+      "compound_name": "pathLabel"
+    },
+    "RxNorm_get_drug_info": {
+      "rxcui": "positiveInteger"
+    },
+    "RxNorm_get_related_drugs": {
+      "rxcui": "positiveInteger"
+    },
+    "ensembl_lookup_gene": {
+      "gene_id": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_variants": {
+      "region": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_variation": {
+      "id": "identifier",
+      "variant_id": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_variation_phenotypes": {
+      "id": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_xrefs": {
+      "id": "identifier"
+    },
+    "ensembl_get_xrefs_by_name": {
+      "name": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_regulatory_features": {
+      "region": "identifier",
+      "species": "identifier"
+    },
+    "ensembl_get_genetree": {
+      "id": "identifier"
+    },
+    "ensembl_get_homology": {
+      "species": "identifier",
+      "symbol": "identifier"
+    },
+    "ensembl_get_taxonomy": {
+      "id": "identifier"
+    },
+    "ensembl_get_archive": {
+      "id": "identifier"
+    },
+    "ensembl_get_ontology_ancestors": {
+      "id": "identifier"
+    },
+    "ensembl_get_ontology_descendants": {
+      "id": "identifier"
+    },
+    "ensembl_get_ontology_term": {
+      "id": "identifier"
+    },
+    "ensembl_get_overlap_features": {
+      "species": "identifier",
+      "region": "identifier"
+    },
+    "ensembl_get_structural_variants": {
+      "species": "identifier",
+      "region": "identifier"
+    },
+    "ensembl_get_sv_detail": {
+      "species": "identifier",
+      "id": "identifier"
+    },
+    "MyGene_get_gene_annotation": {
+      "gene_id": "identifier"
+    },
+    "UniProt_get_function_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_recommended_name_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_alternative_names_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_organism_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_subcellular_location_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_disease_variants_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_ptm_processing_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_isoform_ids_by_accession": {
+      "accession": "identifier"
+    },
+    "UniProt_get_proteome": {
+      "proteome_id": "identifier"
+    },
+    "UniProt_get_uniref_cluster": {
+      "cluster_id": "identifier"
+    },
+    "UniProt_get_features_by_accession": {
+      "accession": "identifier"
+    },
+    "HPA_get_comprehensive_gene_details_by_ensembl_id": {
+      "ensembl_id": "identifier"
+    },
+    "HPA_get_cancer_prognostics_by_gene": {
+      "ensembl_id": "identifier"
+    },
+    "HPA_get_rna_expression_in_specific_tissues": {
+      "ensembl_id": "identifier"
+    },
+    "HPA_get_gene_basic_info_by_ensembl_id": {
+      "ensembl_id": "identifier"
+    },
+    "HPA_get_gene_tsv_data_by_ensembl_id": {
+      "ensembl_id": "identifier"
+    },
+    "Reactome_get_pathway_reactions": {
+      "stId": "identifier"
+    },
+    "Reactome_get_pathway": {
+      "stId": "identifier"
+    },
+    "Reactome_get_pathway_hierarchy": {
+      "stId": "identifier"
+    },
+    "Reactome_list_top_pathways": {
+      "species": "pathLabel"
+    },
+    "Reactome_get_reaction": {
+      "stId": "identifier"
+    },
+    "Reactome_get_complex": {
+      "stId": "identifier"
+    },
+    "Reactome_get_interactor": {
+      "stId": "identifier"
+    },
+    "Reactome_get_event_ancestors": {
+      "stId": "identifier"
+    },
+    "Reactome_map_uniprot_to_pathways": {
+      "uniprot_id": "identifier"
+    },
+    "Reactome_map_uniprot_to_reactions": {
+      "uniprot_id": "identifier"
+    },
+    "Reactome_get_participants": {
+      "stId": "identifier"
+    },
+    "Reactome_get_participant_reference_entities": {
+      "stId": "identifier"
+    },
+    "Reactome_get_pathways_low_entity": {
+      "id": "identifier"
+    },
+    "Reactome_get_entity_events": {
+      "stId": "identifier"
+    },
+    "Reactome_get_entity_compartment": {
+      "stId": "identifier"
+    },
+    "Reactome_get_events_hierarchy": {
+      "species": "pathLabel"
+    },
+    "kegg_search_pathway": {
+      "keyword": "pathLabel"
+    },
+    "kegg_get_pathway_info": {
+      "pathway_id": "identifier"
+    },
+    "kegg_find_genes": {
+      "keyword": "pathLabel",
+      "organism": "identifier"
+    },
+    "kegg_get_gene_info": {
+      "gene_id": "identifier"
+    },
+    "QuickGO_get_term_detail": {
+      "go_id": "identifier"
+    },
+    "QuickGO_get_term_children": {
+      "go_id": "identifier"
+    },
+    "cBioPortal_get_mutations": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_copy_number_alterations": {
+      "study_id": "identifier",
+      "molecular_profile_id": "identifier"
+    },
+    "cBioPortal_get_molecular_profiles": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_samples": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_patients": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_gene_panel_genes": {
+      "gene_panel_id": "identifier"
+    },
+    "cBioPortal_get_clinical_attributes": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_clinical_data": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_sample_lists": {
+      "study_id": "identifier"
+    },
+    "cBioPortal_get_gene_info": {
+      "entrez_gene_id": "identifier"
+    },
+    "gwas_get_association_by_id": {
+      "association_id": "identifier"
+    },
+    "gwas_get_study_by_id": {
+      "study_id": "identifier",
+      "accession_id": "identifier"
+    },
+    "gwas_get_snp_by_id": {
+      "rs_id": "identifier"
+    },
+    "GWASSumStats_get_trait_studies": {
+      "trait_id": "identifier"
+    },
+    "GWASSumStats_get_region_associations": {
+      "chromosome": "identifier"
+    },
+    "FinnGen_get_phenotype": {
+      "phenocode": "identifier"
+    },
+    "FinnGen_get_variant_finemapping": {
+      "variant": "identifier"
+    },
+    "FinnGen_get_region_associations": {
+      "phenocode": "identifier",
+      "region": "identifier"
+    },
+    "HPO_get_term": {
+      "term_id": "identifier"
+    },
+    "HPO_get_term_hierarchy": {
+      "term_id": "identifier",
+      "direction": "identifier"
+    },
+    "HPO_get_genes_by_phenotype": {
+      "term_id": "identifier"
+    },
+    "HPO_get_diseases_by_phenotype": {
+      "term_id": "identifier"
+    },
+    "HPO_get_disease_annotations": {
+      "disease_id": "identifier"
+    },
+    "G2P_get_record": {
+      "stable_id": "identifier"
+    },
+    "G2P_get_gene": {
+      "gene_symbol": "identifier"
+    },
+    "G2P_get_panel": {
+      "panel": "identifier"
+    },
+    "ols_get_efo_term": {
+      "iri": "ontologyTerm",
+      "obo_id": "identifier"
+    },
+    "ols_get_efo_term_children": {
+      "iri": "ontologyTerm",
+      "obo_id": "identifier"
+    },
+    "ols_get_efo_term_descendants": {
+      "iri": "ontologyTerm",
+      "obo_id": "identifier"
+    },
+    "ols_get_ontology_info": {
+      "ontology_id": "identifier",
+      "ontology": "identifier"
+    },
+    "ols_get_term_children": {
+      "term_iri": "ontologyTerm",
+      "term_id": "identifier",
+      "ontology": "identifier"
+    },
+    "ols_get_term_ancestors": {
+      "term_iri": "ontologyTerm",
+      "term_id": "identifier",
+      "ontology": "identifier"
+    },
+    "ols_find_similar_terms": {
+      "term_iri": "ontologyTerm",
+      "ontology": "identifier",
+      "term_id": "identifier"
+    },
+    "ols_get_term_xrefs": {
+      "ontology": "identifier"
+    },
+    "WHOGHO_get_indicator_data": {
+      "indicator_code": "identifier"
+    },
+    "WHOGHO_list_dimension_values": {
+      "dimension_code": "identifier"
+    }
+  },
+  "operations": {
+    "ClinicalTrials_search_studies": "search",
+    "FAERS_calculate_disproportionality": "calculate_disproportionality",
+    "FAERS_stratify_by_demographics": "stratify_by_demographics",
+    "FAERS_filter_serious_events": "filter_serious_events",
+    "FAERS_compare_drugs": "compare_drugs",
+    "FAERS_analyze_temporal_trends": "analyze_temporal_trends",
+    "FAERS_rollup_meddra_hierarchy": "rollup_meddra_hierarchy",
+    "FDA_OrangeBook_search_drug": "search_drug",
+    "FDA_OrangeBook_get_approval_history": "get_approval_history",
+    "FDA_OrangeBook_get_patent_info": "get_patent_info",
+    "FDA_OrangeBook_get_exclusivity": "get_exclusivity",
+    "FDA_OrangeBook_check_generic_availability": "check_generic_availability",
+    "FDA_OrangeBook_get_te_code": "get_te_code",
+    "ols_search_terms": "search_terms",
+    "ols_get_ontology_info": "get_ontology_info",
+    "ols_search_ontologies": "search_ontologies",
+    "ols_get_term_info": "get_term_info",
+    "ols_get_term_children": "get_term_children",
+    "ols_get_term_ancestors": "get_term_ancestors",
+    "ols_find_similar_terms": "find_similar_terms",
+    "ols_get_term_xrefs": "get_term_xrefs",
+    "Survival_kaplan_meier": "kaplan_meier",
+    "Survival_log_rank_test": "log_rank_test",
+    "Survival_cox_regression": "cox_regression",
+    "Epidemiology_r0_herd": "r0_herd",
+    "Epidemiology_vaccine_coverage": "vaccine_coverage",
+    "Epidemiology_nnt": "nnt",
+    "Epidemiology_diagnostic": "diagnostic",
+    "Epidemiology_bayesian": "bayesian",
+    "DoseResponse_fit_curve": "fit_curve",
+    "DoseResponse_calculate_ic50": "calculate_ic50",
+    "DoseResponse_compare_potency": "compare_potency"
   }
 }

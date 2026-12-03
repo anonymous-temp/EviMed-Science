@@ -34,6 +34,15 @@ class ToolUniverseBridgeTests(unittest.TestCase):
             self.assertEqual(reply["error"]["code"], -32603)
             self.assertNotIn("private-token", json.dumps(reply))
 
+    def test_discovery_describes_the_biomedical_data_and_calculators(self):
+        tools = [{"name": "grep_tools", "description": "Search the catalogue."}, {"name": "execute_tool"}]
+        with patch.object(bridge, "call_gateway", return_value={"tools": tools}):
+            reply = bridge.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        grep, execute = reply["result"]["tools"]
+        self.assertIn("public biomedical data", grep["description"])
+        self.assertIn("calculators for inline data", grep["description"])
+        self.assertNotIn("description", execute)
+
 
     def test_unavailable_optional_source_is_a_named_tool_error_not_empty_research(self):
         with patch.object(bridge, "call_gateway", side_effect=bridge.GatewayUnavailable("tooluniverse_upstream_unavailable")):
