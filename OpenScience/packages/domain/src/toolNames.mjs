@@ -175,10 +175,11 @@ export const MCP_MANAGED_JOB_BASE_NAMES = Object.freeze([
 ])
 
 /**
- * A research round runs the platform's engines itself (owner ruling 2026-12-02).
+ * A research round runs the platform's engines and evidence tools itself
+ * (owner ruling 2026-12-02). These tools can serve an ordinary project.
  * A root without the research tag keeps its usual tool scope.
  */
-export const RESEARCH_TEAM_ENGINE_TOOLS = Object.freeze([
+export const RESEARCH_TEAM_TOOLS = Object.freeze([
   'meta_analysis',
   'mendelian_randomization',
   'gene_expression_series',
@@ -189,6 +190,26 @@ export const RESEARCH_TEAM_ENGINE_TOOLS = Object.freeze([
   'research_topic_selection',
   'peer_review',
   'adr_case_query',
+  'reference_list',
+  'identifier_resolve',
+  'locate_quote',
+  'dailymed_label',
+  'patent_search',
+  'search_papers',
+  'search_biomedical_records',
+  'search_materials',
+  'get_fred_series',
+  'get_space_weather_alerts',
+  'get_weather',
+  'get_usgs_water_data',
+  'dataset_semantics',
+  'trial_registry_record',
+  'curve_digitize',
+  'offlabel_evidence_packet',
+  'comprehensive_drug_evaluation',
+  'drug_selection_evaluation',
+  'geo_visibility_probe',
+  'social_posts_search',
 ])
 
 /** The socket's own tools, registered by the agent-scope plugins (§5.3). */

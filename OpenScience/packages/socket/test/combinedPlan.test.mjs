@@ -141,6 +141,9 @@ function harness() {
   /** @type {Map<string, any>} */
   const services = new Map();
   const registry = {
+    // Combined-plan tests do not project schemas but enter through tool
+    // resolution, before prompt assembly and pre-step.
+    async resolve(/** @type {{ agent: any, signal: AbortSignal }} */ _context) {},
     register(/** @type {any} */ tool) {
       assertRegistrable(tool);
       tools.set(tool.name, tool);
@@ -410,6 +413,7 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
   // The kernel's order: the step's prompt and tools are assembled, then the
   // step is admitted.
   const step = async (/** @type {number} */ turn) => {
+    await prepareStep(agent);
     const assembly = { sections: [], contexts: [], tools: [], variables: {} };
     for (const handler of ctx.listeners.get(SEAMS.events.promptAssemble) ?? []) {
       await handler(assembly, { agent, scope: agent }, async () => assembly);
@@ -417,6 +421,14 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
     for (const handler of ctx.listeners.get(SEAMS.events.preStep) ?? []) {
       await handler({ agent, turn, step: 1, signal: AbortSignal.timeout(2000) }, async () => ({ kind: "allow" }));
     }
+  };
+  const announced = new WeakSet();
+  const prepareStep = async (/** @type {any} */ agent) => {
+    if (!announced.has(agent)) {
+      ctx.emit(SEAMS.events.sessionStart, { agent, source: "startup" });
+      announced.add(agent);
+    }
+    await ctx.tools.resolve({ agent, signal: AbortSignal.timeout(2000) });
   };
   const execute = (/** @type {string} */ name, /** @type {any} */ args) => ctx.tools.execute({
     agent, name, callId: `call-${name}-${Math.random().toString(16).slice(2)}`, arguments: args, signal: AbortSignal.timeout(2000),
@@ -494,6 +506,7 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
     starts,
     agent,
     step,
+    prepareStep,
     execute,
     asChild,
     writeFiles,
@@ -2079,7 +2092,7 @@ test("two sessions concurrently write distinct plans and projections while shari
   f.files.set('/workspace/.evimed-run/state.json', 'HISTORICAL_STATE');
   f.files.set('/workspace/shared-reference.txt', 'SHARED_SOURCE');
   const enter = async (/** @type {any} */ agent, turn = 1) => {
-    for (const handler of f.ctx.listeners.get(SEAMS.events.promptAssemble) ?? []) await handler({sections:[],contexts:[],tools:[],variables:{}},{agent,scope:agent},async()=>({}));
+    await f.prepareStep(agent);
     for (const handler of f.ctx.listeners.get(SEAMS.events.preStep) ?? []) {
       const decision = await handler({agent,turn,step:1,messages:[],signal:AbortSignal.timeout(2000)},async()=>({kind:'enter',messages:[]}));
       injected.get(agent.id)?.push(...(decision.messages ?? []));
@@ -2130,7 +2143,7 @@ test("two runs of one project each keep their own receipt and delivery summary, 
   f.files.set("/workspace/.evimed-brief/sessions/root-session/index.json", JSON.stringify({ runId: "task_a", sessionId: "root-session", contextRevision: "a-1" }));
   f.files.set("/workspace/.evimed-brief/sessions/other-session/index.json", JSON.stringify({ runId: "task_b", sessionId: "other-session", contextRevision: "b-1" }));
   for (const agent of [f.agent, other]) {
-    for (const handler of f.ctx.listeners.get(SEAMS.events.promptAssemble) ?? []) await handler({ sections: [], contexts: [], tools: [], variables: {} }, { agent, scope: agent }, async () => ({}));
+    await f.prepareStep(agent);
     for (const handler of f.ctx.listeners.get(SEAMS.events.preStep) ?? []) await handler({ agent, turn: 1, step: 1, messages: [], signal: AbortSignal.timeout(2000) }, async () => ({ kind: "enter", messages: [] }));
   }
   const as = (/** @type {any} */ agent) => (/** @type {string} */ name, /** @type {any} */ args) => f.ctx.tools.execute({
@@ -2188,7 +2201,7 @@ test("missing session materials never inject another session or an unidentified 
     f.files.set('/workspace/.evimed-brief/context.md','LEGACY_BOUND_CONTEXT');
     f.files.set('/workspace/.evimed-brief/sessions/foreign-session/research-brief.md','FOREIGN_SESSION_BRIEF');
     const messages=[];
-    for (const handler of f.ctx.listeners.get(SEAMS.events.promptAssemble) ?? []) await handler({sections:[],contexts:[],tools:[],variables:{}},{agent:f.agent,scope:f.agent},async()=>({}));
+    await f.prepareStep(f.agent);
     for (const handler of f.ctx.listeners.get(SEAMS.events.preStep) ?? []) {
       const decision=await handler({agent:f.agent,turn:1,step:1,messages:[],signal:AbortSignal.timeout(2000)},async()=>({kind:'enter',messages:[]}));
       messages.push(...(decision.messages ?? []));
