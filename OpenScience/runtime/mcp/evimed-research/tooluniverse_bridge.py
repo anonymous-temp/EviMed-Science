@@ -1,14 +1,21 @@
 #!/usr/bin/env python3
 """Optional ToolUniverse stdio transport through the workload-authenticated control plane."""
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 
+from execution_context import InvalidContext, validate_context
+from immutable_capture import ImmutableCaptureError, managed_workspace, preserve
 from server import NO_REDIRECT_OPENER, PROTOCOL_VERSION, _read_workload_token, _rpc_error, main, process_frame
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+HOSTED_WORKSPACE = Path("/workspace")
+TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 CATALOGUE_DESCRIPTION = (
     "Use grep_tools to find public biomedical data on papers and citations, trials, drug safety, "
     "targets, variants, pathways, expression, population health, and precomputed genetic evidence. "
@@ -25,11 +32,70 @@ class GatewayUnavailable(Exception):
         super().__init__(self.code)
 
 
+def execution_failed(result):
+    if result.get("isError"):
+        return True
+    # The sidecar can serialize a provider error as a JSON string in a successful MCP reply.
+    value = result.get("structuredContent")
+    if isinstance(value, dict) and value.keys() == {"result"}:
+        value = value["result"]
+    if value is None and isinstance(result.get("content"), list):
+        value = "".join(item["text"] for item in result["content"] if isinstance(item, dict)
+                        and item.get("type") == "text" and isinstance(item.get("text"), str))
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (ValueError, RecursionError):
+            return False
+    return isinstance(value, dict) and (bool(value.get("error")) or value.get("status") in ("error", "failed"))
+
+
+def with_capture(result, raw, arguments, context_valid):
+    metadata = {"capture": None}
+    tool_name = arguments.get("tool_name")
+    if not context_valid:
+        metadata["captureReason"] = "Invalid execution context."
+    elif not isinstance(tool_name, str) or not TOOL_NAME.fullmatch(tool_name):
+        metadata["captureReason"] = "Invalid capture tool name."
+    else:
+        try:
+            # Retain the wire JSON, including the gateway's result envelope.
+            request_json = json.dumps(arguments, sort_keys=True, separators=(",", ":")).encode()
+            # Both hosted launchers start in /workspace, but the ToolUniverse profile omits the workspace env.
+            default = str(HOSTED_WORKSPACE) if Path.cwd() == HOSTED_WORKSPACE else ""
+            paths = preserve(managed_workspace(default=default), Path(".evimed-sources/tooluniverse") / tool_name,
+                             {"result.json": raw, "request.json": request_json})
+            metadata["capture"] = {
+                "path": paths["result.json"],
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "requestPath": paths["request.json"],
+            }
+        except (ImmutableCaptureError, OSError, RuntimeError, ValueError):
+            metadata["captureReason"] = "The workspace could not preserve the ToolUniverse result."
+    # MCP clients can project only content blocks into the model's context.
+    content = result.get("content")
+    if isinstance(content, list):
+        return {**result, **metadata, "content": [*content, {"type": "text", "text": json.dumps(metadata)}]}
+    return {**result, **metadata}
+
+
 def call_gateway(body):
     url = os.environ.get("EVIMED_TOOLUNIVERSE_GATEWAY_URL", "")
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.fragment:
         raise ValueError("ToolUniverse gateway is not configured")
+    params = body.get("params")
+    arguments = (params.get("arguments") if body["method"] == "tools/call"
+                 and isinstance(params, dict) and params.get("name") == "execute_tool" else None)
+    context_valid = True
+    if isinstance(arguments, dict) and "__evimed_execution_context" in arguments:
+        arguments = dict(arguments)
+        try:
+            validate_context(arguments.pop("__evimed_execution_context"))
+        except InvalidContext:
+            context_valid = False
+        # Only the launch workspace and workload-authenticated gateway determine scope.
+        body = {**body, "params": {**params, "arguments": arguments}}
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
         "Authorization": f"Bearer {_read_workload_token()}", "Content-Type": "application/json"})
     try:
@@ -51,7 +117,10 @@ def call_gateway(body):
     payload = json.loads(raw)
     if not isinstance(payload, dict) or "result" not in payload:
         raise ValueError("Scientific tool response is unavailable")
-    return payload["result"]
+    result = payload["result"]
+    if isinstance(arguments, dict) and isinstance(result, dict) and not execution_failed(result):
+        return with_capture(result, raw, arguments, context_valid)
+    return result
 
 
 def handle_request(request):
