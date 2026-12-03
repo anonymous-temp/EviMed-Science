@@ -129,6 +129,8 @@ test('diagnostic result groups require matching run bindings and the report need
   assert.equal(passes('bound_result_keys', [['missing', 'rr']], NOTEBOOK_B), true);
   assert.equal(passes('bound_result_keys', [['rr'], ['specificity']], NOTEBOOK_B), false);
   assert.equal(passes('bound_result_keys', [['rr']], NOTEBOOK_B.replace('"matches":true', '"matches":false')), false);
+  assert.equal(passes('bound_result_keys', [['re:^R'], ['re:zzz|^r']], NOTEBOOK_B), true, 'a re: alias matches a key case-insensitively');
+  assert.equal(passes('bound_result_keys', [['re:spec']], NOTEBOOK_B), false);
 
   const withTrace = (id, numbers) => ({ record: { researchTeam: { detail: { notebook: { deliverables: [{ id, numbers }] } } } } });
   assert.equal(passes('report_numbers_match', true, NOTEBOOK_A, withTrace('e7', { stated: 3, verified: 3, untraced: 0 })), true);

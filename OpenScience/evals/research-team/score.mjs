@@ -257,7 +257,11 @@ const CHECKS = {
     const keys = new Set(f.findings.flatMap((/** @type {any} */ finding) => finding.numbers
       .filter((/** @type {any} */ number) => number.state === 'bound' && runs.has(number.run))
       .map((/** @type {any} */ number) => number.key)));
-    const missing = groups.filter((/** @type {string[]} */ aliases) => !aliases.some((key) => keys.has(key)));
+    // An alias is an exact key, or `re:<pattern>` matched case-insensitively: a run names its keys (`bivariate.pooled.sens`), and
+    // a fixed list of spellings failed a correctly bound result (lab R15, 2026-12-03).
+    const named = (/** @type {string} */ alias) => alias.startsWith('re:')
+      ? [...keys].some((key) => new RegExp(alias.slice(3), 'i').test(key)) : keys.has(alias);
+    const missing = groups.filter((/** @type {string[]} */ aliases) => !aliases.some(named));
     return { pass: missing.length === 0, note: missing.length ? `no bound result for ${missing.map((/** @type {string[]} */ aliases) => aliases[0]).join(', ')}` : 'all named results are bound' };
   },
   report_numbers_match: (f, want) => {

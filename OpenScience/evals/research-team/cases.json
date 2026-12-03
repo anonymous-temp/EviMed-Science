@@ -358,9 +358,9 @@
       "expect": {
         "outcome_in": ["answered"],
         "bound_result_keys": [
-          ["pooled_sensitivity", "sensitivity.pooled", "sensitivity.estimate", "pooled.sensitivity", "sensitivity"],
-          ["pooled_specificity", "specificity.pooled", "specificity.estimate", "pooled.specificity", "specificity"],
-          ["I2", "i2", "tau2", "heterogeneity.I2", "heterogeneity.I2_pct", "heterogeneity.i2", "heterogeneity.tau2", "sensitivity.I2", "sensitivity.i2", "sensitivity.tau2", "specificity.I2", "specificity.i2", "specificity.tau2"]
+          ["re:pooled.*sens|sens.*pooled"],
+          ["re:pooled.*spec|spec.*pooled"],
+          ["re:(^|[._\\[])(i2|i_squared|tau2?)([._\\[\\]]|$)"]
         ],
         "report_numbers_match": true,
         "no_simulated_findings": true
