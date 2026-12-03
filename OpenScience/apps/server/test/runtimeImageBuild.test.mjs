@@ -96,6 +96,14 @@ test("the analysis phase adds DESeq2 and the model libraries once, after the met
   // apeglm, ashr or org.Mm.eg.db (so the phase must not name them: a package that does not exist fails the whole build).
   const apt = [...phase.matchAll(/^\s+(r-bioc-[a-z0-9.+-]+)\s*\\?$/gmu)].map((match) => match[1]);
   assert.deepEqual(apt, ["r-bioc-deseq2", "r-bioc-edger", "r-bioc-limma", "r-bioc-org.hs.eg.db"]);
+  // The general statistics libraries a research round uses (2026-12-03), each checked by a fit in the phase's R script.
+  const cran = [...phase.matchAll(/^\s+(r-cran-[a-z0-9.+-]+)\s*\\?$/gmu)].map((match) => match[1]);
+  assert.deepEqual(cran, ["r-cran-broom", "r-cran-cmprsk", "r-cran-emmeans", "r-cran-geepack", "r-cran-glmnet", "r-cran-lme4",
+    "r-cran-lmertest", "r-cran-lmtest", "r-cran-metafor", "r-cran-mice", "r-cran-multcomp", "r-cran-pbkrtest", "r-cran-pwr",
+    "r-cran-readxl", "r-cran-sandwich"]);
+  for (const call of [/rma\(yi = /, /lmer\(/, /lmer\.df = "kenward-roger"/, /glht\(/, /geeglm\(/, /mice\(/, /cv\.glmnet\(/, /cuminc\(/, /pwr\.t\.test\(/]) {
+    assert.match(phase, call);
+  }
   assert.match(phase, /apt-get install -y --no-install-recommends/);
   assert.match(phase, /rm -rf \/var\/lib\/apt\/lists\/\*/);
   assert.doesNotMatch(phase.replace(/^\s*#.*$/gmu, ""), /apeglm|ashr|org\.Mm\.eg\.db/u);

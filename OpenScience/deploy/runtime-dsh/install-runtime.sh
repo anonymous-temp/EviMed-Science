@@ -357,7 +357,16 @@ PY
 # from Ensembl with no route to it. Not here because Debian has no package for them: apeglm, ashr (so
 # `lfcShrink(type = "apeglm"|"ashr")`; `"normal"` works) and org.Mm.eg.db. pydeseq2 below shrinks too.
 # The Debian closure also installs the C and C++ headers (libboost, libstdc++) that r-cran-bh asks for;
-# there is still no compiler. The apt packages float within the base image's Debian release like the
+# there is still no compiler.
+#
+# The general statistics libraries a research round reaches for (2026-12-03, 主动科研 tools): metafor
+# (meta-analysis, including bivariate diagnostic pooling), lme4 and geepack (mixed models and GEE for
+# replicate and clustered designs), emmeans and multcomp (adjusted contrasts), mice (multiple
+# imputation), glmnet (penalised regression), sandwich and lmtest (robust errors), cmprsk (competing
+# risks), pwr, broom and readxl, plus lmerTest and pbkrtest so a mixed model's contrasts use
+# Kenward-Roger or Satterthwaite degrees of freedom (three biological replicates make the asymptotic z
+# anti-conservative). All fifteen are in Debian bookworm and Ubuntu noble; together they add about
+# 130 MB. car is not here: its closure is 160 MB on its own. The apt packages float within the base image's Debian release like the
 # system phase's (`BASE_REFRESH` rebuilds them monthly); the Python pins are exact.
 #
 # Python, wheels only on top of the stack frozen as constraints, like python_methods. `xgboost-cpu` is the
@@ -373,7 +382,22 @@ analysis_libs() {
     r-bioc-deseq2 \
     r-bioc-edger \
     r-bioc-limma \
-    r-bioc-org.hs.eg.db
+    r-bioc-org.hs.eg.db \
+    r-cran-broom \
+    r-cran-cmprsk \
+    r-cran-emmeans \
+    r-cran-geepack \
+    r-cran-glmnet \
+    r-cran-lme4 \
+    r-cran-lmertest \
+    r-cran-lmtest \
+    r-cran-metafor \
+    r-cran-mice \
+    r-cran-multcomp \
+    r-cran-pbkrtest \
+    r-cran-pwr \
+    r-cran-readxl \
+    r-cran-sandwich
   rm -rf /var/lib/apt/lists/*
   Rscript - <<'RSCRIPT'
 suppressPackageStartupMessages({
@@ -391,7 +415,23 @@ fit <- eBayes(lmFit(voom(DGEList(counts), model.matrix(~group, design)), model.m
 stopifnot(nrow(topTable(fit, coef = 2, number = Inf)) == 100)
 ids <- mapIds(org.Hs.eg.db, c("TP53", "EGFR"), "ENTREZID", "SYMBOL")
 stopifnot(identical(unname(ids), c("7157", "1956")))
-cat("R analysis stack ok:", as.character(packageVersion("DESeq2")), "\n")
+suppressPackageStartupMessages({
+  library(metafor); library(lme4); library(emmeans); library(multcomp); library(mice); library(glmnet)
+  library(geepack); library(sandwich); library(lmtest); library(cmprsk); library(pwr); library(broom); library(readxl)
+  library(lmerTest); library(pbkrtest)
+})
+pooled <- rma(yi = c(0.2, 0.35, 0.1, 0.4), vi = c(0.02, 0.03, 0.025, 0.04), method = "REML")
+stopifnot(is.finite(coef(pooled)), nrow(tidy(pooled)) == 1)
+cells <- data.frame(y = rnorm(36, rep(1:3, each = 12)), dose = factor(rep(1:3, each = 12)), rep = factor(rep(1:6, 6)))
+mixed <- lmer(y ~ dose + (1 | rep), data = cells)
+stopifnot(nrow(as.data.frame(pairs(emmeans(mixed, ~dose, lmer.df = "kenward-roger")))) == 3, nrow(anova(mixed)) == 1, length(coef(glht(lm(y ~ dose, cells), linfct = mcp(dose = "Tukey")))) == 3)
+gee <- geeglm(y ~ dose, id = rep, data = cells[order(cells$rep), ], corstr = "exchangeable")
+stopifnot(nrow(coeftest(lm(y ~ dose, cells), vcov. = vcovHC)) == 3, length(coef(gee)) == 3)
+missing <- cells; missing$y[c(2, 9, 20)] <- NA
+stopifnot(nrow(complete(mice(missing, m = 2, printFlag = FALSE))) == 36)
+stopifnot(length(coef(cv.glmnet(matrix(rnorm(400), 100), rnorm(100), nfolds = 3))) == 5)
+stopifnot(length(cuminc(rexp(50), sample(0:2, 50, TRUE))) > 0, pwr.t.test(d = 0.5, power = 0.8)$n > 60)
+cat("R analysis stack ok:", as.character(packageVersion("DESeq2")), as.character(packageVersion("metafor")), "\n")
 RSCRIPT
   stack="$(mktemp)"
   uv pip freeze --python "${VIRTUAL_ENV}/bin/python" > "${stack}"

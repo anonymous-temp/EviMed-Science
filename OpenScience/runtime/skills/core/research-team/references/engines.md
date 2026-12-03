@@ -73,8 +73,10 @@ Installed, and nothing else can be installed during a round:
 - Python: numpy, scipy, pandas, pyarrow, statsmodels (including `statsmodels.stats.meta_analysis.combine_effects` for
   fixed, DerSimonian–Laird and Paule–Mandel pooling, and `multipletests`), scikit-learn, lifelines (Kaplan–Meier,
   log-rank, Cox), pydeseq2, gseapy, scanpy and anndata, biopython, rdkit, xgboost, lightgbm, shap, matplotlib,
-  openpyxl.
-- R 4.2: survival, nlme, MASS, mgcv, boot, splines, ggplot2, DESeq2, edgeR, limma, org.Hs.eg.db.
+  seaborn, openpyxl.
+- R 4.2: survival, nlme, MASS, mgcv, boot, splines, ggplot2, metafor (including bivariate diagnostic pooling with
+  `rma.mv`), lme4 with lmerTest and pbkrtest (Kenward-Roger degrees of freedom for few replicates), geepack, emmeans, multcomp, mice, glmnet, sandwich, lmtest, cmprsk, pwr, broom, readxl, DESeq2,
+  edgeR, limma, org.Hs.eg.db.
 
 ## Managed jobs and calculators: recording
 
