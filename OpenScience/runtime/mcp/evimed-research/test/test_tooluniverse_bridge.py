@@ -81,16 +81,22 @@ class ToolUniverseCaptureTests(unittest.TestCase):
     CONTEXT = {"v": 1, "provider": "deepseek-official", "model": "deepseek-v4-pro",
                "sessionId": "session-1", "callId": "call-1", "rootCallId": "call-1"}
 
+    def _enter(self, manager):
+        """TestCase.enterContext is Python 3.11; CI runs these tests on the system python3."""
+        value = manager.__enter__()
+        self.addCleanup(manager.__exit__, None, None, None)
+        return value
+
     def setUp(self):
-        temp = self.enterContext(tempfile.TemporaryDirectory())
+        temp = self._enter(tempfile.TemporaryDirectory())
         self.workspace = Path(temp) / "workspace"
         self.workspace.mkdir()
-        self.enterContext(patch.dict(os.environ, {
+        self._enter(patch.dict(os.environ, {
             "OPEN_SCIENCE_WORKSPACE_DIR": str(self.workspace),
             "EVIMED_TOOLUNIVERSE_GATEWAY_URL": "https://gateway.invalid/tooluniverse",
         }))
-        self.enterContext(patch.object(bridge, "_read_workload_token", return_value="fake-workload-token"))
-        self.opener = self.enterContext(patch.object(bridge.NO_REDIRECT_OPENER, "open"))
+        self._enter(patch.object(bridge, "_read_workload_token", return_value="fake-workload-token"))
+        self.opener = self._enter(patch.object(bridge.NO_REDIRECT_OPENER, "open"))
 
     def call(self, name="execute_tool", arguments=None, raw=RAW):
         self.opener.return_value = BytesIO(raw)
