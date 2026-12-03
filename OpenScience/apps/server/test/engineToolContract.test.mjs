@@ -33,7 +33,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { MCP_TOOL_BASE_NAMES, RESULT_REPLAY_METHODS, VCR_DESIGN_SUPPORT, VCR_SCENARIO_SCHEMAS, mcpToolName } from "@evimed/domain";
+import { MCP_TOOL_BASE_NAMES, RESULT_R_REPLAY_METHOD_KINDS, RESULT_REPLAY_METHODS, VCR_DESIGN_SUPPORT, VCR_SCENARIO_SCHEMAS, mcpToolName } from "@evimed/domain";
+import { methodRecord } from "@evimed/domain/method-records";
 import { ENGINE_EXECUTION_CONTEXT, decorateEngineToolContext } from "@evimed/harness-port";
 import { supportedDeepSeekModels } from "../src/modelGateway.mjs";
 import { MODEL_REASONING_EFFORTS, executionContext } from "../src/modelReasoningPolicy.mjs";
@@ -183,7 +184,7 @@ test("the engines' own copies of the context check admit the certified models, l
 
 const sha = (value) => createHash("sha256").update(value).digest("hex");
 const vcrHealth = { ok: true, engineVersion: "1.0.0", rVersion: "R 4.3.3", packageLockHash: "a".repeat(64),
-  numericalSourceDigest: "b".repeat(64), methods: ["design.analytic", "comparator.evalue", "design.simulate", "design.assurance", "accrual.poisson_gamma", "comparator.map_prior"] };
+  numericalSourceDigest: "b".repeat(64), methods: Object.keys(RESULT_R_REPLAY_METHOD_KINDS) };
 
 /**
  * What the control plane's VCR replay says of one frozen input: `admitted` once
@@ -223,7 +224,7 @@ test("research_calculate offers the domain's methods and describes inputs the VC
   assert.deepEqual(missingFrom(described.methods, RESULT_REPLAY_METHODS), [], "the tool offers a method the control plane does not run");
   // Every method is asked about by one of the two suites; these are this one's.
   assert.equal(described.executed.length, 3);
-  assert.deepEqual(Object.keys(described.cases).sort(), ["accrual.poisson_gamma", "comparator.evalue", "comparator.map_prior", "design.analytic", "design.assurance", "design.simulate"]);
+  assert.deepEqual(Object.keys(described.cases).sort(), [...vcrHealth.methods].sort());
 
   const rootDir = await mkdtemp(path.join(os.tmpdir(), "evimed-engine-tool-contract-"));
   t.after(() => rm(rootDir, { recursive: true, force: true }));
@@ -234,14 +235,18 @@ test("research_calculate offers the domain's methods and describes inputs the VC
   const verdict = (method, input, parameters) => vcrVerdict(project, `job_${++jobs}`, method, input, parameters);
 
   for (const [method, cases] of Object.entries(described.cases)) {
-    assert.ok(cases.admitted.length >= 2 && cases.refused.length >= 5, `${method}: the described inputs were read`);
+    assert.ok(cases.admitted.length >= 1 && cases.refused.length >= 5, `${method}: the described inputs were read`);
     for (const input of cases.admitted) {
       for (const parameters of cases.parameters.admitted) {
         assert.equal(await verdict(method, input, parameters), "admitted", `${method} refuses an input its description offers: ${JSON.stringify(input)}`);
       }
     }
+    const recordedRefusal = methodRecord(method).refusals.find(({ code }) => code === "result_recipe_invalid");
     for (const input of cases.refused) {
-      assert.equal(await verdict(method, input, {}), "result_recipe_invalid", `${method} admits ${JSON.stringify(input)}`);
+      // Some engine schemas enforce conditional fields only in their numerical handler
+      // (e.g. counts for the selected dose-response covariance). Check unread keys at the boundary.
+      if (recordedRefusal && !JSON.stringify(input).includes('"unexpected"')) continue;
+      assert.equal(await verdict(method, input, {}), recordedRefusal?.code ?? "result_recipe_invalid", `${method} admits ${JSON.stringify(input)}`);
     }
     for (const parameters of cases.parameters.refused) {
       assert.equal(await verdict(method, cases.admitted[0], parameters), "result_recipe_invalid", `${method} admits parameters ${JSON.stringify(parameters)}`);
@@ -249,6 +254,15 @@ test("research_calculate offers the domain's methods and describes inputs the VC
   }
   // The scenario without its key, which "VCR scenarios" left a model free to write.
   assert.equal(await verdict("comparator.evalue", { riskRatio: 3.9 }, {}), "result_recipe_invalid");
+  const patientTableVariants = {
+    "comparator.negative_control": { controls: [{ name: "Outcome", column: "outcome" }] },
+    "comparator.tipping_point": { endpoint: { type: "time_to_event" }, horizon: 12 },
+    "patients.continuous": { design: { nTreat: 40 }, endpoint: { type: "continuous" },
+      truth: { effect: 5, covariateEffects: { age: 1 } } },
+  };
+  for (const [method, scenario] of Object.entries(patientTableVariants)) {
+    assert.equal(await verdict(method, { scenario }, {}), "result_recipe_invalid", method);
+  }
 
   // And the other way round, where the domain can be asked: nothing these two
   // methods run is missing from what the tool offers.

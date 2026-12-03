@@ -934,6 +934,1181 @@
      "test": "项目代码/vcr-engine/tests/numeric/N18_N21_borrowing.R"
     }
    ]
+  },
+  "evidence.pool": {
+   "id": "evidence.pool",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Pairwise evidence pooling",
+   "estimand": "Pooled effect and uncertainty across comparable aggregate studies.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The study effects share an analysis scale and represent independent evidence.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "bayesmeta posterior summaries for three choices of heterogeneity prior",
+     "tolerance": "Posterior summaries within 2e-5 and median tau within 1e-3 (N74a).",
+     "test": "项目代码/vcr-engine/tests/numeric/N74_tau_prior.R"
+    }
+   ]
+  },
+  "evidence.reconstruct_km": {
+   "id": "evidence.reconstruct_km",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Guyot Kaplan–Meier reconstruction",
+   "estimand": "Approximate event and censoring times, with curve reconstruction quality checks.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Curve coordinates and risk information faithfully represent the published arms.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "IPDfromKM arm medians and the hazard ratio for identical digitized inputs",
+     "tolerance": "See N17's median and log hazard ratio tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N14_N17_literature.R"
+    }
+   ]
+  },
+  "evidence.network": {
+   "id": "evidence.network",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Frequentist network meta-analysis",
+   "estimand": "Direct and indirect relative effects in a connected treatment network.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The studies support transitivity on the stated effect scale.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "netmeta network contrasts for the Senn treatment network",
+     "tolerance": "Contrasts and their standard errors within 1e-8 (N75a).",
+     "test": "项目代码/vcr-engine/tests/numeric/N75_network_meta.R"
+    }
+   ]
+  },
+  "evidence.dose_response": {
+   "id": "evidence.dose_response",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Grouped dose-response meta-analysis",
+   "estimand": "Dose-response slope or curve fitted to study-level contrasts.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Studies report comparable dose and effect scales; covariance across contrasts follows the stated method.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R",
+    "dosresmeta",
+    "mixmeta"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "published",
+     "source": "Published alcohol and colorectal cancer dose-response contrasts",
+     "tolerance": "Predicted ratios within 0.0051 of reported two-decimal values (N76b).",
+     "test": "项目代码/vcr-engine/tests/numeric/N76_dose_response.R"
+    }
+   ]
+  },
+  "evidence.shrinkage": {
+   "id": "evidence.shrinkage",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Empirical shrinkage of published effects",
+   "estimand": "Posterior summaries and replication probabilities for an aggregate estimate.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The Cochrane-derived empirical prior is relevant to the standardized effect.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "published",
+     "source": "Van Zwet et al. reference effects and replication probabilities",
+     "tolerance": "Posterior and replication quantities within 1e-9 (N77a).",
+     "test": "项目代码/vcr-engine/tests/numeric/N77_effect_shrinkage.R"
+    }
+   ]
+  },
+  "design.grid": {
+   "id": "design.grid",
+   "version": "1.5.0",
+   "engine": "vcr-engine",
+   "title": "Trial operating-characteristic grid",
+   "estimand": "Simulated operating characteristics for crossed design and truth scenarios.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The stated scenarios span the design and effect assumptions of interest.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Individual cells match the standalone simulation on their assigned streams",
+     "tolerance": "Identical cell measures on the same random stream.",
+     "test": "项目代码/vcr-engine/tests/numeric/N59_grid_common_random_numbers.R"
+    }
+   ]
+  },
+  "design.procova": {
+   "id": "design.procova",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Prognostic covariate adjustment sizing",
+   "estimand": "Sample size and efficiency of the stated prognostic adjustment.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Out-of-sample correlations and transport discounts apply to the planned trial population.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Sample size and variance ratio recomputed from the closed form",
+     "tolerance": "See the numerical suite's variance-ratio tolerance.",
+     "test": "项目代码/vcr-engine/tests/numeric/N22_procova.R"
+    }
+   ]
+  },
+  "design.confirmatory": {
+   "id": "design.confirmatory",
+   "version": "1.2.0",
+   "engine": "vcr-engine",
+   "title": "Confirmatory trial design",
+   "estimand": "Operating characteristics under specified interim rules and effect scenarios.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The planned design and endpoint distribution reflect the stated scenario.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R",
+    "rpact"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "gsDesign efficacy and futility boundaries and maximum information",
+     "tolerance": "See the numerical suite's boundary and information tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N66_futility_group_sequential.R"
+    }
+   ]
+  },
+  "design.dose": {
+   "id": "design.dose",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Dose-finding and dose-selection design",
+   "estimand": "Selection and safety operating characteristics under stated dose scenarios.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The specified response or toxicity probabilities apply to the simulated design.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "BOIN, Keyboard and dfcrm dose-finding rules on shared inputs",
+     "tolerance": "See the numerical suite's rule and estimate tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N81_dose_finding_rules.R"
+    }
+   ]
+  },
+  "design.bayesian": {
+   "id": "design.bayesian",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Bayesian monitoring and decision calibration",
+   "estimand": "Exact phase II operating characteristics or posterior threshold calibration.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Prior and response distributions represent the trial assumptions.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "BOP2FE futility and efficacy boundaries for a binary endpoint",
+     "tolerance": "See the numerical suite's discrete boundary and probability checks.",
+     "test": "项目代码/vcr-engine/tests/numeric/N84_bop2.R"
+    }
+   ]
+  },
+  "design.win_ratio": {
+   "id": "design.win_ratio",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Win-ratio trial design",
+   "estimand": "Power or sample size for a hierarchical composite under a specified joint model.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Outcome hierarchy and correlation govern the treatment comparison.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "hce win, loss and tie counts for the same ranked endpoints",
+     "tolerance": "See the numerical suite's counts and probability tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N87_win_ratio.R"
+    }
+   ]
+  },
+  "comparator.negative_control": {
+   "id": "comparator.negative_control",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Aggregate negative-control outcomes",
+   "estimand": "Bias screening and empirical calibration from supplied log effects.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Exposure cannot cause the control outcomes, and they share a relevant bias mechanism.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "other-implementation",
+     "source": "EmpiricalCalibration estimates of the empirical null and calibrated effects",
+     "tolerance": "See the numerical suite's empirical-null tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N37_negative_controls.R"
+    }
+   ]
+  },
+  "comparator.tipping_point": {
+   "id": "comparator.tipping_point",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Binary missing-outcome tipping point",
+   "estimand": "Minimum changes to the missing binary outcomes that shift the conclusion.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The supplied counts include all participants and the missingness scenarios are sensitivity assumptions.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Fisher exact and binomial tests evaluated at the enumerated points",
+     "tolerance": "See the numerical suite's exact statistical checks.",
+     "test": "项目代码/vcr-engine/tests/numeric/N38_tipping_point.R"
+    }
+   ]
+  },
+  "comparator.bias_analysis": {
+   "id": "comparator.bias_analysis",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "Quantitative bias analysis",
+   "estimand": "Bias-adjusted estimate or tipping point under stated bias assumptions.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The specified bias model represents a plausible sensitivity scenario.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Closed-form shifted null and confounder tipping calculations",
+     "tolerance": "See the numerical suite's deterministic and simulation tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N72_bias_analysis.R"
+    }
+   ]
+  },
+  "comparator.borrowing": {
+   "id": "comparator.borrowing",
+   "version": "1.0.0",
+   "engine": "vcr-engine",
+   "title": "External control borrowing",
+   "estimand": "Posterior estimates or operating characteristics under the specified borrowing prior.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Current and historical outcomes follow the stated model and comparability assumptions.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": false,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Prior integration and operating characteristics from closed-form limits",
+     "tolerance": "Worst-case type I error matches the maximum row to 1e-15 (N94a).",
+     "test": "项目代码/vcr-engine/tests/numeric/N94_borrowing_job.R"
+    }
+   ]
+  },
+  "population.scenario": {
+   "id": "population.scenario",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic population from explicit distributions",
+   "estimand": "Generated population profile under the stated distribution and dependence.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Input distributions and dependence represent the intended hypothetical population.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Population marginals and correlation checks under known simulation truth",
+     "tolerance": "See the numerical suite's stochastic tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N28_populations_patients.R"
+    }
+   ]
+  },
+  "population.literature": {
+   "id": "population.literature",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic population from a published baseline table",
+   "estimand": "Generated population profile under published margins and stated dependence.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Published marginal summaries do not determine the joint distribution.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Population marginals obtained from known published-style summary inputs",
+     "tolerance": "See the numerical suite's stochastic tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N28_populations_patients.R"
+    }
+   ]
+  },
+  "patients.continuous": {
+   "id": "patients.continuous",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic continuous endpoints",
+   "estimand": "Generated endpoint summaries under the stated difference and variance.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The scenario's continuous distribution describes a hypothetical endpoint.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Simulated endpoint moments under known arm differences and spread",
+     "tolerance": "See the numerical suite's generator tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N28_populations_patients.R"
+    }
+   ]
+  },
+  "patients.binary": {
+   "id": "patients.binary",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic binary endpoints",
+   "estimand": "Generated arm outcome summaries under specified response rates.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Independent binary draws follow the rates assumed for each arm.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Simulated binary response frequencies under known arm probabilities",
+     "tolerance": "See the numerical suite's generator tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N28_populations_patients.R"
+    }
+   ]
+  },
+  "patients.time_to_event": {
+   "id": "patients.time_to_event",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic time-to-event endpoints",
+   "estimand": "Generated survival outcomes under stated survival, accrual and censoring assumptions.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "Control survival and the treatment hazard model describe the chosen scenario.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Synthetic survival summaries checked against known event-time distributions",
+     "tolerance": "See the numerical suite's generator tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N28_populations_patients.R"
+    }
+   ]
+  },
+  "patients.longitudinal": {
+   "id": "patients.longitudinal",
+   "version": "1.2.0",
+   "engine": "vcr-engine",
+   "title": "Synthetic longitudinal endpoints",
+   "estimand": "Generated continuous trajectories under a specified visit schedule and trajectory model.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The visit, dropout and trajectory assumptions govern the generated results.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Trajectory, dropout and rescue rules under known simulation inputs",
+     "tolerance": "See the numerical suite's generator tolerances.",
+     "test": "项目代码/vcr-engine/tests/numeric/N89_longitudinal_outcome_dependent.R"
+    }
+   ]
+  },
+  "patients.progression": {
+   "id": "patients.progression",
+   "version": "1.1.0",
+   "engine": "vcr-engine",
+   "title": "Population disease-progression simulation",
+   "estimand": "Expected disease trajectories and trial power under a specified progression model.",
+   "assumptions": [
+    {
+     "id": "stated_inputs",
+     "text": "The model coefficients and the treatment-effect scenario apply to the simulated population.",
+     "checkedBy": "none"
+    }
+   ],
+   "inputs": [
+    {
+     "name": "input.scenario",
+     "meaning": "Frozen aggregate JSON validated by the numerical engine."
+    },
+    {
+     "name": "input.seed",
+     "meaning": "Optional integer seed, default 1, for random draws."
+    },
+    {
+     "name": "input.replicates",
+     "meaning": "Optional requested simulation count. The numerical method applies its precision floor and reports completed draws."
+    }
+   ],
+   "refusals": [
+    {
+     "code": "result_recipe_invalid",
+     "when": "The frozen input has an unread key, a missing required value, or asks for a variant that needs a patient table."
+    },
+    {
+     "code": "scenario_value_invalid",
+     "when": "The engine refuses a scenario value outside the method's supported range or assumptions."
+    }
+   ],
+   "diagnostics": [
+    {
+     "code": "engine_diagnostics",
+     "severity": "notice",
+     "when": "The result preserves engine diagnostics and the declared numerical inputs."
+    }
+   ],
+   "dependencies": [
+    "R"
+   ],
+   "seeded": true,
+   "references": [
+    {
+     "id": "numerical_crosscheck",
+     "kind": "analytic",
+     "source": "Closed-form moments at each visit and noncentral t power",
+     "tolerance": "Analytic shape within 1e-9 and simulated moments within 4.5 standard errors (N99a).",
+     "test": "项目代码/vcr-engine/tests/numeric/N99_progression.R"
+    }
+   ]
   }
  }
 }

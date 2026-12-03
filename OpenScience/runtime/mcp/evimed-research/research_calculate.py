@@ -19,8 +19,6 @@ import urllib.request
 import public_sources
 from execution_context import validate_context
 
-METHODS = ("meta.dl", "faers.signals", "bibliometric.network", "design.analytic", "comparator.evalue", "design.simulate", "design.assurance", "accrual.poisson_gamma", "comparator.map_prior")
-
 # What each method reads from its frozen input file, written as an input that
 # runs. Every key is one its engine requires, except a key ending in `?`, which
 # may be left out; a tuple holds the alternatives a key admits, first the one
@@ -33,7 +31,7 @@ METHODS = ("meta.dl", "faers.signals", "bibliometric.network", "design.analytic"
 # an input written from it was one the executor refuses. So the description
 # is rendered from this table, `calculate` takes its parameter names from it,
 # and tests hold it to the validators that run: deterministic_replay.py for
-# the first three methods, the control plane's VCR replay for the last two.
+# the first three methods and the VCR engine for all aggregate scenarios.
 _TWO_ARM = {"kind": ("two_arm_fixed",)}
 _BINARY = {"type": ("binary",)}
 _TIME_TO_EVENT = {"endpoint": {"type": ("time_to_event",)}, "truth": {"hazardRatio": 0.7, "controlMedian": 12}}
@@ -116,6 +114,164 @@ METHOD_INPUTS.update({
     },
 })
 
+_TWO_GROUPS = {"nTreat": 40, "nControl?": 40}
+_POINTS = [{"time": 0, "surv": 1}, {"time": 1, "surv": 0.9}, {"time": 2, "surv": 0.8}]
+_RISK_TABLE = [{"time": 0, "atRisk": 10}, {"time": 2, "atRisk": 8}]
+_KM_ARM = {"curve": _POINTS, "riskTable": _RISK_TABLE, "totalEvents?": 2}
+_DOSE_STUDIES = [{"studyId": "s1", "type": "ci", "rows": [
+    {"dose": 0, "effect": 0, "cases": 25, "n": 200},
+    {"dose": 10, "effect": 0.2, "se": 0.28, "cases": 30, "n": 200},
+    {"dose": 20, "effect": 0.4, "se": 0.28, "cases": 37, "n": 200},
+]}]
+
+
+def _source_parameter(value):
+    return {"value": value, "basis": "assumed"}
+
+
+METHOD_INPUTS.update({
+    "evidence.pool": {
+        "input": {"scenario": {"studies": [{"studyId": "s1", "estimate": -.2, "se": .1},
+                                            {"studyId": "s2", "estimate": -.3, "se": .15}],
+                               "method?": "random_effects_reml", "scale?": "log",
+                               "tauPrior?": {"kind": "half_normal", "scale": .5}}},
+        "note": "Pool comparable effects on the analysis scale; tauPrior enables Bayesian pooling.",
+    },
+    "evidence.reconstruct_km": {
+        "input": {"scenario": (
+            {**_KM_ARM, "treatmentArm?": _KM_ARM,
+             "provenance": {"kind": "digitizer", "tool": "curve_digitize"}},
+            {"curve": _POINTS, "initialAtRisk": 10, "totalEvents?": 2,
+             "provenance": {"kind": "digitizer", "tool": "supplementary-table script"}},
+        )},
+        "note": "Use curve_digitize or script-read supplementary table points, never visual estimates by the model; prefer published risk counts and event totals.",
+    },
+    "evidence.network": {
+        "input": {"scenario": {"measure": "odds_ratio", "direction": "lower_better",
+                               "studies": [{"studyId": label, "contrasts": [
+                                   {"treatment": "B", "comparator": "A", "effect": effect, "se": .2}]}
+                                   for label, effect in (("s1", -.2), ("s2", -.3))],
+                               "reference?": "A", "model?": "common"}},
+        "note": "Contrasts must connect the network; use log ratios.",
+    },
+    "evidence.dose_response": {
+        "input": {"scenario": {"studies": _DOSE_STUDIES, "covariance?": "indep", "predictAt?": [10, 20]}},
+        "note": "Use grouped doses with log effects; counts reconstruct shared-reference covariance by default.",
+    },
+    "evidence.shrinkage": {
+        "input": {"scenario": {"scale": ("identity", "log"), "values": [
+            {"estimate": .3, "se": .1, "futureSe?": .08}]}},
+        "note": "Null-zero effects use a Cochrane-derived prior.",
+    },
+    "design.grid": {
+        "input": {"scenario": {"design": {"kind": "two_arm_fixed", "nTreat": 80, "nControl?": 80},
+                               "endpoint": _BINARY, "truth": {"controlRate": .3, "treatmentRate": .5},
+                               "designs": [{"nTreat?": 100}], "truths": [{"treatmentRate?": .45}],
+                               "targetMcse?": .01}, "seed?": 1, "replicates?": 5000},
+        "note": "Cross design and truth overrides of the base scenario.",
+    },
+    "design.procova": {
+        "input": {"scenario": {"truth": {"effect": 5, "sd?": 12},
+                               "prognostic": {"rho": .5, "rhoOrdinary?": .2, "lambda?": .8, "gamma?": 1.1}}},
+        "note": "Savings assume the out-of-sample correlation, transport discount and variance inflation.",
+    },
+    "design.confirmatory": {
+        "input": {"scenario": {"design": {"kind": "futility_group_sequential", "informationRates": [.5, 1],
+                                          "futility?": {"binding?": False}},
+                               "endpoint": {"type": "continuous"}, "hypothesis": {"direction": "higher_better"},
+                               "truth": {"plannedEffect": .4, "sd?": 1}},
+                  "seed?": 1, "replicates?": 20000},
+        "note": "Operating characteristics assume the planned effect and interim rules.",
+    },
+    "design.dose": {
+        "input": {"scenario": {"design": {"kind": ("three_plus_three", "boin", "keyboard", "crm"),
+                                          "targetToxicity?": .3},
+                               "truth": {"toxicity": [.1, .25, .45]}}, "seed?": 1, "replicates?": 5000},
+        "note": "Dose-finding simulations assume the stated monotone toxicity curve.",
+    },
+    "design.bayesian": {
+        "input": {"scenario": {"design": {"kind": ("bop2", "predictive_monitoring"), "maxN": 30,
+                                          "lookEvery?": 10, "prior?": {"a": 1, "b": 1}},
+                               "truth": {"nullRate": .2, "alternativeRate": .45}}},
+        "note": "Phase II decision probabilities follow the stated rates and prior.",
+    },
+    "design.win_ratio": {
+        "input": {"scenario": {"design": {"nTreat": 30, "nControl?": 30, "followup": 12},
+                               "truth": {"death": {"hazardRatio": .8, "controlMedian": 24},
+                                         "score": {"shift": .3, "sd?": 1, "threshold?": .1}, "correlation?": .3},
+                               "timeUnit?": "months"},
+                  "seed?": 1, "replicates?": 20000},
+        "note": "Death takes priority in the composite and the stated correlation links its components.",
+    },
+    "comparator.negative_control": {
+        "input": {"scenario": {"controls": [{"name": "Control 1", "estimate": .12, "se": .1}],
+                               "effectScale?": "log_risk_ratio",
+                               "primary?": {"estimate": .4, "se": .12}}},
+        "note": "Controls are assumed unaffected by exposure; use a common log scale.",
+    },
+    "comparator.tipping_point": {
+        "input": {"scenario": {"endpoint": _BINARY, "design": {"kind": "two_arm"},
+                               "counts": {arm: {"n": 60, "responders": responders, "missing": 5}
+                                          for arm, responders in (("treatment", 24), ("control", 12))},
+                               "analysis": {"method": ("fisher_exact", "risk_difference"), "alpha?": .05, "sided?": 2}}},
+        "note": "Arm totals include missing outcomes; responders are observed.",
+    },
+    "comparator.bias_analysis": {
+        "input": {"scenario": {"scale": "risk_ratio", "estimate": 1.8, "se": .15,
+                               "probabilistic?": {"bias": {"family": "uniform", "min": 1.1, "max": 1.4}}},
+                  "seed?": 1, "replicates?": 20000},
+        "note": "Ratio SEs are on the log scale and bias values are sensitivity assumptions.",
+    },
+    "comparator.borrowing": {
+        "input": {"scenario": {"endpoint": _BINARY, "historical": {"n": 80, "responders": 20},
+                               "current": {"n": 60, "responders": 18}, "treatment?": {"n": 60, "responders": 29},
+                               "prior": {"kind": "power", "a0": .3}}},
+        "note": "Borrowing assumes the external arm is sufficiently comparable.",
+    },
+    "population.scenario": {
+        "input": {"scenario": {"population": {"variables": [
+            {"family": "normal", "name": "age", "mean": 60, "sd": 8}]},
+                               "n?": 200}, "seed?": 1},
+        "note": "Synthetic profiles use stated distributions and dependence.",
+    },
+    "population.literature": {
+        "input": {"scenario": {"baselineTable": [{"variable": "age", "mean": 60, "sd": 8}],
+                               "n?": 200, "correlation?": [[1]], "correlationSource?": "assumed"}, "seed?": 1},
+        "note": "Marginal summaries leave correlation to be sourced or assumed.",
+    },
+    "patients.continuous": {
+        "input": {"scenario": {"design": _TWO_GROUPS, "endpoint": {"type": "continuous"},
+                               "truth": {"effect": 5, "sd?": 12}}, "seed?": 1},
+        "note": "Synthetic outcomes assume the given difference and spread.",
+    },
+    "patients.binary": {
+        "input": {"scenario": {"design": _TWO_GROUPS, "endpoint": _BINARY,
+                               "truth": {"controlRate": .3, "treatmentRate": .5}}, "seed?": 1},
+        "note": "Synthetic outcomes assume the given response probabilities.",
+    },
+    "patients.time_to_event": {
+        "input": {"scenario": {"design": _TWO_GROUPS, **_TIME_TO_EVENT, "timeUnit?": "months"}, "seed?": 1},
+        "note": "Assumes exponential control survival and a constant hazard ratio.",
+    },
+    "patients.longitudinal": {
+        "input": {"scenario": {"design": _TWO_GROUPS, "endpoint": {"type": "continuous"}, "visits": [0, 3, 6],
+                               "truth": {"effect": -.2, "intercept?": 15, "slope?": .3},
+                               "dropoutPerVisit?": .04}, "seed?": 1},
+        "note": "Synthetic trajectories assume the stated visit schedule and slope difference.",
+    },
+    "patients.progression": {
+        "input": {"scenario": {"endpoint": {"type": "continuous"}, "design": {"nTreat": 20, "nControl": 20},
+                               "timeUnit": "months", "visits": [0, 3, 6],
+                               "model": {"family": "linear", "slope": _source_parameter(.3),
+                                         "betweenPersonSd": _source_parameter(.1)},
+                               "baseline": {"mean": _source_parameter(15), "sd": _source_parameter(2)},
+                               "residualSd": _source_parameter(1), "treatment": {"slowing": _source_parameter(.3)}},
+                  "seed?": 1, "replicates?": 20000},
+        "note": "Power assumes the stated progression and treatment effect.",
+    },
+})
+METHODS = tuple(METHOD_INPUTS)
+
 # Why the executor declines a calculation, in its closed vocabulary (the `refusals` of each method's record in
 # method_records.json; a test holds this table to it). A refusal declines that one calculation: it names what
 # to correct, and no other result is touched.
@@ -155,7 +311,7 @@ def _shape(value):
     if isinstance(value, dict):
         return "{%s}" % ",".join(key + _shape(item) for key, item in value.items())
     if isinstance(value, list):
-        return "[%s]" % (_shape(value[0]) if isinstance(value[0], dict) else "")
+        return "[%s]" % _shape(value[0])
     if isinstance(value, tuple):
         return ":" + "|".join(_shape(item) if isinstance(item, dict) else item for item in value)
     return ""
@@ -171,12 +327,11 @@ def _method_text(method):
 
 def tool_definitions():
     return [{"name": "research_calculate", "description": (
-        "One calculation on frozen aggregate JSON; designing a trial, comparing designs or simulating one goes to vcr_simulate. inputPath is a JSON file in its method's "
-        "shape, written here with ? after an optional key and | between a key's alternatives; a missing key, or one the "
-        "engine does not read, fails the calculation. "
+        "Run one engine on frozen aggregate JSON. For a trial attached to a VCR study use vcr_simulate. "
+        "inputPath uses the method's example shape (? optional, | alternatives). "
         + ". ".join(_method_text(method) for method in METHODS)
-        + ". action=start/status/cancel; completed results preserve input/code/environment identities and original "
-        "bytes. No scripts, retrieval, fitted EBGM prior or patient rows. action=render fills a report template's "
+        + ". action=start/status/cancel; results preserve input, engine and environment identities. "
+        "No patient rows or executable input. action=render fills a report template's "
         "{{n:alias.key|f2}} references from machine values into a NEW file."),
         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["action"], "properties": {
             "action": {"type": "string", "enum": ["start", "status", "cancel", "render"]},
@@ -366,7 +521,7 @@ def calculate(arguments, execution_context=None):
     if state == "failed" and refusal:
         # The executor declined this calculation and said why: that, not the input's shape, is what to correct.
         next_actions.append("Correct that one input and start the calculation again; every other result is unaffected.")
-    elif state == "failed" and reported.get("code") in ("replay_input_invalid", "replay_input_too_large"):
+    elif state == "failed" and reported.get("code") in ("replay_input_invalid", "replay_input_too_large", "result_recipe_invalid"):
         next_actions.append("The executor reported an input refusal: compare the input file with its method's shape "
                             "and correct only the named input issue before starting another calculation.")
     elif state == "failed":

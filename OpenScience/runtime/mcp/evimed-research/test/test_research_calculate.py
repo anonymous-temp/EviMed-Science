@@ -18,9 +18,6 @@ import calculation_inputs
 
 CONTEXT = {"v": 1, "sessionId": "session", "callId": "call", "rootCallId": "root-call",
            "provider": "deepseek-official", "model": "deepseek-flash", "reasoningEffort": "high"}
-# The two methods the R engine runs. Their inputs are held to the control
-# plane's VCR replay in apps/server/test/engineToolContract.test.mjs.
-VCR_METHODS = {"design.analytic", "comparator.evalue", "design.simulate", "design.assurance", "accrual.poisson_gamma", "comparator.map_prior"}
 
 
 class Gateway(BaseHTTPRequestHandler):
@@ -150,7 +147,8 @@ class ResearchCalculationTests(unittest.TestCase):
         self.assertIn("optional parameters yates, correctZeroCells", tool["description"])
         # Paid for on every request that offers the tool, and refused by the
         # model gateway past 8 KiB: a form added to the table is weighed here.
-        self.assertLessEqual(len(tool["description"]), 3600)
+        self.assertLessEqual(len(tool["description"].encode("utf-8")), 8192)
+        self.assertIn("Use curve_digitize or script-read supplementary table points", tool["description"])
         named = {name for spec in research_calculate.METHOD_INPUTS.values()
                  for names in spec.get("parameters", {}).values() for name in names}
         self.assertEqual(named, set(tool["inputSchema"]["properties"]["parameters"]["properties"]))
@@ -158,7 +156,6 @@ class ResearchCalculationTests(unittest.TestCase):
 
     def test_the_executor_runs_every_described_input_and_refuses_each_step_away_from_it(self):
         executed = set(calculation_inputs.deterministic_replay.METHODS)
-        self.assertEqual(set(research_calculate.METHODS) - executed, VCR_METHODS)
         self.assertEqual(len(executed), 3)
         for method in sorted(executed):
             inputs, parameters = calculation_inputs.cases(method), calculation_inputs.parameter_cases(method)
@@ -223,12 +220,12 @@ class ResearchCalculationTests(unittest.TestCase):
                 self.assertIn("Correct that one input", result["next_actions"][-1])
                 self.assertNotIn("compare the input file", " ".join(result["next_actions"]))
         # A code it does not know is not given a sentence, and an unreadable input keeps the older hint.
-        for code in ("replay_input_invalid", "replay_input_too_large", "replay_made_up", "result_replay_failed"):
+        for code in ("replay_input_invalid", "replay_input_too_large", "result_recipe_invalid", "replay_made_up", "result_replay_failed"):
             with self.subTest(code=code):
                 Gateway.answer = {"data": {"id": "calculation-job", "state": "failed", "error": {"code": code}}}
                 result = self.server.call_tool("research_calculate", {"action": "status", "jobId": "calculation-job"})
                 self.assertEqual(len(result["warnings"]), 1)
-                if code in ("replay_input_invalid", "replay_input_too_large"):
+                if code in ("replay_input_invalid", "replay_input_too_large", "result_recipe_invalid"):
                     self.assertIn("compare the input file with its method's shape", result["next_actions"][-1])
                 else:
                     self.assertIn("Do not guess missing keys", result["next_actions"][-1])

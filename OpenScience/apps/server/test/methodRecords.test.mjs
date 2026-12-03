@@ -38,7 +38,12 @@ test("every admitted method has a record, and the records name no method that is
     for (const field of ["title", "estimand", "assumptions", "inputs", "refusals", "diagnostics", "dependencies", "references"]) {
       assert.ok(record[field]?.length > 0, `${method}.${field} is written`);
     }
-    assert.equal(record.seeded, ["design.simulate","design.assurance","accrual.poisson_gamma","comparator.map_prior"].includes(method), `${method}: seeding follows the numerical method`);
+    const seeded = [
+      "design.simulate", "design.grid", "design.assurance", "design.confirmatory", "design.dose", "design.win_ratio",
+      "accrual.poisson_gamma", "comparator.map_prior", "comparator.bias_analysis", "population.scenario", "population.literature",
+      "patients.continuous", "patients.binary", "patients.time_to_event", "patients.longitudinal", "patients.progression",
+    ];
+    assert.equal(record.seeded, seeded.includes(method), `${method}: seeding follows the numerical method`);
     // Every assumption says what checks it, and each named check exists in the record.
     const named = new Set([...record.refusals, ...record.diagnostics].map((item) => item.code));
     for (const assumption of record.assumptions) {
@@ -67,7 +72,7 @@ test("every reference a record cites names a test file that exists, and each sta
   }
 });
 
-test("the two R-run methods are recorded at the version the R engine publishes", () => {
+test("R-run methods are recorded at the version the R engine publishes", () => {
   for (const method of RESULT_REPLAY_METHODS.filter(method => VCR_ENGINE_METHODS[method])) {
     assert.equal(methodRecord(method).version, VCR_ENGINE_METHODS[method].version, method);
     assert.equal(methodRecord(method).engine, "vcr-engine");
