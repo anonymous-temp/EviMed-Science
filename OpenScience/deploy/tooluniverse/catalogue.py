@@ -22,9 +22,12 @@ EXCLUDED_CATEGORIES = {
     "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) answered production only with a redirect (2026-12-03).",
     "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
     "orphanet": "The pinned provider calls use a bundled RDcode key.",
+    "gwas_sumstats": "www.ebi.ac.uk/gwas/summary-statistics/api answers 410 Gone from production (2026-12-03): the API is retired.",
 }
 
 EXCLUDED_TOOLS = {
+    "GWAS_search_associations_by_gene": "Calls the retired GWAS Catalog v1 REST API (410 Gone from production, 2026-12-03); "
+                                        "gwas_search_associations reads v2.",
     **dict.fromkeys(
         ("EuropePMC_get_fulltext", "EuropePMC_get_fulltext_snippets", "EuropePMC_get_full_text"),
         "Full-text and URL retrieval belongs to the managed source gateway.",
@@ -87,8 +90,6 @@ PATH_PARAMETERS = {
     "gwas_get_association_by_id": "association_id",
     "gwas_get_study_by_id": "study_id accession_id",
     "gwas_get_snp_by_id": "rs_id",
-    "GWASSumStats_get_trait_studies": "trait_id",
-    "GWASSumStats_get_region_associations": "chromosome",
     "QuickGO_get_term_detail": "go_id",
     "QuickGO_get_term_children": "go_id",
     "MyGene_get_gene_annotation": "gene_id",

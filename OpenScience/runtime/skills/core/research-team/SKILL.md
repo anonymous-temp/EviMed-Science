@@ -202,8 +202,9 @@ blocked, and answer the question from public data or the literature.
 **Triangulation** (`triangulation`). Each line of evidence — genetic (Mendelian randomization on public summary
 statistics), pharmacovigilance, trials, expression data — is its own runs and its own findings, most of them from
 platform engines. When the MR engine refuses (its source needs an access token the deployment may not hold), take
-the genetic line from EpiGraphDB's precomputed MR, Open Targets and GWAS summary statistics through ToolUniverse, and
-compute IVW and MR-Egger yourself from the harmonised instruments you registered. A joint conclusion states where the lines agree and where they do not; one line alone is never the
+the genetic line from EpiGraphDB's precomputed MR, Open Targets genetics and GWAS Catalog associations through
+ToolUniverse, and published MR estimates; where instruments with effect sizes and standard errors are registered for
+both exposure and outcome, compute IVW and MR-Egger yourself from them. A joint conclusion states where the lines agree and where they do not; one line alone is never the
 conclusion.
 
 **Simulation** (`simulation`). Plan the aims, data-generating mechanisms, estimands, methods and performance measures;

@@ -61,7 +61,6 @@ PROBES = {
     "gdc": ("GDC_list_projects", {"program": "TCGA", "size": 1}),
     "geo": ("geo_search_datasets", {"query": "TP53", "organism": "Homo sapiens", "limit": 1}),
     "gwas": ("gwas_get_associations_for_snp", {"rs_id": "rs429358", "size": 1}),
-    "gwas_sumstats": ("GWASSumStats_list_studies", {"size": 1}),
     "finngen": ("FinnGen_get_phenotype", {"phenocode": "I9_HYPTENS"}),
     "epigraphdb": ("EpiGraphDB_search_gene", {"gene_name": "TP53", "limit": 1}),
     "hpo": ("HPO_get_term", {"term_id": "HP:0001250"}),

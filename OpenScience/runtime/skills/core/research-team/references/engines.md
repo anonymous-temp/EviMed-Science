@@ -63,9 +63,9 @@ is welcome; for a number a finding rests on, it is expected.
 
 `mcp__tooluniverse__grep_tools` finds a tool by what it does (`pattern` "GWAS", "MR", "ClinVar", "FAERS",
 "expression" …); `mcp__tooluniverse__get_tool_info` gives its parameters — call it before a tool's first
-`execute_tool`, because parameter names are not guessable (`trait_id`, not `efo_trait`), and a refusal names the argument
+`execute_tool`, because parameter names are not guessable (`exposure_trait`, not `exposure`), and a refusal names the argument
 to correct; `mcp__tooluniverse__execute_tool` runs it.
-Among them: Open Targets (target–disease associations and their evidence), GWAS Catalog, GWAS summary statistics,
+Among them: Open Targets (target–disease associations and their evidence), GWAS Catalog associations,
 FinnGen, EpiGraphDB (precomputed MR and genetic correlations), ClinVar, gnomAD, dbSNP, Ensembl, UniProt, HPA,
 Reactome, KEGG, STRING, g:Profiler, Enrichr, cBioPortal, GDC, ChEMBL, PubChem, DGIdb, DrugCentral, openFDA and FAERS
 analytics, DailyMed, RxNorm, WHO GHO, NHANES, HPO, MONDO, ClinGen, PanelApp, Crossref and retractions, iCite,

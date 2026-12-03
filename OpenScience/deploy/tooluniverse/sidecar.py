@@ -13,8 +13,8 @@ import urllib.request
 
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
 CATALOGUE = {
-    "total_categories": 76,
-    "total_tools": 653,
+    "total_categories": 75,
+    "total_tools": 649,
     "categories": {
         "pubmed": 5,
         "EuropePMC": 3,
@@ -60,8 +60,7 @@ CATALOGUE = {
         "cbioportal": 14,
         "gdc": 10,
         "geo": 3,
-        "gwas": 12,
-        "gwas_sumstats": 3,
+        "gwas": 11,
         "finngen": 4,
         "epigraphdb": 8,
         "hpo": 6,

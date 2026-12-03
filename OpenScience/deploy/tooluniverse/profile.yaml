@@ -48,7 +48,6 @@
       "gdc",
       "geo",
       "gwas",
-      "gwas_sumstats",
       "finngen",
       "epigraphdb",
       "hpo",
@@ -113,7 +112,8 @@
       "ICD11_browse_hierarchy",
       "ClinGen_get_actionability_adult",
       "ClinGen_get_actionability_pediatric",
-      "ClinGen_search_actionability"
+      "ClinGen_search_actionability",
+      "GWAS_search_associations_by_gene"
     ],
     "exclude_tool_types": []
   },
