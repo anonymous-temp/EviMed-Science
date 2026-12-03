@@ -4,20 +4,56 @@ import { vcrReplicatesForJob } from "./vcrJobs.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { canonicalScenarioJson, validateEngineJob, VCR_ENGINE_METHODS, VCR_ENGINE_PROTOCOL_VERSION, RESULT_R_REPLAY_METHOD_KINDS } from "@evimed/domain";
+import { canonicalScenarioJson, validateEngineJob, VCR_ENGINE_METHODS, VCR_ENGINE_PROTOCOL_VERSION,
+  VCR_REPLICATES_ALT_MIN, VCR_REPLICATES_NULL_MIN, RESULT_R_REPLAY_METHOD_KINDS } from "@evimed/domain";
+import { methodRecord } from "@evimed/domain/method-records";
 import { normalizeResultPath } from "@evimed/domain/result-provenance";
 import { replayDigest } from "./resultReplayClient.mjs";
 import { HttpError, assertProjectCapacity, openScopedFileNoFollow, readStableFileHandle, resolveScopedPath,
   withProjectStorageMutation, writeFileExclusiveNoFollow } from "./security.mjs";
 
 const METHODS = Object.keys(RESULT_R_REPLAY_METHOD_KINDS);
-const SEEDED = new Set(["design.simulate","design.assurance","accrual.poisson_gamma","comparator.map_prior"]);
+const DEFAULT_REPLICATES = new Set(["design.simulate", "design.grid", "design.assurance", "accrual.poisson_gamma", "comparator.map_prior"]);
+const ENGINE_PLANNED_SIMULATIONS = new Set(["design.win_ratio", "patients.progression"]);
 const HASH = /^[a-f0-9]{64}$/;
 const ID = /^[A-Za-z0-9_-]{1,160}$/;
 const TERMINAL = ["succeeded", "failed", "canceled", "not_estimable"];
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const object = value => value && typeof value === "object" && !Array.isArray(value);
 const fail = (code, message, status = 409) => { throw new HttpError(status, code, message); };
+
+/** @param {string} method @param {any} scenario */
+function aggregateInputField(method, scenario) {
+  if (method === "comparator.negative_control" && (scenario.primary?.column || scenario.controls?.some(item => item.column))) {
+    return "scenario.controls or scenario.primary (supply estimates and standard errors)";
+  }
+  if (method === "comparator.tipping_point" && (scenario.endpoint?.type !== "binary" || !scenario.counts || scenario.cohortRules)) {
+    return "scenario.endpoint or scenario.counts (supply binary arm counts without a cohort filter)";
+  }
+  if (method.startsWith("patients.") && (scenario.cohortRules || scenario.truth?.covariateEffects)) {
+    return "scenario.cohortRules or scenario.truth.covariateEffects (requires a stored population)";
+  }
+  return null;
+}
+
+/** @param {string} method @param {any} scenario @param {number | null} requested */
+function plannedReplicates(method, scenario, requested) {
+  if (DEFAULT_REPLICATES.has(method)) {
+    return vcrReplicatesForJob(RESULT_R_REPLAY_METHOD_KINDS[method], scenario, requested);
+  }
+  // With no requested count, let the R engine select the floor for its scenario.
+  if (requested === null) return null;
+  if (method === "design.dose" && scenario.design?.kind !== "randomized_selection") {
+    return vcrReplicatesForJob("design_dose", scenario, Math.max(requested, VCR_REPLICATES_ALT_MIN));
+  }
+  if (ENGINE_PLANNED_SIMULATIONS.has(method)
+    || method === "design.confirmatory" && ["sample_size_reestimation", "multi_arm_selection", "enrichment"].includes(scenario.design?.kind)
+    || method === "comparator.bias_analysis" && scenario.probabilistic) {
+    // One requested count covers both null and alternative cases in a multi-scenario design.
+    return Math.max(requested, VCR_REPLICATES_NULL_MIN);
+  }
+  return null;
+}
 
 /** @param {any} project @param {string} file @param {number} limit */
 async function stable(project, file, limit) {
@@ -38,6 +74,23 @@ function identity(health) {
 }
 
 export { vcrAnalyticComputationBasis } from "./vcrScientificBasis.mjs";
+
+/** Name the borrowing comparison's two probabilities using the labels in the engine's diagnostics.
+ * Other repeated names are checked by the ordinary unique-key guard.
+ * @param {any} result */
+export function vcrReplayValues(result) {
+  const measures = (Array.isArray(result.measures) ? result.measures : []).filter(measure => Number.isFinite(measure.value));
+  const probability = "probability_treatment_better";
+  const paired = result.method === "comparator.borrowing" ? measures.filter(measure => measure.name === probability) : [];
+  const rows = result.diagnostics?.borrowing?.posterior?.rows;
+  const [withBorrowing, withoutBorrowing] = paired.length === 2 && rows?.[0]?.label === "none" && rows?.[1]?.label === "chosen"
+    && rows[0].probabilityBetter?.value === paired[1].value && rows[1].probabilityBetter?.value === paired[0].value ? paired : [];
+  return measures.map(measure => ({
+    key: measure === withBorrowing ? `${probability}_with_borrowing`
+      : measure === withoutBorrowing ? `${probability}_without_borrowing` : measure.name,
+    value: measure.value, ...(typeof measure.unit === "string" ? { unit: measure.unit } : {}),
+  }));
+}
 
 export class ResultVcrReplay {
   /** @param {{engine:any,authorizeProject:(userId:string,projectId:string)=>Promise<any>,config?:any,maxInputBytes?:number,maxCpuSeconds?:number,cancelWaitMs?:number}} dependencies */
@@ -138,9 +191,9 @@ export class ResultVcrReplay {
       fail("result_recipe_invalid", "Only aggregate scenario, seed and CPU limit are supported.", 400);
     }
     const seed = parameters.seed ?? input.seed ?? 1;
-    const requestedReplicates = SEEDED.has(scope.method) ? parameters.replicates ?? input.replicates ?? 1000 : null;
+    const requestedReplicates = parameters.replicates ?? input.replicates ?? (DEFAULT_REPLICATES.has(scope.method) ? 1000 : null);
     if (requestedReplicates != null && (!Number.isSafeInteger(requestedReplicates) || requestedReplicates<1 || requestedReplicates>100000)) fail('result_recipe_invalid','Invalid requested simulation precision.',400);
-    const replicates = vcrReplicatesForJob(RESULT_R_REPLAY_METHOD_KINDS[scope.method],input.scenario,requestedReplicates);
+    const replicates = plannedReplicates(scope.method, input.scenario, requestedReplicates);
     if (replicates != null && (!Number.isSafeInteger(replicates) || replicates<1 || replicates>100000)) fail("result_recipe_invalid","Invalid simulation precision limit.",400);
     const cpuSecondsLimit = parameters.cpuSecondsLimit ?? input.cpuSecondsLimit ?? 60;
     if (!Number.isInteger(seed) || seed < 0 || seed > 2147483647 || !Number.isInteger(cpuSecondsLimit)
@@ -156,8 +209,10 @@ export class ResultVcrReplay {
       inputs: [{ kind: "assumption", id: "asm_replay@1", hash: recipe.input.sha256 }], seed, replicates, cpuSecondsLimit, cores: 1 };
     const issues = validateEngineJob(job);
     if (issues.length) fail("result_recipe_invalid", `Aggregate calculation input is invalid: ${issues.map(issue => issue.field).join(", ")}.`, 400);
+    const nonAggregate = aggregateInputField(scope.method, input.scenario);
+    if (nonAggregate) fail("result_recipe_invalid", `Aggregate calculation input is invalid: ${nonAggregate}.`, 400);
     const record = { ownerId: project.userId, projectId: project.id, jobId: scope.jobId, recipeDigest: scope.recipeDigest, method: scope.method,
-      recipe, requestedReplicates, job, expected: { method: job.method, methodVersion: job.methodVersion,
+      recipe, requestedReplicates: replicates === null ? null : requestedReplicates, job, expected: { method: job.method, methodVersion: job.methodVersion,
         scenarioHash: sha(canonicalScenarioJson(job.scenario)), seed: job.seed, replicates: job.replicates } };
     // Reserve before dispatch. A lost response never causes a second automatic submit.
     let reserved = false;
@@ -215,8 +270,8 @@ export class ResultVcrReplay {
         packageLockHash: result.manifest?.packageLockHash }) !== record.recipe.environmentDigest)) {
       fail("result_replay_environment_changed", "The result was produced by an engine whose code or environment is not the one this calculation was started on, so its record would name the wrong engine and it was not saved. Start the calculation again.");
     }
-    const machineValues = retained ? (result.measures ?? []).filter(measure => Number.isFinite(measure.value)).map(measure => ({
-      key: measure.name, value: measure.value, ...(typeof measure.unit === "string" ? { unit: measure.unit } : {}), absoluteTolerance: 1e-10, relativeTolerance: 1e-10,
+    const machineValues = retained ? vcrReplayValues(result).map(measure => ({
+      ...measure, absoluteTolerance: 1e-10, relativeTolerance: 1e-10,
     })) : [];
     if (new Set(machineValues.map(value => value.key)).size !== machineValues.length) fail("result_replay_output_invalid", "The engine returned duplicate scientific values.");
     const resultPath = `result-replays/${scope.jobId}/output/result.json`;
@@ -224,17 +279,23 @@ export class ResultVcrReplay {
     await this.exclusive(project, resolveScopedPath(project.workspaceDir, resultPath), output);
     const artifact = { path: resultPath, sha256: sha(output), bytes: output.length };
     const receiptPath = `result-replays/${scope.jobId}/output/receipt.json`;
+    const probabilistic = record.method === "comparator.bias_analysis" ? result.diagnostics?.biasAnalysis?.probabilistic : null;
+    const trialPlan = result.diagnostics?.doseFinding?.trialsRequested ?? result.diagnostics?.winRatio?.trialsRequested
+      ?? result.diagnostics?.progression?.trialsRequested;
+    const precision = { seed: record.job.seed, requestedReplicates: record.requestedReplicates ?? null,
+      plannedReplicates: record.job.replicates ?? probabilistic?.requested ?? trialPlan ?? null,
+      completedReplicates: probabilistic?.draws ?? result.replicates ?? null };
+    const seeded = methodRecord(record.method)?.seeded === true;
+    const computationBasis = vcrAnalyticComputationBasis(result);
     const receipt = Buffer.from(`${JSON.stringify({ jobId: scope.jobId, recipeDigest: scope.recipeDigest, engineJobId: record.job.jobId,
       method: record.method, methodVersion: record.job.methodVersion, codeDigest: record.recipe.codeDigest,
-      environmentDigest: record.recipe.environmentDigest,
-      seed:record.job.seed,requestedReplicates:record.requestedReplicates ?? null,plannedReplicates:record.job.replicates,completedReplicates:result.replicates ?? null, signed: checked.signed === true, outputHash: checked.outputHash ?? null,
+      environmentDigest: record.recipe.environmentDigest, ...precision, signed: checked.signed === true, outputHash: checked.outputHash ?? null,
       artifacts: [artifact], machineValues })}\n`);
     await this.exclusive(project, resolveScopedPath(project.workspaceDir, receiptPath), receipt);
-    // What ran, for the result's record: the R engine's own method version (the record's version for these two
-    // methods; a test holds the two equal). It carries no digest of its own and no seed: neither method is seeded.
     return this.answer(scope, result.status === "not_estimable" ? "failed" : result.status, "confirmed", {
-      resultPath, machineValues, ...(vcrAnalyticComputationBasis(result) ? { computationBasis: vcrAnalyticComputationBasis(result) } : {}), precision:{seed:record.job.seed,requestedReplicates:record.requestedReplicates ?? null,plannedReplicates:record.job.replicates,completedReplicates:result.replicates ?? null}, scientificStatus: result.status, partial: result.conclusion === "limited",
-      methodRecord: { id: record.method, version: record.job.methodVersion, digest: null, seeded: SEEDED.has(record.method), seed: SEEDED.has(record.method) ? record.job.seed : null },
+      resultPath, machineValues, ...(computationBasis ? { computationBasis } : {}),
+      precision, scientificStatus: result.status, partial: result.conclusion === "limited",
+      methodRecord: { id: record.method, version: record.job.methodVersion, digest: null, seeded, seed: seeded ? record.job.seed : null },
       artifacts: [artifact, { path: receiptPath, sha256: sha(receipt), bytes: receipt.length }] });
   }
 

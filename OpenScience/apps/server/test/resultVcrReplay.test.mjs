@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promis
 import path from "node:path";
 import os from "node:os";
 import { ResultVcrReplay } from "../src/resultVcrReplay.mjs";
+import { RESULT_R_REPLAY_METHOD_KINDS } from "@evimed/domain";
 import { ResultReplayService } from "../src/resultReplayService.mjs";
 import { replayDigest } from "../src/resultReplayClient.mjs";
 
@@ -76,7 +77,7 @@ test("VCR replay reserves owner-scoped identity, reuses the gateway and survives
 
 test("the actor is reauthorized on capabilities, status and cancellation, including shared projects", async t => {
   const f = await fixture(t);
-  assert.equal((await f.adapter.capabilities(f.scope)).methods.length, 6);
+  assert.deepEqual((await f.adapter.capabilities(f.scope)).methods.map(({ method }) => method), Object.keys(RESULT_R_REPLAY_METHOD_KINDS));
   await f.adapter.start(f.scope, f.recipe);
   f.revoke();
   await assert.rejects(f.adapter.status(f.scope), { code: "forbidden" });

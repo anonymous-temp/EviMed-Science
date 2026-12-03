@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { vcrAnalyticComputationBasis } from "./resultVcrReplay.mjs";
+import { vcrAnalyticComputationBasis, vcrReplayValues } from "./resultVcrReplay.mjs";
 import { RESULT_REPLAY_METHODS, RESULT_R_REPLAY_METHOD_KINDS, compareResultNumbers, diagnosticApplicability, engineJobSnapshot, isResultDigest, normalizeResultPath, projectResultMethod, resultMethodDifference } from "@evimed/domain";
 import { methodRecord } from "@evimed/domain/method-records";
 import { migrateProductStore } from "./productPersistence.mjs";
@@ -623,8 +623,7 @@ export class ResultReplayService {
       const receipt = await this.readOutput(prepared.project, receiptArtifact, 1024 * 1024);
       const recorded = receipt.artifacts?.find(item => item.path === outputPath);
       const numeric = values => values.map(item => ({ key: item.key, value: item.value, ...(item.unit === undefined ? {} : { unit: item.unit }) }));
-      const measures = (Array.isArray(payload.measures) ? payload.measures : []).filter(item => Number.isFinite(item.value))
-        .map(item => ({ key: item.name, value: item.value, ...(typeof item.unit === "string" ? { unit: item.unit } : {}) }));
+      const measures = vcrReplayValues(payload);
       if (receipt.jobId !== job.id || receipt.recipeDigest !== prepared.execution.recipeDigest || receipt.method !== prepared.recipe.method
         || receipt.codeDigest !== prepared.recipe.codeDigest || receipt.environmentDigest !== prepared.recipe.environmentDigest
         || recorded?.sha256 !== artifact.sha256 || payload.method !== prepared.recipe.method

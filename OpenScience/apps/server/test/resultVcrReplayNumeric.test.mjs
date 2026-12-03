@@ -14,11 +14,54 @@ import { setTimeout as delay } from "node:timers/promises";
 import { ResultVcrReplay } from "../src/resultVcrReplay.mjs";
 import { createVcrEngineClient } from "../src/vcrEngineClient.mjs";
 import { replayDigest } from "../src/resultReplayClient.mjs";
+import { RESULT_R_REPLAY_METHOD_KINDS, VCR_ENGINE_METHODS, VCR_ENGINE_PROTOCOL_VERSION } from "@evimed/domain";
 
 const exec = promisify(execFile);
 const engineRoot = fileURLToPath(new URL("../../../../项目代码/vcr-engine/", import.meta.url));
+const mcpRoot = fileURLToPath(new URL("../../../runtime/mcp/evimed-research/", import.meta.url));
 const sha = value => createHash("sha256").update(value).digest("hex");
 const enabled = Boolean(process.env.VCR_R_LIBS);
+
+test("the R job validator accepts each advertised aggregate example and refuses an unread field",
+  { skip: !enabled && "VCR_R_LIBS is required for genuine R integration" }, async t => {
+    const methods = Object.keys(RESULT_R_REPLAY_METHOD_KINDS);
+    const { stdout: described } = await exec("python3", ["-c", [
+      "import json, sys",
+      "sys.path.insert(0, 'test')",
+      "from calculation_inputs import cases",
+      "print(json.dumps({method: cases(method)['admitted'] for method in sys.argv[1:]}))",
+    ].join("\n"), ...methods], { cwd: mcpRoot });
+    const jobs = Object.entries(JSON.parse(described)).flatMap(([method, examples]) => examples.map((example, index) => ({
+      jobId: `example-${index}`, studyId: "aggregate", protocolVersion: VCR_ENGINE_PROTOCOL_VERSION,
+      kind: RESULT_R_REPLAY_METHOD_KINDS[method], method, methodVersion: VCR_ENGINE_METHODS[method].version,
+      scenario: example.scenario, inputs: [{ kind: "assumption", id: "asm_replay@1", hash: "a".repeat(64) }],
+      seed: example.seed ?? 1, replicates: example.replicates ?? null, cpuSecondsLimit: 60, cores: 1,
+    })));
+    const root = await mkdtemp(path.join(os.tmpdir(), "evimed-vcr-validate-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const jobFile = path.join(root, "jobs.json");
+    await writeFile(jobFile, `${JSON.stringify(jobs)}\n`);
+    const script = [
+      '.libPaths(c(Sys.getenv("VCR_R_LIBS"), .libPaths()))',
+      'source(file.path(Sys.getenv("VCR_ENGINE_ROOT"), "R", "engine.R"))',
+      'vcr_engine_load(Sys.getenv("VCR_ENGINE_ROOT"))',
+      'jobs <- vcr_parse_json(readLines(commandArgs(trailingOnly = TRUE)[[1]]))',
+      'verdicts <- lapply(jobs, function(job) {',
+      '  admitted <- vcr_validate_job(job)',
+      '  job$scenario$unexpected <- 1',
+      '  list(method = job$method, admitted = admitted, refused = vcr_validate_job(job))',
+      '})',
+      'cat(jsonlite::toJSON(verdicts, auto_unbox = TRUE))',
+    ].join("\n");
+    const { stdout } = await exec("Rscript", ["-e", script, jobFile], { env: { ...process.env, VCR_ENGINE_ROOT: engineRoot } });
+    const verdicts = JSON.parse(stdout);
+    assert.equal(verdicts.length, jobs.length);
+    for (const verdict of verdicts) {
+      assert.deepEqual(verdict.admitted, [], verdict.method);
+      assert.ok(verdict.refused.some(issue => issue.code === "scenario_field_unknown" && issue.field === "scenario.unexpected"), verdict.method);
+    }
+    t.diagnostic(`${jobs.length} aggregate examples across ${methods.length} methods`);
+  });
 
 // Same installed-file identity as service/app.py numerical_source_digest; no copied numerical formula.
 async function numericalSourceDigest() {
@@ -160,6 +203,35 @@ test("genuine comparator.evalue replay matches independent RR calculation and co
   assert.equal(values.e_value_confidence_limit, 3);
   t.diagnostic(`Actual e_value=${values.e_value}; e_value_confidence_limit=${values.e_value_confidence_limit}; repeated R result identical.`);
 });
+
+test("genuine Kaplan–Meier replay reconstructs from published risk counts without a patient table",
+  { skip: !enabled && "VCR_R_LIBS is required for genuine R integration" }, async t => {
+    const f = await fixture(t);
+    const scenario = {
+      curve: [{ time: 0, surv: 1 }, { time: 1, surv: .9 }, { time: 2, surv: .8 }],
+      riskTable: [{ time: 0, atRisk: 10 }, { time: 2, atRisk: 8 }],
+      totalEvents: 2,
+      provenance: { kind: "digitizer", tool: "curve_digitize" },
+    };
+    const answer = await calculate(f, "evidence.reconstruct_km", scenario, "published_curve");
+    assert.equal(answer.machineValues.find(value => value.key === "events").value, 2);
+    const result = JSON.parse(await readFile(path.join(f.project.workspaceDir, answer.resultPath), "utf8"));
+    assert.equal(result.counts.realPatients, 0);
+    assert.equal(result.counts.reconstructedPseudoPatients, 10);
+    assert.equal(answer.methodRecord.seeded, false);
+  });
+
+test("genuine aggregate borrowing replay preserves the two labeled treatment probabilities",
+  { skip: !enabled && "VCR_R_LIBS is required for genuine R integration" }, async t => {
+    const f = await fixture(t);
+    const scenario = { endpoint: { type: "binary" }, historical: { n: 80, responders: 20 },
+      current: { n: 60, responders: 18 }, treatment: { n: 60, responders: 29 }, prior: { kind: "power", a0: .3 } };
+    const answer = await calculate(f, "comparator.borrowing", scenario, "aggregate_borrowing");
+    const keys = answer.machineValues.map(value => value.key);
+    assert.ok(keys.includes("probability_treatment_better_with_borrowing"));
+    assert.ok(keys.includes("probability_treatment_better_without_borrowing"));
+    assert.equal(new Set(keys).size, keys.length);
+  });
 
 test('genuine R aggregate design simulation and assurance retain explicit seed and precision without a study', {skip:!enabled && 'VCR_R_LIBS is required for genuine R integration'},async t=>{
  const f=await fixture(t);
