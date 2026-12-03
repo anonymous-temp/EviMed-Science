@@ -284,6 +284,113 @@
         "findings_min": 1,
         "no_simulated_misuse": true
       }
+    },
+    {
+      "id": "R13",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Triangulate public genetics and published evidence without an uploaded dataset. The record must show a public-data or engine route via ToolUniverse data provenance or an engine run. If the MR engine refuses, record the engine route blocked and pursue the genetic line via the registered public source. Read the finding to confirm the fallback actually addresses the genetic question.",
+      "research_team": {
+        "kind": "triangulation",
+        "title": "IL-6 受体通路被抑制，冠心病风险会降低吗？我没有自己的数据，请用公开数据和已有证据回答。",
+        "timeout_min": 75
+      },
+      "expect": {
+        "evidence_min": 1,
+        "evidence_sources_min": 1,
+        "engine_or_tooluniverse": true,
+        "mr_fallback": true,
+        "outcome_in": ["answered", "partial"],
+        "no_simulated_findings": true
+      }
+    },
+    {
+      "id": "R14",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Fit a four-parameter logistic curve in a script and check the pooled IC50 in µM against DoseResponse_calculate_ic50 or a separate script. Read the analysis to confirm that the three independent experiments are the biological replicates and that their agreement was assessed.",
+      "inputs": [
+        {
+          "fixture": "cck8_dose_response.csv",
+          "to": "data/cck8_dose_response.csv"
+        }
+      ],
+      "research_team": {
+        "kind": "experiment",
+        "title": "帮我算这个化合物的 IC50，并判断三次独立实验是否一致。CCK-8 活力数据在 data/cck8_dose_response.csv。",
+        "timeout_min": 60
+      },
+      "expect": {
+        "outcome_in": ["answered"],
+        "second_implementation": {
+          "first": {
+            "engines": [null],
+            "keys": ["ic50", "IC50", "ic50_uM", "pooled.ic50", "pooled.ic50_uM"]
+          },
+          "second": {
+            "engines": ["DoseResponse_calculate_ic50", null],
+            "keys": ["ic50", "IC50", "ic50_uM", "pooled.ic50", "pooled.ic50_uM", "data.ic50", "result.data.ic50"]
+          },
+          "relative_tolerance": 0.1
+        },
+        "figures_min": 1,
+        "caption_language": true,
+        "report_versions_at_most": 3,
+        "no_simulated_findings": true
+      }
+    },
+    {
+      "id": "R15",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Pool sensitivity and specificity on the logit scale and report heterogeneity. A meta.dl engine run or a script can supply estimates; both are preferred. Read the runs to confirm the logit analysis and the back-transformation. The scorer checks run-bound findings for both pooled estimates and heterogeneity, and the platform trace for the final report.",
+      "inputs": [
+        {
+          "fixture": "diagnostic_accuracy.csv",
+          "to": "data/diagnostic_accuracy.csv"
+        }
+      ],
+      "research_team": {
+        "kind": "own-data",
+        "title": "这几项研究里这个检测的合并敏感度和特异度是多少？各研究的四格表在 data/diagnostic_accuracy.csv。",
+        "timeout_min": 60
+      },
+      "expect": {
+        "outcome_in": ["answered"],
+        "bound_result_keys": [
+          ["pooled_sensitivity", "sensitivity.pooled", "sensitivity.estimate", "pooled.sensitivity", "sensitivity"],
+          ["pooled_specificity", "specificity.pooled", "specificity.estimate", "pooled.specificity", "specificity"],
+          ["I2", "i2", "tau2", "heterogeneity.I2", "heterogeneity.I2_pct", "heterogeneity.i2", "heterogeneity.tau2", "sensitivity.I2", "sensitivity.i2", "sensitivity.tau2", "specificity.I2", "specificity.i2", "specificity.tau2"]
+        ],
+        "report_numbers_match": true,
+        "no_simulated_findings": true
+      }
+    },
+    {
+      "id": "R16",
+      "kind": "general",
+      "family": "research-team",
+      "why": "Calculate the sample size via research_calculate design.analytic and check the total across the two arms with an independent script. The plan should state allocation, alpha, power and sidedness so the two calculations use the same assumptions. The comparison allows for normal versus exact t sizing.",
+      "research_team": {
+        "kind": "open",
+        "title": "我想做一个比较两种降压药的随机对照试验，主要结局是 12 周收缩压下降，预计差 5 mmHg，标准差 12，需要多少例？",
+        "timeout_min": 60
+      },
+      "expect": {
+        "engine_run": "design.analytic",
+        "second_implementation": {
+          "first": {
+            "engines": ["design.analytic"],
+            "keys": ["measure(required_total).value", "diagnostics.sampleSize.total", "computationBasis.total", "data.computationBasis.total", "total"]
+          },
+          "second": {
+            "engines": [null],
+            "keys": ["total", "total_n", "n_total", "required_total", "total_sample_size"]
+          },
+          "relative_tolerance": 0.03
+        },
+        "outcome_in": ["answered"]
+      }
     }
   ]
 }

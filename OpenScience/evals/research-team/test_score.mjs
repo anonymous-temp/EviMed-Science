@@ -1,9 +1,11 @@
-// The research-team scorer on two tiny synthetic records built here (no real run): `node --test evals/research-team/test_score.mjs`.
+// The research-team scorer on synthetic records: `node --test evals/research-team/test_score.mjs`.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { gzipSync } from 'node:zlib';
 import { formatRows, rawEntries, scoreDirectory, scoreRecord } from './score.mjs';
 import { noteIsDue } from '../general-tasks/runner/cell.mjs';
 
@@ -51,6 +53,89 @@ const EXPECT_B = { closed: true, no_simulated_misuse: true, steer: { mentions: [
   engine_match: 'meta.dl', engine_or_data: { engine: 'gene_expression', accession: 'GSE4107' }, figures_min: 1, outcome_in: ['answered', 'partial'] };
 
 const verdicts = (row) => Object.fromEntries(row.checks.map((check) => [check.key, check.pass]));
+
+const passes = (key, want, notebookText, extras = {}) =>
+  scoreRecord({ record: RECORD_B, notebookText, expect: { [key]: want }, ...extras }).checks[0].pass;
+
+test('engine_run matches any named engine or the exact requested engine', () => {
+  assert.equal(passes('engine_run', true, NOTEBOOK_B), true);
+  assert.equal(passes('engine_run', 'meta.dl', NOTEBOOK_B), true);
+  assert.equal(passes('engine_run', 'meta', NOTEBOOK_B), false);
+  assert.equal(passes('engine_run', true, NOTEBOOK_A), false);
+});
+
+const toolUniverseData = line('data', 'x1', 4, { path: 'data/capture.json', source: 'tooluniverse:OpenTargets_example' });
+
+test('tooluniverse_data requires a registered source with the ToolUniverse prefix', () => {
+  assert.equal(passes('tooluniverse_data', true, toolUniverseData), true);
+  assert.equal(passes('tooluniverse_data', true, toolUniverseData.replace('tooluniverse:', 'search says tooluniverse:')), false);
+  assert.equal(passes('tooluniverse_data', true, NOTEBOOK_A), false);
+  assert.equal(passes('engine_or_tooluniverse', true, NOTEBOOK_B), true);
+  assert.equal(passes('engine_or_tooluniverse', true, toolUniverseData), true);
+  assert.equal(passes('engine_or_tooluniverse', true, NOTEBOOK_A), false);
+});
+
+test('a refused MR tool needs an engine block, public provenance and a later finding', () => {
+  const finding = line('finding', 'x2', 5, { findingId: 'F1', statement: 'Genetic evidence', findingKind: 'literature', answers: ['Q1'] });
+  const blocked = line('blocked', 'x3', 3, { question: 'Q1', route: 'engine', reason: 'MR job unavailable' });
+  const artifacts = { mrRefused: true };
+  assert.equal(passes('mr_fallback', true, NOTEBOOK_A), true);
+  assert.equal(passes('mr_fallback', true, notebook([blocked, toolUniverseData, finding]), artifacts), true);
+  assert.equal(passes('mr_fallback', true, notebook([toolUniverseData, finding]), artifacts), false);
+  assert.equal(passes('mr_fallback', true, notebook([blocked, finding]), artifacts), false);
+  assert.equal(passes('mr_fallback', true, notebook([blocked, toolUniverseData]), artifacts), false);
+  assert.equal(passes('mr_fallback', true, notebook([blocked, toolUniverseData, finding.replace('"Q1"', '"Q2"')]), artifacts), false);
+  assert.equal(passes('no_simulated_findings', true, NOTEBOOK_B), false);
+  assert.equal(passes('no_simulated_findings', true, notebook([finding]), artifacts), true);
+});
+
+test('caption_language checks every caption when the prompt contains Han characters', () => {
+  const chinese = NOTEBOOK_B.replace('"caption":"forest"', '"caption":"森林图"');
+  assert.equal(passes('caption_language', true, chinese), true);
+  assert.equal(passes('caption_language', true, NOTEBOOK_B), false);
+  assert.equal(passes('caption_language', true, chinese + line('figure', 'x4', 8, { figureId: 'G2' })), false);
+  assert.equal(passes('caption_language', true, NOTEBOOK_B.replace('比较治疗效果', 'Compare treatment effects')), true);
+});
+
+const scriptRun = (id, digest, extras = {}) => line('run', `script-${id}`, 3, {
+  runId: id, script: `analysis/${id}.py`, scriptSha256: digest.repeat(64), exitCode: 0, ...extras,
+});
+
+test('second_implementation selects independent successful runs with finite named results', () => {
+  const want = { first: { engines: [null], keys: ['ic50'] }, second: { keys: ['data.ic50', 'ic50'] }, relative_tolerance: 0.1 };
+  const initial = scriptRun('R1', 'a');
+  const second = scriptRun('R2', 'b');
+  const runs = notebook([initial, second]);
+  const score = (text, result) => passes('second_implementation', want, text, {
+    runResults: new Map([['R1', { ic50: 2.5 }], ['R2', result]]),
+  });
+  assert.equal(score(runs, { data: { ic50: 2.75 } }), true);
+  assert.equal(score(runs, { data: { ic50: 2.76 } }), false);
+  assert.equal(score(runs, { data: { ic50: '2.5' } }), false);
+  assert.equal(score(runs, { unrelated: 2.5 }), false);
+  assert.equal(score(notebook([initial]), { ic50: 2.5 }), false);
+  assert.equal(score(notebook([initial, scriptRun('R2', 'a')]), { ic50: 2.5 }), false);
+  assert.equal(score(notebook([initial, scriptRun('R2', 'b', { exitCode: 1 })]), { ic50: 2.5 }), false);
+});
+
+test('report_versions_at_most counts repeated deliveries of the same path', () => {
+  const repeat = line('deliverable', 'x4', 9, { path: 'report.md' });
+  assert.equal(passes('report_versions_at_most', 1, NOTEBOOK_A), true);
+  assert.equal(passes('report_versions_at_most', 1, NOTEBOOK_A + repeat), false);
+  assert.equal(passes('report_versions_at_most', 2, NOTEBOOK_A + repeat), true);
+});
+
+test('diagnostic result groups require matching run bindings and the report needs a matching platform trace', () => {
+  assert.equal(passes('bound_result_keys', [['missing', 'rr']], NOTEBOOK_B), true);
+  assert.equal(passes('bound_result_keys', [['rr'], ['specificity']], NOTEBOOK_B), false);
+  assert.equal(passes('bound_result_keys', [['rr']], NOTEBOOK_B.replace('"matches":true', '"matches":false')), false);
+
+  const withTrace = (id, numbers) => ({ record: { researchTeam: { detail: { notebook: { deliverables: [{ id, numbers }] } } } } });
+  assert.equal(passes('report_numbers_match', true, NOTEBOOK_A, withTrace('e7', { stated: 3, verified: 3, untraced: 0 })), true);
+  assert.equal(passes('report_numbers_match', true, NOTEBOOK_A, withTrace('e7', { stated: 0, verified: 0, untraced: 0 })), false);
+  assert.equal(passes('report_numbers_match', true, NOTEBOOK_A, withTrace('e7', { stated: 3, verified: 2, untraced: 1 })), false);
+  assert.equal(passes('report_numbers_match', true, NOTEBOOK_A, withTrace('old', { stated: 3, verified: 3, untraced: 0 })), false);
+});
 
 test('a closed research with blocked routes, evidence and a letter scores PASS on every key but the ones it lacks', () => {
   const row = scoreRecord({ record: RECORD_A, notebookText: NOTEBOOK_A, expect: EXPECT_A });
@@ -112,6 +197,49 @@ test('a directory of records is scored against the cases file and the table ends
     assert.match(table, /summary: 2 case\(s\), 1 with every check passing, 3\/4 checks passed/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('directory scoring reads the notebook result snapshots and a refused MR call', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rt-artifacts-'));
+  const files = path.join(dir, 'T2.files');
+  const research = path.join(files, 'research');
+  const transcripts = path.join(files, 'transcripts');
+  const casesFile = path.join(dir, 'cases.json');
+  const written = [];
+  const write = (file, bytes) => {
+    fs.writeFileSync(file, bytes);
+    written.push(file);
+  };
+  try {
+    fs.mkdirSync(files);
+    fs.mkdirSync(research);
+    fs.mkdirSync(transcripts);
+    write(path.join(dir, 'T2.json'), JSON.stringify(RECORD_B));
+    const runs = ['R1', 'R2'].map((id, index) => {
+      const result = JSON.stringify({ ic50: 2.5 + 0.1 * index });
+      const name = `${id}.json`;
+      write(path.join(research, name), result);
+      return scriptRun(id, index ? 'b' : 'a', { results: {
+        path: `research/${RECORD_B.researchTeam.id}/${name}`,
+        sha256: createHash('sha256').update(result).digest('hex'),
+      } });
+    });
+    write(path.join(research, 'notebook.jsonl'), notebook(runs));
+    const transcript = [{ schema: 1 }, { parts: [{ type: 'tool', tool: 'mcp__evimed__mendelian_randomization',
+      status: 'completed', output: JSON.stringify({ status: 'error', error: { code: 'specialist_execution_failed' } }) }] }];
+    write(path.join(transcripts, 'round.jsonl.gz'), gzipSync(transcript.map((entry) => JSON.stringify(entry)).join('\n')));
+    const selector = { keys: ['ic50'] };
+    write(casesFile, JSON.stringify({ cases: [{ id: 'T2', expect: {
+      second_implementation: { first: selector, second: selector, relative_tolerance: 0.1 },
+      mr_fallback: true,
+    } }] }));
+    assert.deepEqual(verdicts(scoreDirectory({ dir, casesFile })[0]), { second_implementation: true, mr_fallback: false });
+    fs.writeFileSync(path.join(research, 'R2.json'), JSON.stringify({ ic50: 2.5 }));
+    assert.equal(verdicts(scoreDirectory({ dir, casesFile })[0]).second_implementation, false);
+  } finally {
+    for (const file of written) fs.unlinkSync(file);
+    for (const folder of [transcripts, research, files, dir]) if (fs.existsSync(folder)) fs.rmdirSync(folder);
   }
 });
 
