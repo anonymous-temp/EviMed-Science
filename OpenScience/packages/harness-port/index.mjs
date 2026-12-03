@@ -1,3 +1,4 @@
+/* global AbortController */
 /**
  * `@evimed/harness-port` — the anti-corruption layer.
  *
