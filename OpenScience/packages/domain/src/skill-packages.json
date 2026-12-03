@@ -1535,15 +1535,18 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:54969cdde0a6a0071ffc365e3aaade243040a5d99982a39d074012b43197628a",
+      "digest": "sha256:fc305909bf0079652031d3c58c9b4ff25255156401d0afba69530c0e5e13262c",
       "digestAlgorithm": "release-directory-v1",
-      "scripts": [{"path":"notebook.py","sha256":"0604eef656652ccb1ceec790d51bd6c1ddef777f2a57cd238fc5edc2ceb6becc"}],
+      "scripts": [
+        {"path":"notebook.py","sha256":"ad0dd0e49d1c3cef52fc86ebe8bdea8fe6d53608c22ea936ed07f20a4ba53be0"},
+        {"path":"trace-numbers.mjs","sha256":"5379c511fdc01904fe31da6b0ddca3b7f2bcbec6e2bc736836bc83f1e0bac559"}
+      ],
       "references": [
-        {"path":"references/engines.md","sha256":"e10599aa3bb025bed1a258d01600d27d86c6522eafa78971028525cca25f34e4"},
-        {"path":"references/experiment.md","sha256":"0f9a077eb46394fea6e869132ea6c205bc45583bb49f7e9cc84863dcd1f2f2eb"},
+        {"path":"references/engines.md","sha256":"c35fe1da5eb60293bf7d20d45f5f7f8ea163387734ac96c3abf4b4a9400337d8"},
+        {"path":"references/experiment.md","sha256":"f97868b63905535a4c31adc112f1facd38ee3740b942ce0b8f49f8fb112da05f"},
         {"path":"references/manuscript.md","sha256":"a89d7c9eec837e0449ab9a7cb93a8652d7942b330a8a76509854b6461fa4cc90"},
-        {"path":"references/methods-note.md","sha256":"97f59630bfc676cb45d0018f1cb105ba03a277428cecfed9143a4f632c2f35c5"},
-        {"path":"references/routes.md","sha256":"0911a06993574075450f2ba60123d8cb69d10bfb2676c7e9ed73d44753f4e9be"}
+        {"path":"references/methods-note.md","sha256":"147800cff46467c4253bbbebb0c77d21968862ddee9b5d5e70ceca428db39079"},
+        {"path":"references/routes.md","sha256":"b9bc29861154fb46707a05557ab496ba331d8a4f0cc0abc3746f34b66ebe84a3"}
       ]
     },
     {

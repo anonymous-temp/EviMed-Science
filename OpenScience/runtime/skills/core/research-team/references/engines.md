@@ -7,19 +7,24 @@ else write your own script. Either way the numbers come from a recorded run.
 
 ## Engines: `mcp__evimed__research_calculate`
 
-One aggregate JSON input file in the workspace (`inputPath`), a fixed method, a result with an engine receipt. The
-tool's description states each method's input shape; write the file in that shape, by a script from registered data.
+One aggregate JSON input file in the workspace (`inputPath`), a fixed method, a result with an engine receipt. Before
+writing an input, call it with `action=describe` and the method: it returns the input's shape, an example the engine
+accepts and what the method assumes. Write the file in that shape, by a script from registered data.
 
 | Method | What it computes |
 |---|---|
-| `meta.dl` | random-effects pooling (DerSimonian–Laird) of study effects `yi` with variances `vi` (log scale for OR, RR, HR) |
+| `meta.dl`, `evidence.pool` | random-effects pooling of study effects `yi` with variances `vi` (log scale for OR, RR, HR); `evidence.pool` adds its cross-checks |
+| `evidence.network`, `evidence.dose_response`, `evidence.shrinkage` | network meta-analysis of connected contrasts; dose–response across grouped doses; shrinkage of one estimate |
+| `evidence.reconstruct_km` | individual time-to-event data reconstructed from a Kaplan–Meier curve and its risk table (Guyot). The points come from `curve_digitize` or from a script reading a supplementary table, never read off a figure by eye |
 | `faers.signals` | ROR, PRR, χ² and IC on 2×2 report tables (build them from `mcp__evimed__adr_case_query` counts) |
 | `bibliometric.network` | a co-occurrence network from weighted pairs |
 | `design.analytic` | sample size and power: two-arm fixed, group sequential, Simon two-stage, single-arm exact binomial |
-| `design.simulate`, `design.assurance` | simulated power, bias and duration; assurance over a design prior |
-| `comparator.evalue` | the E-value of an observed ratio and its confidence limit |
-| `comparator.map_prior` | a meta-analytic-predictive prior from historical control arms |
+| `design.simulate`, `design.assurance`, `design.grid` | simulated power, bias and duration; assurance over a design prior; a grid over design and truth |
+| `design.procova`, `design.confirmatory`, `design.dose`, `design.bayesian`, `design.win_ratio` | prognostic-covariate adjustment, interim analyses, dose finding, Bayesian phase II, a hierarchical composite |
+| `comparator.evalue`, `comparator.bias_analysis` | the E-value of an observed ratio; a bias analysis of an aggregate ratio |
+| `comparator.negative_control`, `comparator.tipping_point`, `comparator.borrowing`, `comparator.map_prior` | negative-control calibration; how many missing outcomes overturn a result; borrowing from historical controls; a meta-analytic-predictive prior |
 | `accrual.poisson_gamma` | an accrual forecast from site rates |
+| `population.*`, `patients.*` | simulated populations and patient outcomes from stated or published parameters: the simulation route, and a finding from them is `simulated` |
 
 `action=render` renders a report template from results files (step 6 of the skill).
 

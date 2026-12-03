@@ -317,24 +317,55 @@ def _shape(value):
     return ""
 
 
-def _method_text(method):
+def _example(value):
+    """The fullest input a shape describes with each key's first alternative: one the engine admits (the parity tests run it)."""
+    if isinstance(value, dict):
+        return {key.removesuffix("?"): _example(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_example(item) for item in value]
+    if isinstance(value, tuple):
+        return _example(value[0])
+    return value
+
+
+def describe(method=None):
+    """A method's input, read on demand: the description names the methods, and a turn pays for one method's shape only
+    when it is about to write that input (2026-12-03, 31 methods would have made every request carry 8 KB)."""
+    if method is None:
+        return {"status": "success", "summary": "Methods this tool runs; describe one before writing its input.",
+                "data": {"methods": {name: METHOD_INPUTS[name]["note"].split(";")[0][:160] for name in METHODS}}}
+    if method not in METHODS:
+        raise ResearchCalculateError("result_input_invalid", "Select an admitted deterministic method.")
     spec = METHOD_INPUTS[method]
     parameters = spec.get("parameters", {})
-    return "; ".join(["%s %s -- %s" % (method, _shape(spec["input"]), spec["note"]),
-                      *("parameters.%s is required" % name for name in parameters.get("required", ())),
-                      *(["optional parameters " + ", ".join(parameters["optional"])] if parameters.get("optional") else [])])
+    return {"status": "success", "summary": "The input %s reads." % method, "data": {
+        "method": method, "inputShape": _shape(spec["input"]), "example": _example(spec["input"]), "note": spec["note"],
+        **({"parameters": {"required": list(parameters.get("required", ())), "optional": list(parameters.get("optional", ()))}}
+           if parameters else {}),
+        "shapeLegend": "? optional key, | alternatives, [] an array of such objects"}}
+
+
+FAMILIES = (
+    ("meta.", "random-effects pooling"), ("evidence.", "pooling with cross-checks, Kaplan-Meier reconstruction, network, "
+     "dose-response, shrinkage"), ("faers.", "disproportionality"), ("bibliometric.", "co-occurrence network"),
+    ("design.", "sample size, power, simulation, assurance, grid, PROCOVA, confirmatory, dose finding, Bayesian, win ratio"),
+    ("comparator.", "E-value, MAP prior, negative control, tipping point, bias analysis, borrowing"),
+    ("accrual.", "accrual forecast"), ("population.", "simulated populations from stated distributions or published baselines"),
+    ("patients.", "simulated patient outcomes"),
+)
 
 
 def tool_definitions():
     return [{"name": "research_calculate", "description": (
-        "Run one engine on frozen aggregate JSON. For a trial attached to a VCR study use vcr_simulate. "
-        "inputPath uses the method's example shape (? optional, | alternatives). "
-        + ". ".join(_method_text(method) for method in METHODS)
-        + ". action=start/status/cancel; results preserve input, engine and environment identities. "
-        "No patient rows or executable input. action=render fills a report template's "
-        "{{n:alias.key|f2}} references from machine values into a NEW file."),
+        "Run one platform engine on a frozen aggregate JSON file and get a result with an engine receipt. For a trial "
+        "attached to a VCR study use vcr_simulate. Methods: "
+        + "; ".join("%s (%s)" % (", ".join(name for name in METHODS if name.startswith(prefix)), gloss) for prefix, gloss in FAMILIES)
+        + ". Before writing an input file, action=describe with its method returns the input's shape, an example the engine "
+        "accepts, its parameters and what it assumes. action=start runs it; status/cancel follow the job; results preserve "
+        "input, engine and environment identities. No patient rows or executable input. action=render fills a report "
+        "template's {{n:alias.key|f2}} references from machine values into a NEW file."),
         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["action"], "properties": {
-            "action": {"type": "string", "enum": ["start", "status", "cancel", "render"]},
+            "action": {"type": "string", "enum": ["describe", "start", "status", "cancel", "render"]},
             "method": {"type": "string", "enum": list(METHODS)},
             "inputPath": {"type": "string", "minLength": 1, "maxLength": 2048,
                           "description": "Workspace-relative frozen aggregate JSON in its method's shape (at most 8 MiB); never a patient-level file."},
@@ -435,8 +466,12 @@ def calculate(arguments, execution_context=None):
                                                             "templatePath", "outputPath", "calculations"}:
         raise ResearchCalculateError("result_input_invalid", "Unsupported calculation request fields.")
     action = arguments.get("action")
-    if action not in {"start", "status", "cancel", "render"}:
+    if action not in {"describe", "start", "status", "cancel", "render"}:
         raise ResearchCalculateError("result_input_invalid", "A calculation action is required.")
+    if action == "describe":
+        if set(arguments) - {"action", "method"}:
+            raise ResearchCalculateError("result_input_invalid", "describe takes a method and nothing else.")
+        return describe(arguments.get("method"))
     context = None
     if execution_context is not None:
         try:
@@ -522,8 +557,9 @@ def calculate(arguments, execution_context=None):
         # The executor declined this calculation and said why: that, not the input's shape, is what to correct.
         next_actions.append("Correct that one input and start the calculation again; every other result is unaffected.")
     elif state == "failed" and reported.get("code") in ("replay_input_invalid", "replay_input_too_large", "result_recipe_invalid"):
-        next_actions.append("The executor reported an input refusal: compare the input file with its method's shape "
-                            "and correct only the named input issue before starting another calculation.")
+        next_actions.append("The executor reported an input refusal: compare the input file with the shape "
+                            "action=describe gives for its method and correct only the named input issue before starting "
+                            "another calculation.")
     elif state == "failed":
         next_actions.append("This execution failure does not identify a bad input parameter. Do not guess missing keys "
                             "or retry automatically. Preserve this job and its input, report the execution failure, "

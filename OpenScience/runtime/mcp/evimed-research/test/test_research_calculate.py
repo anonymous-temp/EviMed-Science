@@ -130,25 +130,35 @@ class ResearchCalculationTests(unittest.TestCase):
     # The description offered meta.dl `studies {id,label,yi,vi}` and nothing
     # else, and maxNodes as an option; the executor requires effectMeasure and
     # outcome too, and maxNodes, and answers a wrong input with a failed job
-    # and no reason. What the tool says is now rendered from one table.
-    def test_the_description_states_what_every_method_reads(self):
+    # and no reason. What the tool says is rendered from one table: the
+    # description names every method, and action=describe gives one method's
+    # shape, an example the executor admits and its note (2026-12-03: with 31
+    # methods, their shapes in the description were 8 KB on every request).
+    def test_the_description_names_every_method_and_describe_states_what_each_reads(self):
         tool = self.server.TOOLS["research_calculate"]
         self.assertEqual(tuple(research_calculate.METHOD_INPUTS), research_calculate.METHODS)
         self.assertEqual(tool["inputSchema"]["properties"]["method"]["enum"], list(research_calculate.METHODS))
+        self.assertIn("describe", tool["inputSchema"]["properties"]["action"]["enum"])
         for method, spec in research_calculate.METHOD_INPUTS.items():
             with self.subTest(method=method):
-                self.assertIn("%s %s -- %s" % (method, research_calculate._shape(spec["input"]), spec["note"]), tool["description"])
-        self.assertIn("meta.dl {studies[{id,label,yi,vi}],effectMeasure:MD|SMD|RD|OR|RR|HR|IRR,outcome} -- ", tool["description"])
-        self.assertIn("faers.signals {tables[{id,a,b,c,d}]} -- ", tool["description"])
-        self.assertIn("{edges[{source,target,weight,source_freq,target_freq}]} -- ", tool["description"])
-        self.assertIn("{scenario{riskRatio,confidenceLimit?,scale?:risk_ratio|odds_ratio|hazard_ratio,rare?}} -- ", tool["description"])
-        self.assertIn("{design{kind:two_arm_fixed},endpoint{type:time_to_event},truth{hazardRatio,controlMedian}}", tool["description"])
-        self.assertIn("parameters.maxNodes is required", tool["description"])
-        self.assertIn("optional parameters yates, correctZeroCells", tool["description"])
-        # Paid for on every request that offers the tool, and refused by the
-        # model gateway past 8 KiB: a form added to the table is weighed here.
-        self.assertLessEqual(len(tool["description"].encode("utf-8")), 8192)
-        self.assertIn("Use curve_digitize or script-read supplementary table points", tool["description"])
+                self.assertIn(method, tool["description"])
+                described = self.server.call_tool("research_calculate", {"action": "describe", "method": method})
+                self.assertEqual(described["status"], "success")
+                self.assertEqual(described["data"]["inputShape"], research_calculate._shape(spec["input"]))
+                self.assertEqual(described["data"]["note"], spec["note"])
+                # The example is an input the executor admits: the parity tests run every admitted input.
+                self.assertIn(described["data"]["example"], calculation_inputs.cases(method)["admitted"])
+        meta = research_calculate.describe("meta.dl")["data"]
+        self.assertEqual(meta["inputShape"], "{studies[{id,label,yi,vi}],effectMeasure:MD|SMD|RD|OR|RR|HR|IRR,outcome}")
+        self.assertEqual(research_calculate.describe("bibliometric.network")["data"]["parameters"]["required"], ["maxNodes"])
+        self.assertEqual(research_calculate.describe("faers.signals")["data"]["parameters"]["optional"], ["yates", "correctZeroCells"])
+        self.assertIn("Use curve_digitize or script-read supplementary table points", research_calculate.describe("evidence.reconstruct_km")["data"]["note"])
+        listing = research_calculate.describe()["data"]["methods"]
+        self.assertEqual(list(listing), list(research_calculate.METHODS))
+        refused = self.server.call_tool("research_calculate", {"action": "describe", "method": "meta.unknown"})
+        self.assertNotEqual(refused.get("status"), "success")
+        # Paid for on every request that offers the tool: a method added to the table costs its name, not its shape.
+        self.assertLessEqual(len(tool["description"].encode("utf-8")), 2400)
         named = {name for spec in research_calculate.METHOD_INPUTS.values()
                  for names in spec.get("parameters", {}).values() for name in names}
         self.assertEqual(named, set(tool["inputSchema"]["properties"]["parameters"]["properties"]))
@@ -226,7 +236,7 @@ class ResearchCalculationTests(unittest.TestCase):
                 result = self.server.call_tool("research_calculate", {"action": "status", "jobId": "calculation-job"})
                 self.assertEqual(len(result["warnings"]), 1)
                 if code in ("replay_input_invalid", "replay_input_too_large", "result_recipe_invalid"):
-                    self.assertIn("compare the input file with its method's shape", result["next_actions"][-1])
+                    self.assertIn("compare the input file with the shape action=describe gives for its method", result["next_actions"][-1])
                 else:
                     self.assertIn("Do not guess missing keys", result["next_actions"][-1])
         # A refusal is only a failed calculation's reason: a canceled one with the same code is just canceled.
