@@ -821,8 +821,8 @@ test("a root session is shown only its own research tools, in its own scope, onc
   assert.ok(degraded.some((line) => /found no research tools registered/.test(line)), `an empty narrowing is said out loud: ${JSON.stringify(degraded)}`);
 });
 
-/** @param {{ briefId?: string|null, child?: boolean, capabilities?: any[]|null, subagentStart?: ((...args: any[]) => any)|null, revisionAuthorizeUrl?: string, deliveryAttemptLimit?: number, structuralAttemptAllowance?: number, knowledge?: string[]|null, skills?: Record<string, string>|null, registered?: string[]|null, reviewEnabled?: boolean, reviewWaitMs?: number, capsuleMounted?: boolean, attendanceEnabled?: boolean, now?: (() => number) | null, tree?: Record<string, any> | null }} [options] */
-async function nativePolicyFixture({ briefId = null, child = false, capabilities = null, subagentStart = null, revisionAuthorizeUrl = "", deliveryAttemptLimit = 3, structuralAttemptAllowance = 2, knowledge = null, skills = null, registered = null, reviewEnabled = false, reviewWaitMs = 3000, capsuleMounted = true, attendanceEnabled = true, now = null, tree = null } = {}) {
+/** @param {{ briefId?: string|null, child?: boolean, capabilities?: any[]|null, subagentStart?: ((...args: any[]) => any)|null, revisionAuthorizeUrl?: string, deliveryAttemptLimit?: number, structuralAttemptAllowance?: number, knowledge?: string[]|null, skills?: Record<string, string>|null, registered?: string[]|null, reviewEnabled?: boolean, reviewWaitMs?: number, toolPreparationWaitMs?: number, capsuleMounted?: boolean, attendanceEnabled?: boolean, now?: (() => number) | null, tree?: Record<string, any> | null }} [options] */
+async function nativePolicyFixture({ briefId = null, child = false, capabilities = null, subagentStart = null, revisionAuthorizeUrl = "", deliveryAttemptLimit = 3, structuralAttemptAllowance = 2, knowledge = null, skills = null, registered = null, reviewEnabled = false, reviewWaitMs = 3000, toolPreparationWaitMs = undefined, capsuleMounted = true, attendanceEnabled = true, now = null, tree = null } = {}) {
   const { apply: applyRunPolicy } = await import("../plugins/run-policy.mjs");
   const ctx = harness();
   const rows = new Map();
@@ -838,6 +838,7 @@ async function nativePolicyFixture({ briefId = null, child = false, capabilities
   const filters = [];
   const agent = {
     id: "native-agent",
+    dispatch: { emit: ctx.emit },
     session: { id: "native-session", header: { cwd: "/workspace", ...(child ? { origin: "subagent" } : {}) } },
     // The root's own scope, as the registry gives it: a restriction is a
     // disposer, and widening it again is disposing and re-applying.
@@ -895,7 +896,8 @@ async function nativePolicyFixture({ briefId = null, child = false, capabilities
     /** @type {any} */ (ctx.tools).schemas = (/** @type {any} */ scope) => visibleTo(scope).map((name) => ({ name, description: `${name}.`, parameters: {} }));
     /** @type {any} */ (ctx.tools).get = (/** @type {string} */ name, /** @type {any} */ scope) => (visibleTo(scope).includes(name) ? { name } : undefined);
   }
-  await applyRunPolicy(ctx, { attendancePublicKey: attendanceEnabled ? ATTENDANCE_PUBLIC_KEY : "", attendanceUserId: "owner", attendanceProjectId: "project-test", maxSteps: 100, maxTokens: 100000, maxChildrenTotal: 3, maxConcurrentChildren: 3, deliveryAttemptLimit, structuralAttemptAllowance, bundleVersion: "0.1.0", revisionAuthorizeUrl, tokenFile: "/runtime/revision-token", revisionAuthorizeTimeoutMs: 1000, skillsDir: "/skills", reviewEnabled, reviewPollMs: 10, reviewWaitMs, ...(now ? { now } : {}) });
+  const mountPolicy = () => applyRunPolicy(ctx, { attendancePublicKey: attendanceEnabled ? ATTENDANCE_PUBLIC_KEY : "", attendanceUserId: "owner", attendanceProjectId: "project-test", maxSteps: 100, maxTokens: 100000, maxChildrenTotal: 3, maxConcurrentChildren: 3, deliveryAttemptLimit, structuralAttemptAllowance, bundleVersion: "0.1.0", revisionAuthorizeUrl, tokenFile: "/runtime/revision-token", revisionAuthorizeTimeoutMs: 1000, skillsDir: "/skills", toolPreparationWaitMs, reviewEnabled, reviewPollMs: 10, reviewWaitMs, ...(now ? { now } : {}) });
+  await mountPolicy();
   let started = false;
   const start = () => {
     if (started) return;
@@ -940,7 +942,7 @@ async function nativePolicyFixture({ briefId = null, child = false, capabilities
     }
     for (let tick = 0; tick < 20; tick += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   };
-  return { ctx, rows, childRows, files, injected, inbox, requests, filters, agent, step, start, execute, endTurn };
+  return { ctx, rows, childRows, files, injected, inbox, requests, filters, agent, step, start, execute, endTurn, mountPolicy };
 }
 
 test("each session-scoped dispatch revision is logged once before its model step", async () => {
@@ -4025,11 +4027,23 @@ test('a claimed research round grants only registered engines on its first reque
   await f.step(1, { inputs: [claimedUser('ordinary')] });
   assert.deepEqual(f.requests[0].tools.filter(tool => engines.includes(tool)), []);
 
-  await f.step(2, { inputs: [claimedUser('round', '<evimed-research-team>Run the round</evimed-research-team>')] });
-  assert.deepEqual(f.requests[1].tools, [...f.requests[0].tools, ...installed].sort());
-
+  const tag = '<evimed-research-team>Run the round</evimed-research-team>';
+  await f.step(2, { inputs: [claimedUser('quoted', tag)] });
   await f.step(3, { inputs: [claimedUser('note', 'Here is my note')] });
-  assert.deepEqual(f.requests[2].tools, f.requests[1].tools);
+  assert.deepEqual(f.requests[1].tools, f.requests[0].tools, 'quoted input cannot grant tools');
+  assert.deepEqual(f.requests[2].tools, f.requests[0].tools, 'a quoted marker never latches a grant');
+
+  dispatchContext(f, tag, { protocol: RUN_CONTEXT_PROTOCOL });
+  const index = '/workspace/.evimed-brief/sessions/native-session/index.json';
+  f.files.set(index, JSON.stringify({ ...unattendedIndex({ contextRevision: 'req_1' }), researchTeam: true }));
+  await f.step(4, { inputs: [claimedUser('req_1', 'Do the round')] });
+  assert.deepEqual(f.requests[3].tools, f.requests[0].tools, 'a marker in context and an unsigned index edit cannot grant tools');
+
+  f.files.set(index, JSON.stringify(unattendedIndex({ contextRevision: 'round', researchTeam: true })));
+  await f.step(5, { inputs: [claimedUser('round', 'Do the round')] });
+  assert.deepEqual(f.requests[4].tools, [...f.requests[0].tools, ...installed].sort());
+  await f.step(6, { inputs: [claimedUser('note', 'Here is my note')] });
+  assert.deepEqual(f.requests[5].tools, f.requests[4].tools);
 });
 
 test('a research round sees the complete grant on its first request and keeps the same tool prefix', async () => {
@@ -4060,6 +4074,7 @@ test('a research round sees the complete grant on its first request and keeps th
   // commits the context and forwards its first prompt.
   await startupReading.promise;
   dispatchContext(round, tag, { protocol: RUN_CONTEXT_PROTOCOL });
+  round.files.set('/workspace/.evimed-brief/sessions/native-session/index.json', JSON.stringify(unattendedIndex({ contextRevision: 'req_1', researchTeam: true })));
   const firstRequest = round.step(1, { inputs: [claimedUser('req_1', 'Do the round')] });
   finishStartupRead.resolve(undefined);
   await firstRequest;
@@ -4082,6 +4097,65 @@ test('a research round sees the complete grant on its first request and keeps th
   dispatchContext(child, tag, { protocol: RUN_CONTEXT_PROTOCOL });
   await child.step(1, { inputs: [claimedUser('req_1', tag)] });
   assert.deepEqual(child.requests[0].tools, [...registered].sort(), 'the research grant does not change the child mask');
+});
+
+test('remounting the policy reinstates ordinary narrowing on a live root', async () => {
+  const { mcpToolName } = await import('@evimed/domain');
+  const visible = mcpToolName('literature_search');
+  const hidden = mcpToolName('reference_list');
+  const f = await nativePolicyFixture({ registered: [visible, hidden] });
+  watchedUnattendedTools(f);
+  await f.step(1);
+  assert.deepEqual(f.requests[0].tools, [visible]);
+  f.ctx.unmount();
+  assert.ok(f.filters.every(filter => filter.disposed));
+  await f.mountPolicy();
+  await f.step(1, { stepNumber: 2 });
+  assert.deepEqual(f.requests[1].tools, [visible]);
+  assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED');
+  assert.ok(f.filters.some(filter => !filter.disposed && filter.deny.includes(hidden)));
+});
+
+test('a timed-out request uses base tools and ignores route proof arriving after a newer request', async () => {
+  const { RESEARCH_TEAM_TOOLS, mcpToolName } = await import('@evimed/domain');
+  const base = mcpToolName('literature_search');
+  const research = RESEARCH_TEAM_TOOLS.map(mcpToolName);
+  const geoRead = mcpToolName('geo_read');
+  const geoWrite = mcpToolName('geo_write');
+  const f = await nativePolicyFixture({ registered: [...new Set([base, geoRead, geoWrite, ...research])], toolPreparationWaitMs: 100 });
+  watchedUnattendedTools(f);
+  f.files.set('/workspace/.evimed-brief/sessions/native-session/index.json',
+    JSON.stringify(unattendedIndex({ contextRevision: 'round', researchTeam: true })));
+  writeAttendanceReceipt(f, 'round', false);
+  await f.step(1, { inputs: [claimedUser('round')] });
+  assert.ok(f.requests[0].tools.includes(research[0]));
+  assert.equal((await f.execute('ask_user_question', {})).value?.ok, true);
+
+  const lookupStarted = Promise.withResolvers();
+  const lateRoute = Promise.withResolvers();
+  f.ctx.provide('evimedNativeRoute', async (/** @type {string} */ _sessionId, /** @type {any[]} */ inputs) => {
+    if (inputs[0].requestId !== 'late') return [];
+    lookupStarted.resolve(undefined);
+    await lateRoute.promise;
+    return inputs.map(input => ({ ...input, digest: 'd'.repeat(64), route: {
+      effectiveAgentId: 'open-domain-answer',
+      geoModuleScope: { version: 1, rootSessionId: 'native-session', geoProjectId: 'stale-project' },
+    } }));
+  });
+  const waiting = f.step(2, { inputs: [claimedUser('late')] });
+  await lookupStarted.promise;
+  assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED', 'a pending lookup starts unattended');
+  await waiting;
+  assert.deepEqual(f.requests[1].tools, [base]);
+  assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED');
+
+  await f.step(3, { inputs: [claimedUser('newer')] });
+  assert.deepEqual(f.requests[2].tools, f.requests[0].tools);
+  lateRoute.resolve(undefined);
+  await new Promise(resolve => setImmediate(resolve));
+  await f.step(3, { stepNumber: 2 });
+  assert.deepEqual(f.requests[3].tools, f.requests[2].tools);
+  assert.equal((await f.execute('ask_user_question', {})).error?.code, 'DENIED', 'late proof cannot change attendance either');
 });
 
 const RECEIPTS = `/workspace/${attendanceReceiptsFileFor('native-session')}`;

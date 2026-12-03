@@ -400,9 +400,6 @@ function revisionSubmissionGrantMatches(entry, item, grant) {
     && item.status !== 'accepted'
 }
 
-/** The platform tag of a 课题's round block (`researchTeamService.mjs`). */
-const RESEARCH_TEAM_TAG = '<evimed-research-team>'
-
 export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
   if (config.enabled === false) return
   if (config.guidanceEnabled === false) {
@@ -412,6 +409,8 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
   const now = typeof config.now === 'function' ? config.now : Date.now
   /** Per-session state. A later control-plane run resets the run-scoped fields. */
   const state = new Map()
+  let mounted = true
+  ctx.effect(() => () => { mounted = false })
   /** A child may submit only the one parent-plan item that created it. */
   const childOwners = new Map()
   /** A child keeps the attendance of the trusted parent turn that created it, even if its parent later moves on; released when it settles. */
@@ -441,7 +440,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
          *  belongs to; see `deliverBrief`. */
         pendingContext: null,
         /** Whether tool preparation ran for the step now entering. */
-        requestPrepared: false,
+        requestPrepared: undefined,
         subagent: false,
         plan: null,
         items: [],
@@ -616,9 +615,16 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
    * restriction and re-apply a smaller one. That is what the inline path needs
    * — a session doing a capability's work itself must be able to call the
    * capability's tools, and the root is narrowed before it has a plan.
-   * @type {WeakMap<any, { disposers: (() => void)[], allowed: Set<string> }>}
+   * @type {Map<any, { disposers: (() => void)[], allowed: Set<string>, fallback: (() => void)[], lifetime?: () => void }>}
    */
-  const rootScopes = new WeakMap()
+  const rootScopes = new Map()
+  ctx.effect(() => () => {
+    for (const scope of rootScopes.values()) {
+      for (const dispose of [...scope.disposers, ...scope.fallback]) dispose()
+      scope.lifetime?.()
+    }
+    rootScopes.clear()
+  })
 
   /**
    * Show the root session only the research tools its own work calls for.
@@ -654,17 +660,26 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     const sessionId = String(agent?.session?.id ?? '')
     // Route changes replace capability grants. Research round tools ride the whole session.
     const keep = new Set([...allowed, ...(state.get(sessionId)?.researchTeamTools ?? [])])
-    const current = rootScopes.get(agent)
-    if (current && current.allowed.size === keep.size && [...keep].every((tool) => current.allowed.has(tool))) return false
-    for (const dispose of current?.disposers ?? []) {
-      // isolated: a restriction that is already gone is gone; failing here
-      // would leave the session with no narrowing and no explanation.
+    let current = rootScopes.get(agent)
+    if (!current) {
+      current = { disposers: [], allowed: new Set(), fallback: [], lifetime: agent.ctx.effect?.(() => () => { rootScopes.delete(agent) }) }
+      rootScopes.set(agent, current)
+    } else if (current.allowed.size === keep.size && [...keep].every((tool) => current.allowed.has(tool))) return false
+    for (const dispose of current.disposers) {
       try {
         dispose()
       } catch (error) {
         diagnostics(sessionId)?.degrade?.(`root narrowing not released: ${errorMessage(error)}`)
       }
     }
+    current.disposers = restrictRoot(agent, keep)
+    current.allowed = keep
+    return true
+  }
+
+  /** @param {any} agent @param {Set<string>} keep */
+  const restrictRoot = (agent, keep) => {
+    const sessionId = String(agent?.session?.id ?? '')
     /** @type {(() => void)[]} */
     const disposers = []
     // The claim tools are the evidence writer's: without a capability of its
@@ -689,8 +704,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     } catch (error) {
       diagnostics(sessionId)?.degrade?.(`root research-tool narrowing failed: ${errorMessage(error)}`)
     }
-    rootScopes.set(agent, { disposers, allowed: keep })
-    return true
+    return disposers
   }
 
   /**
@@ -782,12 +796,17 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
    * before that snapshot so the first planning request can use the same tools
    * as the later steps. The method still arrives with the step's messages.
    * @param {any} agent
-   * @param {{inputs:{requestId:string,text:string}[],turn:number,signal?:AbortSignal}} claimed
+   * @param {{inputs:{requestId:string,text:string}[],turn:number,signal:AbortSignal}} claimed
    */
   const prepareRootRequest = async (agent, claimed) => {
     if (!agent?.session || isSubagentSession(agent)) return
     const entry = sessionState(String(agent.session.id ?? ''))
-    entry.requestPrepared = true
+    // A remount can meet a live root mid-turn, without the input that proved its attendance.
+    const liveAtMount = !rootScopes.has(agent)
+    narrowRootTools(agent)
+    entry.requestPrepared = undefined
+    const authorityEnabled = Boolean(config.attendancePublicKey && config.attendanceUserId && config.attendanceProjectId)
+    if (authorityEnabled && (liveAtMount || claimed.inputs.length)) entry.unattended = true
     // What the first message names, for the earlier-files block: a file the person attached to it is not an earlier conversation's.
     entry.claimedInputText = claimed.inputs.map((input) => String(input.text ?? '')).join('\n')
     if (entry.nativeRouteNeedsReset || claimed.turn > 0 && entry.nativeRouteTurn !== claimed.turn) {
@@ -804,113 +823,130 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         applyRootNarrowing(agent, [])
       }
     }
-    try {
-      const revision = entry.contextRevision
-      const alreadyReading = entry.contextInjection
-      await loadBrief(ctx, agent, sessionState, config)
-      // Creation can start a read before dispatch commits its files. If we
-      // joined that read, check for the revision committed before this claim.
-      if (alreadyReading && !claimed.signal?.aborted) await loadBrief(ctx, agent, sessionState, config)
-      if (claimed.signal?.aborted) return
-      // The control plane writes the round's tag into context.md before it
-      // queues the prompt. Latch the registered grant once for the session.
-      const scope = rootScopes.get(agent)
-      const researchRound = entry.researchTeamContext === true || entry.claimedInputText.includes(RESEARCH_TEAM_TAG)
-      if (scope && researchRound && !entry.researchTeamTools) {
+    const { signal } = claimed
+    const revision = entry.preparedContextRevision ?? ''
+    const alreadyReading = entry.contextInjection && !entry.contextInjection.signal?.aborted
+    await loadBrief(ctx, agent, sessionState, config, signal)
+    // Creation can start a read before dispatch commits its files. If we
+    // joined that read, check for the revision committed before this claim.
+    if (alreadyReading && !signal.aborted) await loadBrief(ctx, agent, sessionState, config, signal)
+    if (signal.aborted) return
+    // The session's one receipts file, read once. A receipt restricts by its request id alone; it lifts a restriction only when it
+    // also signs the exact text the kernel claimed (`inputDigest`): a request id used again with other words proves nobody.
+    const receiptsFile = claimed.inputs.length ? parseJson((await readFileAt(ctx, entry.cwd, attendanceReceiptsFileFor(entry.sessionId), signal)) ?? undefined) : null
+    const receipts = await Promise.all(claimed.inputs.map(async input => {
+      const authority = verifyRunContextAuthority(attendanceReceiptFor(receiptsFile, input.requestId), {
+        publicKey: config.attendancePublicKey ?? '', userId: config.attendanceUserId ?? '',
+        projectId: config.attendanceProjectId ?? '', sessionId: entry.sessionId,
+      })
+      if (authority?.contextRevision !== input.requestId) return null
+      return { ...authority, textMatches: authority.inputDigest !== null && authority.inputDigest === await sha256Hex(input.text) }
+    }))
+    if (signal.aborted) return
+    const resolve = ctx.get('evimedNativeRoute')
+    const inputs = typeof resolve === 'function' && !entry.nativeGeoContextRef && !entry.nativeGeoModuleScope
+      ? await Promise.all(claimed.inputs.map(async (input) => ({ requestId: input.requestId, textDigest: await sha256Hex(input.text) })))
+      : []
+    if (signal.aborted) return
+    /** @type {any[]} */
+    let contexts = []
+    if (inputs.length) {
+      try {
+        contexts = await resolve(entry.sessionId, inputs)
+      } catch (error) {
+        if (!signal.aborted) diagnostics(entry.sessionId)?.degrade?.(`native route unavailable during tool preparation: ${errorMessage(error)}`)
+      }
+    }
+    if (signal.aborted) return
+
+    const scope = rootScopes.get(agent)
+    if (scope) {
+      for (const dispose of scope.fallback) dispose()
+      scope.fallback = []
+      if (entry.researchTeam && !entry.researchTeamTools) {
         const registered = new Set(registeredToolNames(ctx))
-        const granted = RESEARCH_TEAM_TOOLS.map(mcpToolName).filter(tool => registered.has(tool))
-        entry.researchTeamTools = granted
+        entry.researchTeamTools = RESEARCH_TEAM_TOOLS.map(mcpToolName).filter(tool => registered.has(tool))
         applyRootNarrowing(agent, scope.allowed)
       }
-      // The session's one receipts file, read once. A receipt restricts by its request id alone; it lifts a restriction only when it
-      // also signs the exact text the kernel claimed (`inputDigest`): a request id used again with other words proves nobody.
-      const receiptsFile = claimed.inputs.length ? parseJson((await readFileAt(ctx, entry.cwd, attendanceReceiptsFileFor(entry.sessionId))) ?? undefined) : null
-      const receipts = await Promise.all(claimed.inputs.map(async input => {
-        const authority = verifyRunContextAuthority(attendanceReceiptFor(receiptsFile, input.requestId), {
-          publicKey: config.attendancePublicKey ?? '', userId: config.attendanceUserId ?? '',
-          projectId: config.attendanceProjectId ?? '', sessionId: entry.sessionId,
-        })
-        if (authority?.contextRevision !== input.requestId) return null
-        return { ...authority, textMatches: authority.inputDigest !== null && authority.inputDigest === await sha256Hex(input.text) }
-      }))
-      const receiptUnattended = receipts.some(authority => authority?.unattended === true)
-      const receiptsAttended = receipts.length > 0 && receipts.every(authority => authority?.unattended === false && authority.textMatches)
-      const pending = entry.pendingAttendance
-      if (pending && pending.issuedAtMs > entry.attendanceIssuedAtMs
-        && claimed.inputs.some(input => input.requestId === pending.contextRevision)) {
-        adoptAttendance(entry, pending)
-      }
-      // A valid index — older, or this very request's — proves its own origin, not the words the kernel now claims: without a
-      // receipt that signs them, the claimed input is unattended until its native route proves a person below.
-      // Hold the narrow guard before awaiting native-route proof, including when that lookup fails or is unavailable.
-      const authorityEnabled = Boolean(config.attendancePublicKey && config.attendanceUserId && config.attendanceProjectId)
-      if (receiptUnattended) entry.unattended = true
-      else if (receiptsAttended) entry.unattended = false
-      else if (authorityEnabled && claimed.inputs.length) entry.unattended = true
-      if (revision !== entry.contextRevision && entry.routedCapability) {
-        entry.nativeManagedDispatch = true
-        entry.nativeGeoGrantOrphaned = false
-        entry.inlineCapabilities.clear()
-        applyRootNarrowing(agent, [])
-      }
-      if (claimed.inputs.length && !entry.nativeGeoContextRef && !entry.nativeGeoModuleScope) {
-        const resolve = ctx.get('evimedNativeRoute')
-        if (typeof resolve === 'function') {
-          const inputs = await Promise.all(claimed.inputs.map(async (input) => ({ requestId: input.requestId, textDigest: await sha256Hex(input.text) })))
-          const contexts = await resolve(entry.sessionId, inputs)
-          if (claimed.signal?.aborted) return
-          const matching = contexts.filter((/** @type {any} */ item) => inputs.some(input => input.requestId === item?.requestId && input.textDigest === item?.textDigest)
-            && /^[a-f0-9]{64}$/.test(item?.digest ?? '') && typeof item?.route?.effectiveAgentId === 'string')
-          // Only the native UI proxy creates these exact request+text snapshots in the control plane. Scheduled
-          // dispatches never do, so a matching snapshot proves a person is attending this newly claimed input.
-          if (!receiptUnattended && inputs.every(input => matching.some((/** @type {any} */ item) => item.requestId === input.requestId))) entry.unattended = false
-          // Adoption uses the initiating input, never a union of queued requests or a later matching route.
-          const selected = matching.find((/** @type {any} */ item) => item.requestId === inputs[0]?.requestId && item.textDigest === inputs[0]?.textDigest)
-          const capabilityId = selected?.route.effectiveAgentId
-          if (capabilityId) {
-            const manifest = inlineManifest(entry, capabilityId)
-            // An ordinary route is also authoritative: it removes a former
-            // capability's tools. Unknown/internal ids never authorize tools.
-            if (capabilityId === 'open-domain-answer' || (manifest && manifest.visibility !== 'internal')) {
-              entry.nativeCapability = capabilityId === 'open-domain-answer' ? '' : capabilityId
-              entry.nativeManagedDispatch = Boolean(entry.routedCapability && (revision !== entry.contextRevision
-                || inputs.some(input => input.requestId === entry.contextRevision)))
-              entry.nativeGeoGrantOrphaned = false
-              entry.inlineCapabilities.clear()
-              applyRootNarrowing(agent, [])
-              entry.nativeGeoContextRef = /^gpc_[a-f0-9]{64}$/.test(selected.route.geoContextRef ?? '') ? selected.route.geoContextRef : null
-              entry.nativeGeoAnalysisRead = null
-              entry.nativeGeoModuleScope = null
-              const moduleScope = selected.route.geoModuleScope
-              if (!entry.nativeManagedDispatch && capabilityId === 'open-domain-answer' && !entry.nativeGeoContextRef
-                && moduleScope && Object.keys(moduleScope).length === 3 && moduleScope.version === 1
-                && moduleScope.rootSessionId === entry.sessionId && /^[A-Za-z0-9_-]{1,128}$/.test(moduleScope.geoProjectId ?? '')) {
-                entry.nativeGeoModuleScope = moduleScope
-                applyRootNarrowing(agent, [`${MCP_TOOL_PREFIX}geo_read`, `${MCP_TOOL_PREFIX}geo_write`])
-              }
-              const generalized = selected.route.geoInputRead
-              const legacy = selected.route.geoAnalysisRead
-              const read = generalized ?? (legacy && typeof legacy === 'object' && Object.keys(legacy).length === 1 ? { referenceId: legacy.referenceId, what: 'analysis' } : null)
-              if (!entry.nativeManagedDispatch && capabilityId === 'open-domain-answer' && entry.nativeGeoContextRef
-                && read && typeof read === 'object' && Object.keys(read).length === 2 && ['analysis', 'signal'].includes(read.what)
-                && read.referenceId === entry.nativeGeoContextRef && (!generalized || !legacy)) {
-                entry.nativeGeoAnalysisRead = { referenceId: read.referenceId, what: read.what }
-                applyRootNarrowing(agent, [`${MCP_TOOL_PREFIX}geo_read`])
-              }
-            }
+    }
+    const receiptUnattended = receipts.some(authority => authority?.unattended === true)
+    const receiptsAttended = receipts.length > 0 && receipts.every(authority => authority?.unattended === false && authority.textMatches)
+    const pending = entry.pendingAttendance
+    if (pending && pending.issuedAtMs > entry.attendanceIssuedAtMs
+      && claimed.inputs.some(input => input.requestId === pending.contextRevision)) {
+      adoptAttendance(entry, pending)
+    }
+    // A valid index — older, or this very request's — proves its own origin, not the words the kernel now claims: without a
+    // receipt that signs them, the claimed input is unattended until its native route proves a person below.
+    if (receiptUnattended) entry.unattended = true
+    else if (receiptsAttended) entry.unattended = false
+    else if (authorityEnabled && claimed.inputs.length) entry.unattended = true
+    if (revision !== entry.contextRevision && entry.routedCapability) {
+      entry.nativeManagedDispatch = true
+      entry.nativeGeoGrantOrphaned = false
+      entry.inlineCapabilities.clear()
+      applyRootNarrowing(agent, [])
+    }
+    if (inputs.length) {
+      const matching = contexts.filter((/** @type {any} */ item) => inputs.some(input => input.requestId === item?.requestId && input.textDigest === item?.textDigest)
+        && /^[a-f0-9]{64}$/.test(item?.digest ?? '') && typeof item?.route?.effectiveAgentId === 'string')
+      // Only the native UI proxy creates these exact request+text snapshots in the control plane. Scheduled
+      // dispatches never do, so a matching snapshot proves a person is attending this newly claimed input.
+      if (!receiptUnattended && inputs.every(input => matching.some((/** @type {any} */ item) => item.requestId === input.requestId))) entry.unattended = false
+      // Adoption uses the initiating input, never a union of queued requests or a later matching route.
+      const selected = matching.find((/** @type {any} */ item) => item.requestId === inputs[0]?.requestId && item.textDigest === inputs[0]?.textDigest)
+      const capabilityId = selected?.route.effectiveAgentId
+      if (capabilityId) {
+        const manifest = inlineManifest(entry, capabilityId)
+        // An ordinary route is also authoritative: it removes a former
+        // capability's tools. Unknown/internal ids never authorize tools.
+        if (capabilityId === 'open-domain-answer' || (manifest && manifest.visibility !== 'internal')) {
+          entry.nativeCapability = capabilityId === 'open-domain-answer' ? '' : capabilityId
+          entry.nativeManagedDispatch = Boolean(entry.routedCapability && (revision !== entry.contextRevision
+            || inputs.some(input => input.requestId === entry.contextRevision)))
+          entry.nativeGeoGrantOrphaned = false
+          entry.inlineCapabilities.clear()
+          applyRootNarrowing(agent, [])
+          entry.nativeGeoContextRef = /^gpc_[a-f0-9]{64}$/.test(selected.route.geoContextRef ?? '') ? selected.route.geoContextRef : null
+          entry.nativeGeoAnalysisRead = null
+          entry.nativeGeoModuleScope = null
+          const moduleScope = selected.route.geoModuleScope
+          if (!entry.nativeManagedDispatch && capabilityId === 'open-domain-answer' && !entry.nativeGeoContextRef
+            && moduleScope && Object.keys(moduleScope).length === 3 && moduleScope.version === 1
+            && moduleScope.rootSessionId === entry.sessionId && /^[A-Za-z0-9_-]{1,128}$/.test(moduleScope.geoProjectId ?? '')) {
+            entry.nativeGeoModuleScope = moduleScope
+            applyRootNarrowing(agent, [`${MCP_TOOL_PREFIX}geo_read`, `${MCP_TOOL_PREFIX}geo_write`])
+          }
+          const generalized = selected.route.geoInputRead
+          const legacy = selected.route.geoAnalysisRead
+          const read = generalized ?? (legacy && typeof legacy === 'object' && Object.keys(legacy).length === 1 ? { referenceId: legacy.referenceId, what: 'analysis' } : null)
+          if (!entry.nativeManagedDispatch && capabilityId === 'open-domain-answer' && entry.nativeGeoContextRef
+            && read && typeof read === 'object' && Object.keys(read).length === 2 && ['analysis', 'signal'].includes(read.what)
+            && read.referenceId === entry.nativeGeoContextRef && (!generalized || !legacy)) {
+            entry.nativeGeoAnalysisRead = { referenceId: read.referenceId, what: read.what }
+            applyRootNarrowing(agent, [`${MCP_TOOL_PREFIX}geo_read`])
           }
         }
       }
-      const bound = boundCapability(entry)
-      if (!bound || entry.inlineCapabilities.has(bound.capabilityId)) return
-      const manifest = inlineManifest(entry, bound.capabilityId)
-      if (!manifest) return
-      grantCapabilityTools(entry, agent, manifest, inlineContractKind(manifest, bound.item?.contractKind ?? ''))
-    } catch (error) {
-      // isolated: a failure here must not fail the request; the step's own
-      // activation still grants the tools, one request later.
-      diagnostics(entry.sessionId)?.degrade?.(`capability tools not prepared before the request: ${errorMessage(error)}`)
     }
+    const bound = boundCapability(entry)
+    if (bound && !entry.inlineCapabilities.has(bound.capabilityId)) {
+      const manifest = inlineManifest(entry, bound.capabilityId)
+      if (manifest) grantCapabilityTools(entry, agent, manifest, inlineContractKind(manifest, bound.item?.contractKind ?? ''))
+    }
+    entry.preparedContextRevision = entry.contextRevision
+    entry.requestPrepared = 'ready'
+  }
+
+  /** @param {any} agent */
+  const fallbackRootRequest = (agent) => {
+    const entry = sessionState(String(agent.session.id ?? ''))
+    entry.contextInjection = null // Invalidate any joined session-start read as well.
+    entry.requestPrepared = 'fallback'
+    entry.unattended = true
+    narrowRootTools(agent)
+    const scope = rootScopes.get(agent)
+    if (scope?.allowed.size && !scope.fallback.length) scope.fallback = restrictRoot(agent, new Set())
   }
 
   /**
@@ -1088,11 +1124,11 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       installChildComposition(agent, { deny: NATIVE_CHILD_TOOL_DENY })
     }
     narrowRootTools(agent)
-    void loadBrief(ctx, agent, sessionState, config)
+    void loadBrief(ctx, agent, sessionState, config, undefined, () => mounted)
   }))
 
   // ---- the tools a root's next request carries -----------------------------
-  ctx.effect(() => beforeClaimedToolResolution(ctx, prepareRootRequest, { label: name, hardMs: FIRST_STEP_WAIT_MS }))
+  ctx.effect(() => beforeClaimedToolResolution(ctx, prepareRootRequest, { label: name, hardMs: config.toolPreparationWaitMs ?? FIRST_STEP_WAIT_MS, fallback: fallbackRootRequest }))
 
   // ---- budget and the root/child verdict ----------------------------------
   ctx.effect(() => onPreStep(
@@ -1156,8 +1192,9 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         if (!entry.requestPrepared) {
           diagnostics(step.sessionId)?.degrade?.('seam silent: tool resolution did not reach the run policy before a root step; a bound capability\'s tools arrive one request late')
         }
-        entry.requestPrepared = false
-        if (agent) {
+        const prepared = entry.requestPrepared
+        entry.requestPrepared = undefined
+        if (agent && prepared !== 'fallback') {
           // Read from files in the runtime: a read that never returns costs this step its context (and says so), not
           // the step, and a cancel is heard while it waits.
           await waitOnHook({
@@ -1167,7 +1204,8 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
             hardMs: FIRST_STEP_WAIT_MS,
             report: hookWaitReporter(ctx, agent),
             work: async () => {
-              await injectBrief(ctx, agent, sessionState, config)
+              if (prepared === 'ready') deliverBrief(agent, entry)
+              else await injectBrief(ctx, agent, sessionState, config)
               // What a delegated child would have been handed, handed to the session
               // that is going to do the work itself.
               await activateBoundCapability(entry, agent)
@@ -3335,9 +3373,10 @@ function deliverBrief(agent, entry) {
  * @param {any} ctx @param {any} agent
  * @param {(sessionId: string) => Record<string, any>} sessionState
  * @param {Record<string, any>} config
+ * @param {AbortSignal} [signal] @param {() => boolean} [mounted]
  * @returns {Promise<void>}
  */
-async function loadBrief(ctx, agent, sessionState, config) {
+async function loadBrief(ctx, agent, sessionState, config, signal, mounted = () => true) {
   const sessionId = String(agent?.session?.id ?? '')
   const entry = sessionState(sessionId)
   if (isSubagentSession(agent)) {
@@ -3346,12 +3385,14 @@ async function loadBrief(ctx, agent, sessionState, config) {
     entry.runId = parentSessionId ? sessionState(parentSessionId).runId : ''
     ctx.get('evimedRun')?.sessionRuns?.set?.(sessionId, entry.runId)
   }
-  if (entry.contextInjection) return entry.contextInjection
-  entry.contextInjection = loadBriefRevision(ctx, agent, entry, config)
+  const previous = entry.contextInjection
+  if (previous && !previous.signal?.aborted) return previous.read
+  const read = loadBriefRevision(ctx, agent, entry, config, () => mounted() && !signal?.aborted && entry.contextInjection?.read === read, signal)
+  entry.contextInjection = { read, signal }
   try {
-    await entry.contextInjection
+    await read
   } finally {
-    entry.contextInjection = null
+    if (entry.contextInjection?.read === read) entry.contextInjection = null
   }
 }
 
@@ -3379,9 +3420,10 @@ function parseBinding(raw) {
 /**
  * @param {any} ctx @param {any} agent @param {Record<string, any>} entry
  * @param {Record<string, any>} config
+ * @param {() => boolean} current @param {AbortSignal} [signal]
  * @returns {Promise<void>}
  */
-async function loadBriefRevision(ctx, agent, entry, config) {
+async function loadBriefRevision(ctx, agent, entry, config, current, signal) {
   const sessionId = String(agent?.session?.id ?? '')
   const cwd = String(agent?.session?.header?.cwd ?? '')
   entry.cwd = cwd
@@ -3392,33 +3434,22 @@ async function loadBriefRevision(ctx, agent, entry, config) {
     entry.contextInjected = true
     return
   }
-  // Latched only once the brief is actually there.
-  //
-  // This fires on `agent/session-start`, and the control plane creates the
-  // session BEFORE the dispatch writes the brief — two separate HTTP calls, in
-  // that order. Latching on entry therefore burned the single attempt on an
-  // empty workspace: `runId` stayed '', every `putRunMirror` returned at its
-  // `!entry.runId` guard, no `evimed_run` medium was ever created, and no
-  // `.evimed-run/state.json` was ever produced. The model still received the
-  // question, because that travels in the prompt body — so the run looked
-  // normal and the control plane's whole view of it was empty. Proven by
-  // experiment: identical boots differing only in whether the brief existed
-  // before the session, one writes the medium and one does not.
+  // An already-created session can start this read before dispatch publishes its index.
+  // Leave a miss retryable so the first claimed request can still establish its run.
   const sessionBriefDir = `${workspaceLayout.briefDir}/sessions/${sessionId}`
   // The conversation's binding, read before the early return below: a turn typed into the kernel's own window has no
   // dispatch index, and it is exactly that turn that needs the capability's tools on its first request. Latched once found.
-  if (!entry.binding) entry.binding = parseBinding(await readFileAt(ctx, cwd, workspaceLayout.sessionBindingFile(sessionId)))
-  const scopedIndex = await readFileAt(ctx, cwd, `${sessionBriefDir}/index.json`)
-  const legacyIndex = parseJson(await readFileAt(ctx, cwd, workspaceLayout.briefIndexFile) ?? undefined)
+  const binding = entry.binding || parseBinding(await readFileAt(ctx, cwd, workspaceLayout.sessionBindingFile(sessionId), signal))
+  const scopedIndex = await readFileAt(ctx, cwd, `${sessionBriefDir}/index.json`, signal)
+  const legacyIndex = parseJson(await readFileAt(ctx, cwd, workspaceLayout.briefIndexFile, signal) ?? undefined)
+  if (!current()) return
+  entry.binding ||= binding
   const legacyOwned = legacyIndex?.runId && (legacyIndex.sessionId ? legacyIndex.sessionId === sessionId : (entry.runId && legacyIndex.runId === entry.runId))
   const rawIndex = scopedIndex ?? (legacyOwned ? JSON.stringify(legacyIndex) : null)
   if (rawIndex == null) return
   const index = parseJson(rawIndex)
   if (index?.sessionId && index.sessionId !== sessionId) return
-  // The hand-off revision this index was written under (`RUN_CONTEXT_PROTOCOL`). One this image was not built for is refused
-  // by name before anything of it is read: files and fields that moved between revisions read as another run's, and a
-  // run that took them for its own was running on someone else's brief. An index that states none predates the field and is
-  // read as before, with the skew said once.
+  // An older index can supply context but cannot authorize current dispatch metadata.
   if (index && typeof index === 'object') {
     if (index.protocol === undefined) {
       sayProtocolSkew(ctx, entry, `${RUN_PROTOCOL_SKEW_OPENING} missing: the control plane that wrote it is older than this runtime image (${RUN_CONTEXT_PROTOCOL}); the dispatch's routed capability is not read from it`)
@@ -3433,6 +3464,19 @@ async function loadBriefRevision(ctx, agent, entry, config) {
   // New indexes use the request id, so a repair of the same run is still a new
   // model-visible context revision while repeated steps remain de-duplicated.
   if (entry.contextInjected && (!contextRevision || contextRevision === entry.contextRevision)) return
+  const brief = await readFileAt(ctx, cwd, briefFileForSession(sessionId), signal)
+    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefFile, signal) : null)
+  const context = await readFileAt(ctx, cwd, `${sessionBriefDir}/context.md`, signal)
+    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefContextFile, signal) : null)
+  const capsule = await readFileAt(ctx, cwd, workspaceLayout.capsuleProfileFile, signal)
+  const agenda = await readFileAt(ctx, cwd, workspaceLayout.agendaFile, signal)
+  // Not injected here: the recalled memories are already inside `context`,
+  // which is. Kept on the entry so a delegation can hand its child the block
+  // the root was given, instead of the parent's paraphrase of it.
+  const memory = await readFileAt(ctx, cwd, `${sessionBriefDir}/memory.md`, signal)
+    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefMemoryFile, signal) : null)
+  const knowledgeEntries = (await listDirAt(ctx, cwd, workspaceLayout.knowledgeDir, signal)).length
+  if (!current()) return
   const indexedRunId = String(index?.runId ?? '')
   // The control plane keeps a server-requested repair on the same run id and
   // commits a new protected context revision after the prior turn completed.
@@ -3487,22 +3531,10 @@ async function loadBriefRevision(ctx, agent, entry, config) {
   // What this dispatch was routed to, from the index the control plane wrote and only from it. Stated by every revision, so a
   // follow-up run that is not routed does not keep the previous run's route.
   entry.routedCapability = capabilityIdOf(index?.capability)
-  const brief = await readFileAt(ctx, cwd, briefFileForSession(sessionId))
-    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefFile) : null)
-  const context = await readFileAt(ctx, cwd, `${sessionBriefDir}/context.md`)
-    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefContextFile) : null)
-  const capsule = await readFileAt(ctx, cwd, workspaceLayout.capsuleProfileFile)
-  const agenda = await readFileAt(ctx, cwd, workspaceLayout.agendaFile)
-  // Not injected here: the recalled memories are already inside `context`,
-  // which is. Kept on the entry so a delegation can hand its child the block
-  // the root was given, instead of the parent's paraphrase of it.
-  const memory = await readFileAt(ctx, cwd, `${sessionBriefDir}/memory.md`)
-    ?? (legacyMatches ? await readFileAt(ctx, cwd, workspaceLayout.briefMemoryFile) : null)
   entry.briefText = brief
-  // A research round's block rides in this revision's context (`prepareRootRequest` grants its research tools).
-  if (typeof context === 'string' && context.includes(RESEARCH_TEAM_TAG)) entry.researchTeamContext = true
+  if (attendance?.researchTeam) entry.researchTeam = true
   entry.memoryText = typeof memory === 'string' && memory.trim() ? memory : null
-  entry.knowledgeEntries = (await listDirAt(ctx, cwd, workspaceLayout.knowledgeDir)).length
+  entry.knowledgeEntries = knowledgeEntries
   const parts = []
   if (brief) parts.push(`<evimed-brief>\n${brief}\n</evimed-brief>`)
   if (context) parts.push(context)
@@ -3517,10 +3549,10 @@ async function loadBriefRevision(ctx, agent, entry, config) {
   // Written before the early return below: a run whose brief produced no
   // injectable parts is still a run, and the control plane still needs to be
   // able to see it.
-  await putRunMirror(ctx, entry, config.bundleVersion)
   // The newest revision's block, for the next step to carry (`deliverBrief`).
   // One the model never saw is superseded, not queued behind it.
   entry.pendingContext = parts.length ? parts.join('\n\n') : null
+  await putRunMirror(ctx, entry, config.bundleVersion)
 }
 
 /** A newly signed attended context is adopted only once its request is actually claimed.

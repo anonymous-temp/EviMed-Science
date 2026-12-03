@@ -9339,6 +9339,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         runId: dispatchedRun.id,
         requestId: dispatchedRun.kernelRequestIds?.at(-1),
         strictContext: true,
+        researchTeam: true,
         unattended: !round.attended,
       });
       await acknowledgeResident(project, dispatchedRun, resident);

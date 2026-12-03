@@ -17,6 +17,7 @@
  * @module @evimed/harness-port
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks'
 import SEAMS from './seam-manifest.json' with { type: 'json' }
 import {
   KNOWN_TURN_END_KINDS,
@@ -813,6 +814,10 @@ export function onClaimedPromptAssemble(ctx, fn, options = {}) {
 
 /** @type {WeakMap<object, { handlers: Set<(context: any) => Promise<void>>, restore: () => void }>} */
 const toolResolutionHooks = new WeakMap()
+const toolPreparationStack = new AsyncLocalStorage()
+const PREPARATION_SCOPE = 'evimed/tool-preparation-scope'
+
+/** @typedef {{ inputs: {requestId:string,text:string}[], turn: number, signal: AbortSignal }} ToolPreparation */
 
 /**
  * Prepare tool restrictions on a root after inbox claim and before the
@@ -821,8 +826,8 @@ const toolResolutionHooks = new WeakMap()
  * the kernel takes its schemas and callable set from that earlier snapshot.
  * Remove this adapter when the kernel exposes a before-resolution hook.
  * @param {any} ctx
- * @param {(agent:any, claimed:{inputs:{requestId:string,text:string}[],turn:number,signal?:AbortSignal})=>Promise<void>} fn
- * @param {{ label?: string, hardMs?: number }} [options]
+ * @param {(agent:any, claimed:ToolPreparation)=>Promise<void>} fn
+ * @param {{ label?: string, hardMs?: number, fallback?: (agent:any) => void }} [options]
  * @returns {()=>void}
  */
 export function beforeClaimedToolResolution(ctx, fn, options = {}) {
@@ -839,7 +844,18 @@ export function beforeClaimedToolResolution(ctx, fn, options = {}) {
     const handlers = new Set()
     /** @this {any} */
     const resolve = async function (/** @type {any} */ context) {
-      for (const prepare of handlers) await prepare(context)
+      const { agent } = context
+      /** @type {any[]} */
+      const stack = toolPreparationStack.getStore() ?? []
+      // Nested resolution for the same agent is unsupported. Bypass preparation
+      // so the nested call cannot consume the outer call's claim or wait on itself.
+      if (stack.includes(agent)) {
+        console.error('evimed: nested tools.resolve for the same agent during preparation')
+      } else {
+        await toolPreparationStack.run([...stack, agent], async () => {
+          for (const prepare of [...handlers]) if (handlers.has(prepare)) await prepare(context)
+        })
+      }
       return original.call(this, context)
     }
     registry.resolve = resolve
@@ -851,31 +867,51 @@ export function beforeClaimedToolResolution(ctx, fn, options = {}) {
     toolResolutionHooks.set(registry, hooks)
   }
   const claims = claimedStepInputs(ctx)
-  const roots = new WeakSet()
-  const started = onSessionStart(ctx, agent => {
-    if (agent?.session && !isSubagentSession(agent)) roots.add(agent)
-  })
+  // Ask the kernel's scope carrier, which routes to the current preset even
+  // for agents created before this mount. Each listener owns its own token.
+  const scope = {}
+  const scoped = ctx.on(PREPARATION_SCOPE, (/** @type {{owners: Set<object>}} */ { owners }) => { owners.add(scope) })
+  /** @type {Map<any, AbortController>} */
+  const active = new Map()
   const prepare = async (/** @type {any} */ { agent, signal }) => {
+    if (!agent?.session || isSubagentSession(agent)) return
+    const owners = new Set()
+    agent.dispatch?.emit(PREPARATION_SCOPE, { owners })
+    if (!owners.has(scope)) return
     const claimed = claims.take(agent, signal)
-    if (!roots.has(agent)) return
+    active.get(agent)?.abort()
+    const attempt = new AbortController()
+    active.set(agent, attempt)
+    const preparationSignal = signal ? AbortSignal.any([signal, attempt.signal]) : attempt.signal
+    let completed = false
     try {
-      await waitOnHook({
+      const result = await waitOnHook({
         name: `tools.resolve${options.label ? ` (${options.label})` : ''}`,
-        work: () => fn(agent, claimed),
+        work: () => fn(agent, { ...claimed, signal: preparationSignal }),
         fallback: undefined,
-        signal,
+        signal: preparationSignal,
+        abortGraceMs: 0,
         hardMs: options.hardMs,
         report: hookWaitReporter(ctx, agent),
       })
+      completed = result.outcome === 'done' && !preparationSignal.aborted
     } catch (error) {
       console.error(`evimed: tool preparation failed before resolution: ${errorMessage(error)}`)
+    } finally {
+      attempt.abort()
+      if (active.get(agent) === attempt) {
+        active.delete(agent)
+        if (!completed) options.fallback?.(agent)
+      }
     }
   }
   hooks.handlers.add(prepare)
   return () => {
     if (!hooks.handlers.delete(prepare)) return
+    for (const attempt of active.values()) attempt.abort()
+    active.clear()
     claims.dispose()
-    started()
+    scoped()
     if (hooks.handlers.size === 0) {
       hooks.restore()
       toolResolutionHooks.delete(registry)

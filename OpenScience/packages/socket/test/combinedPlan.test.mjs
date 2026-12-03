@@ -316,7 +316,7 @@ async function combinedFixture({ subagentStart = null, deliveryAttemptLimit = 3,
   const notices = [];
   /** @type {any[]} */
   const steered = [];
-  const agent = { id: "root-agent", session: { id: "root-session", header: { cwd: "/workspace" } }, inject: () => {}, steer: (/** @type {any} */ message) => steered.push(message) };
+  const agent = { id: "root-agent", dispatch: { emit: ctx.emit }, session: { id: "root-session", header: { cwd: "/workspace" } }, inject: () => {}, steer: (/** @type {any} */ message) => steered.push(message) };
   ctx.provide("agents", { get: () => agent });
   ctx.provide("fs", {
     resolve: async (/** @type {string} */ relative, /** @type {{ cwd: string }} */ { cwd }) => `${cwd}/${relative}`,
