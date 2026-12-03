@@ -414,7 +414,7 @@ export class ResearchTeams {
       const relative = run.results?.path;
       const absolute = relative ? this.#within(project, id, relative) : null;
       const text = absolute ? await this.#readText(absolute, RESULTS_MAX_BYTES) : null;
-      if (text !== null) outputFiles.push({ path: relative, text });
+      if (text !== null) outputFiles.push({ path: relative, text, runId: run.runId });
     }
     const own = runs.filter((run) => run?.sessionId === document.payload.sessionId).sort((a, b) => startOf(b) - startOf(a));
     const deliverables = [];
@@ -423,7 +423,7 @@ export class ResearchTeams {
       const text = absolute ? await this.#readText(absolute, FILE_MAX_BYTES * 4) : null;
       // The round that wrote it, so the page opens it in the run file reader the rest of the platform uses.
       const writer = own.find((run) => [run.outputFiles, run.presentedFiles, run.artifacts, run.unverifiedArtifacts].some((list) => Array.isArray(list) && list.includes(deliverable.path)));
-      deliverables.push({ ...deliverable, runId: writer?.id ?? null, numbers: text === null ? null : deliverableNumbers({ reportText: text, outputFiles }) });
+      deliverables.push({ ...deliverable, runId: writer?.id ?? null, numbers: text === null ? null : deliverableNumbers({ reportText: text, outputFiles, findings: view.findings }) });
     }
     const rounds = runs.filter((run) => run?.sessionId === document.payload.sessionId).sort((a, b) => startOf(a) - startOf(b))
       .map((run) => ({ id: run.id, status: run.status, route: run.effectiveRouteReason ?? null, startedAt: run.startedAt ?? null, finishedAt: run.finishedAt ?? null, costCny: Number(run.usage?.costCny) || 0 }));

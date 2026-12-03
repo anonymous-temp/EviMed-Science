@@ -31,6 +31,7 @@
  * @module @evimed/domain/researchTeam
  */
 
+import { conclusoryQuantities } from './clinicalEvidence.mjs'
 import { numericTraceFindings, outputNumbers } from './numericTraceability.mjs'
 
 export const RESEARCH_TEAM_DOCUMENT_KIND = 'research-team'
@@ -606,21 +607,83 @@ export function nextStep(view) {
   return RESEARCH_STAGES[STAGE_INDEX.get(view.stage) ?? 0].next
 }
 
+/** A finding supplies the metric name, scale and run key for an inequality. Look up that key in
+ * the bytes supplied to the trace. A similarly sized value at another key cannot support the bound.
+ * @param {readonly {path: string, text: string, runId?: string}[]} files
+ * @param {readonly {numbers: {label: string, run?: string, key?: string, matches?: boolean}[]}[]} findings */
+function boundMetrics(files, findings) {
+  /** @type {Map<string, Set<number>>} */
+  const metrics = new Map()
+  const byRun = new Map(files.map((file) => [file.runId, file]))
+  const parsed = new Map()
+  for (const number of findings.flatMap((finding) => finding.numbers)) {
+    if (!number.matches || !number.key || !number.run) continue
+    // Only stand-alone statistical symbols bind. A subgroup or drug prefix is part of its name.
+    const metric = /^([a-zA-Z][a-zA-Z0-9²]*)\s*[(（]%[)）]$/.exec(number.label)
+    const file = byRun.get(number.run)
+    if (!metric || !file || !file.path.toLowerCase().endsWith('.json')) continue
+    if (!parsed.has(file)) {
+      try { parsed.set(file, JSON.parse(file.text)) } catch { parsed.set(file, null) }
+    }
+    let value = parsed.get(file)
+    for (const key of number.key.replace(/\[(\d+)\]/g, '.$1').split('.')) {
+      value = value && typeof value === 'object' && Object.hasOwn(value, key) ? value[key] : null
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue
+    const values = metrics.get(metric[1]) ?? new Set()
+    values.add(value)
+    metrics.set(metric[1], values)
+  }
+  return metrics
+}
+
+/** Include unlabelled decimals, e.g. a simulation estimate in a Markdown table cell.
+ * @param {string} line @param {Map<string, Set<number>>} metrics */
+function researchQuantities(line, metrics) {
+  /** @type {{literal: string, verdict: 'verified'|'mismatched'|'unsupported'}[]} */
+  const bounds = []
+  line = line.replace(/(?<![a-zA-Z0-9_])([a-zA-Z][a-zA-Z0-9²]*)[ \t]*(>=|<=|>|<|≥|≤)[ \t]*(\d+(?:\.\d+)?)[ \t]*%/g,
+    (expression, metric, operator, literal) => {
+      const values = metrics.get(metric)
+      if (!values?.size) return expression
+      const threshold = Number(literal)
+      const holds = [...values].every((v) => operator === '>' ? v > threshold : operator === '<' ? v < threshold
+        : operator === '≥' || operator === '>=' ? v >= threshold : v <= threshold)
+      bounds.push({ literal, verdict: holds ? 'verified' : 'mismatched' })
+      return ' '
+    })
+  const quantities = conclusoryQuantities(line)
+  const labelled = new Set([...quantities].flatMap((token) => token.split('-')))
+  for (const match of line.matchAll(/(?<![\w.])\d+\.\d+(?!\w|\.\d)/g)) {
+    if (!labelled.has(String(Number(match[0])))) quantities.add(match[0])
+  }
+  return [...quantities, ...bounds]
+}
+
 /**
  * The numbers a deliverable states, traced to what the 课题's runs output. The caller (the control plane) reads the report
  * and the runs' results files; the rule is the platform's one numeric trace (`numericTraceability.mjs`): a result number
  * in a sentence that cites the literature is the literature's and is not counted.
- * @param {{ reportText: string, outputFiles: readonly { path: string, text: string }[] }} input
+ * @param {{ reportText: string, outputFiles: readonly { path: string, text: string, runId?: string }[], findings?: Parameters<typeof boundMetrics>[1] }} input
  */
-export function deliverableNumbers({ reportText, outputFiles }) {
+export function deliverableNumbers({ reportText, outputFiles, findings: recorded = [] }) {
   // A number written with digit-group separators (357,347 · 357 347 · 357 347) is one number, not two: a format, read as such.
-  const normalized = String(reportText ?? '').replace(/\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?![\d.])/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
-  const { findings, metrics } = numericTraceFindings({ reportText: normalized, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果' })
+  const normalized = String(reportText ?? '')
+    .replace(/(?<![\d.])\d{1,3}(?:[,\u2009\u202f ]\d{3})+(?!\d)/g, (grouped) => grouped.replace(/[,\u2009\u202f ]/g, ''))
+    // Numeric metadata has a closed syntax. Keep the rate itself and all quantities beside it.
+    .replace(/(?:每|\/|\bper)[ \t]*\d+[ \t]*(?:人年|person[- ]years?\b)/gi, ' ')
+    .replace(/(?<!\d)(?:19|20)\d{2}[ \t]*[-–—][ \t]*(?:19|20)\d{2}(?=[ \t]*年)/g, ' ')
+    .replace(/数[十百千万亿]+(?=例|人|项)/g, ' ')
+    .replace(/\b10\.\d{4,9}\/[A-Za-z0-9._;()/:+-]+/gi, ' ')
+  const named = /(?:[<>]=?|[≥≤])[ \t]*\d+(?:\.\d+)?[ \t]*%/.test(normalized) ? boundMetrics(outputFiles, recorded) : new Map()
+  const { findings, metrics } = numericTraceFindings({
+    reportText: normalized, outputs: outputNumbers(outputFiles), outputLabel: '课题的运行结果', quantities: (line) => researchQuantities(line, named),
+  })
   const untraced = metrics.mismatched + metrics.unsupported
   return {
     stated: metrics.stated, verified: metrics.verified, untraced,
     lines: findings.slice(0, 20).map((finding) => ({ line: finding.line, numbers: finding.numbers, verdict: finding.verdict })),
-    label: metrics.stated === 0 ? '没有需要核对的结果数字' : untraced === 0 ? `${metrics.stated} 个结果数字都对得上运行结果` : `${untraced} 个结果数字对不上运行结果`,
+    label: metrics.stated === 0 ? '没有需要核对的结果数字' : untraced === 0 ? `${metrics.stated} 个结果数字都对得上运行结果` : `${untraced} 个数字需要核对来源`,
     tone: metrics.stated > 0 && untraced === 0 ? 'ok' : untraced > 0 ? 'warn' : 'info',
   }
 }

@@ -410,3 +410,13 @@ test('shared fixtures agree with the research notebook contract', () => {
     }, expected[name], name)
   }
 })
+
+test('the notebook and page report the same untraced estimates beside rate denominators, dates and citations', () => {
+  const file = new URL('../../../evals/research-team/fixtures/contract/report-numbers.json', import.meta.url)
+  const example = JSON.parse(readFileSync(file, 'utf8'))
+  const outputFiles = [{ runId: 'R1', path: 'results.json', text: JSON.stringify(example.results) }]
+  const findings = [{ numbers: [{ ...example.finding, matches: true }] }]
+  const traced = deliverableNumbers({ reportText: example.report, outputFiles, findings })
+  assert.equal(traced.untraced, example.missing.length)
+  assert.deepEqual(traced.lines.flatMap((findingLine) => findingLine.numbers), example.missing)
+})
