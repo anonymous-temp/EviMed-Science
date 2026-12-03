@@ -16,37 +16,18 @@ WHEEL_SHA256 = "7a09a88ce493dbd1411cd467464fe48dd84b16a05a94de9a469b6097c320fd3a
 # Decisions from the pinned clients, schemas and the 2026-12-03 production probe.
 EXCLUDED_CATEGORIES = {
     "OpenAlex": "The pinned client reports that anonymous requests are rejected.",
-    "medrxiv": "api.biorxiv.org was not in the reachability sample.",
-    "biorxiv": "api.biorxiv.org was not in the reachability sample.",
     "adverse_event": "Runs an agent with provider credentials. Use openFDA or FAERS analytics.",
-    "dailymed": "dailymed.nlm.nih.gov was not in the reachability sample.",
-    "fda_gsrs": "gsrs.ncats.nih.gov was not in the reachability sample.",
-    "drugcentral": "The pinned tool calls mychem.info, while the probe covered drugcentral.org.",
-    "sider": "sideeffects.embl.de was not in the reachability sample.",
-    "cpic": "api.cpicpgx.org was not in the reachability sample.",
-    "gtopdb": "www.guidetopharmacology.org was not in the reachability sample.",
-    "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) was not in the reachability sample.",
-    "go": "The pinned GOlr host was not in the reachability sample. QuickGO covers GO terms.",
-    "hgnc": "rest.genenames.org was not in the reachability sample.",
-    "mondo": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
-    "monarch_v3": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
-    "orphanet": "The pinned provider calls use a bundled RDcode key or the unprobed Orphadata host.",
-    "panelapp": "panelapp.genomicsengland.co.uk was not in the reachability sample.",
-    "clingen": "The pinned clinicalgenome.org subdomains were not in the reachability sample.",
+    "sider": "sideeffects.embl.de answered production only with a redirect (2026-12-03); not verified to serve the pinned calls.",
+    "gtopdb": "www.guidetopharmacology.org answered production with 401 (2026-12-03).",
+    "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) answered production only with a redirect (2026-12-03).",
+    "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
+    "orphanet": "The pinned provider calls use a bundled RDcode key.",
 }
 
 EXCLUDED_TOOLS = {
     **dict.fromkeys(
         ("EuropePMC_get_fulltext", "EuropePMC_get_fulltext_snippets", "EuropePMC_get_full_text"),
         "Full-text and URL retrieval belongs to the managed source gateway.",
-    ),
-    **dict.fromkeys(
-        ("MyVariant_query_variants", "MyVariant_get_variant_annotation", "MyVariant_get_pathogenicity_scores"),
-        "myvariant.info was not in the reachability sample.",
-    ),
-    **dict.fromkeys(
-        ("MyChem_query_chemicals", "MyChem_get_chemical_annotation"),
-        "mychem.info was not in the reachability sample.",
     ),
     **dict.fromkeys(
         ("Ensembl_get_transcript_haplotypes", "ensembl_get_sequence", "ensembl_get_alignment",

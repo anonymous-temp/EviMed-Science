@@ -13,8 +13,8 @@ import urllib.request
 
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
 CATALOGUE = {
-    "total_categories": 65,
-    "total_tools": 598,
+    "total_categories": 76,
+    "total_tools": 656,
     "categories": {
         "pubmed": 5,
         "EuropePMC": 3,
@@ -48,7 +48,7 @@ CATALOGUE = {
         "dbsnp": 3,
         "gnomad": 11,
         "ncbi_gene": 3,
-        "biothings": 3,
+        "biothings": 8,
         "uniprot": 15,
         "hpa": 14,
         "reactome": 20,
@@ -80,7 +80,18 @@ CATALOGUE = {
         "roc_analysis": 1,
         "dose_response": 3,
         "clinical_calculators": 10,
-        "data_quality": 1
+        "data_quality": 1,
+        "medrxiv": 1,
+        "biorxiv": 1,
+        "dailymed": 9,
+        "fda_gsrs": 4,
+        "drugcentral": 3,
+        "cpic": 9,
+        "hgnc": 5,
+        "mondo": 3,
+        "monarch_v3": 7,
+        "panelapp": 3,
+        "clingen": 8
     }
 }
 MAX_REPLY_BYTES = 2 * 1024 * 1024

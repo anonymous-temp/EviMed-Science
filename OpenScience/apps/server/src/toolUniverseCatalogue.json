@@ -3,33 +3,17 @@
   "wheelSha256": "7a09a88ce493dbd1411cd467464fe48dd84b16a05a94de9a469b6097c320fd3a",
   "excludedCategories": {
     "OpenAlex": "The pinned client reports that anonymous requests are rejected.",
-    "medrxiv": "api.biorxiv.org was not in the reachability sample.",
-    "biorxiv": "api.biorxiv.org was not in the reachability sample.",
     "adverse_event": "Runs an agent with provider credentials. Use openFDA or FAERS analytics.",
-    "dailymed": "dailymed.nlm.nih.gov was not in the reachability sample.",
-    "fda_gsrs": "gsrs.ncats.nih.gov was not in the reachability sample.",
-    "drugcentral": "The pinned tool calls mychem.info, while the probe covered drugcentral.org.",
-    "sider": "sideeffects.embl.de was not in the reachability sample.",
-    "cpic": "api.cpicpgx.org was not in the reachability sample.",
-    "gtopdb": "www.guidetopharmacology.org was not in the reachability sample.",
-    "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) was not in the reachability sample.",
-    "go": "The pinned GOlr host was not in the reachability sample. QuickGO covers GO terms.",
-    "hgnc": "rest.genenames.org was not in the reachability sample.",
-    "mondo": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
-    "monarch_v3": "The pinned host is api.monarchinitiative.org, while the probe covered api-v3.monarchinitiative.org.",
-    "orphanet": "The pinned provider calls use a bundled RDcode key or the unprobed Orphadata host.",
-    "panelapp": "panelapp.genomicsengland.co.uk was not in the reachability sample.",
-    "clingen": "The pinned clinicalgenome.org subdomains were not in the reachability sample."
+    "sider": "sideeffects.embl.de answered production only with a redirect (2026-12-03); not verified to serve the pinned calls.",
+    "gtopdb": "www.guidetopharmacology.org answered production with 401 (2026-12-03).",
+    "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) answered production only with a redirect (2026-12-03).",
+    "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
+    "orphanet": "The pinned provider calls use a bundled RDcode key."
   },
   "excludedTools": {
     "EuropePMC_get_fulltext": "Full-text and URL retrieval belongs to the managed source gateway.",
     "EuropePMC_get_fulltext_snippets": "Full-text and URL retrieval belongs to the managed source gateway.",
     "EuropePMC_get_full_text": "Full-text and URL retrieval belongs to the managed source gateway.",
-    "MyVariant_query_variants": "myvariant.info was not in the reachability sample.",
-    "MyVariant_get_variant_annotation": "myvariant.info was not in the reachability sample.",
-    "MyVariant_get_pathogenicity_scores": "myvariant.info was not in the reachability sample.",
-    "MyChem_query_chemicals": "mychem.info was not in the reachability sample.",
-    "MyChem_get_chemical_annotation": "mychem.info was not in the reachability sample.",
     "Ensembl_get_transcript_haplotypes": "Raw sequence retrieval falls outside this metadata catalogue.",
     "ensembl_get_sequence": "Raw sequence retrieval falls outside this metadata catalogue.",
     "ensembl_get_alignment": "Raw sequence retrieval falls outside this metadata catalogue.",
@@ -530,7 +514,12 @@
     "biothings": [
       "MyGene_query_genes",
       "MyGene_get_gene_annotation",
-      "MyGene_batch_query"
+      "MyGene_batch_query",
+      "MyVariant_query_variants",
+      "MyVariant_get_variant_annotation",
+      "MyChem_query_chemicals",
+      "MyChem_get_chemical_annotation",
+      "MyVariant_get_pathogenicity_scores"
     ],
     "uniprot": [
       "UniProt_get_function_by_accession",
@@ -786,6 +775,81 @@
     ],
     "data_quality": [
       "DataQuality_assess"
+    ],
+    "medrxiv": [
+      "MedRxiv_get_preprint"
+    ],
+    "biorxiv": [
+      "BioRxiv_get_preprint"
+    ],
+    "dailymed": [
+      "DailyMed_search_spls",
+      "DailyMed_get_spl_by_setid",
+      "DailyMed_parse_adverse_reactions",
+      "DailyMed_parse_dosing",
+      "DailyMed_parse_contraindications",
+      "DailyMed_parse_drug_interactions",
+      "DailyMed_parse_clinical_pharmacology",
+      "DailyMed_get_spl_media",
+      "DailyMed_get_spl_history"
+    ],
+    "fda_gsrs": [
+      "FDAGSRS_search_substances",
+      "FDAGSRS_get_substance",
+      "FDAGSRS_get_structure",
+      "FDAGSRS_get_substance_relationships"
+    ],
+    "drugcentral": [
+      "DrugCentral_search",
+      "DrugCentral_get_drug",
+      "DrugCentral_get_targets"
+    ],
+    "cpic": [
+      "CPIC_get_gene_info",
+      "CPIC_list_pgx_genes",
+      "CPIC_get_drug_info",
+      "CPIC_get_gene_drug_pairs",
+      "CPIC_list_guidelines",
+      "CPIC_get_recommendations",
+      "CPIC_search_gene_drug_pairs",
+      "CPIC_list_drugs",
+      "CPIC_get_alleles"
+    ],
+    "hgnc": [
+      "HGNC_fetch_gene_by_symbol",
+      "HGNC_fetch_gene_by_id",
+      "HGNC_search_genes",
+      "HGNC_search_by_location",
+      "HGNC_fetch_gene_family_members"
+    ],
+    "mondo": [
+      "Mondo_search_disease",
+      "Mondo_get_disease",
+      "Mondo_get_disease_phenotypes"
+    ],
+    "monarch_v3": [
+      "MonarchV3_get_entity",
+      "MonarchV3_get_associations",
+      "MonarchV3_search",
+      "MonarchV3_get_histopheno",
+      "MonarchV3_get_mappings",
+      "MonarchV3_phenotype_similarity_search",
+      "MonarchV3_phenotype_profile_compare"
+    ],
+    "panelapp": [
+      "PanelApp_search_panels",
+      "PanelApp_get_panel",
+      "PanelApp_search_genes"
+    ],
+    "clingen": [
+      "ClinGen_search_gene_validity",
+      "ClinGen_get_gene_validity",
+      "ClinGen_search_dosage_sensitivity",
+      "ClinGen_get_dosage_sensitivity",
+      "ClinGen_get_actionability_adult",
+      "ClinGen_get_actionability_pediatric",
+      "ClinGen_search_actionability",
+      "ClinGen_get_variant_classifications"
     ]
   },
   "parameters": {
@@ -2742,6 +2806,31 @@
       "species",
       "fields"
     ],
+    "MyVariant_query_variants": [
+      "query",
+      "fields",
+      "size",
+      "assembly"
+    ],
+    "MyVariant_get_variant_annotation": [
+      "variant_id",
+      "fields",
+      "assembly"
+    ],
+    "MyChem_query_chemicals": [
+      "query",
+      "fields",
+      "size"
+    ],
+    "MyChem_get_chemical_annotation": [
+      "chem_id",
+      "fields"
+    ],
+    "MyVariant_get_pathogenicity_scores": [
+      "variant_id",
+      "fields",
+      "assembly"
+    ],
     "UniProt_get_function_by_accession": [
       "accession"
     ],
@@ -3647,6 +3736,222 @@
     "DataQuality_assess": [
       "data",
       "columns"
+    ],
+    "MedRxiv_get_preprint": [
+      "doi",
+      "server"
+    ],
+    "BioRxiv_get_preprint": [
+      "doi",
+      "server"
+    ],
+    "DailyMed_search_spls": [
+      "drug_name",
+      "ndc",
+      "rxcui",
+      "setid",
+      "published_date_gte",
+      "published_date_eq",
+      "pagesize",
+      "limit",
+      "page"
+    ],
+    "DailyMed_get_spl_by_setid": [
+      "setid",
+      "format"
+    ],
+    "DailyMed_parse_adverse_reactions": [
+      "operation",
+      "setid",
+      "drug_name"
+    ],
+    "DailyMed_parse_dosing": [
+      "operation",
+      "setid",
+      "drug_name"
+    ],
+    "DailyMed_parse_contraindications": [
+      "operation",
+      "setid",
+      "drug_name"
+    ],
+    "DailyMed_parse_drug_interactions": [
+      "operation",
+      "setid",
+      "drug_name"
+    ],
+    "DailyMed_parse_clinical_pharmacology": [
+      "operation",
+      "setid",
+      "drug_name"
+    ],
+    "DailyMed_get_spl_media": [
+      "setid"
+    ],
+    "DailyMed_get_spl_history": [
+      "setid"
+    ],
+    "FDAGSRS_search_substances": [
+      "query",
+      "substance_class",
+      "limit"
+    ],
+    "FDAGSRS_get_substance": [
+      "unii"
+    ],
+    "FDAGSRS_get_structure": [
+      "unii"
+    ],
+    "FDAGSRS_get_substance_relationships": [
+      "unii",
+      "relationship_type",
+      "include_references",
+      "max_references"
+    ],
+    "DrugCentral_search": [
+      "query",
+      "size"
+    ],
+    "DrugCentral_get_drug": [
+      "chem_id"
+    ],
+    "DrugCentral_get_targets": [
+      "chem_id"
+    ],
+    "CPIC_get_gene_info": [
+      "symbol",
+      "gene",
+      "gene_symbol"
+    ],
+    "CPIC_list_pgx_genes": [],
+    "CPIC_get_drug_info": [
+      "name"
+    ],
+    "CPIC_get_gene_drug_pairs": [
+      "genesymbol",
+      "gene_symbol",
+      "gene"
+    ],
+    "CPIC_list_guidelines": [
+      "gene",
+      "gene_symbol",
+      "drug",
+      "drug_name"
+    ],
+    "CPIC_get_recommendations": [
+      "guideline_id",
+      "drug",
+      "drug_name",
+      "gene",
+      "phenotype",
+      "limit",
+      "offset"
+    ],
+    "CPIC_search_gene_drug_pairs": [
+      "genesymbol",
+      "cpiclevel",
+      "limit",
+      "gene_symbol",
+      "gene"
+    ],
+    "CPIC_list_drugs": [],
+    "CPIC_get_alleles": [
+      "genesymbol",
+      "limit",
+      "offset"
+    ],
+    "HGNC_fetch_gene_by_symbol": [
+      "symbol"
+    ],
+    "HGNC_fetch_gene_by_id": [
+      "hgnc_id"
+    ],
+    "HGNC_search_genes": [
+      "query",
+      "search_field"
+    ],
+    "HGNC_search_by_location": [
+      "location"
+    ],
+    "HGNC_fetch_gene_family_members": [
+      "gene_group_id"
+    ],
+    "Mondo_search_disease": [
+      "query",
+      "limit"
+    ],
+    "Mondo_get_disease": [
+      "disease_id"
+    ],
+    "Mondo_get_disease_phenotypes": [
+      "disease_id",
+      "limit"
+    ],
+    "MonarchV3_get_entity": [
+      "entity_id"
+    ],
+    "MonarchV3_get_associations": [
+      "subject",
+      "object",
+      "category",
+      "limit"
+    ],
+    "MonarchV3_search": [
+      "query",
+      "limit",
+      "category",
+      "q"
+    ],
+    "MonarchV3_get_histopheno": [
+      "entity_id"
+    ],
+    "MonarchV3_get_mappings": [
+      "entity_id",
+      "limit"
+    ],
+    "MonarchV3_phenotype_similarity_search": [
+      "phenotypes",
+      "group",
+      "limit"
+    ],
+    "MonarchV3_phenotype_profile_compare": [
+      "subjects",
+      "objects"
+    ],
+    "PanelApp_search_panels": [
+      "search"
+    ],
+    "PanelApp_get_panel": [
+      "panel_id"
+    ],
+    "PanelApp_search_genes": [
+      "gene_symbol"
+    ],
+    "ClinGen_search_gene_validity": [
+      "gene"
+    ],
+    "ClinGen_get_gene_validity": [
+      "gene"
+    ],
+    "ClinGen_search_dosage_sensitivity": [
+      "gene"
+    ],
+    "ClinGen_get_dosage_sensitivity": [
+      "gene",
+      "include_regions"
+    ],
+    "ClinGen_get_actionability_adult": [
+      "gene"
+    ],
+    "ClinGen_get_actionability_pediatric": [
+      "gene"
+    ],
+    "ClinGen_search_actionability": [
+      "gene"
+    ],
+    "ClinGen_get_variant_classifications": [
+      "gene",
+      "variant"
     ]
   },
   "pathParameters": {
@@ -4104,6 +4409,12 @@
     },
     "WHOGHO_list_dimension_values": {
       "dimension_code": "identifier"
+    },
+    "PanelApp_get_panel": {
+      "panel_id": "identifier"
+    },
+    "PanelApp_search_genes": {
+      "gene_symbol": "identifier"
     }
   },
   "operations": {
@@ -4138,6 +4449,11 @@
     "Epidemiology_bayesian": "bayesian",
     "DoseResponse_fit_curve": "fit_curve",
     "DoseResponse_calculate_ic50": "calculate_ic50",
-    "DoseResponse_compare_potency": "compare_potency"
+    "DoseResponse_compare_potency": "compare_potency",
+    "DailyMed_parse_adverse_reactions": "parse_adverse_reactions",
+    "DailyMed_parse_dosing": "parse_dosing",
+    "DailyMed_parse_contraindications": "parse_contraindications",
+    "DailyMed_parse_drug_interactions": "parse_drug_interactions",
+    "DailyMed_parse_clinical_pharmacology": "parse_clinical_pharmacology"
   }
 }
