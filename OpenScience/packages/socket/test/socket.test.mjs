@@ -20,7 +20,6 @@ import {
   concurrentWriteNotice,
   unmetDependencies,
   evidenceFromOutcome,
-  evidenceSourceErrorCode,
   isEvidenceCall,
   retrievalRecord,
   sourceProbe,
@@ -43,6 +42,23 @@ import {
 const limits = { maxSteps: 100, maxTokens: 1_000_000, maxChildren: 30 };
 const zeroBudget = { steps: 0, tokens: 0, children: 0 };
 const policyState = { budget: zeroBudget, limits, submitAttempts: 0, deliveryAttemptLimit: 3 };
+
+test("a tool wrapper calls proceed() once: the kernel's tools/execute waterfall throws on a second next()", async () => {
+  // DSH 0.2 (cordis 4.1) guards a waterfall's next with "next() called multiple times". The run policy's one in-run
+  // retry of a recoverable source failure called proceed() a second time, so every retry it attempted replaced the
+  // source's own failure with that sentence (lab round R13, 2026-12-03: mendelian_randomization). It was deleted: the
+  // model sees the failure and may call again. No wrapper may call proceed() twice.
+  const { readdir } = await import("node:fs/promises");
+  const files = (await readdir(new URL("../plugins/", import.meta.url))).filter((name) => name.endsWith(".mjs"));
+  assert.ok(files.includes("duplicate-lines.mjs"));
+  for (const file of files) {
+    const source = await readFile(new URL(`../plugins/${file}`, import.meta.url), "utf8");
+    for (const match of source.matchAll(/onToolWrap\(ctx, async \(call, proceed\) =>/g)) {
+      const body = source.slice(match.index, source.indexOf("\n  }))", match.index) + 1 || match.index + 400);
+      assert.ok((body.match(/proceed\(\)/g) ?? []).length <= 1, `${file}: a tool wrapper calls proceed() more than once`);
+    }
+  }
+});
 
 test("the bundle patch carries no deployment path and no address", async () => {
   const patch = await readFile(new URL("../cordis.patch.yml", import.meta.url), "utf8");
@@ -453,89 +469,6 @@ test("a child that did not complete is retried once and then reported, never dro
   assert.deepEqual(settleDelegation({ item: {}, outcome: { stopReason: "completed", diagnostic: "" }, alreadyRetried: false }), { action: "settled", reason: "" });
   assert.equal(settleDelegation({ item: {}, outcome: { stopReason: "error", diagnostic: "boom" }, alreadyRetried: false }).action, "redelegate");
   assert.equal(settleDelegation({ item: {}, outcome: { stopReason: "error", diagnostic: "boom" }, alreadyRetried: true }).action, "fail");
-});
-
-test("the retry recognises a research tool by every spelling the domain knows", async () => {
-  // The retry that keeps a briefly unreachable source from becoming a failed
-  // delivery tested `call.name.startsWith('mcp__evimed__')` by hand. A research
-  // tool has four spellings — bare, that prefix, the historic `evimed_`, and
-  // the retired kernel's wrapper — so on three of them the retry did not
-  // happen, and its absence is indistinguishable from a source that was really
-  // down. Asked of the vocabulary now, which is the thing that knows.
-  const { isMcpToolName } = await import("@evimed/domain");
-  const source = await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8");
-  const retry = source.slice(source.indexOf("one retry for a recoverable source failure"));
-  assert.match(retry.slice(0, 1200), /isMcpToolName\(call\.name\)/, "the retry must ask the vocabulary");
-  assert.doesNotMatch(retry.slice(0, 1200), /startsWith\('mcp__evimed__'\)/, "and must not test one spelling by hand");
-
-  for (const name of [
-    "literature_search",
-    "mcp__evimed__literature_search",
-    "evimed_literature_search",
-  ]) {
-    assert.equal(isMcpToolName(name), true, `${name} is a research tool and the retry must reach it`);
-  }
-  // And the negative control, or the retry would fire on tools it does not own.
-  for (const name of ["bash", "write", "evimed_plan", "evimed_submit_deliverable"]) {
-    assert.equal(isMcpToolName(name), false, `${name} is not a research tool`);
-  }
-});
-
-test("a data source nobody configured is recoverable but is not retried: waiting cannot configure it", async () => {
-  // 2026-10-04: every connector's "not configured" code is recoverable (the run
-  // goes on without it). The in-run retry exists for a source that is briefly
-  // unreachable; for this one it would wait 1.5 s to be told the same thing.
-  const { CONNECTOR_CREDENTIALS, classifyEvidenceSourceError, connectorForMissingCode, connectorMissingCode } = await import("@evimed/domain");
-  for (const spec of CONNECTOR_CREDENTIALS) {
-    const code = connectorMissingCode(spec.id);
-    assert.equal(classifyEvidenceSourceError(code), "recoverable", code);
-    assert.equal(connectorForMissingCode(code), spec.id, code);
-  }
-  // A transient code is still retried: it names no connector.
-  assert.equal(connectorForMissingCode("public_source_http_error"), null);
-  assert.equal(classifyEvidenceSourceError("public_source_http_error"), "recoverable");
-  const source = await readFile(new URL("../plugins/run-policy.mjs", import.meta.url), "utf8");
-  const retry = source.slice(source.indexOf("one retry for a recoverable source failure"));
-  const skip = retry.indexOf("connectorForMissingCode(code)");
-  assert.ok(skip > 0 && skip < retry.indexOf("setTimeout"), "the not-configured check comes before the wait");
-  assert.match(retry.slice(skip, skip + 80), /return result/, "and answers with the result as it was");
-});
-
-test("a recoverable source failure is recognized from where its code actually survives", () => {
-  // Our MCP server JSON-encodes the whole `failure()` object into the text
-  // block; the kernel's bridge throws `new Error(text)` before it reads
-  // `structuredContent`; and `ToolFailure.info` is populated only for
-  // `HarnessError` subclasses, which an MCP failure never is. So this is the
-  // one surviving copy.
-  const payload = {
-    status: "error",
-    summary: "Public source returned HTTP 502.",
-    next_actions: ["retry"],
-    error: { code: "public_source_http_error", message: "Public source returned HTTP 502.", retryable: true, stopReason: null },
-  };
-  const failure = { isError: true, content: [], error: { message: JSON.stringify(payload) } };
-  assert.equal(evidenceSourceErrorCode(failure), "public_source_http_error");
-
-  // A `HarnessError`-shaped failure still reports through the declared field.
-  assert.equal(evidenceSourceErrorCode({ isError: true, error: { message: "x", info: { name: "ToolError", code: "full_text_not_available" } } }), "full_text_not_available");
-
-  // Negative controls. Each of these is a shape the pre-fix reading treated as
-  // equivalent to "no failure", and each must stay distinguishable from a real
-  // code rather than throwing or inventing one.
-  assert.equal(evidenceSourceErrorCode({ isError: false, value: {}, content: [] }), "", "a success has no code");
-  assert.equal(evidenceSourceErrorCode({ isError: true, error: { message: "plain text, not JSON" } }), "");
-  assert.equal(evidenceSourceErrorCode({ isError: true, error: { message: "{not valid json" } }), "");
-  assert.equal(evidenceSourceErrorCode({ isError: true, error: { message: JSON.stringify({ status: "error" }) } }), "");
-  assert.equal(evidenceSourceErrorCode(undefined), "");
-  // The reading the code used to do, and the reading the declarations suggest,
-  // both return nothing on the real shape — which is why the retry was dead.
-  // Read through `any` on purpose: the whole point is that these fields are NOT
-  // on the shape, and asserting `undefined` is how the case records it. Spelled
-  // without the cast, the type error would read as a test to fix rather than as
-  // the finding the test exists to keep.
-  const shape = /** @type {any} */ (failure.error);
-  assert.equal(shape.code, undefined);
-  assert.equal(shape.info, undefined);
 });
 
 test("an empty search and an unreadable payload are not the same answer", () => {

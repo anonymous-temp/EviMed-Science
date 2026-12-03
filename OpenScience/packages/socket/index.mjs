@@ -72,7 +72,6 @@ export {
   buildDelegation,
   childReport,
   completionCheck,
-  evidenceSourceErrorCode,
   gateDeliverable,
   concurrentWriteNotice,
   guardedBashTarget,

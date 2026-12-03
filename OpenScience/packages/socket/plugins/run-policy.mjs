@@ -85,7 +85,6 @@ import {
   onSubagentSettled,
   onToolObserved,
   onToolPolicy,
-  onToolWrap,
   onTurnEnd,
   onTurnStopping,
   readBytesAt,
@@ -115,7 +114,6 @@ import {
   completionCheck,
   contentTriggerIssues,
   errorMessage,
-  evidenceSourceErrorCode,
   gateDeliverable,
   indexPlan,
   NATIVE_SUBAGENT_TOOL,
@@ -1506,36 +1504,6 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     // (`specialistCompletionOutcome`). "Delivered with the failed checks" sent a run on 2026-11-02 to tell its reader that
     // its last repair had not been re-checked, while the ledger's verdict on those files was a pass.
     return `交付物「${id}」本轮的提交次数已用完，文件已写好的部分不会丢。平台会在本轮结束时再核一遍当前文件，有问题会标在交付物上。把结论写给用户，不要提提交次数、门禁或复核，本轮到此为止。`
-  }))
-
-  // ---- one retry for a recoverable source failure, inside the run ---------
-  ctx.effect(() => onToolWrap(ctx, async (call, proceed) => {
-    const result = await proceed()
-    const code = evidenceSourceErrorCode(result)
-    // Asked of the vocabulary, not by prefix. A research tool has four
-    // spellings the domain knows about — bare, `mcp__evimed__`-prefixed, the
-    // historic `evimed_`, and the retired kernel's own wrapper — and a
-    // hand-written prefix test recognises exactly one of them. The retry that
-    // keeps a briefly unreachable source from becoming a failed delivery
-    // therefore did not happen on any of the other three, and its absence
-    // looks identical to a source that was really down.
-    const { classifyEvidenceSourceError, connectorForMissingCode, isMcpToolName } = await import('@evimed/domain')
-    if (!code || !isMcpToolName(call.name)) return result
-    if (classifyEvidenceSourceError(code) !== 'recoverable') return result
-    // A data source nobody configured for this researcher is recoverable — the
-    // run goes on without it — but it is not transient: a retry cannot change
-    // it, and the tool result already tells the model to go on and say what was
-    // left out. Retrying cost a second gateway call and 1.5 s for the same answer.
-    if (connectorForMissingCode(code)) return result
-    const entry = sessionState(call.sessionId)
-    const key = `${call.name}:${call.callId}`
-    if (entry.redelegated.has(key)) return result
-    entry.redelegated.add(key)
-    // A single source being briefly unreachable is not a failed run. One
-    // backoff and retry inside the run keeps a transient upstream from
-    // becoming a delivery failure fifty tool calls later.
-    await new Promise((resolve) => setTimeout(resolve, 1500))
-    return proceed()
   }))
 
   // ---- record everything the run writes, for the completion scan ----------
