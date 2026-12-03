@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Smoke-test the restricted catalogue on Linux with the pinned package installed.
+
+Run: python3 deploy/tooluniverse/probe_catalogue.py
+The probe uses a disposable profile and a loopback sidecar on port 8080.
+"""
+
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import time
+from urllib.error import URLError
+
+from sidecar import CATALOGUE, check, mcp_session, read_catalogue_counts, request, serve_command
+
+PROBES = {
+    "pubmed": ("PubMed_get_article", {"pmid": "23456789"}),
+    "EuropePMC": ("EuropePMC_search_articles", {"query": "EXT_ID:23456789", "limit": 1}),
+    "clinical_trials": ("ClinicalTrials_get_study", {"nct_id": "NCT00000620"}),
+    "fda_drug_label": ("FDA_get_brand_name_generic_name", {"drug_name": "aspirin", "limit": 1}),
+    "crossref": ("Crossref_get_work", {"doi": "10.1038/nature12373"}),
+    "retraction": ("Crossref_check_retraction", {"doi": "10.1038/nature12373"}),
+    "icite": ("iCite_get_publications", {"pmids": "23456789"}),
+    "opencitations": ("OpenCitations_get_citation_count", {"doi": "10.1038/nature12373"}),
+    "pubtator": ("PubTator3_EntityAutocomplete", {"text": "TP53", "max_results": 1}),
+    "pubtator3_ext": ("PubTator3_get_annotations", {"pmids": "23456789"}),
+    "litvar": ("LitVar_search_variants", {"query": "rs429358"}),
+    "openfda": ("OpenFDA_search_drug_ndc", {"search": "generic_name:aspirin", "limit": 1}),
+    "openfda_labels": ("FDA_search_drug_labels", {"drug_name": "aspirin", "limit": 1, "max_section_chars": 200}),
+    "faers_analytics": ("FAERS_filter_serious_events", {"drug_name": "aspirin", "seriousness_type": "hospitalization"}),
+    "fda_orange_book": ("FDA_OrangeBook_search_drug", {"generic_name": "aspirin", "limit": 1}),
+    "isrctn": ("ISRCTN_search_trials", {"query": "aspirin", "limit": 1}),
+    "ctis": ("CTIS_search_trials", {"query": "aspirin", "limit": 1}),
+    "ChEMBL": ("ChEMBL_get_molecule", {"chembl_id": "CHEMBL25"}),
+    "pubchem": ("PubChem_get_compound_properties_by_CID", {"cid": 2244, "properties": ["MolecularWeight"]}),
+    "pubchem_tox": ("PubChemTox_get_ghs_classification", {"cid": 2244}),
+    "rxnorm": ("RxNorm_get_drug_names", {"drug_name": "aspirin"}),
+    "rxnorm_extended": ("RxNorm_find_rxcui", {"drug_name": "aspirin"}),
+    "rxclass": ("RxClass_get_drug_classes", {"rxcui": "1191", "limit": 1}),
+    "dgidb": ("DGIdb_get_gene_druggability", {"genes": ["TP53"]}),
+    "unichem": ("UniChem_search_compound", {"compound": "CHEMBL25", "type": "sourceID", "sourceID": 1}),
+    "opentarget": ("OpenTargets_get_target_id_description_by_name", {"targetName": "TP53"}),
+    "ensembl": ("ensembl_lookup_gene", {"gene_id": "TP53", "species": "homo_sapiens"}),
+    "clinvar": ("ClinVar_get_variant_details", {"variant_id": "17661"}),
+    "dbsnp": ("dbsnp_get_variant_by_rsid", {"rsid": "rs429358"}),
+    "gnomad": ("gnomad_search_genes", {"query": "TP53"}),
+    "ncbi_gene": ("NCBIGene_get_summary", {"id": "7157"}),
+    "biothings": ("MyGene_get_gene_annotation", {"gene_id": "7157", "fields": "symbol,name"}),
+    "uniprot": ("UniProt_get_recommended_name_by_accession", {"accession": "P04637"}),
+    "hpa": ("HPA_search_genes_by_query", {"search_query": "TP53", "max_results": 1}),
+    "reactome": ("Reactome_get_pathway", {"stId": "R-HSA-73817"}),
+    "kegg": ("kegg_get_pathway_info", {"pathway_id": "hsa04115"}),
+    "quickgo": ("QuickGO_get_term_detail", {"go_id": "GO:0006915"}),
+    "string_network": ("STRING_get_interaction_partners", {"identifiers": "TP53", "species": 9606, "limit": 1}),
+    "gprofiler": ("gProfiler_convert_ids", {"gene_list": "TP53", "organism": "hsapiens", "target_namespace": "ENSG"}),
+    "Enrichr": ("enrichr_gene_enrichment_analysis", {"gene_list": ["TP53", "MDM2"], "libs": ["KEGG_2021_Human"]}),
+    "cbioportal": ("cBioPortal_get_cancer_studies", {"limit": 1}),
+    "gdc": ("GDC_list_projects", {"program": "TCGA", "size": 1}),
+    "geo": ("geo_search_datasets", {"query": "TP53", "organism": "Homo sapiens", "limit": 1}),
+    "gwas": ("gwas_get_associations_for_snp", {"rs_id": "rs429358", "size": 1}),
+    "gwas_sumstats": ("GWASSumStats_list_studies", {"size": 1}),
+    "finngen": ("FinnGen_get_phenotype", {"phenocode": "I9_HYPTENS"}),
+    "epigraphdb": ("EpiGraphDB_search_gene", {"gene_name": "TP53", "limit": 1}),
+    "hpo": ("HPO_get_term", {"term_id": "HP:0001250"}),
+    "gene2phenotype": ("G2P_get_gene", {"gene_symbol": "TP53"}),
+    "EFO": ("ols_search_efo_terms", {"query": "diabetes", "rows": 1}),
+    "ols": ("ols_get_ontology_info", {"ontology_id": "efo"}),
+    "civic": ("civic_search_genes", {"name": "TP53", "limit": 1}),
+    "who_gho": ("WHOGHO_search_indicators", {"filter": "IndicatorCode eq 'WHOSIS_000001'", "top": 1}),
+    "nhanes": ("nhanes_search_datasets", {"search_term": "blood pressure", "year": "2017-2018", "limit": 1}),
+    "medlineplus": ("MedlinePlus_connect_lookup_by_code", {"cs": "2.16.840.1.113883.6.90", "c": "E11.9"}),
+    "clinical_tables": ("RxTerms_search_drugs", {"terms": "aspirin", "max_results": 1}),
+    "icd": ("ICD10_get_code_info", {"code": "E11.9"}),
+    "meta_analysis": ("MetaAnalysis_run", {"studies": [
+        {"name": "Example A", "effect_size": 0.2, "se": 0.1},
+        {"name": "Example B", "effect_size": 0.3, "se": 0.15},
+    ], "method": "fixed"}),
+    "survival": ("Survival_kaplan_meier", {"durations": [1, 3, 4], "event_observed": [1, 1, 0]}),
+    "epidemiology": ("Epidemiology_nnt", {"control_rate": 0.2, "treatment_rate": 0.1}),
+    "roc_analysis": ("ROC_analysis", {"scores": [0.1, 0.9, 0.4, 0.7], "labels": [0, 1, 0, 1]}),
+    "dose_response": ("DoseResponse_fit_curve", {
+        "concentrations": [0.1, 0.3, 1, 3, 10, 30], "responses": [99, 93, 75, 43, 13, 5],
+    }),
+    "clinical_calculators": ("ClinicalCalc_qSOFA", {"high_resp_rate": False, "altered_mentation": False, "low_sbp": False}),
+    "data_quality": ("DataQuality_assess", {"data": [{"value": 1}, {"value": 2}, {"value": None}]}),
+}
+
+
+def call(headers, request_id, name, arguments, timeout=35):
+    result, _ = request({"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+                         "params": {"name": name, "arguments": arguments}}, headers, timeout=timeout)
+    return result
+
+
+def result_status(result):
+    if result.get("isError"):
+        return "error"
+    payload = result.get("structuredContent")
+    if payload is None:
+        text = "".join(item["text"] for item in result.get("content", []) if item.get("type") == "text")
+        if not text:
+            return "empty"
+        payload = json.loads(text)
+    if isinstance(payload, dict) and (payload.get("error") or payload.get("status") in ("error", "failed")):
+        return "error"
+    return "ok"
+
+
+def wait_until_ready(process, token):
+    deadline = time.monotonic() + 90
+    while process.poll() is None and time.monotonic() < deadline:
+        try:
+            check(token)
+            return
+        except (URLError, OSError, ValueError):
+            time.sleep(0.5)
+    raise RuntimeError("The local sidecar did not start")
+
+
+def rss_kib(pid):
+    line = next(line for line in Path(f"/proc/{pid}/status").read_text().splitlines() if line.startswith("VmRSS:"))
+    return int(line.split()[1])
+
+
+def report(category, status, result=None):
+    size = len(json.dumps(result, ensure_ascii=False).encode()) if result is not None else 0
+    print(f"{category} status={status} bytes={size}", flush=True)
+
+
+def probe(process, token):
+    wait_until_ready(process, token)
+    failed = False
+    with mcp_session(token) as headers:
+        reply = call(headers, 3, "list_tools", {"mode": "categories"})
+        counts = read_catalogue_counts(reply)
+        print(f"rss_kib={rss_kib(process.pid)}", flush=True)
+        for category, count in counts["categories"].items():
+            print(f"{category} tools={count}", flush=True)
+        failed = counts != CATALOGUE
+        report("compact_mode", "catalogue_mismatch" if failed else "ok", reply)
+        for number, (category, (name, arguments)) in enumerate(PROBES.items(), start=4):
+            try:
+                result = call(headers, number, "execute_tool", {"tool_name": name, "arguments": arguments})
+                status = result_status(result)
+                report(category, status, result)
+            except (URLError, OSError, ValueError):
+                status = "error"
+                report(category, status)
+            failed |= status != "ok"
+    print(f"rss_kib_after_probes={rss_kib(process.pid)}", flush=True)
+    return int(failed)
+
+
+def main():
+    if set(PROBES) != CATALOGUE["categories"].keys() - {"compact_mode"}:
+        raise ValueError("The probe cases must cover every category")
+    token = secrets.token_urlsafe(48)
+    with tempfile.TemporaryDirectory(prefix="evimed-tooluniverse-probe-") as scratch:
+        home = Path(scratch)
+        command = serve_command(token, home / ".tooluniverse", "127.0.0.1")
+        environment = {**os.environ, "HOME": str(home)}
+        with subprocess.Popen(command, env=environment, cwd=home, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+            try:
+                return probe(process, token)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

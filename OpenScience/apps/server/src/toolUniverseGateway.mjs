@@ -5,7 +5,7 @@ import { HttpError, readJson, sendError, sendJson } from "./security.mjs";
 
 export const TOOL_UNIVERSE_GATEWAY_PATH = "/internal/tooluniverse/v1/rpc";
 const MCP_TOOLS = new Set(["list_tools", "grep_tools", "get_tool_info", "execute_tool"]);
-const CLINICAL_TOOLS = new Set(Object.values(catalogue.categories).flat());
+const CATALOGUE_TOOLS = new Set(Object.values(catalogue.categories).flat());
 const DISCOVERY_PARAMETERS = {
   list_tools: ["mode", "categories", "group_by_category", "brief", "limit", "offset"],
   grep_tools: ["pattern", "field", "search_mode", "limit", "offset", "categories"],
@@ -14,6 +14,26 @@ const DISCOVERY_PARAMETERS = {
 const LIST_MODES = ["names", "basic", "categories", "by_category", "summary"];
 const MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
 const unavailable = () => new HttpError(502, "tooluniverse_upstream_unavailable", "The optional scientific tool service is unavailable.");
+
+/** @param {string} grammar @param {unknown} value */
+function validPathValue(grammar, value) {
+  if (grammar === "identifierList") {
+    const items = typeof value === "string" ? value.split(",").map(item => item.trim()) : value;
+    return Array.isArray(items) && items.length > 0 && items.length <= 32
+      && items.every(item => typeof item === "string" && validPathValue("identifier", item));
+  }
+  if (typeof value !== "string" && (typeof value !== "number" || !Number.isSafeInteger(value))) return false;
+  const text = String(value);
+  if (text.length > 256 || text.includes("..") || text.split("/").includes(".")) return false;
+  if (grammar === "positiveInteger") return /^[1-9][0-9]{0,11}$/.test(text);
+  if (grammar === "doi" || grammar === "funderId") {
+    return /^10\.[0-9]{4,9}\/[A-Za-z0-9._;():+-]+(?:\/[A-Za-z0-9._;():+-]+)*$/.test(text)
+      || (grammar === "funderId" && /^[0-9]{1,12}$/.test(text));
+  }
+  if (grammar === "ontologyTerm" && /^https?:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._:+-]+(?:\/[A-Za-z0-9._:+-]+)*(?:#[A-Za-z0-9._:+-]+)?$/.test(text)) return true;
+  if (grammar === "pathLabel") return /^[A-Za-z0-9][A-Za-z0-9._:+-]*(?: [A-Za-z0-9][A-Za-z0-9._:+-]*)*$/.test(text);
+  return (grammar === "identifier" || grammar === "ontologyTerm") && /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(text);
+}
 
 /** @param {Response} response */
 async function readResponse(response) {
@@ -51,7 +71,7 @@ function validateRequest(body) {
     || Object.keys(params).some(key => !["name", "arguments"].includes(key)) || !MCP_TOOLS.has(params.name)) throw invalid();
   if (params.arguments !== undefined && (!params.arguments || typeof params.arguments !== "object" || Array.isArray(params.arguments))) throw invalid();
   if (params.name === "execute_tool") {
-    if (!CLINICAL_TOOLS.has(params.arguments?.tool_name)
+    if (!CATALOGUE_TOOLS.has(params.arguments?.tool_name) || MCP_TOOLS.has(params.arguments?.tool_name)
       || Object.keys(params.arguments).some(key => !["tool_name", "arguments"].includes(key))) throw invalid();
     const tool = params.arguments.tool_name;
     let arguments_ = params.arguments.arguments ?? {};
@@ -60,13 +80,21 @@ function validateRequest(body) {
     }
     if (!arguments_ || typeof arguments_ !== "object" || Array.isArray(arguments_)
       || Object.keys(arguments_).some(key => !catalogue.parameters[tool].includes(key))) throw invalid();
+    for (const [key, grammar] of Object.entries(catalogue.pathParameters[tool] ?? {})) {
+      if (arguments_[key] !== undefined && !validPathValue(String(grammar), arguments_[key])) throw invalid();
+    }
+    if (arguments_.operation !== undefined && Object.hasOwn(catalogue.operations, tool)
+      && arguments_.operation !== catalogue.operations[tool]) throw invalid();
+    // Upstream also accepts a local CSV path in this field. The hosted input is inline rows.
+    if (tool === "DataQuality_assess" && !Array.isArray(arguments_.data)) throw invalid();
     // These fields are interpolated into provider paths by the pinned code.
     // Search text is provider query data; identifiers are a closed grammar.
     if (arguments_.pmid !== undefined && !/^[1-9][0-9]{0,11}$/.test(String(arguments_.pmid))) throw invalid();
     if (arguments_.nct_id !== undefined && !/^NCT[0-9]{8}$/.test(String(arguments_.nct_id))) throw invalid();
     if (arguments_.nct_ids !== undefined && (!Array.isArray(arguments_.nct_ids) || arguments_.nct_ids.length > 100
       || arguments_.nct_ids.some(id => typeof id !== "string" || !/^NCT[0-9]{8}$/.test(id)))) throw invalid();
-    if (arguments_.source !== undefined && !["MED", "PMC", "PPR", "PAT", "AGR", "CBA", "HIR", "CTX", "ETH", "CIT"].includes(arguments_.source)) throw invalid();
+    if (tool.startsWith("EuropePMC_") && arguments_.source !== undefined
+      && !["MED", "PMC", "PPR", "PAT", "AGR", "CBA", "HIR", "CTX", "ETH", "CIT"].includes(arguments_.source)) throw invalid();
     if (arguments_.article_id !== undefined) {
       const source = arguments_.source ?? "MED";
       const accession = String(arguments_.article_id);
@@ -106,6 +134,9 @@ function hostedParameterSchema(name, schema) {
     properties.pattern = { type: "string", minLength: 1, maxLength: 256, description: "Literal text to match." };
   }
   if (name === "list_tools" && properties.mode) properties.mode = { ...properties.mode, enum: LIST_MODES };
+  if (name === "DataQuality_assess" && properties.data) {
+    properties.data = { type: "array", items: { type: "object" }, description: "Inline records to assess." };
+  }
   if (properties.limit) properties.limit = { ...properties.limit, minimum: 1, maximum: 200 };
   if (properties.offset) properties.offset = { ...properties.offset, minimum: 0, maximum: 10000 };
   return { ...schema, properties, required: (schema.required ?? []).filter(key => allowed.includes(key)), additionalProperties: false };
@@ -116,12 +147,14 @@ function boundedToolInfo(result) {
   const project = (value) => {
     if (Array.isArray(value?.tools)) return { ...value, tools: value.tools.map(project) };
     if (!value?.name || value.error) return value;
-    if (!CLINICAL_TOOLS.has(value.name) && !MCP_TOOLS.has(value.name)) return { name: value.name, error: "This tool is not exposed by the deployment." };
+    if (!CATALOGUE_TOOLS.has(value.name) && !MCP_TOOLS.has(value.name)) return { name: value.name, error: "This tool is not exposed by the deployment." };
     const allowed = catalogue.parameters[value.name] ?? DISCOVERY_PARAMETERS[value.name];
     if (!allowed) return value;
     const { test_examples: _examples, ...rest } = value;
     return { ...rest,
       ...(value.name === "EuropePMC_search_articles" ? { description: "Search Europe PMC metadata with a fielded query. Retrieve full text through EviMed's managed source tools." } : {}),
+      ...(value.name === "ROC_analysis" ? { description: "Calculate ROC and AUC from inline scores and binary labels." } : {}),
+      ...(value.name === "DataQuality_assess" ? { description: "Assess the quality of inline tabular records." } : {}),
       ...(value.parameter ? { parameter: hostedParameterSchema(value.name, value.parameter) } : {}),
     };
   };

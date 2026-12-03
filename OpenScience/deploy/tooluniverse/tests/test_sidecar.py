@@ -1,11 +1,15 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 FILE = Path(__file__).resolve().parents[1] / "sidecar.py"
+CATALOGUE_FILE = FILE.parents[2] / "apps/server/src/toolUniverseCatalogue.json"
 spec = importlib.util.spec_from_file_location("sidecar", FILE)
 sidecar = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sidecar)
@@ -48,12 +52,38 @@ class SidecarTests(unittest.TestCase):
                    ({"tools": [{"name": name} for name in sidecar.MCP_TOOLS]}, None),
                    ({"content": [{"type": "text", "text": json.dumps(sidecar.CATALOGUE)}]}, None), (None, None)]
         with patch.object(sidecar, "request", side_effect=replies) as send:
-            self.assertEqual(sidecar.check("test-token", full=True), {"ready": True, "tools": 4, "catalogue": 184})
+            self.assertEqual(sidecar.check("test-token", full=True), {
+                "ready": True, "tools": 4, "catalogue": sidecar.CATALOGUE["total_tools"],
+            })
             self.assertEqual(send.call_count, 5)
             self.assertEqual(send.call_args.kwargs, {"method": "DELETE"})
         wrong = [*replies[:3], ({"content": [{"type": "text", "text": json.dumps({**sidecar.CATALOGUE, "total_tools": 2602})}]}, None)]
         with patch.object(sidecar, "request", side_effect=wrong), self.assertRaises(ValueError):
             sidecar.check("test-token", full=True)
+
+    def test_profile_gateway_sidecar_and_probe_agree(self):
+        catalogue = json.loads(CATALOGUE_FILE.read_text())
+        profile = json.loads(FILE.with_name("profile.yaml").read_text())
+        self.assertEqual(profile["tools"]["categories"], list(catalogue["categories"]))
+        self.assertEqual(set(profile["tools"]["exclude_tools"]), catalogue["excludedTools"].keys())
+        counts = {category: len(names) for category, names in catalogue["categories"].items()}
+        self.assertEqual(sidecar.CATALOGUE, {
+            "categories": counts, "total_categories": len(counts), "total_tools": sum(counts.values()),
+        })
+        with patch.dict(sys.modules, {"sidecar": sidecar}):
+            probe_spec = importlib.util.spec_from_file_location("probe_catalogue", FILE.with_name("probe_catalogue.py"))
+            probe = importlib.util.module_from_spec(probe_spec)
+            probe_spec.loader.exec_module(probe)
+        self.assertEqual(probe.PROBES.keys(), counts.keys() - {"compact_mode"})
+        for category, (name, arguments) in probe.PROBES.items():
+            with self.subTest(category=category):
+                self.assertIn(name, catalogue["categories"][category])
+                self.assertLessEqual(arguments.keys(), set(catalogue["parameters"][name]))
+
+    @unittest.skipUnless(os.environ.get("TOOLUNIVERSE_WHEEL"), "Set TOOLUNIVERSE_WHEEL to check the pinned wheel")
+    def test_checked_in_catalogue_matches_generator(self):
+        subprocess.run([sys.executable, str(FILE.with_name("catalogue.py")),
+                        os.environ["TOOLUNIVERSE_WHEEL"], "--check"], check=True)
 
 
 if __name__ == "__main__":

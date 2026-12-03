@@ -1,6 +1,6 @@
-# Optional clinical API catalogue, isolated from research runtimes.
+# Optional biomedical API and calculator catalogue, isolated from research runtimes.
 # The control plane holds the sidecar's service credential; runtimes reach it
-# only through the workload-authenticated bridge. This initial catalogue uses
+# only through the workload-authenticated bridge. The catalogue uses
 # public providers without API keys. The trusted profile excludes arbitrary-URL
 # full-text tools; full-text retrieval stays on the managed source gateway.
 ARG PYTHON_BASE_IMAGE=python:3.12-slim-bookworm

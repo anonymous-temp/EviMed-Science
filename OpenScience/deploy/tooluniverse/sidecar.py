@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Start the pinned restricted sidecar or check its authenticated MCP protocol."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -11,8 +12,77 @@ import sys
 import urllib.request
 
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
-CATALOGUE = {"total_categories": 5, "total_tools": 184,
-             "categories": {"pubmed": 5, "EuropePMC": 3, "clinical_trials": 16, "fda_drug_label": 156, "compact_mode": 4}}
+CATALOGUE = {
+    "total_categories": 65,
+    "total_tools": 598,
+    "categories": {
+        "pubmed": 5,
+        "EuropePMC": 3,
+        "clinical_trials": 16,
+        "fda_drug_label": 156,
+        "compact_mode": 4,
+        "crossref": 8,
+        "retraction": 1,
+        "icite": 2,
+        "opencitations": 3,
+        "pubtator": 2,
+        "pubtator3_ext": 2,
+        "litvar": 3,
+        "openfda": 12,
+        "openfda_labels": 3,
+        "faers_analytics": 6,
+        "fda_orange_book": 6,
+        "isrctn": 3,
+        "ctis": 3,
+        "ChEMBL": 25,
+        "pubchem": 17,
+        "pubchem_tox": 8,
+        "rxnorm": 1,
+        "rxnorm_extended": 5,
+        "rxclass": 5,
+        "dgidb": 4,
+        "unichem": 3,
+        "opentarget": 60,
+        "ensembl": 18,
+        "clinvar": 3,
+        "dbsnp": 3,
+        "gnomad": 11,
+        "ncbi_gene": 3,
+        "biothings": 3,
+        "uniprot": 15,
+        "hpa": 14,
+        "reactome": 20,
+        "kegg": 5,
+        "quickgo": 4,
+        "string_network": 2,
+        "gprofiler": 4,
+        "Enrichr": 1,
+        "cbioportal": 14,
+        "gdc": 10,
+        "geo": 3,
+        "gwas": 12,
+        "gwas_sumstats": 3,
+        "finngen": 4,
+        "epigraphdb": 8,
+        "hpo": 6,
+        "gene2phenotype": 4,
+        "EFO": 7,
+        "ols": 8,
+        "civic": 12,
+        "who_gho": 3,
+        "nhanes": 2,
+        "medlineplus": 1,
+        "clinical_tables": 3,
+        "icd": 2,
+        "meta_analysis": 1,
+        "survival": 3,
+        "epidemiology": 5,
+        "roc_analysis": 1,
+        "dose_response": 3,
+        "clinical_calculators": 10,
+        "data_quality": 1
+    }
+}
 MAX_REPLY_BYTES = 2 * 1024 * 1024
 KEYLESS_PROVIDER_ENV = ("NCBI_API_KEY", "FDA_API_KEY", "OPENFDA_API_KEY")
 
@@ -54,9 +124,9 @@ def parse_reply(raw, request_id):
     raise ValueError("MCP did not return the requested response")
 
 
-def request(body, headers, method="POST"):
+def request(body, headers, method="POST", timeout=3):
     outgoing = urllib.request.Request("http://127.0.0.1:8080/mcp", data=json.dumps(body).encode() if body is not None else None, headers=headers, method=method)
-    with urllib.request.build_opener(NoRedirect()).open(outgoing, timeout=3) as response:
+    with urllib.request.build_opener(NoRedirect()).open(outgoing, timeout=timeout) as response:
         raw = response.read(MAX_REPLY_BYTES + 1)
         session = response.headers.get("Mcp-Session-Id")
     if len(raw) > MAX_REPLY_BYTES:
@@ -64,7 +134,8 @@ def request(body, headers, method="POST"):
     return (parse_reply(raw, body["id"]) if body is not None and "id" in body else None), session
 
 
-def check(token, full=False):
+@contextmanager
+def mcp_session(token):
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
     initialized, session = request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "evimed-readiness", "version": "1"}}}, headers)
@@ -75,6 +146,17 @@ def check(token, full=False):
     headers["MCP-Protocol-Version"] = initialized["protocolVersion"]
     try:
         request({"jsonrpc": "2.0", "method": "notifications/initialized"}, headers)
+        yield headers
+    finally:
+        if session:
+            try:
+                request(None, headers, method="DELETE")
+            except Exception:
+                pass  # Session cleanup is best effort; the probe's verdict stands.
+
+
+def check(token, full=False):
+    with mcp_session(token) as headers:
         listed, _ = request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, headers)
         if {tool["name"] for tool in listed.get("tools", [])} != MCP_TOOLS:
             raise ValueError("Unexpected MCP tools")
@@ -82,17 +164,29 @@ def check(token, full=False):
         if full:
             called, _ = request({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
                 "name": "list_tools", "arguments": {"mode": "categories"}}}, headers)
-            text = "".join(item["text"] for item in called.get("content", []) if item.get("type") == "text")
-            if called.get("isError") or json.loads(text) != CATALOGUE:
+            totals = read_catalogue_counts(called)
+            if totals != CATALOGUE:
                 raise ValueError("The restricted catalogue did not load")
-            result["catalogue"] = CATALOGUE["total_tools"]
+            result["catalogue"] = totals["total_tools"]
         return result
-    finally:
-        if session:
-            try:
-                request(None, headers, method="DELETE")
-            except Exception:
-                pass  # Session cleanup is best effort; the probe's verdict stands.
+
+
+def read_catalogue_counts(result):
+    text = "".join(item["text"] for item in result.get("content", []) if item.get("type") == "text")
+    if result.get("isError"):
+        raise ValueError("Cannot read the restricted catalogue")
+    return json.loads(text)
+
+
+def serve_command(token, workspace, host):
+    workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
+    profile = workspace / "profile.yaml"
+    shutil.copyfile(Path(__file__).with_name("profile.yaml"), profile)
+    remove_provider_credentials()
+    os.environ.update(TOOLUNIVERSE_API_TOKEN=token, TOOLUNIVERSE_HOME=str(workspace),
+                      TOOLUNIVERSE_LAZY_LOADING="true", TOOLUNIVERSE_CACHE_PERSIST="false")
+    return ["tooluniverse-smcp", "--transport", "http", "--host", host, "--port", "8080",
+            "--compact-mode", "--no-search", "--max-workers", "1", "--exclude-categories", "tool_finder", "--load", str(profile)]
 
 
 def main():
@@ -103,15 +197,8 @@ def main():
         return
     if sys.argv[1:] != ["serve"]:
         raise ValueError("Expected serve or check [--full]")
-    workspace = Path("/home/tooluniverse/.tooluniverse")
-    workspace.mkdir(mode=0o700, parents=True, exist_ok=True)
-    profile = workspace / "profile.yaml"
-    shutil.copyfile(Path(__file__).with_name("profile.yaml"), profile)
-    remove_provider_credentials()
-    os.environ.update(TOOLUNIVERSE_API_TOKEN=token, TOOLUNIVERSE_HOME=str(workspace),
-                      TOOLUNIVERSE_LAZY_LOADING="true", TOOLUNIVERSE_CACHE_PERSIST="false")
-    os.execvp("tooluniverse-smcp", ["tooluniverse-smcp", "--transport", "http", "--host", "0.0.0.0", "--port", "8080",
-              "--compact-mode", "--no-search", "--max-workers", "1", "--exclude-categories", "tool_finder", "--load", str(profile)])
+    command = serve_command(token, Path("/home/tooluniverse/.tooluniverse"), "0.0.0.0")
+    os.execvp(command[0], command)
 
 
 if __name__ == "__main__":
