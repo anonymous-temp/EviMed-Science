@@ -33,7 +33,7 @@ CAPTURE_MANIFEST_NAME = "capture.json"
 CAPTURE_MANIFEST_SCHEMA = 1
 
 
-def managed_workspace(*, default: str = "") -> Path:
+def managed_workspace() -> Path:
     """The managed project workspace every capture is published into.
 
     One resolver for every preserving tool. Guideline preservation once
@@ -42,7 +42,7 @@ def managed_workspace(*, default: str = "") -> Path:
     load first, and a preservation that could not import its resolver returned
     no artifact at all.
     """
-    raw = os.environ.get("OPEN_SCIENCE_WORKSPACE_DIR", default).strip()
+    raw = os.environ.get("OPEN_SCIENCE_WORKSPACE_DIR", "").strip()
     if not raw or not os.path.isabs(raw) or "\0" in raw:
         raise ImmutableCaptureError("The managed project workspace is unavailable.")
     candidate = Path(raw)

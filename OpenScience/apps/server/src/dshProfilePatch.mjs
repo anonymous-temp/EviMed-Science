@@ -576,6 +576,8 @@ function toolUniverseRows(input) {
   const url = String(input.toolUniverseUrl ?? "").trim();
   if (!url) return [];
   assertLiteral(url, "toolUniverseUrl");
+  const workspace = String(input.mcpEnvironment?.OPEN_SCIENCE_WORKSPACE_DIR ?? "").trim();
+  if (workspace) assertLiteral(workspace, "mcpEnvironment.OPEN_SCIENCE_WORKSPACE_DIR");
   return [
     "# Workload-authenticated bridge; the private sidecar credential stays on the control plane.",
     "- insert:",
@@ -593,6 +595,9 @@ function toolUniverseRows(input) {
     "        env:",
     `          EVIMED_TOOLUNIVERSE_GATEWAY_URL: ${yamlScalar(url)}`,
     `          EVIMED_WORKLOAD_TOKEN_FILE: ${yamlScalar(input.workloadTokenFile)}`,
+    // The bridge keeps each result it returns as an immutable capture in the project workspace, the same
+    // directory the research server publishes its captures into.
+    ...(workspace ? [`          OPEN_SCIENCE_WORKSPACE_DIR: ${yamlScalar(workspace)}`] : []),
     "",
     "",
   ];

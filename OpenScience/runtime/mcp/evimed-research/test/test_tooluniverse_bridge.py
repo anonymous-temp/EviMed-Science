@@ -125,13 +125,10 @@ class ToolUniverseCaptureTests(unittest.TestCase):
                                    captureReason="The workspace could not preserve the ToolUniverse result.")
         self.assertEqual(list(outside.iterdir()), [])
 
-    def test_only_the_hosted_working_directory_can_supply_the_missing_workspace(self):
+    def test_without_a_workspace_the_result_is_returned_uncaptured(self):
         del os.environ["OPEN_SCIENCE_WORKSPACE_DIR"]
-        with patch.object(bridge, "HOSTED_WORKSPACE", self.workspace):
-            self.assertIsNone(self.call()["capture"])
-            with patch.object(Path, "cwd", return_value=self.workspace):
-                capture = self.call()["capture"]
-        self.assertEqual((self.workspace / capture["path"]).read_bytes(), self.RAW)
+        self.assert_capture_notice(self.call(), capture=None,
+                                   captureReason="The workspace could not preserve the ToolUniverse result.")
 
     def test_invalid_context_leaves_gateway_call_available(self):
         result = self.call(arguments={**self.ARGUMENTS, "__evimed_execution_context": {"v": 2}})

@@ -125,6 +125,7 @@
           EVIMED_WEB_SEARCH_GATEWAY_URL: 'https://open-science-web:8787/internal/search/v1'
           EVIMED_WORKLOAD_TOKEN_FILE: '/runtime/secrets/workload-token'
           OPEN_SCIENCE_PROJECT_ID: 'prj_1'
+          OPEN_SCIENCE_WORKSPACE_DIR: '/workspace'
 
 # The two plugins the bundle mounts in the host composition. Every other
 # setting of ours travels as container environment, because a profile patch

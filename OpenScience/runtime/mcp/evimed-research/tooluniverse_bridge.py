@@ -14,7 +14,6 @@ from immutable_capture import ImmutableCaptureError, managed_workspace, preserve
 from server import NO_REDIRECT_OPENER, PROTOCOL_VERSION, _read_workload_token, _rpc_error, main, process_frame
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
-HOSTED_WORKSPACE = Path("/workspace")
 TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 CATALOGUE_DESCRIPTION = (
     "Use grep_tools to find public biomedical data on papers and citations, trials, drug safety, "
@@ -61,9 +60,7 @@ def with_capture(result, raw, arguments, context_valid):
         try:
             # Retain the wire JSON, including the gateway's result envelope.
             request_json = json.dumps(arguments, sort_keys=True, separators=(",", ":")).encode()
-            # Both hosted launchers start in /workspace, but the ToolUniverse profile omits the workspace env.
-            default = str(HOSTED_WORKSPACE) if Path.cwd() == HOSTED_WORKSPACE else ""
-            paths = preserve(managed_workspace(default=default), Path(".evimed-sources/tooluniverse") / tool_name,
+            paths = preserve(managed_workspace(), Path(".evimed-sources/tooluniverse") / tool_name,
                              {"result.json": raw, "request.json": request_json})
             metadata["capture"] = {
                 "path": paths["result.json"],

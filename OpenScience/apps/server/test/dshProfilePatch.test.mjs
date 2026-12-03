@@ -16,6 +16,7 @@ const input = {
     EVIMED_PUBLIC_SOURCE_GATEWAY_URL: "https://open-science-web:8787/internal/sources/v1",
     EVIMED_WEB_SEARCH_GATEWAY_URL: "https://open-science-web:8787/internal/search/v1",
     OPEN_SCIENCE_PROJECT_ID: "prj_1",
+    OPEN_SCIENCE_WORKSPACE_DIR: "/workspace",
     EMPTY_VALUE: "",
   },
   capabilitiesDir: "/opt/evimed/capabilities",
@@ -436,6 +437,10 @@ test("the ToolUniverse row appears only when a sidecar URL is configured", () =>
   const sidecarRow = with_.slice(with_.indexOf("id: mcp-tooluniverse"));
   assert.match(evimedRow, /failOnStartupError: true/);
   assert.match(sidecarRow, /failOnStartupError: false/);
+  // The bridge preserves results into the same workspace the research server publishes its captures into.
+  const workspaceOf = (row) => row.match(/OPEN_SCIENCE_WORKSPACE_DIR: (.+)/)?.[1];
+  assert.ok(workspaceOf(evimedRow));
+  assert.equal(workspaceOf(sidecarRow), workspaceOf(evimedRow));
 
   // Two live servers must not share a namespace, or the later plugin instance
   // fails at load.
