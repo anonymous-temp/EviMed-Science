@@ -263,13 +263,15 @@ test("the weekly upkeep: tags carried by the same items are judged for a fold; a
   const split = (await database.query("SELECT id, state, origin FROM evimed_frontier.tags WHERE name = '测试泌尿新概念'")).rows[0];
   assert.deepEqual([split.state, split.origin], ["candidate", "split"]);
   assert.equal(Number((await database.query("SELECT count(*)::integer AS n FROM evimed_frontier.item_tags WHERE tag_id = $1", [split.id])).rows[0].n), 9);
-  // Sleep: an active seed tag no published item named in half a year; wake when one does.
-  const later = () => new Date("2027-06-01T00:00:00Z");
+  // Sleep: an active seed tag no published item named in half a year; wake when one does. The seed's rows carry the real clock's
+  // created_at, so "a year later" is at least 200 days after the real now (a fixed 2027-06-01 stopped sleeping anything on 2026-12-03).
+  const laterAt = new Date(Math.max(Date.parse("2027-06-01T00:00:00Z"), Date.now() + 200 * 86_400_000));
+  const later = () => laterAt;
   const sleeper = new FrontierTagUpkeep({ database, editor: editorDouble([]), tags: new FrontierTagStore({ database, now: later }), now: later });
   assert.ok(await sleeper.sleep() > 1_000, "a year later almost the whole seed sleeps");
   const breast = (await database.query("SELECT state FROM evimed_frontier.tags WHERE name = '乳腺癌'")).rows[0].state;
   assert.equal(breast, "dormant");
-  const item = await insertItem(database, { title: "Named again", timelineAt: "2027-05-30T00:00:00Z" });
+  const item = await insertItem(database, { title: "Named again", timelineAt: new Date(laterAt.getTime() - 2 * 86_400_000).toISOString() });
   await database.transaction((/** @type {any} */ client) => new FrontierTagStore({ database, now: later }).link(client, item.id, ["乳腺癌"], { origin: "edit" }));
   assert.ok(await sleeper.wake() >= 1);
   assert.equal((await database.query("SELECT state FROM evimed_frontier.tags WHERE name = '乳腺癌'")).rows[0].state, "active");

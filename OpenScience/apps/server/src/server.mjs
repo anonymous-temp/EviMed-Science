@@ -9351,6 +9351,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     dispatchRound: dispatchResearchTeamRound,
     // The kernel's own running bit for the session (`session/list`), without waking a runtime that is not up.
     sessionBusy: (project, sessionId) => runtimeManager.sessionStatus(project, sessionId, { wake: false }).then((state) => state === "busy", () => false),
+    // What each round cost, from the usage ledger by run (the run ledger keeps none).
+    runCosts: async (project, runs) => {
+      if (!usageLedger || !runs.length) return new Map();
+      const summaries = await usageLedger.summaryRuns(project.userId, [...new Set(runs.flatMap(runUsageKeys))]);
+      return new Map(runs.map((run) => [run.id, runUsageFrom(summaries, run)?.costCny ?? 0]));
+    },
     // The person's own words to a round at work: a correction, by the road every correction takes.
     steerRound: async (project, run, text) => {
       const requestId = randomId("req_");
