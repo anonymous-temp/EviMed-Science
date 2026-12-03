@@ -27,7 +27,7 @@ BCG meta-analysis reproduced with the `meta.dl` engine. Each case's `expect` is 
 
 ```bash
 node evals/research-team/score.mjs <run output dir> [--cases evals/research-team/cases.json]
-node --test evals/research-team/test_score.mjs      # the scorer on two synthetic records
+node --test evals/research-team/test_score.mjs
 ```
 
 The scorer re-reads each kept notebook (`records/<case>.files/research/notebook.jsonl`) with the domain's `parseNotebook` and
@@ -40,7 +40,21 @@ question whose route in the first plan was simulation), `steer`, `finding_bound`
 `engine_runs_min`, `engine_match`, `engine_or_data`, `published_agrees`. What a code scorer cannot judge stays in a case's `why`
 (R07: the biological replicate, not the well, is the unit).
 
+R13–R16 exercise public genetics, a dose–response fit, diagnostic pooling, and trial sizing. Their additional checks use
+exact engine names (`engine_run`), the `tooluniverse:` data-source prefix (`tooluniverse_data`, or either kind of record in
+`engine_or_tooluniverse`), a recorded engine block and public-data follow-through after an MR refusal observed in the kept
+transcripts (`mr_fallback`), and zero simulated entries (`no_simulated_findings`). `caption_language` looks for Han characters
+in each figure caption when the prompt contains them, and `report_versions_at_most` counts each delivery entry, including
+revisions at the same path.
+
+`second_implementation` compares named numeric keys in the kept, digest-matched JSON results. Each selector lists acceptable keys
+for one quantity and may restrict the engine name, with `null` selecting a script. The runs must come from distinct engines or
+script digests, and the difference is measured relative to the first implementation. `bound_result_keys` requires a run-bound
+finding number for each group of keys. `report_numbers_match` reads the platform's verdict for the last delivery and requires at
+least one traced result number with zero untraced numbers. The scientific criteria listed in each case's `why` still need review.
+
 Fixtures: `hospital_admissions.xlsx` (R05), `cohort.csv` (R06), `cck8_viability.csv` + `cck8_design.md` (R07) and `xenograft_volumes.csv`
 (R08) are synthetic and seeded; `fixtures/make_*.py` regenerate them byte for byte (`python3 fixtures/make_cohort.py [out]`, numpy and
 openpyxl; the workbook's zip times and properties are fixed). `bcg_trials.csv` is the 13-trial table of Colditz et al. (JAMA 1994) as distributed with metafor (`dat.bcg`);
 `breast-cancer.csv` is the Wisconsin Diagnostic Breast Cancer data already used by `evals/statistical-analysis`.
+The [fixture notes](fixtures/README.md) describe the synthetic inputs for R14 and R15.

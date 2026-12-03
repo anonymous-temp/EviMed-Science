@@ -6,9 +6,8 @@
  *
  * Reads every case record the general-tasks runner wrote (`<dir>/records/<name>.json`), re-reads the kept notebook
  * (`<dir>/records/<name>.files/research/notebook.jsonl`) with the domain's `parseNotebook` + `notebookView`, and prints one row per
- * case: what the research came to, and PASS/FAIL for each key of the case's `expect`. No model judge: every check is a count, an id,
- * a timestamp order or a closed-vocabulary field of the notebook. The one substring check (R06's stratification) reads our own
- * case text, not the model's language in general.
+ * case: what the research came to, and PASS/FAIL for each key of the case's `expect`. Checks use notebook fields, kept machine
+ * results and tool status, with script detection for captions and a case-specific substring check for R06's stratification.
  *
  * Entry-level facts (evidence, blocked, ask, figure, plan questions, the `format` of a deliverable) are read from the notebook's own
  * lines, because they are what the helper wrote; what the notebook *means* (outcome, stage, findings with their number states,
@@ -17,11 +16,19 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { notebookView, parseNotebook } from '../../packages/domain/src/researchTeam.mjs';
+import { gunzipSync } from 'node:zlib';
+import { readNumberPath } from '../../packages/domain/src/numberBinding.mjs';
+import { notebookView, parseNotebook, RESEARCH_TEAM_ID_PATTERN, researchTeamDir } from '../../packages/domain/src/researchTeam.mjs';
+import { normalizeTool } from '../general-tasks/runner/cell.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SIMULATION_TYPES = new Set(['simulation', 'methods-note']);
+const HAN = /\p{Script=Han}/u;
+// Match the platform's ceilings for report tracing and retained transcripts.
+const RESULTS_MAX_BYTES = 2 * 1024 * 1024;
+const TRANSCRIPT_MAX_BYTES = 8 * 1024 * 1024;
 const COLUMNS = ['case', 'outcome', 'stage', 'Q', 'asks', 'blocked', 'reviews', 'sources', 'runs', 'figures', 'formats', 'untraced', 'rounds', 'cny', 'min'];
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
@@ -96,20 +103,43 @@ export function readFacts({ record, notebookText }) {
   const sourceIds = new Set(evidence.flatMap((entry) => (Array.isArray(entry.sources) ? entry.sources : []).map((/** @type {any} */ source) => String(source?.id ?? '')).filter(Boolean)));
   const runs = Array.isArray(view.runs) ? view.runs : [];
   const engineRuns = runs.filter((/** @type {any} */ run) => run.engine);
-  const figureIds = new Set(ofKind('figure').map((entry) => String(entry.figureId ?? entry.id)));
+  const figures = ofKind('figure');
+  const figureIds = new Set(figures.map((entry) => String(entry.figureId ?? entry.id)));
   const deliverables = ofKind('deliverable');
   const formats = [...new Set(deliverables.map((entry) => String(entry.format ?? 'report')))];
   const traced = (detail?.notebook?.deliverables ?? []).map((/** @type {any} */ item) => item?.numbers?.untraced).filter((/** @type {any} */ n) => Number.isFinite(n));
   return {
     raw, view, notesSent, detail, record, closed, outcome, questions, primary, primaryAnswered, firstRoute, findings, answersOf, blocked, evidence, sourceIds, runs, engineRuns,
-    figureIds, deliverables, formats, asks: ofKind('ask'), reviews: Array.isArray(view.reviews) ? view.reviews : ofKind('review'), data: ofKind('data'),
+    figureIds, figures, deliverables, formats, asks: ofKind('ask'), reviews: Array.isArray(view.reviews) ? view.reviews : ofKind('review'), data: ofKind('data'),
     untraced: traced.length ? traced.reduce((a, b) => a + b, 0) : null,
   };
 }
 
 /** @typedef {ReturnType<typeof readFacts>} Facts */
 
-/** @type {Record<string, (facts: Facts, want: any) => { pass: boolean, note?: string }>} */
+/** @param {Facts} facts @param {true | string} engine */
+const engineRun = (facts, engine) => facts.engineRuns.find((/** @type {any} */ run) => engine === true || run.engine === engine);
+/** @param {Facts} facts */
+const toolUniverseData = (facts) => facts.data.find((entry) => typeof entry.source === 'string' && entry.source.startsWith('tooluniverse:'));
+
+/**
+ * A selector names result paths for the same quantity and can constrain which implementation produced it.
+ * @param {Facts} facts @param {Map<string, unknown>} results
+ * @param {{ keys: string[], engines?: (string | null)[] }} selector
+ */
+function implementationResults(facts, results, { keys, engines }) {
+  return facts.runs.flatMap((/** @type {any} */ run) => {
+    const implementation = run.engine || run.scriptSha256;
+    if (run.exitCode !== 0 || !implementation || (engines && !engines.includes(run.engine))) return [];
+    const result = results.get(run.runId);
+    const value = keys.map((key) => readNumberPath(result, key)).find(Number.isFinite);
+    return Number.isFinite(value) ? [{ runId: run.runId, implementation, value }] : [];
+  });
+}
+
+/** @typedef {{ runResults: Map<string, unknown>, mrRefused: boolean }} Artifacts */
+
+/** @type {Record<string, (facts: Facts, want: any, artifacts: Artifacts) => { pass: boolean, note?: string }>} */
 const CHECKS = {
   findings_min: (f, n) => ({ pass: f.findings.length >= n, note: `${f.findings.length} finding(s)` }),
   closed: (f, want) => ({ pass: f.closed === Boolean(want), note: `stage ${f.view.stage}` }),
@@ -184,13 +214,65 @@ const CHECKS = {
     const hit = f.findings.some((/** @type {any} */ finding) => finding.numbers.some((/** @type {any} */ number) => number.agrees === true));
     return { pass: hit, note: hit ? 'a number agrees with its published value' : 'no number with published agreement' };
   },
+  engine_run: (f, want) => {
+    const run = engineRun(f, want);
+    return { pass: Boolean(run), note: run ? `engine run ${run.runId} (${run.engine})` : `no ${want === true ? 'engine' : want} run` };
+  },
+  tooluniverse_data: (f, want) => {
+    const entry = toolUniverseData(f);
+    return { pass: Boolean(entry) === want, note: entry?.source ?? 'no ToolUniverse source registered' };
+  },
+  engine_or_tooluniverse: (f, want) => ({
+    pass: !want || Boolean(engineRun(f, true) || toolUniverseData(f)), note: 'requires an engine run or registered ToolUniverse data',
+  }),
+  mr_fallback: (f, want, { mrRefused }) => {
+    if (!want || !mrRefused) return { pass: true, note: 'no MR refusal observed in kept transcripts' };
+    const blocked = f.blocked.filter((entry) => entry.route === 'engine');
+    const publicQuestions = new Set(f.questions.filter((question) => question.route === 'public-data').map((question) => question.id));
+    const answered = f.findings.some((/** @type {any} */ finding) => finding.kind !== 'simulated'
+      && blocked.some((entry) => finding.at > entry.at && f.answersOf(finding).some((id) => id === entry.question || publicQuestions.has(id))));
+    return { pass: Boolean(answered && toolUniverseData(f)), note: 'MR refusal requires an engine block, registered ToolUniverse data and a later finding' };
+  },
+  no_simulated_findings: (f, want) => ({
+    pass: !want || !f.raw.some((entry) => entry.kind === 'finding' && entry.findingKind === 'simulated'),
+  }),
+  caption_language: (f, want) => {
+    const question = f.raw.find((entry) => entry.kind === 'question')?.text ?? '';
+    if (!want || !HAN.test(question)) return { pass: true };
+    const missing = f.figures.filter((entry) => typeof entry.caption !== 'string' || !HAN.test(entry.caption));
+    return { pass: missing.length === 0, note: `${missing.length} caption(s) without Han characters` };
+  },
+  second_implementation: (f, { first, second, relative_tolerance: tolerance }, { runResults }) => {
+    const primary = implementationResults(f, runResults, first);
+    const checks = implementationResults(f, runResults, second);
+    const agreed = primary.find((a) => checks.some((b) => a.runId !== b.runId && a.implementation !== b.implementation
+      && Math.abs(a.value - b.value) <= tolerance * Math.abs(a.value)));
+    return { pass: Boolean(agreed), note: agreed ? `an independent result agrees with ${agreed.runId} within ${100 * tolerance}%`
+      : `no independent result pair agrees within ${100 * tolerance}% (${primary.length} primary, ${checks.length} check result(s))` };
+  },
+  report_versions_at_most: (f, n) => ({ pass: f.deliverables.length <= n, note: `${f.deliverables.length} deliverable entries` }),
+  bound_result_keys: (f, groups) => {
+    const runs = new Set(f.runs.filter((/** @type {any} */ run) => run.exitCode === 0 && run.results?.path)
+      .map((/** @type {any} */ run) => run.runId));
+    const keys = new Set(f.findings.flatMap((/** @type {any} */ finding) => finding.numbers
+      .filter((/** @type {any} */ number) => number.state === 'bound' && runs.has(number.run))
+      .map((/** @type {any} */ number) => number.key)));
+    const missing = groups.filter((/** @type {string[]} */ aliases) => !aliases.some((key) => keys.has(key)));
+    return { pass: missing.length === 0, note: missing.length ? `no bound result for ${missing.map((/** @type {string[]} */ aliases) => aliases[0]).join(', ')}` : 'all named results are bound' };
+  },
+  report_numbers_match: (f, want) => {
+    const latest = f.deliverables.at(-1);
+    const numbers = latest && f.detail?.notebook?.deliverables?.find((/** @type {any} */ item) => item.id === latest.id)?.numbers;
+    return { pass: !want || (numbers?.stated > 0 && numbers.verified === numbers.stated && numbers.untraced === 0),
+      note: numbers ? `${numbers.verified}/${numbers.stated} result numbers verified` : 'no platform trace for the latest deliverable' };
+  },
 };
 
 /**
  * One case's row: the numbers and the check results.
- * @param {{ record: any, notebookText: string | null, expect?: Record<string, any>, id?: string }} input
+ * @param {{ record: any, notebookText: string | null, expect?: Record<string, any>, id?: string } & Partial<Artifacts>} input
  */
-export function scoreRecord({ record, notebookText, expect = {}, id }) {
+export function scoreRecord({ record, notebookText, expect = {}, id, runResults = new Map(), mrRefused = false }) {
   const caseId = id ?? record?.caseIds?.[0] ?? record?.cell ?? '?';
   if (notebookText === null || notebookText === undefined) {
     return { id: caseId, cells: { case: caseId, outcome: record?.infra ? 'infra' : 'no-notebook' }, checks: Object.keys(expect).map((key) => ({ key, pass: false, note: 'no notebook was kept' })), facts: null };
@@ -219,9 +301,51 @@ export function scoreRecord({ record, notebookText, expect = {}, id }) {
   const checks = Object.entries(expect).map(([key, want]) => {
     const check = CHECKS[key];
     if (!check) return { key, pass: false, note: 'unknown expect key' };
-    try { return { key, ...check(facts, want) }; } catch (error) { return { key, pass: false, note: `check failed: ${String(error?.message ?? error)}` }; }
+    try { return { key, ...check(facts, want, { runResults, mrRefused }) }; } catch (error) { return { key, pass: false, note: `check failed: ${String(error?.message ?? error)}` }; }
   });
   return { id: caseId, cells, checks, facts };
+}
+
+/** @param {string} directory @param {string} teamId @param {string} notebookText */
+function readKeptResults(directory, teamId, notebookText) {
+  const results = new Map();
+  if (!RESEARCH_TEAM_ID_PATTERN.test(teamId)) return results;
+  const root = fs.realpathSync(directory);
+  const prefix = `${researchTeamDir(teamId)}/`;
+  for (const entry of rawEntries(notebookText)) {
+    if (entry.kind !== 'run' || typeof entry.results?.path !== 'string' || !entry.results.path.startsWith(prefix) || !entry.results.sha256) continue;
+    try {
+      const file = fs.realpathSync(path.join(root, entry.results.path.slice(prefix.length)));
+      if (!file.startsWith(`${root}${path.sep}`) || !file.endsWith('.json')) continue;
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > RESULTS_MAX_BYTES) continue;
+      const bytes = fs.readFileSync(file);
+      if (createHash('sha256').update(bytes).digest('hex') === entry.results.sha256) results.set(entry.runId, JSON.parse(bytes.toString('utf8')));
+    } catch { /* missing or unreadable kept result */ }
+  }
+  return results;
+}
+
+/** @param {string} directory */
+function keptMrRefusal(directory) {
+  if (!fs.existsSync(directory)) return false;
+  for (const file of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (!file.isFile() || !file.name.endsWith('.jsonl.gz')) continue;
+    try {
+      const lines = gunzipSync(fs.readFileSync(path.join(directory, file.name)), { maxOutputLength: TRANSCRIPT_MAX_BYTES }).toString('utf8').trim().split('\n');
+      for (const line of lines.slice(1)) {
+        for (const part of JSON.parse(line).parts ?? []) {
+          if (part.type !== 'tool' || normalizeTool(part.tool) !== 'mendelian_randomization') continue;
+          if (part.status === 'error') return true;
+          try {
+            const output = typeof part.output === 'string' ? JSON.parse(part.output) : part.output;
+            if (output?.status === 'error' || output?.data?.jobStatus === 'failed') return true;
+          } catch { /* a non-JSON tool reply */ }
+        }
+      }
+    } catch { /* unreadable transcript */ }
+  }
+  return false;
 }
 
 /**
@@ -238,10 +362,15 @@ export function scoreDirectory({ dir, casesFile }) {
     try { record = JSON.parse(fs.readFileSync(path.join(recordsDir, file), 'utf8')); } catch { continue; }
     if (!record?.researchTeam && !record?.infra) continue;
     const name = file.replace(/\.json$/, '');
-    const notebook = path.join(recordsDir, `${name}.files`, 'research', 'notebook.jsonl');
+    const files = path.join(recordsDir, `${name}.files`);
+    const research = path.join(files, 'research');
+    const notebook = path.join(research, 'notebook.jsonl');
     const notebookText = fs.existsSync(notebook) ? fs.readFileSync(notebook, 'utf8') : null;
     const id = record.caseIds?.[0] ?? record.cell ?? name;
-    rows.push({ name, ...scoreRecord({ record, notebookText, expect: expectById.get(id) ?? {}, id }) });
+    const expect = expectById.get(id) ?? {};
+    const runResults = expect.second_implementation && notebookText ? readKeptResults(research, record.researchTeam?.id, notebookText) : undefined;
+    const mrRefused = expect.mr_fallback ? keptMrRefusal(path.join(files, 'transcripts')) : false;
+    rows.push({ name, ...scoreRecord({ record, notebookText, expect, id, runResults, mrRefused }) });
   }
   return rows;
 }
