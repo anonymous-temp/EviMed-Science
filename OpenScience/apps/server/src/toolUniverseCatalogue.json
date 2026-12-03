@@ -40,7 +40,10 @@
     "MedlinePlus_get_genetics_index": "medlineplus.gov was not in the reachability sample (the Connect subdomain was).",
     "ICD11_search_diseases": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API.",
     "ICD11_get_entity": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API.",
-    "ICD11_browse_hierarchy": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API."
+    "ICD11_browse_hierarchy": "The ICD-11 client needs a WHO OAuth account. ICD-10-CM uses the public NLM API.",
+    "ClinGen_get_actionability_adult": "actionability.clinicalgenome.org was not in the reachability sample; the pinned client records calls exceeding the gateway deadline.",
+    "ClinGen_get_actionability_pediatric": "actionability.clinicalgenome.org was not in the reachability sample; the pinned client records calls exceeding the gateway deadline.",
+    "ClinGen_search_actionability": "actionability.clinicalgenome.org was not in the reachability sample; the pinned client records calls exceeding the gateway deadline."
   },
   "categories": {
     "pubmed": [
@@ -846,9 +849,6 @@
       "ClinGen_get_gene_validity",
       "ClinGen_search_dosage_sensitivity",
       "ClinGen_get_dosage_sensitivity",
-      "ClinGen_get_actionability_adult",
-      "ClinGen_get_actionability_pediatric",
-      "ClinGen_search_actionability",
       "ClinGen_get_variant_classifications"
     ]
   },
@@ -3940,15 +3940,6 @@
       "gene",
       "include_regions"
     ],
-    "ClinGen_get_actionability_adult": [
-      "gene"
-    ],
-    "ClinGen_get_actionability_pediatric": [
-      "gene"
-    ],
-    "ClinGen_search_actionability": [
-      "gene"
-    ],
     "ClinGen_get_variant_classifications": [
       "gene",
       "variant"
@@ -4172,6 +4163,26 @@
     },
     "MyGene_get_gene_annotation": {
       "gene_id": "identifier"
+    },
+    "MyVariant_query_variants": {
+      "query": "biothingsQuery",
+      "fields": "biothingsFields"
+    },
+    "MyVariant_get_variant_annotation": {
+      "variant_id": "variantId",
+      "fields": "biothingsFields"
+    },
+    "MyChem_query_chemicals": {
+      "query": "biothingsQuery",
+      "fields": "biothingsFields"
+    },
+    "MyChem_get_chemical_annotation": {
+      "chem_id": "identifier",
+      "fields": "biothingsFields"
+    },
+    "MyVariant_get_pathogenicity_scores": {
+      "variant_id": "variantId",
+      "fields": "biothingsFields"
     },
     "UniProt_get_function_by_accession": {
       "accession": "identifier"
@@ -4410,8 +4421,119 @@
     "WHOGHO_list_dimension_values": {
       "dimension_code": "identifier"
     },
+    "MedRxiv_get_preprint": {
+      "doi": "preprintDoi",
+      "server": "preprintServer"
+    },
+    "BioRxiv_get_preprint": {
+      "doi": "preprintDoi",
+      "server": "preprintServer"
+    },
+    "DailyMed_get_spl_by_setid": {
+      "setid": "splSetId",
+      "format": "splFormat"
+    },
+    "DailyMed_parse_adverse_reactions": {
+      "setid": "splSetId"
+    },
+    "DailyMed_parse_dosing": {
+      "setid": "splSetId"
+    },
+    "DailyMed_parse_contraindications": {
+      "setid": "splSetId"
+    },
+    "DailyMed_parse_drug_interactions": {
+      "setid": "splSetId"
+    },
+    "DailyMed_parse_clinical_pharmacology": {
+      "setid": "splSetId"
+    },
+    "DailyMed_get_spl_media": {
+      "setid": "splSetId"
+    },
+    "DailyMed_get_spl_history": {
+      "setid": "splSetId"
+    },
+    "FDAGSRS_search_substances": {
+      "query": "queryTerms",
+      "substance_class": "gsrsSubstanceClass"
+    },
+    "FDAGSRS_get_substance": {
+      "unii": "unii"
+    },
+    "FDAGSRS_get_structure": {
+      "unii": "unii"
+    },
+    "FDAGSRS_get_substance_relationships": {
+      "unii": "unii"
+    },
+    "DrugCentral_search": {
+      "query": "queryTerms"
+    },
+    "DrugCentral_get_drug": {
+      "chem_id": "queryTerms"
+    },
+    "DrugCentral_get_targets": {
+      "chem_id": "queryTerms"
+    },
+    "CPIC_get_gene_info": {
+      "symbol": "identifier",
+      "gene": "identifier",
+      "gene_symbol": "identifier"
+    },
+    "CPIC_get_drug_info": {
+      "name": "pathLabel"
+    },
+    "CPIC_get_gene_drug_pairs": {
+      "genesymbol": "identifier",
+      "gene_symbol": "identifier",
+      "gene": "identifier"
+    },
+    "CPIC_get_recommendations": {
+      "guideline_id": "positiveInteger",
+      "drug": "pathLabel",
+      "drug_name": "pathLabel"
+    },
+    "CPIC_search_gene_drug_pairs": {
+      "genesymbol": "geneSymbol",
+      "cpiclevel": "cpicLevel",
+      "gene_symbol": "geneSymbol",
+      "gene": "geneSymbol"
+    },
+    "CPIC_get_alleles": {
+      "genesymbol": "identifier"
+    },
+    "HGNC_fetch_gene_by_symbol": {
+      "symbol": "identifier"
+    },
+    "HGNC_fetch_gene_by_id": {
+      "hgnc_id": "identifier"
+    },
+    "HGNC_search_genes": {
+      "query": "hgncSearch",
+      "search_field": "identifier"
+    },
+    "HGNC_search_by_location": {
+      "location": "identifier"
+    },
+    "HGNC_fetch_gene_family_members": {
+      "gene_group_id": "positiveInteger"
+    },
+    "Mondo_get_disease": {
+      "disease_id": "identifier"
+    },
+    "MonarchV3_get_entity": {
+      "entity_id": "identifier"
+    },
+    "MonarchV3_get_histopheno": {
+      "entity_id": "identifier"
+    },
+    "MonarchV3_phenotype_profile_compare": {
+      "subjects": "identifierList",
+      "objects": "identifierList"
+    },
     "PanelApp_get_panel": {
-      "panel_id": "identifier"
+      "panel_id": "positiveInteger"
     },
     "PanelApp_search_genes": {
       "gene_symbol": "identifier"
