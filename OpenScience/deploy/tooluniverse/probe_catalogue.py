@@ -96,6 +96,29 @@ PROBES = {
     "monarch_v3": ("MonarchV3_get_entity", {"entity_id": "HGNC:11998"}),
     "panelapp": ("PanelApp_get_panel", {"panel_id": 504}),
     "clingen": ("ClinGen_get_variant_classifications", {"variant": "CA114360"}),
+    "fda_drug_adverse_event": ("FAERS_count_death_related_by_drug", {"medicinalproduct": "aspirin", "limit": 5}),
+    "fda_drug_adverse_event_detail": ("FAERS_search_serious_reports_by_drug", {"medicinalproduct": "aspirin", "limit": 1}),
+    "nci_thesaurus": ("NCIThesaurus_get_parents", {"code": "C1647"}),
+    "ada_aha_nccn": ("NCCN_list_patient_guidelines", {}),
+    "guidelines": ("PubMed_Guidelines_Search", {"query": "hypertension", "limit": 1}),
+    "pharmgkb": ("PharmGKB_get_variant_annotations", {"gene_id": "PA126", "limit": 1}),
+    "clinvar_submitted": ("ClinVar_search_by_region", {"region": "chr7:155593770-155593780", "assembly": "GRCh37", "max_results": 1}),
+    "ensembl_phenotype": ("EnsemblPheno_get_by_region", {"region": "17:7661779-7687538", "limit": 1}),
+    "gnomad_constraint": ("gnomad_get_constraint", {"gene_symbol": "TP53"}),
+    "intact": ("intact_search_interactions", {"query": "P04637", "max": 1}),
+    "pubchem_bioassay": ("PubChemBioAssay_get_assay_summary", {"aid": 1259393}),
+    "cellosaurus": ("cellosaurus_search_cell_lines", {"q": "id:HeLa", "size": 1, "fields": ["id", "ac"]}),
+    "chebi": ("ChEBI_search", {"query": "caffeine", "limit": 1}),
+    "ppi": ("STRING_map_identifiers", {"protein_ids": ["TP53"], "species": 9606, "limit": 1}),
+    "europepmc_annotations": ("EuroPMCAnnot_get_annotations_by_type", {
+        "article_ids": "PMC:PMC4353746", "annotation_type": "Chemicals", "page_size": 5,
+    }),
+    "mendelian_randomization": ("MR_estimate", {
+        "beta_exposure": [0.1, 0.15, 0.08], "se_exposure": [0.02, 0.03, 0.02],
+        "beta_outcome": [0.05, 0.08, 0.03], "se_outcome": [0.02, 0.02, 0.02],
+    }),
+    "idmap": ("OpenTargets_map_any_disease_id_to_all_other_ids", {"inputId": "MONDO_0005148"}),
+    "alphafold": ("alphafold_get_summary", {"qualifier": "P04637"}),
 }
 
 

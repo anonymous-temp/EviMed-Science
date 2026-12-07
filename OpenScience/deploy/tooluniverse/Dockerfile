@@ -11,7 +11,7 @@ ARG DEBIAN_SECURITY_MIRROR=http://deb.debian.org/debian-security
 ARG PIP_INDEX_URL=https://pypi.org/simple
 # Pinned, not floating: a tool surface that changes under a running deployment
 # changes what the model can do without anything recording that it changed.
-ARG TOOLUNIVERSE_VERSION=1.4.1
+ARG TOOLUNIVERSE_VERSION=1.5.14
 
 ENV PIP_INDEX_URL=${PIP_INDEX_URL} \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -24,7 +24,9 @@ RUN sed -ri "s|https?://deb.debian.org/debian-security|${DEBIAN_SECURITY_MIRROR}
   && rm -rf /var/lib/apt/lists/*
 
 COPY deploy/tooluniverse/constraints.txt /opt/evimed-tooluniverse/constraints.txt
-RUN pip install --no-cache-dir -c /opt/evimed-tooluniverse/constraints.txt "tooluniverse==${TOOLUNIVERSE_VERSION}" \
+# From 1.5 scipy and networkx are the `stats` extra; the survival, dose-response
+# and Enrichr tools in the catalogue import them.
+RUN pip install --no-cache-dir -c /opt/evimed-tooluniverse/constraints.txt "tooluniverse[stats]==${TOOLUNIVERSE_VERSION}" \
   && python -c "import tooluniverse; print('tooluniverse', tooluniverse.__version__)"
 
 COPY deploy/tooluniverse/sidecar.py deploy/tooluniverse/profile.yaml /opt/evimed-tooluniverse/

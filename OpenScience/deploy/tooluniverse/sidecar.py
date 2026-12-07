@@ -13,8 +13,8 @@ import urllib.request
 
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
 CATALOGUE = {
-    "total_categories": 75,
-    "total_tools": 649,
+    "total_categories": 93,
+    "total_tools": 680,
     "categories": {
         "pubmed": 5,
         "EuropePMC": 3,
@@ -31,7 +31,7 @@ CATALOGUE = {
         "openfda": 12,
         "openfda_labels": 3,
         "faers_analytics": 6,
-        "fda_orange_book": 6,
+        "fda_orange_book": 4,
         "isrctn": 3,
         "ctis": 3,
         "ChEMBL": 25,
@@ -59,7 +59,7 @@ CATALOGUE = {
         "Enrichr": 1,
         "cbioportal": 14,
         "gdc": 10,
-        "geo": 3,
+        "geo": 4,
         "gwas": 11,
         "finngen": 4,
         "epigraphdb": 8,
@@ -71,7 +71,7 @@ CATALOGUE = {
         "who_gho": 3,
         "nhanes": 2,
         "medlineplus": 1,
-        "clinical_tables": 3,
+        "clinical_tables": 4,
         "icd": 2,
         "meta_analysis": 1,
         "survival": 3,
@@ -90,7 +90,25 @@ CATALOGUE = {
         "mondo": 3,
         "monarch_v3": 7,
         "panelapp": 3,
-        "clingen": 5
+        "clingen": 5,
+        "fda_drug_adverse_event": 11,
+        "fda_drug_adverse_event_detail": 2,
+        "nci_thesaurus": 1,
+        "ada_aha_nccn": 1,
+        "guidelines": 2,
+        "pharmgkb": 1,
+        "clinvar_submitted": 1,
+        "ensembl_phenotype": 1,
+        "gnomad_constraint": 1,
+        "intact": 2,
+        "pubchem_bioassay": 1,
+        "cellosaurus": 1,
+        "chebi": 1,
+        "ppi": 1,
+        "europepmc_annotations": 1,
+        "mendelian_randomization": 1,
+        "idmap": 1,
+        "alphafold": 1
     }
 }
 MAX_REPLY_BYTES = 2 * 1024 * 1024

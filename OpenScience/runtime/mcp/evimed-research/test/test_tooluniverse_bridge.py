@@ -46,6 +46,7 @@ class ToolUniverseBridgeTests(unittest.TestCase):
             reply = bridge.handle_request({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         grep, execute = reply["result"]["tools"]
         self.assertIn("public biomedical data", grep["description"])
+        self.assertIn("clinical guidelines", grep["description"])
         self.assertIn("calculators for inline data", grep["description"])
         self.assertNotIn("description", execute)
 

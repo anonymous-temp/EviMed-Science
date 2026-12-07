@@ -80,6 +80,16 @@ class SidecarTests(unittest.TestCase):
                 self.assertIn(name, catalogue["categories"][category])
                 self.assertLessEqual(arguments.keys(), set(catalogue["parameters"][name]))
 
+    def test_image_installs_what_the_catalogued_calculators_import(self):
+        # From 1.5 scipy and networkx left ToolUniverse's base requirements for its `stats` extra;
+        # the survival, dose-response and Enrichr tools in this catalogue import them.
+        catalogue = json.loads(CATALOGUE_FILE.read_text())
+        self.assertTrue({"Survival_kaplan_meier", "DoseResponse_fit_curve", "enrichr_gene_enrichment_analysis"}
+                        <= {name for names in catalogue["categories"].values() for name in names})
+        self.assertIn('"tooluniverse[stats]==${TOOLUNIVERSE_VERSION}"', FILE.with_name("Dockerfile").read_text())
+        pins = {line.split("==")[0] for line in FILE.with_name("constraints.txt").read_text().splitlines() if "==" in line}
+        self.assertLessEqual({"scipy", "networkx", "numpy"}, pins)
+
     @unittest.skipUnless(os.environ.get("TOOLUNIVERSE_WHEEL"), "Set TOOLUNIVERSE_WHEEL to check the pinned wheel")
     def test_checked_in_catalogue_matches_generator(self):
         subprocess.run([sys.executable, str(FILE.with_name("catalogue.py")),

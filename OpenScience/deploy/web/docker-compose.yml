@@ -1976,13 +1976,13 @@ services:
   # providers without API keys; only web holds the private service credential.
   # Runtimes call the workload-authenticated control-plane bridge.
   tooluniverse:
-    image: ${TOOLUNIVERSE_IMAGE:-evimed-tooluniverse:1.4.1}
+    image: ${TOOLUNIVERSE_IMAGE:-evimed-tooluniverse:1.5.14}
     # Enabled only after authenticated MCP and catalogue acceptance succeeds.
     build:
       context: ../..
       dockerfile: deploy/tooluniverse/Dockerfile
       args:
-        TOOLUNIVERSE_VERSION: ${TOOLUNIVERSE_VERSION:-1.4.1}
+        TOOLUNIVERSE_VERSION: ${TOOLUNIVERSE_VERSION:-1.5.14}
         APT_MIRROR: ${OPEN_SCIENCE_APT_MIRROR:-http://deb.debian.org/debian}
         DEBIAN_SECURITY_MIRROR: ${OPEN_SCIENCE_DEBIAN_SECURITY_MIRROR:-http://deb.debian.org/debian-security}
         PIP_INDEX_URL: ${OPEN_SCIENCE_PIP_INDEX_URL:-https://pypi.org/simple}

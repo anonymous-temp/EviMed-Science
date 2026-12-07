@@ -53,7 +53,8 @@ error it gave. Never write down what the engine would probably have returned.
   `Survival_cox_regression`, `Epidemiology_nnt`, `Epidemiology_diagnostic` (sensitivity, specificity, PPV, NPV and
   likelihood ratios from a 2×2 table), `Epidemiology_bayesian` (post-test probability), `ROC_analysis`,
   `DoseResponse_fit_curve`, `DoseResponse_calculate_ic50` and `DoseResponse_compare_potency` (Hill 4PL; IC50/EC50 for
-  cell experiments), `DataQuality_assess`, and the clinical calculators (`ClinicalCalc_*`).
+  cell experiments), `DataQuality_assess`, `MR_estimate` (IVW, MR-Egger and weighted median with Cochran's Q from
+  harmonized instrument betas and standard errors), and the clinical calculators (`ClinicalCalc_*`).
 
 A calculator's answer is recorded like an engine job: its returned values in `<dir>/runs/Rk/results.json`, its inline
 input saved beside them, recorded with `notebook.py engine --engine <tool name> --job inline --input <the input file>`. A second implementation in your own script
@@ -68,8 +69,10 @@ to correct; `mcp__tooluniverse__execute_tool` runs it.
 Among them: Open Targets (target–disease associations and their evidence), GWAS Catalog associations,
 FinnGen, EpiGraphDB (precomputed MR and genetic correlations), ClinVar, gnomAD, dbSNP, Ensembl, UniProt, HPA,
 Reactome, KEGG, STRING, g:Profiler, Enrichr, cBioPortal, GDC, ChEMBL, PubChem, DGIdb, DrugCentral, openFDA and FAERS
-analytics, DailyMed, RxNorm, WHO GHO, NHANES, HPO, MONDO, ClinGen, PanelApp, Crossref and retractions, iCite,
-OpenCitations, PubTator, medRxiv and bioRxiv. Register the returned `capture.path` directly with
+analytics with FAERS counts by outcome, age, route, country and indication, DailyMed, RxNorm, the NCI Thesaurus, PharmGKB
+variant annotations, PubMed and Europe PMC guideline searches and the NCCN patient guidelines, WHO GHO, NHANES, HPO,
+MONDO, ClinGen, PanelApp, IntAct, ChEBI, Cellosaurus, PubChem BioAssay, AlphaFold summaries, Crossref and retractions,
+iCite, OpenCitations, PubTator and Europe PMC annotations, medRxiv and bioRxiv. Register the returned `capture.path` directly with
 `notebook.py data --path … --source "tooluniverse:<tool> <arguments>"` and read the tool output from the preserved
 gateway JSON's `result` field in your analysis script.
 A provider that does not answer is that source blocked, not a reason to stop.

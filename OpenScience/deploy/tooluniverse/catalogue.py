@@ -11,19 +11,38 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 APP_CATALOGUE = HERE.parents[1] / "apps/server/src/toolUniverseCatalogue.json"
-WHEEL_SHA256 = "7a09a88ce493dbd1411cd467464fe48dd84b16a05a94de9a469b6097c320fd3a"
+WHEEL_SHA256 = "6531832a07ef6051ff0716b6ab9abeac9f8b5abe9cf1a89a92d917fe70d32920"
 
-# Decisions from the pinned clients, schemas and the 2026-12-03 production probe.
+# Decisions from the pinned clients, schemas and the 2026-12-03 and 2026-12-07 production probes.
 EXCLUDED_CATEGORIES = {
     "OpenAlex": "The pinned client reports that anonymous requests are rejected.",
     "adverse_event": "Runs an agent with provider credentials. Use openFDA or FAERS analytics.",
-    "sider": "sideeffects.embl.de answered production only with a redirect (2026-12-03); not verified to serve the pinned calls.",
-    "gtopdb": "www.guidetopharmacology.org answered production with 401 (2026-12-03).",
+    "sider": "sideeffects.embl.de answered production only with a redirect (2026-12-03); it answers on 2026-12-07, "
+             "but every SIDER tool fails the Sage-Med-Harness screening below.",
+    "gtopdb": "www.guidetopharmacology.org answered production with 401 (2026-12-03); it answers on 2026-12-07, "
+              "but every GtoPdb tool fails the Sage-Med-Harness screening below.",
     "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) answered production only with a redirect (2026-12-03).",
     "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
     "orphanet": "The pinned provider calls use a bundled RDcode key.",
     "gwas_sumstats": "www.ebi.ac.uk/gwas/summary-statistics/api answers 410 Gone from production (2026-12-03): the API is retired.",
 }
+
+# Screening of tools first offered by 1.5.x (or not admitted before). Source: Sage-Med-Harness
+# (Shanghai AI Lab) commit 55f66f2e, integrations/shusheng-qingnang/data/market-user-cards.json, the
+# mcp:mims-harvard/tooluniverse/* cards for ToolUniverse 1.5.1, keyed by the lower-cased tool name.
+# A tool is admitted only when (1) Sage catalogued it with the verdict "needs confirmation" (never
+# "not recommended", never a tool Sage did not see); (2) its findings are only the package-wide ones
+# (code execution, account keys, network use, unsafe loading and disabled certificate checks anywhere in
+# the package, which this sidecar answers with isolation, no secrets and a per-tool allowlist), with no
+# finding of its own; (3) every Sage quality score is at least 2 and their mean at least 3.0; and (4) our
+# own rules hold: no key or account, no code or model execution, no caller-chosen URL or sidecar file,
+# imports the image installs, biomedical, and every provider host answered production on 2026-12-07.
+# A field the code puts into a provider path needs a closed grammar below. The verdicts file is not an
+# input of this generator: what it decided is the profile's categories and the reasons below.
+SAGE_NOT_RECOMMENDED = "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use)."
+SAGE_LOW_QUALITY = "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3."
+SAGE_TOOL_SPECIFIC_HIT = "sage_tool_specific_hit: Sage-Med-Harness found a risk in this tool's own code."
+SAGE_UNSCREENED = "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it."
 
 EXCLUDED_TOOLS = {
     "GWAS_search_associations_by_gene": "Calls the retired GWAS Catalog v1 REST API (410 Gone from production, 2026-12-03); "
@@ -38,7 +57,6 @@ EXCLUDED_TOOLS = {
         "Raw sequence retrieval falls outside this metadata catalogue.",
     ),
     "ensembl_vep_region": "This endpoint runs a predictor on a submitted allele.",
-    "OpenTargets_get_target_enabling_packages_by_ensemblID": "Experimental enabling packages fall outside the evidence catalogue.",
     **dict.fromkeys(
         ("PubChem_get_CID_by_SMILES", "PubChem_search_compounds_by_substructure", "PubChem_search_compounds_by_similarity",
          "ChEMBL_search_substructure", "ChEMBL_search_similarity"),
@@ -49,14 +67,15 @@ EXCLUDED_TOOLS = {
         ("PubChem_get_compound_2D_image_by_CID", "ChEMBL_get_molecule_image"),
         "Image payloads are outside this data and calculator catalogue.",
     ),
-    "geo_list_supplementary_files": "ftp.ncbi.nlm.nih.gov was not in the reachability sample.",
     "gwas_get_snps_for_gene": "The pinned tool calls a retired GWAS REST v1 path.",
     "G2P_download_panel": "Panel downloads belong to the managed source gateway.",
     "NHANES_download_and_parse": "Reads and parses whole XPT files before applying the output row limit.",
-    "MedlinePlus_search_topics_by_keyword": "wsearch.nlm.nih.gov was not in the reachability sample.",
+    "MedlinePlus_search_topics_by_keyword": "wsearch.nlm.nih.gov was not in the 2026-12-03 sample; it answers on 2026-12-07. "
+                                            + SAGE_LOW_QUALITY,
     **dict.fromkeys(
         ("MedlinePlus_get_genetics_condition_by_name", "MedlinePlus_get_genetics_gene_by_name", "MedlinePlus_get_genetics_index"),
-        "medlineplus.gov was not in the reachability sample (the Connect subdomain was).",
+        "medlineplus.gov was not in the 2026-12-03 sample (the Connect subdomain was); it answers on 2026-12-07. "
+        + SAGE_LOW_QUALITY,
     ),
     **dict.fromkeys(
         ("ICD11_search_diseases", "ICD11_get_entity", "ICD11_browse_hierarchy"),
@@ -64,8 +83,67 @@ EXCLUDED_TOOLS = {
     ),
     **dict.fromkeys(
         ("ClinGen_get_actionability_adult", "ClinGen_get_actionability_pediatric", "ClinGen_search_actionability"),
-        "actionability.clinicalgenome.org was not in the reachability sample; the pinned client records calls exceeding the gateway deadline.",
+        "actionability.clinicalgenome.org was not in the 2026-12-03 sample; the pinned client records calls exceeding the gateway "
+        "deadline, and Sage-Med-Harness advises against two of them and scores the third below its floor.",
     ),
+    **dict.fromkeys(
+        ("FDA_OrangeBook_get_patent_info", "FDA_OrangeBook_get_exclusivity"),
+        "From 1.5 these read FDA's Orange Book data files from a local path (TOOLUNIVERSE_ORANGE_BOOK_DATA) the sidecar does not hold.",
+    ),
+    **dict.fromkeys(
+        (
+            "ACC_list_guidelines", "ADA_get_standards_section", "ADA_list_standards_sections", "ChEBI_get_compound",
+            "ChEBI_get_ontology_children", "ChEBI_get_ontology_parents", "EnsemblPheno_get_by_gene",
+            "EuroPMCAnnot_get_chemicals_from_article", "FAERS_count_drugs_by_drug_event",
+            "FAERS_count_seriousness_by_drug_event", "FAERS_search_adverse_event_reports",
+            "FAERS_search_reports_by_drug_and_reaction", "CTFPHC_search_guidelines",
+            "NICE_Clinical_Guidelines_Search", "SIGN_list_guidelines", "SIGN_search_guidelines",
+            "TRIP_Database_Guidelines_Search", "WHO_Guideline_Full_Text", "intact_get_interaction_details",
+            "PharmGKB_get_clinical_annotations", "PharmGKB_get_dosing_guidelines", "PharmGKB_get_drug_details",
+            "PharmGKB_search_drugs", "PharmGKB_search_genes", "STRING_functional_enrichment",
+            "STRING_get_protein_interactions", "PubChemBioAssay_get_concise_activity_table",
+            "PubChemBioAssay_search_by_gene",
+        ),
+        SAGE_NOT_RECOMMENDED,
+    ),
+    **dict.fromkeys(
+        (
+            "ADA_search_standards", "AHA_ACC_get_guideline", "AHA_ACC_search_guidelines", "AHA_list_guidelines",
+            "NCCN_get_patient_guideline", "NCCN_search_guidelines", "alphafold_get_annotations",
+            "alphafold_get_prediction", "cellosaurus_get_cell_line_info", "cellosaurus_query_converter",
+            "HCPCS_search", "NPIProvider_search", "ClinVar_get_submitted_records", "EnsemblPheno_get_by_term",
+            "EnsemblPheno_get_by_variant", "EuroPMCAnnot_get_article_annotations",
+            "FAERS_count_additive_adverse_reactions", "FAERS_count_country_by_drug_event",
+            "FAERS_count_drug_characterization", "FAERS_count_reactions_by_drug_event",
+            "FAERS_count_reporter_qualification", "FAERS_search_reports_by_drug_and_outcome",
+            "FAERS_search_reports_by_drug_combination", "CTFPHC_list_guidelines", "NICE_Guideline_Full_Text",
+            "OpenAlex_Guidelines_Search", "WHO_Guidelines_Search", "OpenTargets_get_disease_ids_by_efoId",
+            "OpenTargets_get_disease_ids_by_name", "intact_get_complex_details", "intact_get_interaction_network",
+            "intact_get_interactions_by_complex", "intact_get_interactions_by_organism", "intact_get_interactor",
+            "NCIThesaurus_get_children", "NCIThesaurus_get_concept", "NCIThesaurus_get_concept_maps",
+            "NCIThesaurus_search", "PharmGKB_get_drug_label_annotations", "PharmGKB_get_gene_details",
+            "PharmGKB_get_pathway", "PharmGKB_search_variants", "STRING_ppi_enrichment", "PubChemBioAssay_get_assay",
+            "RxNorm_get_exact_concepts",
+        ),
+        SAGE_LOW_QUALITY,
+    ),
+    **dict.fromkeys(
+        (
+            "CMA_Guidelines_Search",
+        ),
+        SAGE_TOOL_SPECIFIC_HIT,
+    ),
+    **dict.fromkeys(
+        (
+            "EuropePMC_search_case_reports",
+        ),
+        SAGE_UNSCREENED,
+    ),
+}
+
+# From 1.5 the key catalogue lists a key against a whole data file; these tool types in such a file read no key.
+KEYLESS_TYPES_IN_KEYED_FILES = {
+    "icd_tools.json": {"ICD10Tool"},  # ICD_CLIENT_ID/SECRET serve the excluded ICD-11 tools; ICD-10 reads NLM's public API.
 }
 
 OMIT_PARAMETERS = {
@@ -149,6 +227,14 @@ PATH_PARAMETERS = {
     **dict.fromkeys(("MyVariant_query_variants", "MyChem_query_chemicals"), "query fields"),
     **dict.fromkeys(("MyVariant_get_variant_annotation", "MyVariant_get_pathogenicity_scores"), "variant_id fields"),
     "MyChem_get_chemical_annotation": "chem_id fields",
+    # 1.5.14: an empty mapping or phenotype list probes Monarch's /entity/{curie} with the raw identifier.
+    "MonarchV3_get_mappings": "entity_id",
+    "Mondo_get_disease_phenotypes": "disease_id",
+    "NCIThesaurus_get_parents": "code",
+    "geo_list_supplementary_files": "accession",
+    "EnsemblPheno_get_by_region": "species region",
+    "PubChemBioAssay_get_assay_summary": "aid",
+    "alphafold_get_summary": "uniprot_id uniprot_accession accession",
 }
 
 # BaseRESTTool encodes path values but DOI identifiers still need a literal slash
@@ -194,6 +280,8 @@ TOOL_PATH_GRAMMARS = {
         {"variant_id": "variantId", "fields": "biothingsFields"},
     ),
     "MyChem_get_chemical_annotation": {"fields": "biothingsFields"},
+    "NCIThesaurus_get_parents": {"code": "nciCode"},
+    "geo_list_supplementary_files": {"accession": "geoAccession"},
 }
 
 
@@ -270,7 +358,8 @@ def build_catalogue(wheel_path):
                 seen_names.add(name)
                 if name in excludes:
                     continue
-                if tool.get("required_api_keys") or files[category] in keyed_files:
+                keyed_file = files[category] in keyed_files and tool["type"] not in KEYLESS_TYPES_IN_KEYED_FILES.get(files[category], ())
+                if tool.get("required_api_keys") or keyed_file:
                     raise ValueError(f"Credential-bearing tool in public catalogue: {name}")
                 admitted.append(name)
                 if category == "compact_mode":

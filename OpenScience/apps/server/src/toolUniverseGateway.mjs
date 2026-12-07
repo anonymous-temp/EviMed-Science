@@ -45,6 +45,9 @@ function validPathValue(grammar, value) {
   if (grammar === "splSetId") return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text);
   if (grammar === "splFormat") return text === "xml";
   if (grammar === "unii") return /^[A-Za-z0-9]{10}$/.test(text);
+  if (grammar === "nciCode") return /^C[0-9]{1,7}$/.test(text);
+  // The pinned client upper-cases the accession and puts it into the GEO FTP path.
+  if (grammar === "geoAccession") return /^GS[EM][1-9][0-9]{0,8}$/i.test(text);
   if (grammar === "gsrsSubstanceClass") return GSRS_SUBSTANCE_CLASSES.has(text);
   if (grammar === "geneSymbol") return /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(text);
   // The slash in a CPIC level is part of the PostgREST filter value.
@@ -83,6 +86,8 @@ const GRAMMAR_HINTS = {
   splSetId: "a DailyMed set id (a UUID)",
   splFormat: "xml",
   unii: "a ten-character UNII",
+  nciCode: "an NCI Thesaurus concept code such as C3262",
+  geoAccession: "a GEO Series or Sample accession such as GSE42657 or GSM1048945",
   gsrsSubstanceClass: `one of ${[...GSRS_SUBSTANCE_CLASSES].join(", ")}`,
   geneSymbol: "a gene symbol such as IL6R",
   cpicLevel: "a CPIC level such as A or B/C",

@@ -166,6 +166,43 @@ test("new path, operation and file restrictions are enforced before calling the 
 });
 
 
+test("fields the 1.5.14 clients put into provider paths accept their identifiers and refuse crafted paths", async t => {
+  const f = await fixture(t);
+  for (const [name, args] of [
+    ["NCIThesaurus_get_parents", { code: "C1647" }],
+    ["geo_list_supplementary_files", { accession: "GSE42657" }],
+    ["geo_list_supplementary_files", { accession: "gsm1048945" }],
+    ["EnsemblPheno_get_by_region", { species: "homo_sapiens", region: "17:7661779-7687538" }],
+    ["MonarchV3_get_mappings", { entity_id: "MONDO:0005148" }],
+    ["PubChemBioAssay_get_assay_summary", { aid: 1259393 }],
+    ["alphafold_get_summary", { uniprot_id: "P04637" }],
+    ["FAERS_count_death_related_by_drug", { medicinalproduct: "aspirin", limit: 5 }],
+  ]) {
+    assert.equal((await f.request(execute(name, args))).status, 200, name);
+  }
+  const before = f.calls.length;
+  for (const [name, args] of [
+    ["NCIThesaurus_get_parents", { code: "../x" }],
+    ["NCIThesaurus_get_parents", { code: "C1647/children" }],
+    ["NCIThesaurus_get_parents", { code: "a/b?c=" }],
+    ["geo_list_supplementary_files", { accession: "a/b?c=" }],
+    ["geo_list_supplementary_files", { accession: "GSE42657/../../x" }],
+    ["geo_list_supplementary_files", { accession: "GSE42657?x=1" }],
+    ["EnsemblPheno_get_by_region", { species: "homo_sapiens/..", region: "17:1-2" }],
+    ["MonarchV3_get_mappings", { entity_id: "MONDO:0005148/../x" }],
+    ["Mondo_get_disease_phenotypes", { disease_id: "MONDO:1?x=1" }],
+    ["PubChemBioAssay_get_assay_summary", { aid: "1/description" }],
+    ["alphafold_get_summary", { accession: "P04637/../x" }],
+    // From 1.5 these read the Orange Book files from a local path the sidecar does not hold.
+    ["FDA_OrangeBook_get_patent_info", { appl_no: "020702" }],
+  ]) {
+    assert.equal((await f.request(execute(name, args))).status, 400, `${name} ${JSON.stringify(args)}`);
+  }
+  assert.equal(f.calls.length, before, "a refused path never reaches the sidecar");
+  const refused = await (await f.request(execute("NCIThesaurus_get_parents", { code: "../x" }))).json();
+  assert.match(refused.error, /code must be an NCI Thesaurus concept code such as C3262/);
+});
+
 test("a refused argument is named with the tool's own parameters or the form it must take", async t => {
   // Lab round 2026-12-03: a run sent `efo_trait` for `trait_id` and `exposure` for `exposure_trait`, was told only that
   // the source was unavailable, and gave the public-data route up. The refusal now says what to correct.
