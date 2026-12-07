@@ -1007,8 +1007,14 @@ async function checkDependencySecurity() {
   // 2026-10-31, one again: CVE-2026-118764 (minimatch below 11.0.1, published the day before). It needs an attacker-controlled pattern and
   // optimizationLevel >= 2; the tree's 3.1.5 and 5.1.9 are reached through glob 7 and readdir-glob with patterns written in code, no fix exists
   // in those lines, and 11 breaks glob 7 at run time (tried). deps-version.json `auditExceptions` holds the reason and when it is dropped.
+  //
+  // 2026-12-07, a second: CVE-2026-144291 (GHSA-c6wh-w8c3-cv3g, glob 7.2.3). The same two chains — rimraf 2 under unzipper > fstream and
+  // archiver-utils under exceljs > archiver — expand patterns written in code, never a caller's; the fixed glob is a major those packages
+  // cannot load. Its reason and drop condition are the second `auditExceptions` entry.
   const acceptedAdvisories = pkg.pnpm?.auditConfig?.ignoreCves ?? [];
-  if (JSON.stringify(acceptedAdvisories) === JSON.stringify(["CVE-2026-118764"])) {
+  if (JSON.stringify(acceptedAdvisories) === JSON.stringify(["CVE-2026-118764", "CVE-2026-144291"])) {
+    pass("production_dependency_audit_exceptions", "Two production advisories are accepted after review: CVE-2026-118764 (minimatch) and CVE-2026-144291 (glob), both reached only with patterns written in code and with no fix in the lines the tree uses.");
+  } else if (JSON.stringify(acceptedAdvisories) === JSON.stringify(["CVE-2026-118764"])) {
     pass("production_dependency_audit_exceptions", "One production advisory is accepted after review: CVE-2026-118764, unreachable here and with no fix in the lines the tree uses.");
   } else if (acceptedAdvisories.length === 0) {
     pass("production_dependency_audit_exceptions", "No production advisory is accepted; the previously accepted brace-expansion chain is patched by override.");
