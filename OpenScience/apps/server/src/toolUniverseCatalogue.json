@@ -9,13 +9,19 @@
     "nci_drugdict": "The pinned CTS host (webapis.cancer.gov) answered production only with a redirect (2026-12-03).",
     "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
     "orphanet": "The pinned provider calls use a bundled RDcode key.",
-    "gwas_sumstats": "www.ebi.ac.uk/gwas/summary-statistics/api answers 410 Gone from production (2026-12-03): the API is retired."
+    "gwas_sumstats": "www.ebi.ac.uk/gwas/summary-statistics/api answers 410 Gone from production (2026-12-03): the API is retired.",
+    "oncokb": "Keyless only in OncoKB's demo mode, which covers BRAF, TP53 and ROS1; every other gene needs an OncoKB account token. Its other tools fail the Sage-Med-Harness screening below.",
+    "foldseek": "Submits a structure-similarity search job and downloads the query structure: computation, not a lookup. Its result tool fails the Sage-Med-Harness screening below.",
+    "genebe": "Runs GeneBe's automated ACMG classifier on a submitted variant: a predictor, as ensembl_vep_region is.",
+    "iupred3": "Runs the IUPred3 disorder predictor on the provider: computation, not a lookup.",
+    "opsin": "Runs OPSIN's chemical-name parser to build a structure: computation, and chemistry rather than biomedical data."
   },
   "excludedTools": {
     "GWAS_search_associations_by_gene": "Calls the retired GWAS Catalog v1 REST API (410 Gone from production, 2026-12-03); gwas_search_associations reads v2.",
     "EuropePMC_get_fulltext": "Full-text and URL retrieval belongs to the managed source gateway.",
     "EuropePMC_get_fulltext_snippets": "Full-text and URL retrieval belongs to the managed source gateway.",
     "EuropePMC_get_full_text": "Full-text and URL retrieval belongs to the managed source gateway.",
+    "SemanticScholar_get_pdf_snippets": "Full-text and URL retrieval belongs to the managed source gateway.",
     "Ensembl_get_transcript_haplotypes": "Raw sequence retrieval falls outside this metadata catalogue.",
     "ensembl_get_sequence": "Raw sequence retrieval falls outside this metadata catalogue.",
     "ensembl_get_alignment": "Raw sequence retrieval falls outside this metadata catalogue.",
@@ -120,7 +126,97 @@
     "PubChemBioAssay_get_assay": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
     "RxNorm_get_exact_concepts": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
     "CMA_Guidelines_Search": "sage_tool_specific_hit: Sage-Med-Harness found a risk in this tool's own code.",
-    "EuropePMC_search_case_reports": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it."
+    "EuropePMC_search_case_reports": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "FourDN_get_download_url": "Makes no request: it returns a download link that needs a 4DN account key.",
+    "AlphaMissense_get_variant_score": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "AlphaMissense_get_residue_scores": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "AMPSphere_get_family": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "AOPWiki_get_aop": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "BioThings_list_apis": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "BioThings_get_entity": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "EuropePMC_get_article_datalinks": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ENAPortal_search_samples": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ENAPortal_count_records": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ENAPortal_search_runs_fastq": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "FourDN_get_file_metadata": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "FourDN_get_experiment_metadata": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_get_genome": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_search_genomes": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_list_biomes": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_get_study_detail": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_get_taxonomy": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "MGnify_get_interpro": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "NCBIDatasets_get_taxonomy": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OMA_get_protein": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OMA_get_orthologs": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OMA_get_protein_go": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenNIH_funding_trend": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenNIH_activity_code_distribution": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenNIH_ic_topic_cross": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenNIH_search": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "pdbe_get_entry_publications": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "RCSBGraphQL_get_polymer_entity": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ReMap_get_transcription_factor_binding": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ReMap_get_peaks_in_region": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "ScanProsite_scan_protein": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "SemanticScholar_get_author_papers": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "SGD_get_protein_domains": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "SGD_get_ptm_sites": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "UniBind_list_tfs": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenTargets_get_variant_credible_sets": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenTargets_get_study_credible_sets": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "OpenTargets_get_variant_pharmacogenomics": "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use).",
+    "AMPSphere_get_amp_distributions": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "AOPWiki_list_aops": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "BioThings_get_metadata": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "EPMC_get_references": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "MCSA_get_entry": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "MGnify_get_go_terms": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "MGnify_list_analysis_downloads": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_get_gene_by_symbol": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_get_orthologs": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_suggest_taxonomy": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_get_genome_assembly": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_list_genomes_by_taxon": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "NCBIDatasets_get_sequence_reports": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OMA_get_hog": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OMA_get_group": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OMA_resolve_xref": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenGenes_get_gene": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenNIH_get_pi_profile": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenNIH_get_institution_profile": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenNIH_funding_growth": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenNIH_fetch": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_summary": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_quality": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_assemblies": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_molecules": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_status": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_experiment": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "pdbe_get_entry_observed_residues_ratio": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "PDBe_get_structure_ligands": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "RCSBGraphQL_get_ligand_info": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SCREEN_get_cCRE_by_accession": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SemanticScholar_get_paper": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SemanticScholar_get_author": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SemanticScholar_get_recommendations": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SemanticScholar_get_paper_citations": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SemanticScholar_get_paper_references": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SwissLipids_search": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "SwissLipids_get_children": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenTargets_get_gwas_study": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenTargets_search_gwas_studies_by_disease": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenTargets_get_credible_set_detail": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenTargets_get_variant_transcript_consequences": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "OpenTargets_get_credible_set_colocalisation": "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3.",
+    "AMPSphere_get_statistics": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "AMPSphere_get_amp_coprediction": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "AMPSphere_get_amp_metadata": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "OpenNIH_source_status": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "OpenNIH_rank_institutions": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "OpenNIH_topic_trend": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "OpenNIH_institution_concentration": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it.",
+    "OpenNIH_mechanism_mix": "sage_unscreened: new after ToolUniverse 1.5.1, so Sage-Med-Harness has not screened it."
   },
   "categories": {
     "pubmed": [
@@ -988,6 +1084,92 @@
     ],
     "alphafold": [
       "alphafold_get_summary"
+    ],
+    "alphamissense": [
+      "AlphaMissense_get_protein_scores"
+    ],
+    "ampsphere": [
+      "AMPSphere_search_amps",
+      "AMPSphere_get_amp_features"
+    ],
+    "ampsphere_record": [
+      "AMPSphere_get_amp",
+      "AMPSphere_sequence_match"
+    ],
+    "aopwiki": [
+      "AOPWiki_get_key_event"
+    ],
+    "biothings_gateway": [
+      "BioThings_query"
+    ],
+    "europepmc_citations": [
+      "EPMC_get_citations"
+    ],
+    "ena_portal": [
+      "ENAPortal_search_studies"
+    ],
+    "fourdn": [
+      "FourDN_search_data"
+    ],
+    "immport": [
+      "ImmPort_search_studies"
+    ],
+    "mcsa": [
+      "MCSA_search_enzymes"
+    ],
+    "mgnify_expanded": [
+      "MGnify_get_samples"
+    ],
+    "ncbi_datasets": [
+      "NCBIDatasets_get_gene"
+    ],
+    "oma": [
+      "OMA_get_genome_pair_orthologs"
+    ],
+    "open_genes": [
+      "OpenGenes_search_genes"
+    ],
+    "opennih": [
+      "OpenNIH_search_grants"
+    ],
+    "pdbe_api": [
+      "pdbe_get_entry_secondary_structure",
+      "pdbe_get_entry_related_publications"
+    ],
+    "pdbe_ligands": [
+      "PDBe_get_residue_listing"
+    ],
+    "rcsb_graphql": [
+      "RCSBGraphQL_get_structure_summary"
+    ],
+    "remap": [
+      "ReMap_list_datasets_for_target"
+    ],
+    "scanprosite": [
+      "ScanProsite_find_proteins_with_motif"
+    ],
+    "screen_ccre": [
+      "SCREEN_search_cCREs_by_region"
+    ],
+    "semantic_scholar": [
+      "SemanticScholar_search_papers"
+    ],
+    "semantic_scholar_ext": [
+      "SemanticScholar_search_authors"
+    ],
+    "sgd_protein": [
+      "SGD_get_literature"
+    ],
+    "swisslipids": [
+      "SwissLipids_get_lipid"
+    ],
+    "unibind": [
+      "UniBind_search_datasets",
+      "UniBind_get_dataset"
+    ],
+    "opentarget_genetics": [
+      "OpenTargets_get_variant_info",
+      "OpenTargets_get_variant_effect_predictions"
     ]
   },
   "parameters": {
@@ -4447,6 +4629,194 @@
       "uniprot_id",
       "uniprot_accession",
       "accession"
+    ],
+    "AlphaMissense_get_protein_scores": [
+      "uniprot_id",
+      "max_residues",
+      "residue_offset"
+    ],
+    "AMPSphere_search_amps": [
+      "list_options",
+      "habitat",
+      "family",
+      "microbial_source",
+      "exp_evidence",
+      "antifam",
+      "RNAcode",
+      "coordinates",
+      "pep_length_interval",
+      "mw_interval",
+      "pI_interval",
+      "charge_interval",
+      "page_size",
+      "page"
+    ],
+    "AMPSphere_get_amp_features": [
+      "accession"
+    ],
+    "AMPSphere_get_amp": [
+      "accession"
+    ],
+    "AMPSphere_sequence_match": [
+      "query"
+    ],
+    "AOPWiki_get_key_event": [
+      "event_id"
+    ],
+    "BioThings_query": [
+      "api",
+      "q",
+      "size",
+      "skip",
+      "fields"
+    ],
+    "EPMC_get_citations": [
+      "pmid",
+      "page",
+      "pageSize"
+    ],
+    "ENAPortal_search_studies": [
+      "query",
+      "limit",
+      "fields"
+    ],
+    "FourDN_search_data": [
+      "operation",
+      "query",
+      "item_type",
+      "file_type",
+      "assay_title",
+      "biosource_name",
+      "limit",
+      "offset"
+    ],
+    "ImmPort_search_studies": [
+      "query",
+      "condition_or_disease",
+      "assay_method",
+      "research_focus",
+      "species",
+      "limit",
+      "from_record"
+    ],
+    "MCSA_search_enzymes": [
+      "enzyme_name",
+      "ec_number",
+      "uniprot_id",
+      "max_pages",
+      "limit"
+    ],
+    "MGnify_get_samples": [
+      "sample_accession",
+      "study_accession",
+      "biome",
+      "page",
+      "page_size"
+    ],
+    "NCBIDatasets_get_gene": [
+      "gene_id"
+    ],
+    "OMA_get_genome_pair_orthologs": [
+      "genome1",
+      "genome2",
+      "per_page",
+      "page"
+    ],
+    "OpenGenes_search_genes": [
+      "limit",
+      "page"
+    ],
+    "OpenNIH_search_grants": [
+      "query",
+      "text_search",
+      "project_num",
+      "fiscal_year_start",
+      "fiscal_year_end",
+      "activity_code",
+      "ic",
+      "institution",
+      "pi_name",
+      "limit",
+      "offset"
+    ],
+    "pdbe_get_entry_secondary_structure": [
+      "pdb_id"
+    ],
+    "pdbe_get_entry_related_publications": [
+      "pdb_id"
+    ],
+    "PDBe_get_residue_listing": [
+      "pdb_id",
+      "chain_id",
+      "molecule_offset",
+      "molecule_limit",
+      "chain_offset",
+      "chain_limit",
+      "residue_offset",
+      "residue_limit"
+    ],
+    "RCSBGraphQL_get_structure_summary": [
+      "pdb_id",
+      "pdb_ids"
+    ],
+    "ReMap_list_datasets_for_target": [
+      "target",
+      "taxid",
+      "experiment"
+    ],
+    "ScanProsite_find_proteins_with_motif": [
+      "signature_ac",
+      "db",
+      "max_results",
+      "cursor"
+    ],
+    "SCREEN_search_cCREs_by_region": [
+      "chrom",
+      "start",
+      "end",
+      "assembly",
+      "element_type"
+    ],
+    "SemanticScholar_search_papers": [
+      "query",
+      "limit",
+      "year",
+      "sort",
+      "offset",
+      "token",
+      "include_abstract"
+    ],
+    "SemanticScholar_search_authors": [
+      "query",
+      "limit",
+      "offset",
+      "fields"
+    ],
+    "SGD_get_literature": [
+      "locus"
+    ],
+    "SwissLipids_get_lipid": [
+      "entity_id"
+    ],
+    "UniBind_search_datasets": [
+      "operation",
+      "tf_name",
+      "species",
+      "cell_line",
+      "collection",
+      "order",
+      "page",
+      "page_size"
+    ],
+    "UniBind_get_dataset": [
+      "operation",
+      "dataset_id"
+    ],
+    "OpenTargets_get_variant_info": [
+      "variantId"
+    ],
+    "OpenTargets_get_variant_effect_predictions": [
+      "variantId"
     ]
   },
   "pathParameters": {
@@ -5063,6 +5433,74 @@
       "uniprot_id": "identifier",
       "uniprot_accession": "identifier",
       "accession": "identifier"
+    },
+    "AlphaMissense_get_protein_scores": {
+      "uniprot_id": "identifier",
+      "max_residues": "boundedCount"
+    },
+    "AMPSphere_search_amps": {
+      "page_size": "boundedCount"
+    },
+    "AMPSphere_get_amp_features": {
+      "accession": "identifier"
+    },
+    "AMPSphere_get_amp": {
+      "accession": "identifier"
+    },
+    "AOPWiki_get_key_event": {
+      "event_id": "positiveInteger"
+    },
+    "BioThings_query": {
+      "api": "identifier"
+    },
+    "EPMC_get_citations": {
+      "pmid": "identifier"
+    },
+    "ENAPortal_search_studies": {
+      "limit": "boundedCount"
+    },
+    "FourDN_search_data": {
+      "limit": "boundedCount"
+    },
+    "MGnify_get_samples": {
+      "sample_accession": "identifier"
+    },
+    "NCBIDatasets_get_gene": {
+      "gene_id": "positiveInteger"
+    },
+    "OMA_get_genome_pair_orthologs": {
+      "genome1": "identifier",
+      "genome2": "identifier"
+    },
+    "pdbe_get_entry_secondary_structure": {
+      "pdb_id": "identifier"
+    },
+    "pdbe_get_entry_related_publications": {
+      "pdb_id": "identifier"
+    },
+    "PDBe_get_residue_listing": {
+      "pdb_id": "identifier",
+      "chain_id": "identifier"
+    },
+    "RCSBGraphQL_get_structure_summary": {
+      "pdb_id": "identifier",
+      "pdb_ids": "identifierList"
+    },
+    "ReMap_list_datasets_for_target": {
+      "target": "geneSymbol",
+      "taxid": "positiveInteger"
+    },
+    "ScanProsite_find_proteins_with_motif": {
+      "signature_ac": "identifier"
+    },
+    "SGD_get_literature": {
+      "locus": "identifier"
+    },
+    "SwissLipids_get_lipid": {
+      "entity_id": "identifier"
+    },
+    "UniBind_get_dataset": {
+      "dataset_id": "identifier"
     }
   },
   "operations": {
@@ -5100,6 +5538,9 @@
     "DailyMed_parse_dosing": "parse_dosing",
     "DailyMed_parse_contraindications": "parse_contraindications",
     "DailyMed_parse_drug_interactions": "parse_drug_interactions",
-    "DailyMed_parse_clinical_pharmacology": "parse_clinical_pharmacology"
+    "DailyMed_parse_clinical_pharmacology": "parse_clinical_pharmacology",
+    "FourDN_search_data": "search",
+    "UniBind_search_datasets": "search_datasets",
+    "UniBind_get_dataset": "get_dataset"
   }
 }

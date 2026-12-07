@@ -25,6 +25,14 @@ EXCLUDED_CATEGORIES = {
     "go": "The pinned GOlr host redirects; QuickGO covers GO terms.",
     "orphanet": "The pinned provider calls use a bundled RDcode key.",
     "gwas_sumstats": "www.ebi.ac.uk/gwas/summary-statistics/api answers 410 Gone from production (2026-12-03): the API is retired.",
+    # The second pass over the Sage-passing tools (2026-12-07): no tool of these categories qualifies.
+    "oncokb": "Keyless only in OncoKB's demo mode, which covers BRAF, TP53 and ROS1; every other gene needs an OncoKB "
+              "account token. Its other tools fail the Sage-Med-Harness screening below.",
+    "foldseek": "Submits a structure-similarity search job and downloads the query structure: computation, not a lookup. "
+                "Its result tool fails the Sage-Med-Harness screening below.",
+    "genebe": "Runs GeneBe's automated ACMG classifier on a submitted variant: a predictor, as ensembl_vep_region is.",
+    "iupred3": "Runs the IUPred3 disorder predictor on the provider: computation, not a lookup.",
+    "opsin": "Runs OPSIN's chemical-name parser to build a structure: computation, and chemistry rather than biomedical data.",
 }
 
 # Screening of tools first offered by 1.5.x (or not admitted before). Source: Sage-Med-Harness
@@ -39,6 +47,9 @@ EXCLUDED_CATEGORIES = {
 # imports the image installs, biomedical, and every provider host answered production on 2026-12-07.
 # A field the code puts into a provider path needs a closed grammar below. The verdicts file is not an
 # input of this generator: what it decided is the profile's categories and the reasons below.
+# A host that answers its root with 403 counts as answering when the API path the tool calls answered
+# production on 2026-12-03 (rest.uniprot.org, api.ncbi.nlm.nih.gov/datasets/v2). A page size the pinned
+# code leaves unbounded, or reads 0 as "every record", gets the boundedCount grammar.
 SAGE_NOT_RECOMMENDED = "sage_not_recommended: Sage-Med-Harness advises against it (its documentation barely discloses network use)."
 SAGE_LOW_QUALITY = "sage_low_quality: a Sage-Med-Harness quality score is below 2 or their mean below 3."
 SAGE_TOOL_SPECIFIC_HIT = "sage_tool_specific_hit: Sage-Med-Harness found a risk in this tool's own code."
@@ -48,7 +59,8 @@ EXCLUDED_TOOLS = {
     "GWAS_search_associations_by_gene": "Calls the retired GWAS Catalog v1 REST API (410 Gone from production, 2026-12-03); "
                                         "gwas_search_associations reads v2.",
     **dict.fromkeys(
-        ("EuropePMC_get_fulltext", "EuropePMC_get_fulltext_snippets", "EuropePMC_get_full_text"),
+        ("EuropePMC_get_fulltext", "EuropePMC_get_fulltext_snippets", "EuropePMC_get_full_text",
+         "SemanticScholar_get_pdf_snippets"),
         "Full-text and URL retrieval belongs to the managed source gateway.",
     ),
     **dict.fromkeys(
@@ -139,6 +151,52 @@ EXCLUDED_TOOLS = {
         ),
         SAGE_UNSCREENED,
     ),
+    "FourDN_get_download_url": "Makes no request: it returns a download link that needs a 4DN account key.",
+    # The second pass (2026-12-07): the tools of the categories it admitted that fail the screening.
+    **dict.fromkeys(
+        (
+            "AlphaMissense_get_variant_score", "AlphaMissense_get_residue_scores", "AMPSphere_get_family",
+            "AOPWiki_get_aop", "BioThings_list_apis", "BioThings_get_entity", "EuropePMC_get_article_datalinks",
+            "ENAPortal_search_samples", "ENAPortal_count_records", "ENAPortal_search_runs_fastq",
+            "FourDN_get_file_metadata", "FourDN_get_experiment_metadata", "MGnify_get_genome", "MGnify_search_genomes",
+            "MGnify_list_biomes", "MGnify_get_study_detail", "MGnify_get_taxonomy", "MGnify_get_interpro",
+            "NCBIDatasets_get_taxonomy", "OMA_get_protein", "OMA_get_orthologs", "OMA_get_protein_go",
+            "OpenNIH_funding_trend", "OpenNIH_activity_code_distribution", "OpenNIH_ic_topic_cross", "OpenNIH_search",
+            "pdbe_get_entry_publications", "RCSBGraphQL_get_polymer_entity", "ReMap_get_transcription_factor_binding",
+            "ReMap_get_peaks_in_region", "ScanProsite_scan_protein", "SemanticScholar_get_author_papers",
+            "SGD_get_protein_domains", "SGD_get_ptm_sites", "UniBind_list_tfs", "OpenTargets_get_variant_credible_sets",
+            "OpenTargets_get_study_credible_sets", "OpenTargets_get_variant_pharmacogenomics",
+        ),
+        SAGE_NOT_RECOMMENDED,
+    ),
+    **dict.fromkeys(
+        (
+            "AMPSphere_get_amp_distributions", "AOPWiki_list_aops", "BioThings_get_metadata", "EPMC_get_references",
+            "MCSA_get_entry", "MGnify_get_go_terms", "MGnify_list_analysis_downloads",
+            "NCBIDatasets_get_gene_by_symbol", "NCBIDatasets_get_orthologs", "NCBIDatasets_suggest_taxonomy",
+            "NCBIDatasets_get_genome_assembly", "NCBIDatasets_list_genomes_by_taxon",
+            "NCBIDatasets_get_sequence_reports", "OMA_get_hog", "OMA_get_group", "OMA_resolve_xref",
+            "OpenGenes_get_gene", "OpenNIH_get_pi_profile", "OpenNIH_get_institution_profile", "OpenNIH_funding_growth",
+            "OpenNIH_fetch", "pdbe_get_entry_summary", "pdbe_get_entry_quality", "pdbe_get_entry_assemblies",
+            "pdbe_get_entry_molecules", "pdbe_get_entry_status", "pdbe_get_entry_experiment",
+            "pdbe_get_entry_observed_residues_ratio", "PDBe_get_structure_ligands", "RCSBGraphQL_get_ligand_info",
+            "SCREEN_get_cCRE_by_accession", "SemanticScholar_get_paper", "SemanticScholar_get_author",
+            "SemanticScholar_get_recommendations", "SemanticScholar_get_paper_citations",
+            "SemanticScholar_get_paper_references", "SwissLipids_search", "SwissLipids_get_children",
+            "OpenTargets_get_gwas_study", "OpenTargets_search_gwas_studies_by_disease",
+            "OpenTargets_get_credible_set_detail", "OpenTargets_get_variant_transcript_consequences",
+            "OpenTargets_get_credible_set_colocalisation",
+        ),
+        SAGE_LOW_QUALITY,
+    ),
+    **dict.fromkeys(
+        (
+            "AMPSphere_get_statistics", "AMPSphere_get_amp_coprediction", "AMPSphere_get_amp_metadata",
+            "OpenNIH_source_status", "OpenNIH_rank_institutions", "OpenNIH_topic_trend",
+            "OpenNIH_institution_concentration", "OpenNIH_mechanism_mix",
+        ),
+        SAGE_UNSCREENED,
+    ),
 }
 
 # From 1.5 the key catalogue lists a key against a whole data file; these tool types in such a file read no key.
@@ -150,6 +208,7 @@ OMIT_PARAMETERS = {
     "EuropePMC_search_articles": {"enrich_missing_abstract", "extract_terms_from_fulltext", "fulltext_terms"},
     "ROC_analysis": {"csv_path", "score_col", "label_col"},
     "UniProt_search": {"fields"},  # The default projection serves metadata. Callers could request sequence.
+    "ReMap_list_datasets_for_target": {"count_peaks"},  # Downloads and decompresses every dataset's whole BED file.
 }
 
 # Additional arguments interpolated into paths or provider query expressions.
@@ -235,6 +294,25 @@ PATH_PARAMETERS = {
     "EnsemblPheno_get_by_region": "species region",
     "PubChemBioAssay_get_assay_summary": "aid",
     "alphafold_get_summary": "uniprot_id uniprot_accession accession",
+    # The second pass (2026-12-07): the fields these clients put into a provider path (most of them unencoded),
+    # the PDB ids RCSB writes into its GraphQL document, and the page sizes bounded below.
+    "AlphaMissense_get_protein_scores": "uniprot_id max_residues",
+    **dict.fromkeys(("AMPSphere_get_amp", "AMPSphere_get_amp_features"), "accession"),
+    "AMPSphere_search_amps": "page_size",
+    "AOPWiki_get_key_event": "event_id",
+    "BioThings_query": "api",
+    "ENAPortal_search_studies": "limit",
+    "FourDN_search_data": "limit",
+    "MGnify_get_samples": "sample_accession",
+    "NCBIDatasets_get_gene": "gene_id",
+    "OMA_get_genome_pair_orthologs": "genome1 genome2",
+    "PDBe_get_residue_listing": "pdb_id chain_id",
+    "RCSBGraphQL_get_structure_summary": "pdb_id pdb_ids",
+    "ReMap_list_datasets_for_target": "target taxid",
+    "ScanProsite_find_proteins_with_motif": "signature_ac",
+    "SGD_get_literature": "locus",
+    "SwissLipids_get_lipid": "entity_id",
+    "UniBind_get_dataset": "dataset_id",
 }
 
 # BaseRESTTool encodes path values but DOI identifiers still need a literal slash
@@ -282,6 +360,15 @@ TOOL_PATH_GRAMMARS = {
     "MyChem_get_chemical_annotation": {"fields": "biothingsFields"},
     "NCIThesaurus_get_parents": {"code": "nciCode"},
     "geo_list_supplementary_files": {"accession": "geoAccession"},
+    # One provider request per residue, 20 at a time: a page keeps the call inside the gateway deadline.
+    "AlphaMissense_get_protein_scores": {"max_residues": "boundedCount"},
+    # 0 asks ENA for every matching record; the AMPSphere and 4DN page sizes have no upper bound.
+    "AMPSphere_search_amps": {"page_size": "boundedCount"},
+    **dict.fromkeys(("ENAPortal_search_studies", "FourDN_search_data"), {"limit": "boundedCount"}),
+    "AOPWiki_get_key_event": {"event_id": "positiveInteger"},
+    "NCBIDatasets_get_gene": {"gene_id": "positiveInteger"},
+    "RCSBGraphQL_get_structure_summary": {"pdb_ids": "identifierList"},
+    "ReMap_list_datasets_for_target": {"target": "geneSymbol", "taxid": "positiveInteger"},
 }
 
 

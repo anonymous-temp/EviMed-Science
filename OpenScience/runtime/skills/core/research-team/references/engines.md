@@ -71,8 +71,12 @@ FinnGen, EpiGraphDB (precomputed MR and genetic correlations), ClinVar, gnomAD, 
 Reactome, KEGG, STRING, g:Profiler, Enrichr, cBioPortal, GDC, ChEMBL, PubChem, DGIdb, DrugCentral, openFDA and FAERS
 analytics with FAERS counts by outcome, age, route, country and indication, DailyMed, RxNorm, the NCI Thesaurus, PharmGKB
 variant annotations, PubMed and Europe PMC guideline searches and the NCCN patient guidelines, WHO GHO, NHANES, HPO,
-MONDO, ClinGen, PanelApp, IntAct, ChEBI, Cellosaurus, PubChem BioAssay, AlphaFold summaries, Crossref and retractions,
-iCite, OpenCitations, PubTator and Europe PMC annotations, medRxiv and bioRxiv. Register the returned `capture.path` directly with
+MONDO, ClinGen, PanelApp, IntAct, ChEBI, Cellosaurus, PubChem BioAssay, AlphaFold summaries, AlphaMissense protein
+scores, PDBe and RCSB structure records, NCBI Datasets genes, BioThings (DDInter, RepoDB, TTD and other knowledge bases),
+Open Targets variant annotations, OMA orthologs, ReMap, UniBind and ENCODE SCREEN regulatory elements, ENA studies,
+MGnify samples, 4DN data, ImmPort studies, AOP-Wiki key events, AMPSphere antimicrobial peptides, M-CSA enzymes,
+SwissLipids, Open Genes, SGD, NIH grants (OpenNIH), Semantic Scholar, Crossref and retractions, iCite, OpenCitations,
+Europe PMC citations, PubTator and Europe PMC annotations, medRxiv and bioRxiv. Register the returned `capture.path` directly with
 `notebook.py data --path … --source "tooluniverse:<tool> <arguments>"` and read the tool output from the preserved
 gateway JSON's `result` field in your analysis script.
 A provider that does not answer is that source blocked, not a reason to stop.

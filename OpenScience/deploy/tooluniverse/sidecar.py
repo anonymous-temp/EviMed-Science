@@ -13,8 +13,8 @@ import urllib.request
 
 MCP_TOOLS = {"list_tools", "grep_tools", "get_tool_info", "execute_tool"}
 CATALOGUE = {
-    "total_categories": 93,
-    "total_tools": 680,
+    "total_categories": 120,
+    "total_tools": 712,
     "categories": {
         "pubmed": 5,
         "EuropePMC": 3,
@@ -108,7 +108,34 @@ CATALOGUE = {
         "europepmc_annotations": 1,
         "mendelian_randomization": 1,
         "idmap": 1,
-        "alphafold": 1
+        "alphafold": 1,
+        "alphamissense": 1,
+        "ampsphere": 2,
+        "ampsphere_record": 2,
+        "aopwiki": 1,
+        "biothings_gateway": 1,
+        "europepmc_citations": 1,
+        "ena_portal": 1,
+        "fourdn": 1,
+        "immport": 1,
+        "mcsa": 1,
+        "mgnify_expanded": 1,
+        "ncbi_datasets": 1,
+        "oma": 1,
+        "open_genes": 1,
+        "opennih": 1,
+        "pdbe_api": 2,
+        "pdbe_ligands": 1,
+        "rcsb_graphql": 1,
+        "remap": 1,
+        "scanprosite": 1,
+        "screen_ccre": 1,
+        "semantic_scholar": 1,
+        "semantic_scholar_ext": 1,
+        "sgd_protein": 1,
+        "swisslipids": 1,
+        "unibind": 2,
+        "opentarget_genetics": 2
     }
 }
 MAX_REPLY_BYTES = 2 * 1024 * 1024

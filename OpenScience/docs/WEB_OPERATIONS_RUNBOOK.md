@@ -927,7 +927,7 @@ not sufficient containment for those events.
 ## Optional ToolUniverse sidecar
 
 The `tooluniverse` compose profile runs a restricted ToolUniverse 1.5.14 catalogue
-(676 public biomedical API and calculator tools in 92 categories, plus four compact
+(708 public biomedical API and calculator tools in 119 categories, plus four compact
 discovery/execution tools). It has
 512 MiB RAM, no additional swap and one CPU. It uses public APIs without provider credentials; research runtimes receive only a workload-authenticated stdio
 bridge to the control plane. The bridge accepts the four MCP methods/tools and

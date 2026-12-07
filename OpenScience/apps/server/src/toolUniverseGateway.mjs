@@ -34,6 +34,8 @@ function validPathValue(grammar, value) {
   const text = String(value);
   if (text.length > 256 || text.includes("..") || text.split("/").includes(".")) return false;
   if (grammar === "positiveInteger") return /^[1-9][0-9]{0,11}$/.test(text);
+  // A page size the pinned code leaves unbounded or reads 0 as "every record"; also its fan-out per call.
+  if (grammar === "boundedCount") return /^[1-9][0-9]{0,2}$/.test(text) && Number(text) <= 200;
   if (grammar === "doi" || grammar === "funderId") {
     return /^10\.[0-9]{4,9}\/[A-Za-z0-9._;():+-]+(?:\/[A-Za-z0-9._;():+-]+)*$/.test(text)
       || (grammar === "funderId" && /^[0-9]{1,12}$/.test(text));
@@ -78,6 +80,7 @@ const GRAMMAR_HINTS = {
   identifierList: "up to 32 identifiers, each letters, digits and . _ : - with no spaces",
   ontologyTerm: "one ontology term id (letters, digits and . _ : -) or its URL",
   positiveInteger: "a positive whole number",
+  boundedCount: "a whole number from 1 to 200",
   doi: "a DOI such as 10.1056/NEJMoa2034577",
   funderId: "a funder DOI or its numeric id",
   pathLabel: "a label of letters, digits and . _ : + - in words separated by single spaces",
@@ -162,6 +165,10 @@ function validateRequest(body) {
       && arguments_.operation !== catalogue.operations[tool]) throw invalid(`${tool}: operation must be ${catalogue.operations[tool]}.`);
     // Upstream also accepts a local CSV path in this field. The hosted input is inline rows.
     if (tool === "DataQuality_assess" && !Array.isArray(arguments_.data)) throw invalid("DataQuality_assess: data must be the rows inline, an array of objects (no file path).");
+    // Without a page the pinned client asks the provider once for every residue of the protein.
+    if (tool === "AlphaMissense_get_protein_scores" && arguments_.max_residues === undefined) {
+      throw invalid(`${tool}: max_residues must be ${GRAMMAR_HINTS.boundedCount}; continue with residue_offset.`);
+    }
     // The pinned code also interpolates these shared fields into provider paths.
     if (arguments_.pmid !== undefined && !/^[1-9][0-9]{0,11}$/.test(String(arguments_.pmid))) throw invalid(`${tool}: pmid must be a PubMed id (digits).`);
     if (arguments_.nct_id !== undefined && !/^NCT[0-9]{8}$/.test(String(arguments_.nct_id))) throw invalid(`${tool}: nct_id must be NCT followed by eight digits.`);
@@ -213,7 +220,15 @@ function hostedParameterSchema(name, schema) {
   }
   if (properties.limit) properties.limit = { ...properties.limit, minimum: 1, maximum: 200 };
   if (properties.offset) properties.offset = { ...properties.offset, minimum: 0, maximum: 10000 };
-  return { ...schema, properties, required: (schema.required ?? []).filter(key => allowed.includes(key)), additionalProperties: false };
+  for (const [key, grammar] of Object.entries(catalogue.pathParameters[name] ?? {})) {
+    if (grammar !== "boundedCount" || !properties[key]) continue;
+    const { description = "" } = properties[key];
+    properties[key] = { ...properties[key], type: "integer", minimum: 1, maximum: 200,
+      description: `${description} This deployment accepts ${GRAMMAR_HINTS.boundedCount}.`.trim() };
+  }
+  const required = (schema.required ?? []).filter(key => allowed.includes(key));
+  if (name === "AlphaMissense_get_protein_scores" && !required.includes("max_residues")) required.push("max_residues");
+  return { ...schema, properties, required, additionalProperties: false };
 }
 
 /** Project the pinned discovery response onto the same arguments execution accepts. @param {any} result */

@@ -18,6 +18,7 @@ TOOL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 CATALOGUE_DESCRIPTION = (
     "Use grep_tools to find public biomedical data on papers and citations, clinical guidelines, trials, "
     "drug labels and safety, clinical terminologies, pharmacogenomics, targets, variants, pathways, expression, "
+    "protein structures, gene regulation, microbiome and sequencing studies, research grants, "
     "population health, and precomputed genetic evidence. "
     "The catalogue also includes statistical and clinical calculators for inline data."
 )

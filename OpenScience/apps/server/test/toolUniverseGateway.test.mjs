@@ -203,6 +203,62 @@ test("fields the 1.5.14 clients put into provider paths accept their identifiers
   assert.match(refused.error, /code must be an NCI Thesaurus concept code such as C3262/);
 });
 
+test("the second-pass sources accept their identifiers and bounded pages and refuse crafted paths", async t => {
+  const f = await fixture(t);
+  for (const [name, args] of [
+    ["AMPSphere_get_amp", { accession: "AMP10.000_000" }],
+    ["AMPSphere_search_amps", { habitat: "human gut", page_size: 20 }],
+    ["AlphaMissense_get_protein_scores", { uniprot_id: "P04637", max_residues: 200, residue_offset: 0 }],
+    ["AOPWiki_get_key_event", { event_id: 1497 }],
+    ["ENAPortal_search_studies", { query: "tax_tree(9606)", limit: 1 }],
+    ["MGnify_get_samples", { sample_accession: "ERS1231231" }],
+    ["NCBIDatasets_get_gene", { gene_id: "7157" }],
+    ["OMA_get_genome_pair_orthologs", { genome1: "HUMAN", genome2: "MOUSE", per_page: 5 }],
+    ["PDBe_get_residue_listing", { pdb_id: "1cbs", chain_id: "A" }],
+    ["RCSBGraphQL_get_structure_summary", { pdb_ids: "4HHB,1TUP" }],
+    ["RCSBGraphQL_get_structure_summary", { pdb_ids: ["4HHB", "1TUP"] }],
+    ["ReMap_list_datasets_for_target", { target: "FOXA1", taxid: 9606 }],
+    ["SwissLipids_get_lipid", { entity_id: "SLM:000000510" }],
+    ["pdbe_get_entry_secondary_structure", { pdb_id: "1cbs" }],
+  ]) {
+    assert.equal((await f.request(execute(name, args))).status, 200, `${name} ${JSON.stringify(args)}`);
+  }
+  const before = f.calls.length;
+  for (const [name, args] of [
+    ["AMPSphere_get_amp", { accession: "../x" }],
+    ["AMPSphere_get_amp_features", { accession: "a/b?c=" }],
+    ["AMPSphere_search_amps", { page_size: 100000 }],
+    // Without a page the client asks the provider once per residue of the whole protein.
+    ["AlphaMissense_get_protein_scores", { uniprot_id: "P04637" }],
+    ["AlphaMissense_get_protein_scores", { uniprot_id: "P04637", max_residues: 0 }],
+    ["AlphaMissense_get_protein_scores", { uniprot_id: "P04637", max_residues: 201 }],
+    ["AlphaMissense_get_protein_scores", { uniprot_id: "P04637/../x", max_residues: 10 }],
+    ["AOPWiki_get_key_event", { event_id: "1497.json?x=1" }],
+    // 0 asks ENA for every matching record.
+    ["ENAPortal_search_studies", { query: "tax_tree(9606)", limit: 0 }],
+    ["MGnify_get_samples", { sample_accession: "ERS1/../../studies" }],
+    ["NCBIDatasets_get_gene", { gene_id: "7157/orthologs" }],
+    ["OMA_get_genome_pair_orthologs", { genome1: "HUMAN/x", genome2: "MOUSE" }],
+    ["PDBe_get_residue_listing", { pdb_id: "1cbs", chain_id: "A/../../x" }],
+    ["RCSBGraphQL_get_structure_summary", { pdb_id: '4HHB"]) { x } #' }],
+    ["RCSBGraphQL_get_structure_summary", { pdb_ids: ["4HHB", "1TUP\"]"] }],
+    ["ReMap_list_datasets_for_target", { target: "FOXA1&taxid=1" }],
+    // It downloads and decompresses every dataset's whole BED file.
+    ["ReMap_list_datasets_for_target", { target: "FOXA1", count_peaks: true }],
+    ["SGD_get_literature", { locus: "ACT1/../../x" }],
+    ["UniBind_get_dataset", { dataset_id: "a/b?c=" }],
+    ["FourDN_get_download_url", { file_accession: "4DNFI1234567" }],
+    ["OncoKB_annotate_variant", { gene: "BRAF", variant: "V600E" }],
+  ]) {
+    assert.equal((await f.request(execute(name, args))).status, 400, `${name} ${JSON.stringify(args)}`);
+  }
+  assert.equal(f.calls.length, before, "a refused path never reaches the sidecar");
+  const refused = await (await f.request(execute("ENAPortal_search_studies", { query: "x", limit: 0 }))).json();
+  assert.match(refused.error, /limit must be a whole number from 1 to 200/);
+  const unpaged = await (await f.request(execute("AlphaMissense_get_protein_scores", { uniprot_id: "P04637" }))).json();
+  assert.match(unpaged.error, /max_residues must be a whole number from 1 to 200; continue with residue_offset/);
+});
+
 test("a refused argument is named with the tool's own parameters or the form it must take", async t => {
   // Lab round 2026-12-03: a run sent `efo_trait` for `trait_id` and `exposure` for `exposure_trait`, was told only that
   // the source was unavailable, and gave the public-data route up. The refusal now says what to correct.
