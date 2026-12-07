@@ -511,6 +511,17 @@ export function fencedPython(markdown) {
 }
 
 /**
+ * The R code of a Markdown or R Markdown file: its ```r and ```{r} fences joined.
+ * @param {string} markdown @returns {string}
+ */
+export function fencedR(markdown) {
+  /** @type {string[]} */ const blocks = []
+  const pattern = /^```[ \t]*\{?[rR]\b[^\n]*\n([\s\S]*?)^```[ \t]*$/gmu
+  for (const match of String(markdown).matchAll(pattern)) blocks.push(match[1])
+  return blocks.join('\n')
+}
+
+/**
  * The R packages a source loads: calls of `library`, `require` and `requireNamespace`
  * with a package name, and `pkg::` references. Comments are skipped.
  * @param {string} source @returns {string[]}
@@ -526,15 +537,40 @@ export function rLibraries(source) {
 }
 
 /**
- * The R packages `r-base-core` and `r-recommended` install, and the analysis phase's (`analysis_libs` in install-runtime.sh: DESeq2, edgeR,
- * limma and org.Hs.eg.db with the Bioconductor and CRAN packages Debian pulls in for them): what an R script may load without a download.
- * apeglm, ashr and org.Mm.eg.db are not here because Debian has no package for them.
+ * The R packages an R script may load without a download: what `r-base-core` and `r-recommended` install and what the
+ * analysis phase adds (`analysis_libs` in install-runtime.sh — DESeq2, edgeR, limma, org.Hs.eg.db, the general statistics
+ * libraries and the medical-statistics methods' packages, with everything Debian pulls in for them). Read with
+ * `installed.packages()` from the live runtime image (evimed-6a5b4ccbab21-1) with the analysis phase's 2026-12-07 apt list
+ * installed on top, so a package that arrives only as a dependency is here too. apeglm, ashr and org.Mm.eg.db are not here
+ * because Debian has no package for them.
  */
 export const R_IMAGE_PACKAGES = Object.freeze([
-  'base', 'boot', 'class', 'cluster', 'codetools', 'compiler', 'datasets', 'foreign', 'graphics', 'grDevices', 'grid', 'KernSmooth', 'lattice', 'MASS', 'Matrix',
-  'methods', 'mgcv', 'nlme', 'nnet', 'parallel', 'rpart', 'spatial', 'splines', 'stats', 'stats4', 'survival', 'tcltk', 'tools', 'utils',
-  'AnnotationDbi', 'Biobase', 'BiocGenerics', 'BiocParallel', 'DelayedArray', 'DESeq2', 'edgeR', 'GenomeInfoDb', 'GenomicRanges', 'ggplot2', 'IRanges',
-  'limma', 'MatrixGenerics', 'org.Hs.eg.db', 'S4Vectors', 'SummarizedExperiment',
+  'abind', 'acepack', 'annotate', 'AnnotationDbi', 'askpass', 'assertthat', 'backports', 'base', 'base64enc', 'bayestestR', 'BH', 'Biobase',
+  'BiocGenerics', 'BiocParallel', 'Biostrings', 'bit', 'bit64', 'bitops', 'blob', 'boot', 'brio', 'broom', 'bslib', 'ca', 'cachem', 'callr', 'car',
+  'carData', 'caret', 'caTools', 'cellranger', 'checkmate', 'chron', 'class', 'cli', 'clipr', 'clock', 'cluster', 'cmprsk', 'codetools',
+  'colorspace', 'commonmark', 'compiler', 'conquer', 'corrplot', 'cowplot', 'cpp11', 'crayon', 'crosstalk', 'curl', 'data.table', 'datasets',
+  'datawizard', 'DBI', 'dbplyr', 'DelayedArray', 'deldir', 'dendextend', 'desc', 'DESeq2', 'diffobj', 'digest', 'dplyr', 'DT', 'dtplyr', 'e1071',
+  'edgeR', 'ellipse', 'ellipsis', 'emmeans', 'estimability', 'evaluate', 'exactRankTests', 'factoextra', 'FactoMineR', 'fansi', 'farver', 'fastmap',
+  'flashClust', 'flextable', 'fontawesome', 'forcats', 'foreach', 'foreign', 'formatR', 'Formula', 'fs', 'futile.logger', 'futile.options', 'future',
+  'future.apply', 'gargle', 'gdata', 'gdtools', 'geepack', 'geneplotter', 'generics', 'GenomeInfoDb', 'GenomeInfoDbData', 'GenomicRanges', 'getopt',
+  'GGally', 'ggplot2', 'ggpubr', 'ggrepel', 'ggsci', 'ggsignif', 'ggtext', 'glmnet', 'globals', 'glue', 'gmodels', 'gnm', 'googledrive',
+  'googlesheets4', 'gower', 'gplots', 'graphics', 'grDevices', 'grid', 'gridExtra', 'gridtext', 'gtable', 'gtools', 'hardhat', 'haven', 'highr',
+  'Hmisc', 'hms', 'htmlTable', 'htmltools', 'htmlwidgets', 'httpuv', 'httr', 'ids', 'insight', 'interp', 'ipred', 'IRanges', 'isoband', 'iterators',
+  'jpeg', 'jquerylib', 'jsonlite', 'KEGGREST', 'KernSmooth', 'km.ci', 'KMsurv', 'knitr', 'labeling', 'lambda.r', 'later', 'lattice', 'latticeExtra',
+  'lava', 'lavaan', 'lazyeval', 'leaps', 'lifecycle', 'limma', 'listenv', 'littler', 'lme4', 'lmerTest', 'lmtest', 'locfit', 'lubridate', 'magrittr',
+  'maptools', 'markdown', 'MASS', 'MatchIt', 'mathjaxr', 'Matrix', 'MatrixGenerics', 'MatrixModels', 'matrixStats', 'maxstat', 'mclust', 'memoise',
+  'metadat', 'metafor', 'methods', 'mgcv', 'mice', 'mime', 'minqa', 'mitools', 'mnormt', 'ModelMetrics', 'modelr', 'multcomp', 'multcompView',
+  'munsell', 'mvtnorm', 'nlme', 'nloptr', 'nnet', 'numDeriv', 'officer', 'openssl', 'openxlsx', 'optparse', 'org.Hs.eg.db', 'parallel', 'parallelly',
+  'parameters', 'patchwork', 'pbapply', 'pbivnorm', 'pbkrtest', 'performance', 'pheatmap', 'pillar', 'pkgconfig', 'pkgKitten', 'pkgload', 'plogr',
+  'pls', 'plyr', 'png', 'polspline', 'polynom', 'praise', 'prettyunits', 'pROC', 'processx', 'prodlim', 'progress', 'progressr', 'promises', 'proxy',
+  'ps', 'psych', 'purrr', 'pwr', 'quadprog', 'quantreg', 'qvcalc', 'R6', 'randomForest', 'rappdirs', 'RColorBrewer', 'Rcpp', 'RcppArmadillo',
+  'RcppEigen', 'RcppProgress', 'RCurl', 'readr', 'readxl', 'recipes', 'relimp', 'rematch', 'rematch2', 'reprex', 'reshape', 'reshape2', 'rio',
+  'rlang', 'rmarkdown', 'rms', 'rpact', 'rpart', 'rprojroot', 'RSQLite', 'rstatix', 'rstudioapi', 'rvest', 'S4Vectors', 'sandwich', 'sass', 'scales',
+  'scatterplot3d', 'segmented', 'selectr', 'shape', 'shiny', 'snow', 'sourcetools', 'sp', 'SparseM', 'spatial', 'splines', 'SQUAREM', 'statmod',
+  'stats', 'stats4', 'stringi', 'stringr', 'SummarizedExperiment', 'survey', 'survival', 'survminer', 'survMisc', 'sys', 'systemfonts', 'tcltk',
+  'testthat', 'TH.data', 'tibble', 'tidyr', 'tidyselect', 'tidyverse', 'timechange', 'timeDate', 'tinytex', 'tools', 'tzdb', 'utf8', 'utils', 'uuid',
+  'vcd', 'vcdExtra', 'vctrs', 'viridis', 'viridisLite', 'vroom', 'waldo', 'withr', 'xfun', 'XML', 'xml2', 'xtable', 'XVector', 'yaml', 'zip',
+  'zlibbioc', 'zoo'
 ])
 
 /**
@@ -734,7 +770,7 @@ export function declaredDependencies(metadata) {
  * @typedef {object} PackageFile
  * @property {string} path package-relative, POSIX
  * @property {string} sha256 hex
- * @property {string} [text] the file's text, given for source files and SKILL.md only
+ * @property {string} [text] the file's text, given for source files, SKILL.md, a pack's METHOD.md and R Markdown only
  */
 
 /**
@@ -747,15 +783,18 @@ export function observedDependencies(files, localModules = []) {
   const local = new Set([...localModules, ...files.filter((file) => /\.py$/u.test(file.path)).map((file) => file.path.split('/').at(-1)?.replace(/\.py$/u, '') ?? '')])
   for (const file of files) {
     if (typeof file.text !== 'string') continue
+    // A pack's methods are each one choice among many: what one of them loads is that method's need, not the pack's.
+    const method = /(?:^|\/)methods\//u.test(file.path)
     if (/\.py$/iu.test(file.path)) {
       const { required, optional } = pythonImports(file.text, { localModules: local })
-      for (const module of required) found.push({ kind: 'python-package', name: module, constraint: null, supply: 'image', optional: false, basis: 'observed', evidence: file.path })
+      for (const module of required) found.push({ kind: 'python-package', name: module, constraint: null, supply: 'image', optional: method, basis: 'observed', evidence: file.path })
       for (const module of optional) found.push({ kind: 'python-package', name: module, constraint: null, supply: 'image', optional: true, basis: 'observed', evidence: file.path })
     } else if (/\.r$/iu.test(file.path)) {
-      for (const name of rLibraries(file.text)) found.push({ kind: 'r-package', name, constraint: null, supply: 'image', optional: false, basis: 'observed', evidence: file.path })
-    } else if (/(?:^|\/)SKILL\.md$/u.test(file.path)) {
+      for (const name of rLibraries(file.text)) found.push({ kind: 'r-package', name, constraint: null, supply: 'image', optional: method, basis: 'observed', evidence: file.path })
+    } else if (/(?:^|\/)(?:SKILL|METHOD)\.md$|\.(?:rmd|qmd)$/iu.test(file.path)) {
       const { required, optional } = pythonImports(fencedPython(file.text), { localModules: local })
       for (const module of [...required, ...optional]) found.push({ kind: 'python-package', name: module, constraint: null, supply: 'image', optional: true, basis: 'observed', evidence: `${file.path} (instructions)` })
+      for (const name of rLibraries(fencedR(file.text))) if (name.length > 1) found.push({ kind: 'r-package', name, constraint: null, supply: 'image', optional: true, basis: 'observed', evidence: `${file.path} (instructions)` })
     }
   }
   return found

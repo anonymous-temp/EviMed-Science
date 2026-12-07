@@ -44,10 +44,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * visual and web deliverables the catalogue had no skill for): 18 047 characters, +532 (18 730 with the frame).
  * 2026-11-30: 62 skills, +1 for `research-team`, the method 主动科研's research team works by in every round (plan before analysis,
  * numbers only from recorded runs, re-runs in a fresh directory, an independent review): 18 376 characters, +326.
+ * 2026-12-07: 67 skills, +5 for what 书生·青囊 (Sage-Med-Harness) screened: four community packs that put 113 upstream methods
+ * behind one line each (medical-statistics-r, pharma-trial-methods, medsci-research-workflows, medical-writing-methods; as
+ * single skills they would have been 113 lines) and the core `medical-component-catalogue` lookup: 20 225 characters, +1 849.
  * To raise it: run `node scripts/ops/skill-catalogue-size.mjs`, read the table, change the number here and say in the commit
  * what the extra characters buy. To lower it, lower it: a budget that is not tight is not read.
  */
-const NON_GEO_BUDGET = Object.freeze({ skills: 62, lineChars: 18_380 });
+const NON_GEO_BUDGET = Object.freeze({ skills: 67, lineChars: 20_230 });
 
 const withTree = (build) => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "catalogue-size-"));

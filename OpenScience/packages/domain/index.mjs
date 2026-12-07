@@ -513,6 +513,7 @@ export {
   describeSkillLicence,
   describeSkillSource,
   fencedPython,
+  fencedR,
   imageProvides,
   normalizeSkillOperation,
   normalizeSkillPackageRecord,

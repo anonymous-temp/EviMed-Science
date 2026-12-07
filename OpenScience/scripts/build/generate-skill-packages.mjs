@@ -223,7 +223,7 @@ async function packageFiles(dir) {
       if (!entry.isFile()) continue;
       const bytes = await fs.readFile(full);
       const relative = path.relative(dir, full).split(path.sep).join("/");
-      const readable = /\.(?:py|r)$/iu.test(relative) || /(?:^|\/)SKILL\.md$/u.test(relative);
+      const readable = /\.(?:py|r|rmd|qmd)$/iu.test(relative) || /(?:^|\/)(?:SKILL|METHOD)\.md$/u.test(relative);
       files.push({ path: relative, sha256: createHash("sha256").update(bytes).digest("hex"), ...(readable && bytes.length <= MAX_TEXT_BYTES ? { text: bytes.toString("utf8") } : {}) });
     }
   }
@@ -353,8 +353,8 @@ export async function collectSkillPackages(root = repoRoot) {
     });
   }
 
-  // community: vendored at an exact commit.
-  for (const entry of sources.skills) {
+  // community: vendored at an exact commit — the single skills and the method packs (one catalogue line over many methods).
+  for (const entry of [...sources.skills, ...(sources.packs ?? [])]) {
     const dir = path.join(communityRoot, entry.name);
     const file = (await fs.readdir(dir)).find((name) => /^LICEN[CS]E/u.test(name));
     await add({

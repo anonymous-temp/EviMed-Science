@@ -366,8 +366,17 @@ PY
 # risks), pwr, broom and readxl, plus lmerTest and pbkrtest so a mixed model's contrasts use
 # Kenward-Roger or Satterthwaite degrees of freedom (three biological replicates make the asymptotic z
 # anti-conservative). All fifteen are in Debian bookworm and Ubuntu noble; together they add about
-# 130 MB. car is not here: its closure is 160 MB on its own. The apt packages float within the base image's Debian release like the
-# system phase's (`BASE_REFRESH` rebuilds them monthly); the Python pins are exact.
+# 130 MB. The apt packages float within the base image's Debian release like the system phase's
+# (`BASE_REFRESH` rebuilds them monthly); the Python pins are exact.
+#
+# The packages the medical-statistics methods load (2026-12-07, the 书生·青囊-screened packs in
+# runtime/skills/community): car, psych, haven, rstatix, performance, parameters, Hmisc, rms, pROC,
+# survminer, survey, MatchIt, lavaan, pls, segmented, FactoMineR, factoextra, gplots, ggpubr, ggsci,
+# tidyverse, lubridate, readr, forcats, flextable, knitr and rmarkdown, and the small ones a single method
+# loads — vcd, vcdExtra, randomForest, pheatmap, patchwork, gmodels, GGally, mclust, rpact and optparse
+# (about 21 MB together): the thirty-seven of the methods' packages Debian bookworm carries (tableone,
+# DescTools, gtsummary, cobalt, PMCMRplus and the rest it does not; the methods say to use an installed
+# package then). Measured on the live runtime image: about 220 MB, every one of them loading.
 #
 # Python, wheels only on top of the stack frozen as constraints, like python_methods. `xgboost-cpu` is the
 # same `xgboost` module without the CUDA build: the plain `xgboost` wheel depends on nvidia-nccl-cu12
@@ -384,20 +393,57 @@ analysis_libs() {
     r-bioc-limma \
     r-bioc-org.hs.eg.db \
     r-cran-broom \
+    r-cran-car \
     r-cran-cmprsk \
     r-cran-emmeans \
+    r-cran-factoextra \
+    r-cran-factominer \
+    r-cran-flextable \
+    r-cran-forcats \
     r-cran-geepack \
+    r-cran-ggally \
+    r-cran-ggpubr \
+    r-cran-ggsci \
     r-cran-glmnet \
+    r-cran-gmodels \
+    r-cran-gplots \
+    r-cran-haven \
+    r-cran-hmisc \
+    r-cran-knitr \
+    r-cran-lavaan \
     r-cran-lme4 \
     r-cran-lmertest \
     r-cran-lmtest \
+    r-cran-lubridate \
+    r-cran-matchit \
+    r-cran-mclust \
     r-cran-metafor \
     r-cran-mice \
     r-cran-multcomp \
+    r-cran-optparse \
+    r-cran-parameters \
+    r-cran-patchwork \
     r-cran-pbkrtest \
+    r-cran-performance \
+    r-cran-pheatmap \
+    r-cran-pls \
+    r-cran-proc \
+    r-cran-psych \
     r-cran-pwr \
+    r-cran-randomforest \
+    r-cran-readr \
     r-cran-readxl \
-    r-cran-sandwich
+    r-cran-rmarkdown \
+    r-cran-rms \
+    r-cran-rpact \
+    r-cran-rstatix \
+    r-cran-sandwich \
+    r-cran-segmented \
+    r-cran-survey \
+    r-cran-survminer \
+    r-cran-tidyverse \
+    r-cran-vcd \
+    r-cran-vcdextra
   rm -rf /var/lib/apt/lists/*
   Rscript - <<'RSCRIPT'
 suppressPackageStartupMessages({
@@ -431,6 +477,15 @@ missing <- cells; missing$y[c(2, 9, 20)] <- NA
 stopifnot(nrow(complete(mice(missing, m = 2, printFlag = FALSE))) == 36)
 stopifnot(length(coef(cv.glmnet(matrix(rnorm(400), 100), rnorm(100), nfolds = 3))) == 5)
 stopifnot(length(cuminc(rexp(50), sample(0:2, 50, TRUE))) > 0, pwr.t.test(d = 0.5, power = 0.8)$n > 60)
+suppressPackageStartupMessages({
+  library(car); library(psych); library(haven); library(rstatix); library(performance); library(parameters)
+  library(Hmisc); library(rms); library(pROC); library(survminer); library(survey); library(MatchIt); library(lavaan)
+  library(pls); library(segmented); library(FactoMineR); library(factoextra); library(gplots); library(ggpubr)
+  library(ggsci); library(tidyverse); library(lubridate); library(readr); library(forcats); library(flextable)
+  library(knitr); library(rmarkdown); library(vcd); library(vcdExtra); library(randomForest); library(pheatmap)
+  library(patchwork); library(gmodels); library(GGally); library(mclust); library(rpact); library(optparse)
+})
+stopifnot(nrow(Anova(lm(y ~ dose, cells))) == 2, is.finite(auc(roc(rep(0:1, 18), cells$y, quiet = TRUE))))
 cat("R analysis stack ok:", as.character(packageVersion("DESeq2")), as.character(packageVersion("metafor")), "\n")
 RSCRIPT
   stack="$(mktemp)"

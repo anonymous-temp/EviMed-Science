@@ -1,0 +1,36 @@
+{
+  "source": {
+    "repository": "uni-medical/Sage-Med-Harness",
+    "commit": "55f66f2e7d4903dba7ee95da99b6f5829b0284d1",
+    "license": "CC0-1.0",
+    "files": [
+      "data/entry-index.json",
+      "data/entry-qa-policy.json",
+      "data/standardization/entries.jsonl",
+      "integrations/shusheng-qingnang/data/market-user-cards.json"
+    ]
+  },
+  "rule": "risk verdict 暂未发现风险; trust formal; install check eligible; every quality score >= 2 and mean >= 3.0",
+  "entries": {
+    "total": 10425,
+    "kept": 4317,
+    "byType": {
+      "dsh-plugin": 3,
+      "mcp": 346,
+      "skill": 3968
+    },
+    "repositories": 169
+  },
+  "refused": {
+    "install check missing or not eligible": 432,
+    "no audit card": 2,
+    "quality below the floor": 1675,
+    "trust candidate": 190,
+    "verdict 不建议安装": 1533,
+    "verdict 需确认": 2276
+  },
+  "data": {
+    "file": "catalogue.jsonl.gz",
+    "sha256": "91f9a8b29a0e066f5c15ea477b645a0f8dd86f4a1d992478017ed61e444fbebf"
+  }
+}

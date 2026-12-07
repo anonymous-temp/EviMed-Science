@@ -86,51 +86,334 @@
     ],
     "tools": ["R","Rscript","bash","chromium","curl","git","gzip","libreoffice-kit","node","pandoc","pnpm","python","python3","rg","socat","tar","uv"],
     "rPackages": [
-      "base",
-      "boot",
-      "class",
-      "cluster",
-      "codetools",
-      "compiler",
-      "datasets",
-      "foreign",
-      "graphics",
-      "grDevices",
-      "grid",
-      "KernSmooth",
-      "lattice",
-      "MASS",
-      "Matrix",
-      "methods",
-      "mgcv",
-      "nlme",
-      "nnet",
-      "parallel",
-      "rpart",
-      "spatial",
-      "splines",
-      "stats",
-      "stats4",
-      "survival",
-      "tcltk",
-      "tools",
-      "utils",
+      "abind",
+      "acepack",
+      "annotate",
       "AnnotationDbi",
+      "askpass",
+      "assertthat",
+      "backports",
+      "base",
+      "base64enc",
+      "bayestestR",
+      "BH",
       "Biobase",
       "BiocGenerics",
       "BiocParallel",
+      "Biostrings",
+      "bit",
+      "bit64",
+      "bitops",
+      "blob",
+      "boot",
+      "brio",
+      "broom",
+      "bslib",
+      "ca",
+      "cachem",
+      "callr",
+      "car",
+      "carData",
+      "caret",
+      "caTools",
+      "cellranger",
+      "checkmate",
+      "chron",
+      "class",
+      "cli",
+      "clipr",
+      "clock",
+      "cluster",
+      "cmprsk",
+      "codetools",
+      "colorspace",
+      "commonmark",
+      "compiler",
+      "conquer",
+      "corrplot",
+      "cowplot",
+      "cpp11",
+      "crayon",
+      "crosstalk",
+      "curl",
+      "data.table",
+      "datasets",
+      "datawizard",
+      "DBI",
+      "dbplyr",
       "DelayedArray",
+      "deldir",
+      "dendextend",
+      "desc",
       "DESeq2",
+      "diffobj",
+      "digest",
+      "dplyr",
+      "DT",
+      "dtplyr",
+      "e1071",
       "edgeR",
+      "ellipse",
+      "ellipsis",
+      "emmeans",
+      "estimability",
+      "evaluate",
+      "exactRankTests",
+      "factoextra",
+      "FactoMineR",
+      "fansi",
+      "farver",
+      "fastmap",
+      "flashClust",
+      "flextable",
+      "fontawesome",
+      "forcats",
+      "foreach",
+      "foreign",
+      "formatR",
+      "Formula",
+      "fs",
+      "futile.logger",
+      "futile.options",
+      "future",
+      "future.apply",
+      "gargle",
+      "gdata",
+      "gdtools",
+      "geepack",
+      "geneplotter",
+      "generics",
       "GenomeInfoDb",
+      "GenomeInfoDbData",
       "GenomicRanges",
+      "getopt",
+      "GGally",
       "ggplot2",
+      "ggpubr",
+      "ggrepel",
+      "ggsci",
+      "ggsignif",
+      "ggtext",
+      "glmnet",
+      "globals",
+      "glue",
+      "gmodels",
+      "gnm",
+      "googledrive",
+      "googlesheets4",
+      "gower",
+      "gplots",
+      "graphics",
+      "grDevices",
+      "grid",
+      "gridExtra",
+      "gridtext",
+      "gtable",
+      "gtools",
+      "hardhat",
+      "haven",
+      "highr",
+      "Hmisc",
+      "hms",
+      "htmlTable",
+      "htmltools",
+      "htmlwidgets",
+      "httpuv",
+      "httr",
+      "ids",
+      "insight",
+      "interp",
+      "ipred",
       "IRanges",
+      "isoband",
+      "iterators",
+      "jpeg",
+      "jquerylib",
+      "jsonlite",
+      "KEGGREST",
+      "KernSmooth",
+      "km.ci",
+      "KMsurv",
+      "knitr",
+      "labeling",
+      "lambda.r",
+      "later",
+      "lattice",
+      "latticeExtra",
+      "lava",
+      "lavaan",
+      "lazyeval",
+      "leaps",
+      "lifecycle",
       "limma",
+      "listenv",
+      "littler",
+      "lme4",
+      "lmerTest",
+      "lmtest",
+      "locfit",
+      "lubridate",
+      "magrittr",
+      "maptools",
+      "markdown",
+      "MASS",
+      "MatchIt",
+      "mathjaxr",
+      "Matrix",
       "MatrixGenerics",
+      "MatrixModels",
+      "matrixStats",
+      "maxstat",
+      "mclust",
+      "memoise",
+      "metadat",
+      "metafor",
+      "methods",
+      "mgcv",
+      "mice",
+      "mime",
+      "minqa",
+      "mitools",
+      "mnormt",
+      "ModelMetrics",
+      "modelr",
+      "multcomp",
+      "multcompView",
+      "munsell",
+      "mvtnorm",
+      "nlme",
+      "nloptr",
+      "nnet",
+      "numDeriv",
+      "officer",
+      "openssl",
+      "openxlsx",
+      "optparse",
       "org.Hs.eg.db",
+      "parallel",
+      "parallelly",
+      "parameters",
+      "patchwork",
+      "pbapply",
+      "pbivnorm",
+      "pbkrtest",
+      "performance",
+      "pheatmap",
+      "pillar",
+      "pkgconfig",
+      "pkgKitten",
+      "pkgload",
+      "plogr",
+      "pls",
+      "plyr",
+      "png",
+      "polspline",
+      "polynom",
+      "praise",
+      "prettyunits",
+      "pROC",
+      "processx",
+      "prodlim",
+      "progress",
+      "progressr",
+      "promises",
+      "proxy",
+      "ps",
+      "psych",
+      "purrr",
+      "pwr",
+      "quadprog",
+      "quantreg",
+      "qvcalc",
+      "R6",
+      "randomForest",
+      "rappdirs",
+      "RColorBrewer",
+      "Rcpp",
+      "RcppArmadillo",
+      "RcppEigen",
+      "RcppProgress",
+      "RCurl",
+      "readr",
+      "readxl",
+      "recipes",
+      "relimp",
+      "rematch",
+      "rematch2",
+      "reprex",
+      "reshape",
+      "reshape2",
+      "rio",
+      "rlang",
+      "rmarkdown",
+      "rms",
+      "rpact",
+      "rpart",
+      "rprojroot",
+      "RSQLite",
+      "rstatix",
+      "rstudioapi",
+      "rvest",
       "S4Vectors",
-      "SummarizedExperiment"
+      "sandwich",
+      "sass",
+      "scales",
+      "scatterplot3d",
+      "segmented",
+      "selectr",
+      "shape",
+      "shiny",
+      "snow",
+      "sourcetools",
+      "sp",
+      "SparseM",
+      "spatial",
+      "splines",
+      "SQUAREM",
+      "statmod",
+      "stats",
+      "stats4",
+      "stringi",
+      "stringr",
+      "SummarizedExperiment",
+      "survey",
+      "survival",
+      "survminer",
+      "survMisc",
+      "sys",
+      "systemfonts",
+      "tcltk",
+      "testthat",
+      "TH.data",
+      "tibble",
+      "tidyr",
+      "tidyselect",
+      "tidyverse",
+      "timechange",
+      "timeDate",
+      "tinytex",
+      "tools",
+      "tzdb",
+      "utf8",
+      "utils",
+      "uuid",
+      "vcd",
+      "vcdExtra",
+      "vctrs",
+      "viridis",
+      "viridisLite",
+      "vroom",
+      "waldo",
+      "withr",
+      "xfun",
+      "XML",
+      "xml2",
+      "xtable",
+      "XVector",
+      "yaml",
+      "zip",
+      "zlibbioc",
+      "zoo"
     ]
   },
   "packages": [
@@ -1385,6 +1668,1419 @@
     },
     {
       "schemaVersion": 1,
+      "id": "community/medical-statistics-r",
+      "name": "medical-statistics-r",
+      "origin": "community",
+      "source": {"kind":"repository","repository":"leigao0203/r-medical-statistics-skills","commit":"68d54b7d661a00bbfc84f5986198cf325b95abaa"},
+      "licence": {
+        "id": "CC-BY-SA-4.0 (statistics methods) AND MIT (quarto-report and r-script)",
+        "file": {"path":"LICENSE.medical-statistics-r.LICENSE","sha256":"27ced58be7378b5b5e8bd66fc7b963f42cf79180aff2ae51dda69000d43f7baa"},
+        "basis": "inventory"
+      },
+      "digest": "sha256:237fb9ab07ce901b2f79a09dd738a265f416ccb4fe3357b4e6a82d4ca1106584",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [
+        {
+          "path": "methods/latent-profile-analysis/scripts/download_nhanes_2017_2018.R",
+          "sha256": "3f2b58c9c2dad30b37d3cee93b16154323bf075d16341024be6b866fa0830688"
+        }
+      ],
+      "references": [
+        {"path":"LICENSE.medical-statistics-r.LICENSE-CC-BY-SA-4.0","sha256":"3bf7fc96d61813e61b65fa54e559edf06976a24f100723d4ece0d48e2f738a95"},
+        {"path":"LICENSE.medical-statistics-r.NOTICE","sha256":"b23c83f12fbcd2177a0dd0ced4d27634e9cd6211f7584008fb1902b803188866"},
+        {"path":"PROVENANCE.md","sha256":"9121e1119324aa610bea4ba060f14f2312e9787aa219cce9a51d0bd38a2c3a27"},
+        {"path":"methods/ancova/METHOD.md","sha256":"b1a91294239e62464065064c60fa0336a72500b76767d7571ee2a500bc6b4e1a"},
+        {"path":"methods/anova-attention/METHOD.md","sha256":"b7d66bfe2b940883f2c9777a7509364480ad69f40aa4233206e19efc3a7b3f75"},
+        {"path":"methods/anova/METHOD.md","sha256":"ef2db1661e0147565456336b8c639ea80645b36ac609cb789a6a1eccdb7c390c"},
+        {"path":"methods/chisq/METHOD.md","sha256":"4925df19a4a19b10cebb5a07e91456098d52505df206e8407cf024ec2c6044e4"},
+        {"path":"methods/cluster/METHOD.md","sha256":"883c98ae7482db11d054f57387c734cf3e453315d89624627bc9034b682ea265"},
+        {"path":"methods/cochran-armitage/METHOD.md","sha256":"d75f1786edb3536dc4d45cf79f2cb0dbcfa7cfaf60803cd63eed53058b3927eb"},
+        {"path":"methods/correlation/METHOD.md","sha256":"81f19df6f5ca7c1a25e00fa05135b6eb3acb715bf856b8839f3f625a9b2f1fe7"},
+        {"path":"methods/discrete-distrib/METHOD.md","sha256":"c29fe867634c3a518a4dfb8ac98b4deb29ab4ae1231164994f2494f1f40aa546"},
+        {"path":"methods/discriminant/METHOD.md","sha256":"ccba931f8ce1788769754c03757183e9164ec287dfa0f187745a5c5905355358"},
+        {"path":"methods/factor-analysis/METHOD.md","sha256":"8e61738d907ffec7c61385d0df06f46c3e797b9dc41b7a80634403b77f9e3eb3"},
+        {"path":"methods/fine-gray/METHOD.md","sha256":"6bd546ed548863841a0d4e347ab3af1c2cae8acf85fa8c26d2fe56b48bbf2e55"},
+        {"path":"methods/gee/METHOD.md","sha256":"de6fa8f427bde357664273b269862a024892704fb2438893a4dfe932fadf744d"},
+        {"path":"methods/latent-profile-analysis/METHOD.md","sha256":"3be2caa522a629e4b52fd1965efae4dbe28eef40d1b73112f035298699996ded"},
+        {"path":"methods/latent-profile-analysis/agents/openai.yaml","sha256":"89ef6e08220b910dc82dfd47a02f1f8933af9690f5dafebd54597e5ac9e2ff0c"},
+        {"path":"methods/latent-profile-analysis/references/datasets.md","sha256":"c6a9452048221f12ec79764d15adfb1dd9d34841645ae0b7c7451351c75ad5c1"},
+        {"path":"methods/latent-profile-analysis/references/model-selection.md","sha256":"1f185e0720721df7a9dfd29014373989bef506b6108b95b9a958cbc362ddb472"},
+        {"path":"methods/log-linear/METHOD.md","sha256":"3d46a227fac86a42c08854ce60f798b6498d46a5896b58342db8fd2c720147a9"},
+        {"path":"methods/logistic-reg/METHOD.md","sha256":"2bc2ce017ec3cd314124029aa7a1448d3ecaad14479edeafe0012894e780b5ce"},
+        {"path":"methods/multi-anova/METHOD.md","sha256":"635a6929c88489cbc4f955edca644f85c523d14ccc2bd4f6181aedacd04a674c"},
+        {"path":"methods/multi-reg/METHOD.md","sha256":"ae2d351527ce04a49069c37468f7f48e7f842774bdc23b14a3012884a126de46"},
+        {"path":"methods/multilevel/METHOD.md","sha256":"9c86085286d26c484f34b6ee87091240b30c944a5ecb43aed6734aa95f91af4c"},
+        {"path":"methods/nonparametric/METHOD.md","sha256":"1ef5bf29f3878b1ff3336cdb68009da72cf13835d123ceee7cb9c8516ee1dd3f"},
+        {"path":"methods/p-for-trend/METHOD.md","sha256":"efc56338321750f29277d7f6193a86dbb6f2ccd87f9c12fa1e5850e64a57e856"},
+        {"path":"methods/partial-canonical/METHOD.md","sha256":"a0e655d0a7c30160f810a362d266472e43cc3620c3653d97397a798daaf9ebb3"},
+        {"path":"methods/pca-reg/METHOD.md","sha256":"0dd78d2af864f7afd2f18cfe0fb5c619962d28d3c798663e53f1e53f2b8521cc"},
+        {"path":"methods/pca-vis/METHOD.md","sha256":"925fdc97baba445af3e1d71fda896a0ff8cf0da035c034e90eca7aa014fb44b9"},
+        {"path":"methods/pca/METHOD.md","sha256":"e791dc7719c4490fca2549ebc537cff31402721d9dfa99efee309227b6b43b3b"},
+        {"path":"methods/poisson-nb-reg/METHOD.md","sha256":"8f8593928afb89a63553d09a4328594a279557ad6d5b5c3e8e87d5c890140247"},
+        {"path":"methods/polynomial/METHOD.md","sha256":"a3ad4f18dabb1e7174920472009cf6ac80671df6b9d88d06185c7b7d9fde1291"},
+        {"path":"methods/ps-matching/METHOD.md","sha256":"ccd908c2ee9ed18a2fa2f59b4d88a07f93c326d05492d421adc6e600e96e145c"},
+        {"path":"methods/ps-stratification/METHOD.md","sha256":"9f2e53119180f5d66634c8a16592a2929c5adb527c39ac52d20352105e94ef7f"},
+        {"path":"methods/ps-weighting/METHOD.md","sha256":"7de828f357b0e249aace56389244419b70962b57d30bc60366dc8960cb7c2087"},
+        {"path":"methods/quarto-report/METHOD.md","sha256":"53321a9b1abee8e7f8d20ad5299bea93e72562f886990c5abc1b289de2977650"},
+        {"path":"methods/quarto-report/agents/openai.yaml","sha256":"83c8925ecc82253f091ae9570289767f56d020c633bdc658c0427b1b4cd4965c"},
+        {"path":"methods/r-script/METHOD.md","sha256":"a5bed49148db59b42617a805f7b7e3a3ced253f272efa04eafbddddac0b08c42"},
+        {"path":"methods/r-script/agents/openai.yaml","sha256":"430f0b63a8a405396470fa2ce83203401ee074464feb55a7112b3b1a3711b766"},
+        {"path":"methods/randomization/METHOD.md","sha256":"df5eccd4bf98d94754f6bf0d8bb1afdb2a559ddfc58238ed558d407c74dd49aa"},
+        {"path":"methods/recoding/METHOD.md","sha256":"c5f06dcf71d28fec8bbe5f8950d588a8570e39ba63eb13a05eff3b81d8d6156c"},
+        {"path":"methods/repeated-anova/METHOD.md","sha256":"523b888d51c8ab0309c2f0a16884f635789227578e0598a045f1cc8c79025aee"},
+        {"path":"methods/roc/METHOD.md","sha256":"ef376ca68195167c4e7d6a2d2a00144a28adca998824600a9f9654294541bb6a"},
+        {"path":"methods/sample-size/METHOD.md","sha256":"a07708f78980a47d8ee317d3b06088ef6ffdc0f9561098da9992ecdbf5dc0d47"},
+        {"path":"methods/sphericity/METHOD.md","sha256":"ffe16bbf62f886a8ad52f805d5cb359722e4cb9761a588545d610e977694419e"},
+        {"path":"methods/spline-reg/METHOD.md","sha256":"6fba959fb3bec05da9ad084bb11b1787898045f48e08939f640efdceca321a1e"},
+        {"path":"methods/stat-plot/METHOD.md","sha256":"71576ee835c79ba3d62f9b8ecb1d11b2cb793280f15abe63d8efb5a6f72e05a3"},
+        {"path":"methods/structural-eq/METHOD.md","sha256":"1781597b8e612e3baf6725016008994f93b5a17a899b1bcb98205442a412b618"},
+        {"path":"methods/subgroup-analysis/METHOD.md","sha256":"13493b27c0f68987543a163ce1b64f0cf5a971ddaecdd5dadc1df6ed0df42121"},
+        {"path":"methods/subgroup-forest/METHOD.md","sha256":"33ea84d95b48a92ae2c9aa43ffaf157d4794f5963268b1b774e30a5dcdd4cd5b"},
+        {"path":"methods/subgroup-onecode/METHOD.md","sha256":"4ec238515ec5f32c40ebb1edb86ec8a8b21060eabb20301e07320dcc11d15287"},
+        {"path":"methods/survival-vis/METHOD.md","sha256":"ca4ac4001af4d2e57d8fef77dfd63a01a0d77684860cb303313ed1633b7a30d6"},
+        {"path":"methods/survival/METHOD.md","sha256":"f9fab04fa7a0fdb1e02dba11e82319203e83039c06da972c660987dff9305556"},
+        {"path":"methods/three-line-table/METHOD.md","sha256":"a7e8dfb34e7abf4d7e356c47365eb561fdec9b319d490f3b2250c0c74a741724"},
+        {"path":"methods/tidy-stats/METHOD.md","sha256":"909e2e33d78583a047a2c2d73b116b11b1c85affae0f865a3a8665ddd039fce9"},
+        {"path":"methods/ttest/METHOD.md","sha256":"844d65a3bcef2ca24d990a84ffa4dd122f4ad14e82d42869dab9ef883f5a4915"}
+      ],
+      "dependencies": [
+        {"kind":"r-package","name":"CCP","supply":"image","optional":true,"basis":"observed","evidence":"methods/partial-canonical/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "Crosstabs.Loglinear",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/log-linear/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"DescTools","supply":"image","optional":true,"basis":"observed","evidence":"methods/chisq/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"FactoMineR","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"GGally","supply":"image","optional":true,"basis":"observed","evidence":"methods/multi-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"HH","supply":"image","optional":true,"basis":"observed","evidence":"methods/ancova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"MASS","supply":"image","optional":true,"basis":"observed","evidence":"methods/discriminant/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"MatchIt","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-matching/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"NbClust","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"PMCMRplus","supply":"image","optional":true,"basis":"observed","evidence":"methods/anova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"PSweight","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-weighting/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "blockrand",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/randomization/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"brant","supply":"image","optional":true,"basis":"observed","evidence":"methods/logistic-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"broom","supply":"image","optional":true,"basis":"observed","evidence":"methods/correlation/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"car","supply":"image","optional":true,"basis":"observed","evidence":"methods/ancova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"cluster","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"cmprsk","supply":"image","optional":true,"basis":"observed","evidence":"methods/fine-gray/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"cobalt","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-matching/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "compareGroups",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/three-line-table/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"corrplot","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"cowplot","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-matching/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"dplyr","supply":"image","optional":true,"basis":"observed","evidence":"methods/gee/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"ez","supply":"image","optional":true,"basis":"observed","evidence":"methods/sphericity/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"factoextra","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"flexclust","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"foreign","supply":"image","optional":true,"basis":"observed","evidence":"methods/ancova/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "forestploter",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/subgroup-analysis/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"geepack","supply":"image","optional":true,"basis":"observed","evidence":"methods/gee/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"ggplot2","supply":"image","optional":true,"basis":"observed","evidence":"methods/correlation/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"ggpubr","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"ggsci","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"ggtext","supply":"image","optional":true,"basis":"observed","evidence":"methods/survival-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"gmodels","supply":"image","optional":true,"basis":"observed","evidence":"methods/chisq/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"gplots","supply":"image","optional":true,"basis":"observed","evidence":"methods/anova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"grid","supply":"image","optional":true,"basis":"observed","evidence":"methods/subgroup-analysis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"gridExtra","supply":"image","optional":true,"basis":"observed","evidence":"methods/survival-vis/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "gtsummary",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/three-line-table/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"gvlma","supply":"image","optional":true,"basis":"observed","evidence":"methods/multi-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"haven","supply":"image","optional":true,"basis":"observed","evidence":"methods/log-linear/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "jstable",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/subgroup-onecode/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"klaR","supply":"image","optional":true,"basis":"observed","evidence":"methods/discriminant/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"knitr","supply":"image","optional":true,"basis":"observed","evidence":"methods/quarto-report/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"lavaan","supply":"image","optional":true,"basis":"observed","evidence":"methods/structural-eq/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"leaps","supply":"image","optional":true,"basis":"observed","evidence":"methods/multi-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"lme4","supply":"image","optional":true,"basis":"observed","evidence":"methods/multilevel/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"lmerTest","supply":"image","optional":true,"basis":"observed","evidence":"methods/multilevel/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"lmtest","supply":"image","optional":true,"basis":"observed","evidence":"methods/p-for-trend/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "mclust",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/latent-profile-analysis/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"moments","supply":"image","optional":true,"basis":"observed","evidence":"methods/ttest/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"nnet","supply":"image","optional":true,"basis":"observed","evidence":"methods/logistic-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"pROC","supply":"image","optional":true,"basis":"observed","evidence":"methods/roc/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "parameters",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/factor-analysis/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"patchwork","supply":"image","optional":true,"basis":"observed","evidence":"methods/stat-plot/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "performance",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/factor-analysis/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "pheatmap",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/factor-analysis/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"pls","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-reg/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "ppcor",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/partial-canonical/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"psych","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"pwr","supply":"image","optional":true,"basis":"observed","evidence":"methods/sample-size/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "randomForest",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/ps-matching/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "randomizr",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/randomization/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"rattle","supply":"image","optional":true,"basis":"observed","evidence":"methods/cluster/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"rcompanion","supply":"image","optional":true,"basis":"observed","evidence":"methods/chisq/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "reshape2",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/repeated-anova/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"rms","supply":"image","optional":true,"basis":"observed","evidence":"methods/spline-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"rstatix","supply":"image","optional":true,"basis":"observed","evidence":"methods/ancova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"scales","supply":"image","optional":true,"basis":"observed","evidence":"methods/stat-plot/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"scatterplot3d","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-vis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"see","supply":"image","optional":true,"basis":"observed","evidence":"methods/factor-analysis/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"semPlot","supply":"image","optional":true,"basis":"observed","evidence":"methods/structural-eq/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"showtext","supply":"image","optional":true,"basis":"observed","evidence":"methods/randomization/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"stats","supply":"image","optional":true,"basis":"observed","evidence":"methods/discrete-distrib/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"survey","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-weighting/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"survival","supply":"image","optional":true,"basis":"observed","evidence":"methods/logistic-reg/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "survminer",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/subgroup-forest/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "table1",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/three-line-table/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"tableone","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-matching/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"tidymodels","supply":"image","optional":true,"basis":"observed","evidence":"methods/pca-reg/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"tidyr","supply":"image","optional":true,"basis":"observed","evidence":"methods/gee/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"tidyverse","supply":"image","optional":true,"basis":"observed","evidence":"methods/ancova/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"twang","supply":"image","optional":true,"basis":"observed","evidence":"methods/ps-weighting/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "utils",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/latent-profile-analysis/scripts/download_nhanes_2017_2018.R"
+        },
+        {"kind":"r-package","name":"vcd","supply":"image","optional":true,"basis":"observed","evidence":"methods/chisq/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"vcdExtra","supply":"image","optional":true,"basis":"observed","evidence":"methods/chisq/METHOD.md (instructions)"}
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/medical-writing-methods",
+      "name": "medical-writing-methods",
+      "origin": "community",
+      "source": {"kind":"repository","repository":"aipoch/medical-research-skills","commit":"686e09dfdb45d9fa1a08664f06bb93769b3c9d91"},
+      "licence": {
+        "id": "MIT",
+        "file": {"path":"LICENSE.medical-writing-methods","sha256":"92cd32f3b4857f97a3ad6bf276c42dea2e93fd2bb714b08d75a558c9f215f596"},
+        "basis": "inventory"
+      },
+      "digest": "sha256:fdfaace589886f8833500942006479bb240c8f9dc199918e9e555f7c0029ebb3",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [
+        {"path":"methods/arxiv-preflight/scripts/extract_manuscript_text.py","sha256":"6fd854c09d658422f8b5e942340261670cf733c4eab7faf31f738a29ae3effc9"},
+        {"path":"methods/arxiv-preflight/scripts/generate_preflight_report.py","sha256":"8df1ed4debde5b99a2539dc5e02c67566266456254d54a9e318b8b47b862d5c6"},
+        {"path":"methods/arxiv-preflight/scripts/scan_ai_artifacts.py","sha256":"03d6af0e2eba4cc17e1a624ac4287f1490825f58c93b6d8c8052b77500626137"},
+        {"path":"methods/arxiv-preflight/scripts/verify_references.py","sha256":"56b349a85822878dd90b21eee42f007cea6434b65707bb298f6ce3f06149c7d5"},
+        {"path":"methods/conference-abstract-writer/scripts/main.py","sha256":"a59da1df732188aa9a763c212a95bf1e21e4085b697ef056a4a8e67716969b1f"},
+        {"path":"methods/discussion-composer/scripts/main.py","sha256":"b8ba77227f34d8bf5d9da0a5850f6df06a37297254edc273eac53377fc53ffd6"},
+        {"path":"methods/figure-legend-writer/scripts/main.py","sha256":"29fdd29cd1d8129d52de74075872e8916b9a01be82fa084c40ac8be492b41886"},
+        {"path":"methods/grant-specific-aims-writer/scripts/main.py","sha256":"71f78529e79455a2f17255d257701a9827e04a80d520b8db28d76c834a216fce"},
+        {"path":"methods/limitation-and-risk-writer/scripts/main.py","sha256":"7a2b0519c9ba09a63f8c2bb1047e473685b57ca432f7e4e3deead910c0fac9a0"},
+        {"path":"methods/target-journal-matcher/scripts/main.py","sha256":"b29fdc5640b752e61315ce1d12f1e9c9eabc6656d42b09ebfb788c273853f4b5"}
+      ],
+      "references": [
+        {"path":"methods/arxiv-preflight/METHOD.md","sha256":"c5b8ad463b854bd260df07cdb87d5e1f9b68c5e8e62431102eead0dcf2fbb443"},
+        {"path":"methods/arxiv-preflight/eval_report_arxiv-preflight_result.json","sha256":"150ebe332159e955b87e0074e3dc538c49f568151900d2c0f7f848be047a990d"},
+        {"path":"methods/arxiv-preflight/evals/evals.json","sha256":"8936598b8264af33d246dd02b0819e26488dffa9021d2ccefb82e9d69c16dd05"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/clean/main.tex","sha256":"d1f7946dcbfadb08850108aea818f18e14c44ad0efca5dd68e7d38efe3db6ed0"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/clean/refs.bib","sha256":"8281131a0fc84963f0b5219618895df6fbbcbc52844a93a53f2ba0ad33aaecba"},
+        {
+          "path": "methods/arxiv-preflight/evals/fixtures/hallucinated_ref/main.tex",
+          "sha256": "0c4bb922b938c8f694eb259ff1142a98cf33a93fa3c698ef3f9627b54a1b6d9d"
+        },
+        {
+          "path": "methods/arxiv-preflight/evals/fixtures/hallucinated_ref/refs.bib",
+          "sha256": "5337d0e53e7931a9be405a5a24e98e52b5810110d4f09986f6f9e92f714201e6"
+        },
+        {"path":"methods/arxiv-preflight/evals/fixtures/llm_meta/main.tex","sha256":"93aae033d738835ad51aa5c39c869757aa3cd3ffc657e73f076295e82658ad91"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/llm_meta/refs.bib","sha256":"37622f3b999d8a74c701d953e0abcbde96bb0a0c87376bdf3caccd33325c9ca5"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/multifile/intro.tex","sha256":"c3c6369bbf26ddad08a0097258fc8ca3007e6f0ad5cb55ebf7aeac9221f72e1e"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/multifile/main.tex","sha256":"28df939f43573210ad885dc67d5e9b95b322f4d2ead8ff8ab4d40823f3ae49b0"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/multifile/method.tex","sha256":"3e6b0ac86611e1946f6053bd2bbe66d540a95491210fbe84b482b86e38fda4cc"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/multifile/refs.bib","sha256":"6bd7d190f455e69a482492d876088332969d85b81d64ed52a6827176e46bc7a2"},
+        {"path":"methods/arxiv-preflight/evals/fixtures/multifile/results.tex","sha256":"e3aa927a5bb066eb7c8b91e83204adb6df9445eb9b9d8914e6749367539a6e00"},
+        {"path":"methods/arxiv-preflight/references/ai_artifact_patterns.md","sha256":"0ef389d9bb23345633bccbfdda06415563c2095913478d3d80c9004a9746ee2c"},
+        {"path":"methods/arxiv-preflight/references/arxiv_policy_notes.md","sha256":"26749a1f25b034a200b62062a0fda696a035ab17e8997e39e750345d011a14e6"},
+        {"path":"methods/arxiv-preflight/references/reference_verification.md","sha256":"59f40d2d193935daa90406de47428d7a124364a641b5a781192f21908833dadb"},
+        {"path":"methods/arxiv-preflight/references/report_template.md","sha256":"dc8a7d4b05ae1470870edfc6a6962d90c7f11b1d782095679c60656e2356f794"},
+        {"path":"methods/author-response-builder/METHOD.md","sha256":"cb0857b7a3d0d3c68e3ad0afac4beee732fff190b66691fd606f395ad61fec6a"},
+        {
+          "path": "methods/author-response-builder/eval_report_author-response-builder_result.json",
+          "sha256": "82bc3c391bbc64a9d5a7ad04ef72c513fd43bda43838661a452f785dc067f0fe"
+        },
+        {
+          "path": "methods/author-response-builder/references/clarification-first-rule.md",
+          "sha256": "9269775e08d74090f13ad8f0d77e1f6c282802ce5721a861aa5c53ce5ca990a2"
+        },
+        {"path":"methods/author-response-builder/references/hard-rules.md","sha256":"7db18ae402b65d40649e14568d7042f0fe44217d3321755e9eb04e35bf93b908"},
+        {
+          "path": "methods/author-response-builder/references/logic-reporting-rule.md",
+          "sha256": "11f0a00a205b2f81caa6a1e92dff9dd06e888cf238fdfc612ca3abc4b38d4b05"
+        },
+        {
+          "path": "methods/author-response-builder/references/response-mode-selection-rules.md",
+          "sha256": "6ea0eb6bddcc816252f91c5f631609af158138517fa231b10297c9229fe594a5"
+        },
+        {
+          "path": "methods/author-response-builder/references/revision-linkage-rules.md",
+          "sha256": "6f1bc61857ac351cb2e82075e10892bddc4b7020c7f2b291ec1740b430dcb6ba"
+        },
+        {
+          "path": "methods/author-response-builder/references/tone-and-boundary-rules.md",
+          "sha256": "d04b36d045b48ff2019f082aa6bf5fe1035fdcc749b573deced7c374dd70cdd2"
+        },
+        {
+          "path": "methods/author-response-builder/references/unresolved-issue-rules.md",
+          "sha256": "f89170ed62f191fb382d7f6cf6cc413df96e95df23d601a6f56d76224e0ed478"
+        },
+        {"path":"methods/claim-strength-calibrator/METHOD.md","sha256":"f6ccc57e10481ef6f7bacbc574996a89e74c1b78cb38416a82b0213d3286b6e9"},
+        {
+          "path": "methods/claim-strength-calibrator/eval_report_claim-strength-calibrator_result.json",
+          "sha256": "a6f1b56c5caa0291dcf7c8a1138ffe48b805b0b5e25df6934a28045a84516d60"
+        },
+        {
+          "path": "methods/claim-strength-calibrator/references/claim-rewrite-boundary-rules.md",
+          "sha256": "ad4035da7d21104fea33033d2a845857494c41cb4f62bbdd966b35b77c55f13a"
+        },
+        {
+          "path": "methods/claim-strength-calibrator/references/clarification-first-rule.md",
+          "sha256": "d3d234a11fc985a71c9d3fd7596d3f141fe6322914e9a117247f607f50afa8be"
+        },
+        {
+          "path": "methods/claim-strength-calibrator/references/evidence-level-mapping-rules.md",
+          "sha256": "308f3ad735bbd6930b34d36bbe562f06d61a1fd7f42ec5bac49aae4f47c798c1"
+        },
+        {"path":"methods/claim-strength-calibrator/references/hard-rules.md","sha256":"7a93c0882ae6a9ed03867470efbfca3660945b014ce6f0e5118533b49b7ffac5"},
+        {
+          "path": "methods/claim-strength-calibrator/references/logic-reporting-rule.md",
+          "sha256": "0fbec2cdd15abf7b97a1bf90eee315b41817ae3f2cc6e56fb49de7c623407fb3"
+        },
+        {
+          "path": "methods/claim-strength-calibrator/references/overclaim-pattern-rules.md",
+          "sha256": "bbccc8e16d89e947fc2a0c56b00b2bb062f48c05c3a2f26101487fceb74c790a"
+        },
+        {
+          "path": "methods/claim-strength-calibrator/references/severity-classification-rules.md",
+          "sha256": "89e09ad8050f640d49413fc3b1f9ae635a33badfd869ab44dfaa4ae62309199b"
+        },
+        {"path":"methods/conference-abstract-writer/.Rhistory","sha256":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+        {"path":"methods/conference-abstract-writer/METHOD.md","sha256":"47fd6ff625b55a46f81abeb03ebdad4d20c76301d2501fd24e830af79ce4fd76"},
+        {
+          "path": "methods/conference-abstract-writer/eval_report_conference-abstract-writer_result.json",
+          "sha256": "c77f439c334fb06191fe8f654832df0d2432d359f00f175e2a4dc4f6bd918476"
+        },
+        {
+          "path": "methods/conference-abstract-writer/references/audit-reference.md",
+          "sha256": "ebe3dc023311745cbea9780881bee4286ba077eed565a59fe06295ab43729d75"
+        },
+        {"path":"methods/consistency-checker-across-manuscript/METHOD.md","sha256":"4fe833baa57fb1beb493cc7def80264740c2a32b543a718e96148b0eed2d01d4"},
+        {
+          "path": "methods/consistency-checker-across-manuscript/eval_report_consistency-checker-across-manuscript_result.json",
+          "sha256": "cea6c73151a0479c545b48258f63c35c2a1a5a824adc7a8572f8c785d60ddf4c"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/clarification-first-rule.md",
+          "sha256": "4070e3a2f14411a408dde7eaf62ae2716bb25f7ca23dc64f5b9b0992935695b2"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/component-alignment-rules.md",
+          "sha256": "db7908e9e256b62d33285e98a4ac8bea69b80b90271514e685d483fc9318d33e"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/conclusion-boundary-rules.md",
+          "sha256": "ef31cef6ad5fb31476dcd4cbac95546ed115dfbf4efe3d9fce7680edec50d110"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/figure-table-supplement-linkage-rules.md",
+          "sha256": "3b5547362de02e868124029ffc5508c44ca87e760c46f9f00fed251dc0cea38f"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/hard-rules.md",
+          "sha256": "a8963e5e6075351637202ecc0b8987bb066e2203ab28020c22002d06bcdeb1b2"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/logic-reporting-rule.md",
+          "sha256": "7c3f985002bb0c30ace47a4d2370871faf39fd94ae3c2536b5b227c069dfb828"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/severity-classification-rules.md",
+          "sha256": "d8b19161f65b6d5df1f348c4662acfcccfa85502b9f8b102914b731376c887c3"
+        },
+        {
+          "path": "methods/consistency-checker-across-manuscript/references/version-drift-rules.md",
+          "sha256": "b55195d104498c0ee3dfa264def67e3a9c257a0186b556a16e0f868ea33d21b2"
+        },
+        {"path":"methods/cover-letter-drafter/METHOD.md","sha256":"7a0808bc792777912a92af9edc9b353cf4b82ce7edfa2b2b1ff19e6ce4341196"},
+        {"path":"methods/cover-letter-drafter/assets/cover_letter_template.md","sha256":"0575f4345d2ddf541126d98a360eede8f43fd82dea11626832cf0845c01d308e"},
+        {
+          "path": "methods/cover-letter-drafter/eval_report_cover-letter-drafter_result.json",
+          "sha256": "a11a149e8047655205906faf5a5a23045701bd893c5999cac73313903ed6f322"
+        },
+        {"path":"methods/cover-letter-drafter/references/guide.md","sha256":"69b0ca75f9cd5c7f0c48240c171f67ebddfa8dddba5382601e2c7c15885e8a4f"},
+        {"path":"methods/discussion-composer/METHOD.md","sha256":"62646182a93e3071edc1f96ff167bb05924c533bebde1ab55997cb9d3cbe2948"},
+        {
+          "path": "methods/discussion-composer/eval_report_discussion-composer_result.json",
+          "sha256": "d80031e65c934d5a4eccd2a2bbe9c52cccac7ae0c3a6eafd9a9bf0672aed1a18"
+        },
+        {"path":"methods/discussion-composer/references/audit-reference.md","sha256":"63ac7894c164277fb059cd83e9c7243d7c823703c824ad6432a7e309c7325ff2"},
+        {"path":"methods/figure-legend-writer/METHOD.md","sha256":"75694893a34247e25920678ceb6c58425534eb143c75dbbe734b5862200206cb"},
+        {
+          "path": "methods/figure-legend-writer/eval_report_figure-legend-writer_result.json",
+          "sha256": "7997e3862336dbc860386117c01e2dde6e494f2fa4140f040918e6f8757cf90a"
+        },
+        {"path":"methods/figure-legend-writer/references/academic_style_guide.md","sha256":"1f5cfda77abb276c30b607072414fdbdd502cc7424d5f13c2ebdaf0dfba83329"},
+        {"path":"methods/figure-legend-writer/references/legend_templates.md","sha256":"afef172bfd550128824c691d6f1876e52fd3e46c75b54d4488d6c0282158a032"},
+        {"path":"methods/figure-legend-writer/requirements.txt","sha256":"2c3e7741eb639c50a7333c1158e7b1f622f4daafeb2dccfa01e829b799f9a4b3"},
+        {"path":"methods/grant-specific-aims-writer/METHOD.md","sha256":"3bc4d14743897bdd471495db5406835a0bda77518e88842d6378a2c63acea1ef"},
+        {
+          "path": "methods/grant-specific-aims-writer/eval_report_grant-specific-aims-writer_result.json",
+          "sha256": "578f0adc65d478fd6cfd4adb44a5fe8c957fa0e3e95baf8cdf18bf03c2ce4a9c"
+        },
+        {
+          "path": "methods/grant-specific-aims-writer/references/NIH_R01_template.md",
+          "sha256": "7d15b7365f799d5a4783704d1bd68bd0e27f1851678492ec16d0d3c688a6a6e6"
+        },
+        {"path":"methods/grant-specific-aims-writer/references/NSF_template.md","sha256":"fade9b396ee85d616fe1565ae3d14b044d926e3e4def317330f9243438804e27"},
+        {
+          "path": "methods/grant-specific-aims-writer/references/budget_templates.md",
+          "sha256": "dfa66d60655d230501e73c6851ab9dfcf713c3012e08f7487c1cfdd1d6e61d53"
+        },
+        {
+          "path": "methods/grant-specific-aims-writer/references/review_checklist.md",
+          "sha256": "7e30b59db0824c955fa794f9969ad07421b0d4533a8f3b9ffdf1f45623037d3b"
+        },
+        {
+          "path": "methods/grant-specific-aims-writer/references/specific_aims_examples.md",
+          "sha256": "1084bfa3ebec77bf81b64d703e92cbc421a6e04bb23325898163da3dcc496d25"
+        },
+        {"path":"methods/graphical-abstract-generator/METHOD.md","sha256":"50012c8acb2561ad95789938e79092de326203d4b42380ccfba8bb1e0b1d5bae"},
+        {
+          "path": "methods/graphical-abstract-generator/eval_report_graphical-abstract-generator_result.json",
+          "sha256": "a25df61a23f07fd348c0bba915461ee404cdd4b1171e4c7f3f4da9bc8a7c06f9"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/citation-support-annotation-rules.md",
+          "sha256": "11cd6386cd7e70944ffe2155c8fa8f26fc5d49c0d27ef9f56b1d8cfbeb92b99d"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/clarification-first-rule.md",
+          "sha256": "07c03e6dbc98ba140a6e0fa9ca576f2fdc9f461697f52c71aeccc1bd3ce7835d"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/direct-generation-priority-rules.md",
+          "sha256": "1d86efc11522b4dabc8001f374becb05f73470bc447234d4d88848a1257c1879"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/format-routing-rules.md",
+          "sha256": "8bf4e534968f159a332df9da0a134fe5acfaf2fb210bc567809d47faa6ac3d43"
+        },
+        {"path":"methods/graphical-abstract-generator/references/hard-rules.md","sha256":"384539a41f97824a40bba56886bf7df39deeb6aa4147e2663e584809d220cb3d"},
+        {
+          "path": "methods/graphical-abstract-generator/references/logic-reporting-rule.md",
+          "sha256": "59b346b13a512ac4d7df9866b369441694aed8ea3fa31675944eaf528efe8465"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/storyline-compression-rules.md",
+          "sha256": "297d8f5d2cd3886d511672b8e106f4c1457edb0639f79a10b31a7485618ac3f7"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/upload-recommendation-rule.md",
+          "sha256": "8e1a27499f4d3706276eb1f1a7feefb7290aa048d6952aa3a5a5bc0f4b210052"
+        },
+        {
+          "path": "methods/graphical-abstract-generator/references/visual-boundary-rules.md",
+          "sha256": "c22f87739cad74a3fa30df94c9ad3a776b7fafeca4a331f9fb714ab0a2027d72"
+        },
+        {"path":"methods/introduction-logic-builder/METHOD.md","sha256":"ce07c80fbd247a6171db4eae162ac3c36479c695f508729987dfa4af479097ca"},
+        {
+          "path": "methods/introduction-logic-builder/eval_report_introduction-logic-builder_result.json",
+          "sha256": "487b69de7241511310bb5bb4400a6dc1978b8bc4408415013acf1faa8cb5db11"
+        },
+        {
+          "path": "methods/introduction-logic-builder/references/background-gap-objective-rules.md",
+          "sha256": "a19206a44037462c2a1742642adcee9329a9cd8d70b1dc42f8404a93aaad34ae"
+        },
+        {
+          "path": "methods/introduction-logic-builder/references/clarification-first-rule.md",
+          "sha256": "0c3ab58f4b8b526d816a53ce478151540e947641ac61ad1589d7fe109c7b4120"
+        },
+        {"path":"methods/introduction-logic-builder/references/hard-rules.md","sha256":"7228338da90a55921d074ba443942a9eea321d5552f01da43c64fa4dd55ddffc"},
+        {
+          "path": "methods/introduction-logic-builder/references/logic-reporting-rule.md",
+          "sha256": "1205b7a1c48d706f240911c7d6ea839d719e185ed3e0047d7ca1fc23853f9228"
+        },
+        {
+          "path": "methods/introduction-logic-builder/references/logic-to-full-introduction-handoff.md",
+          "sha256": "5b2d409231cc6431d486bab700a8525e93c05761718b1e53f42b3f7583f49926"
+        },
+        {
+          "path": "methods/introduction-logic-builder/references/study-positioning-rules.md",
+          "sha256": "6592a7b88d37dac152f6efeed7c9c09ed008feb3dff6e5f88b511b5e4931c479"
+        },
+        {"path":"methods/introduction-section-writer/METHOD.md","sha256":"ba9cce5abe6ca9da9da8f6c3a5c20b2d76a58262435a4dca3eb1efe9d0cefd71"},
+        {
+          "path": "methods/introduction-section-writer/eval_report_introduction-section-writer_result.json",
+          "sha256": "3f6b46b3519d6d39ef790b394e7d937d5a0164724ca52f6ca81330bb12891722"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/citation-marker-note.md",
+          "sha256": "659eadfe92f14175ca77127d8d46f6354f6d4a8e7a420cf94e6aa040dfd802e2"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/citation-support-annotation-rules.md",
+          "sha256": "04e222f8f836c6f6c7743df4f982b9237288f3f12b0e0e9e5eefd0b6d72a8a4c"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/clarification-first-rule.md",
+          "sha256": "85a774f27d1dac124424b1b0c243522095fa334c2ce93ea323a096ee57f8f0d9"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/full-introduction-writing-rules.md",
+          "sha256": "f8a294c54ab9a8f8da781a2cca5a8857d4b17d5ecd822b1571da8dfec0f753d9"
+        },
+        {"path":"methods/introduction-section-writer/references/handoff-rule.md","sha256":"d66c33daf4cb966d233aaee3015c79e56235e15c92ab096617d8271a5379d92b"},
+        {
+          "path": "methods/introduction-section-writer/references/handoff-to-logic-builder-rule.md",
+          "sha256": "c8ede4d610f0b2763c6d4ad1b4841d4021681ed484fbebf5d02d7210dd62ecf9"
+        },
+        {"path":"methods/introduction-section-writer/references/hard-rules.md","sha256":"649acc071ddc67d5257885950924cc5b574268afabdd91706f898b9f8a0464fa"},
+        {
+          "path": "methods/introduction-section-writer/references/paragraph-role-control-rules.md",
+          "sha256": "e9906b87dbd7f220f33ec28c83a13c12cd2b1323bbd60ef04c34b41a9befab73"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/study-positioning-and-claim-boundary-rules.md",
+          "sha256": "9bc0d98852021786501d5079d73445594559de3042823d29010568667e75b59e"
+        },
+        {
+          "path": "methods/introduction-section-writer/references/writing-logic-reporting-rule.md",
+          "sha256": "c279983a9af79a3bb463801543cb825c44bf1e5cc46892d4e12019497ab9f8fd"
+        },
+        {"path":"methods/latex-manuscript-format-converter/METHOD.md","sha256":"8eed1c3bcb5beaf6ace634a45e46497da37ea5aed03340b847ffd42d95045b75"},
+        {
+          "path": "methods/latex-manuscript-format-converter/eval_report_latex-manuscript-format-converter_result.json",
+          "sha256": "ab94ad6eda9a564b91eb6a81584e6c81da122a8ff7bcd7978034ca57bd83bfcf"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/clarification-first-rule.md",
+          "sha256": "f6b65de2920e73d3862727052138d695ea3a4599e2c96316860868a34e6d66a9"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/compile-boundary-rules.md",
+          "sha256": "e8015b0781da45381af085488b3e3df8cdb056a9356999c9f86d895060993d8f"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/hard-rules.md",
+          "sha256": "4150d5658b16225895bfd95c97af86377f8fcb67e407fb91e3d90953b514cf34"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/logic-reporting-rule.md",
+          "sha256": "6caefef69c6d3ad6889d2443eea426f2022bdf311fda9ca389105dc909d2ae4b"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/source-format-rules.md",
+          "sha256": "8124dc2360eabf98968e3636331e91164e61429cfda9fb5760d14e010450f762"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/structure-conversion-rules.md",
+          "sha256": "591a6b64487522acf517beb3d22c1b441d548402acba4a2030fe69bd6a498a92"
+        },
+        {
+          "path": "methods/latex-manuscript-format-converter/references/target-template-selection-rules.md",
+          "sha256": "827e7886b441ad3079f4d6b408238c0ad63568fd21d466b8ed6c4a845029d2b8"
+        },
+        {"path":"methods/lay-summary-for-cross-disciplinary-teams/METHOD.md","sha256":"0f109e401f3fafb189ad7fc2e30f4b287f5b3614090715dd1f82b26c0ae1dbf9"},
+        {
+          "path": "methods/lay-summary-for-cross-disciplinary-teams/assets/output-template.md",
+          "sha256": "f21cb942aacc09abe705a05de7164b568f301e55ce5532faf59646cb3d8053b5"
+        },
+        {
+          "path": "methods/lay-summary-for-cross-disciplinary-teams/eval_report_Lay-Summary-for-Cross-Disciplinary-Teams_result.json",
+          "sha256": "c79467fbdcd63f4a762322d801cf467756439a5a3ec316feb3eca7a84f1ebb84"
+        },
+        {
+          "path": "methods/lay-summary-for-cross-disciplinary-teams/references/audience-guide.md",
+          "sha256": "b1f8bf92eec1f9bb5db2d89383795a56f4962d404ffddd8b74cdb5c20c6d404c"
+        },
+        {"path":"methods/limitation-and-risk-writer/METHOD.md","sha256":"dccb417f4c546f23eae5e7c6b49b3a0ae73cfa14f8f02cddda22fe37df3aa048"},
+        {
+          "path": "methods/limitation-and-risk-writer/eval_report_limitation-and-risk-writer_result.json",
+          "sha256": "ab13b8d3c6323476c704c1e8cde14fdb95131ba8a94ebc08d688b9483e9457ca"
+        },
+        {
+          "path": "methods/limitation-and-risk-writer/references/audit-reference.md",
+          "sha256": "2e8f901a6af92115551b8e0e54afad09c4c6c041557f0784a1268bba1e75c7a1"
+        },
+        {"path":"methods/medical-english-precision-editor/METHOD.md","sha256":"31938f447357f270ec7da7ee7f63622bae2da9d4c3665255e6cd3291e4395b76"},
+        {
+          "path": "methods/medical-english-precision-editor/eval_report_medical-english-precision-editor_result.json",
+          "sha256": "5fd194b14744d7db6a3b798ab7beee9f5db4ef24760a9cc320a15dc7bd0d78a8"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/clarification-first-rule.md",
+          "sha256": "39e9fbcfcd8a9ac902add5d5e26bfe763ef2f1c112f7ca1189c920f2c8c16654"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/flow-and-cohesion-rules.md",
+          "sha256": "0b372520942bb1dc4da28aa381e09069a36146a91e2f33de3a6ed9a9392518d2"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/hard-rules.md",
+          "sha256": "59b14367273755b8f9de649c93ef4a2f254674920e73c313bdfacf68245f3d7f"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/logic-reporting-rule.md",
+          "sha256": "d58e370ac8edba0658731164c42e0c0ff6579f520f0511a8d3ed1c0b1ce54ced"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/meaning-preservation-rules.md",
+          "sha256": "b30ca84024c1477e9e01dfcfff898259f6258a9b998fd4fedf9416bc6669c09d"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/terminology-and-precision-rules.md",
+          "sha256": "427fcd1e2dcf0954546ae765e13c5a415720ed75a6c36701068e2051ec21d90b"
+        },
+        {
+          "path": "methods/medical-english-precision-editor/references/tone-and-journal-style-rules.md",
+          "sha256": "507796c7bfecc7648f47f88af96ce0d176e19e602fa704a160a42064aecb6ed7"
+        },
+        {"path":"methods/methods-section-writer/METHOD.md","sha256":"5cbd7170c3360c04538f602a8de1237f1a6c61bc6a56e29f57bc3fe77974f38e"},
+        {
+          "path": "methods/methods-section-writer/eval_report_methods-section-writer_result.json",
+          "sha256": "1c1e098cbcc43a44ec6a2d5c70f4267f6d88f126d5d93185f6ec04a5da07a042"
+        },
+        {"path":"methods/methods-section-writer/references/imrad_structure.md","sha256":"c9c8f23dfaafd27aafc42af11d7e4c3c691f0c712f059d687af0d889ee4dd66d"},
+        {
+          "path": "methods/methods-section-writer/references/reporting_guidelines.md",
+          "sha256": "dbfd29812f25ec26e5e9f4ad7062bf0fab2fc0c397a3e266c388283fa9ff04a3"
+        },
+        {"path":"methods/methods-section-writer/references/writing_principles.md","sha256":"f15a5c004dbbfb1176de9c6d638ac951c615dfa78aa3b2b69f877834e99c91a7"},
+        {"path":"methods/paper-sprint-review/LICENSE","sha256":"aac5acbb84bfd67e605ca16965e475f9c8243f6aceda2d47fc32ff4cbf622263"},
+        {"path":"methods/paper-sprint-review/METHOD.md","sha256":"7dd1f5547d1f04a87cf262f09c20eedab0dcb3f490bd97eedba1504c681e7ee6"},
+        {"path":"methods/paper-sprint-review/README.md","sha256":"6bc96f2dc4da43018e6326be61f83c53ccc34bc713d0c07d5cbaa8c136ed78e5"},
+        {"path":"methods/paper-sprint-review/agents/openai.yaml","sha256":"d43b5c884439610e38e7b6203136d4cdd0033caf8cf3c9d425a328c920440751"},
+        {"path":"methods/paper-sprint-review/commands/README.md","sha256":"ae179b9fa7caa2af44dea9a6b6a7fb67f6b25b4c673e3dd0eca0ce2a83094ce4"},
+        {"path":"methods/paper-sprint-review/detection/quality_checker.md","sha256":"d9f1380c2da0fb22a46c13d8db9a8d46e48f0db026a0d12873285236add445ef"},
+        {"path":"methods/paper-sprint-review/detection/stage_detector.md","sha256":"95c3f077a8a2422fc2c25c248927b3011627c65b7bc13e052293a408ba9d49ff"},
+        {
+          "path": "methods/paper-sprint-review/eval_report_paper-sprint-review_result.json",
+          "sha256": "52a5fb7edca0c1e4ab857a6dd70705aea237a6205d8d72cdb866aeb991f0c61f"
+        },
+        {"path":"methods/paper-sprint-review/references/backlog.md","sha256":"06183e92b1ab3a3c9b96e4c5fec500b5c0796aefcebf4d561429c247ac3c99c4"},
+        {"path":"methods/paper-sprint-review/references/decision_flowchart.md","sha256":"855cdcaff5880fd93754ffd62abbb5d9775b4095b2f66e132e9049ccc68af878"},
+        {"path":"methods/paper-sprint-review/references/export.md","sha256":"1c37c4b3c97ee366f8b59c8d72b5a3b0409a4de77519b2eb00ae7a40f2b03cb4"},
+        {"path":"methods/paper-sprint-review/references/gates.md","sha256":"16f73fc587b2eef7b9f04a13d79078bc8fef48933c71dac3df6edc0658698a3f"},
+        {"path":"methods/paper-sprint-review/references/intake.md","sha256":"9cd1757a739abd8c2230ab88198014d9a3bb105bcd6cea37bc50d849806cffa7"},
+        {"path":"methods/paper-sprint-review/references/quick_reference.md","sha256":"1d3f83911e0ca1111efc9fab3136b7a3206e40d8142ad7f801652330edab8bd8"},
+        {"path":"methods/paper-sprint-review/references/review.md","sha256":"780e87969ca977614e1958eb5f7159fb53b51f1cc07968d27a17ce8d7a88a856"},
+        {"path":"methods/paper-sprint-review/references/sprint_estimation.md","sha256":"10d7dd24eb54a824e703a5f748eb7f091b064f5862ed84cca621a14fa5107a28"},
+        {"path":"methods/paper-sprint-review/templates/amendment_summary.md","sha256":"778ebcd6912ad23424c4a8a5525ef83bafd8d81346b2d9064057390ca7bb420b"},
+        {"path":"methods/paper-sprint-review/templates/backlog_item.md","sha256":"12dcfc796892ce24c5c8dba3ba928d3ef25a22d69e0d22649831b7f5f1576eb8"},
+        {"path":"methods/paper-sprint-review/templates/export_report.md","sha256":"5cd9a0a551e4a866d5d5b303326f02fc00f642d3d7e34c10854d5b2d7fd78c84"},
+        {"path":"methods/paper-sprint-review/templates/human_finalization.md","sha256":"2e59019c67f40c9fa859c1bad91dc23666353f24aa3770c7485976a9c240dbe9"},
+        {"path":"methods/paper-sprint-review/templates/process_log.md","sha256":"07dcb99706da8fdcb29ec442e032f59cd37701abf06ec6fdba1f904ee2fb3a82"},
+        {"path":"methods/paper-sprint-review/templates/retrospective.md","sha256":"2acc680f8d8699ef7107a7e156518602b4e412b62bc6bc5b598664bbbb1e67ca"},
+        {"path":"methods/paper-sprint-review/templates/review_memo.md","sha256":"fea2743fb073198a5e30cd49f6d524f6b194a63de46c4cf568a4b14abcb97427"},
+        {"path":"methods/paper-sprint-review/templates/sprint_brief.md","sha256":"da5c0ab54577e86bce99dd241e5191b4645b12563c7676f3b9c1841cf3a23bb3"},
+        {"path":"methods/paper-sprint-review/templates/sprint_review.md","sha256":"6cbb2b2532457bd28bb58ddd2b5e615343461c7afe2f6cf5cb80f462c0fb8862"},
+        {"path":"methods/reference-integrity-checker/METHOD.md","sha256":"461f2a5f06eebc13ac18300a9a4ab28076ef2471b2f8a2865d3c671a976d762b"},
+        {
+          "path": "methods/reference-integrity-checker/eval_report_reference-integrity-checker_result.json",
+          "sha256": "0adf4d320a066a0fedad33b9803bbda3fbe15200d39a1d378d1bc1f2b5155269"
+        },
+        {
+          "path": "methods/reference-integrity-checker/references/claim-source-matching-rules.md",
+          "sha256": "1bc3a93519d9b8eda8a635991d005312052b2d44c14e0f1459b51cb4618fa00a"
+        },
+        {
+          "path": "methods/reference-integrity-checker/references/clarification-first-rule.md",
+          "sha256": "d89f30d9c262b8d5a3b3f58c6484a08c04543591460ed415a4e7f83eb7b03cd2"
+        },
+        {"path":"methods/reference-integrity-checker/references/hard-rules.md","sha256":"b065399ff36a72752189e9451ff79602ec1eeeda60630b39eec264e3c853b5f8"}
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/medsci-research-workflows",
+      "name": "medsci-research-workflows",
+      "origin": "community",
+      "source": {"kind":"repository","repository":"aperivue/medsci-skills","commit":"d7df5142971efe58ef40b1986711fabc50ebc6ec"},
+      "licence": {
+        "id": "MIT",
+        "file": {"path":"LICENSE.medsci-research-workflows","sha256":"e4599f70211d12bf90f895c7c9fc9078c6be256362d35a30612e6cfff0b93159"},
+        "basis": "inventory"
+      },
+      "digest": "sha256:c4d09b274d78df612b4d77df77ad64699c45b24549d04349dae23d18dd29762b",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [
+        {"path":"methods/academic-aio/scripts/batch_metadata_audit.py","sha256":"c86011ac8a49681f4409b86fe4e5b68418dd4d34bf15b1b8f04b856e02ef8d54"},
+        {"path":"methods/academic-aio/scripts/check_summary_box.py","sha256":"0c12f521a70c44b4dc2749c6cfa6347411cb56d1ac15869e74567eefbd25b642"},
+        {"path":"methods/academic-aio/scripts/validate_schema.py","sha256":"4bc1f0f44ca7320f17b0ffbd587090eb7a05828c5558a1ef0dea78e0c746cbfd"},
+        {"path":"methods/academic-aio/tests/test_batch_metadata_audit.sh","sha256":"2a3aff4790c8cc5210235862068029aee6fff60127554922aad67e0e11c85f57"},
+        {"path":"methods/academic-aio/tests/test_summary_box.sh","sha256":"97de5a2017aab12ce9c75d5319a8756e6b5851e3039b8890dafc59c4ad88ea65"},
+        {"path":"methods/academic-aio/tests/test_validate_schema.sh","sha256":"0a0ecc05cf3633ed9a53b154db144c71a140e745c862ba8a76aa0304a742ac04"},
+        {"path":"methods/batch-cohort/references/base_template_knhanes.R","sha256":"493da92ef6493c48212eae497676ad012bc17c2de4c1551fa4be519bdde18bdb"},
+        {"path":"methods/batch-cohort/references/batch_template_generator.R","sha256":"f019ab9a9323538fa1a3db007e7d14ffa301a71054d36363a2cd2d50af10b0cc"},
+        {"path":"methods/check-reporting/scripts/check_checklist_exists.py","sha256":"0fdefb2deb36ba3774d7255aa020e10409484be10113cdc16779fc95786abaf3"},
+        {"path":"methods/check-reporting/scripts/check_checklist_version.py","sha256":"014fc9d23109f657a9a7fd5cd6d9c9375505b7b7cb8a50d980607d4a2a49f467"},
+        {"path":"methods/check-reporting/scripts/check_framework_naming.py","sha256":"5f6bdfa096070d9b2351b81a85b44705dadec592d010c46090954236084c3630"},
+        {"path":"methods/check-reporting/scripts/check_prisma_figure.py","sha256":"d68c2f37d547a1a37314891226e123b2dfe83b8d8b703fa8f8897cbb05c31d63"},
+        {"path":"methods/check-reporting/scripts/prisma_cascade_check.py","sha256":"fe4859261c2af0783c82f4e0fe49af2e4b9311c7ca2d9c6241dd134a2bc32a04"},
+        {"path":"methods/check-reporting/scripts/verify_checklist_fidelity.py","sha256":"0ac1606bb3cd3ccd94a3bcf61b70c004acba268c8cf8e6d6e3cce3b62bfed2e5"},
+        {"path":"methods/check-reporting/tests/test_checklist_fail_fast.sh","sha256":"ef7abb294f3b6fd4ed571cd7781722d0f4114c44cc351689cf7f1ad5b92fd1d4"},
+        {"path":"methods/check-reporting/tests/test_checklist_fidelity.sh","sha256":"99a47bdd87cf41ff3ff356109d2f21dd0d6c195ace0847797276f1bc68fbf4fa"},
+        {"path":"methods/check-reporting/tests/test_checklist_version.sh","sha256":"adf3dad96778851e58a583bfb1bb0fbb97e5b58639b13b2f20aeac77b06df349"},
+        {"path":"methods/check-reporting/tests/test_framework_naming.sh","sha256":"9587056483202d2a13670b744de33aad183bea65e44e37c2370bb20ac299e638"},
+        {"path":"methods/check-reporting/tests/test_prisma_cascade.sh","sha256":"1af29b478e5117924236f7236c49d79be196688185ab348b3df2c356ba7c8733"},
+        {"path":"methods/check-reporting/tests/test_prisma_figure.sh","sha256":"383267cdfafa50502616f3c62d8cb27498e40e08c5c534a01c52d914e8fac532"},
+        {"path":"methods/deidentify/deidentify.py","sha256":"9aa00c186b7bf9d9130be5a79af8645004be40ab12ec3ae9171a632da67b4cb9"},
+        {"path":"methods/deidentify/tests/test_deidentify_scan.sh","sha256":"fe6dbe7d12ea774263bcd8245a513d6b8569643e0957e01b4217c43e0a2ed333"},
+        {"path":"methods/design-study/scripts/adjustment_set_challenge/verify.sh","sha256":"87349a1eb69b1c5e1b6120c6e5b1269bc830ef91803e7f09219da2285451bb76"},
+        {"path":"methods/design-study/scripts/adjustment_set_helper.py","sha256":"239948c31d513f95f834fdf2d48e9938f7e585a2ebb12387a5abf3b06305dca0"},
+        {"path":"methods/explainability/scripts/check_explainability_report.py","sha256":"78c46fc1a6932f8d6390e1f2ea756bde71147c718b990c5694705684bcc13248"},
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/verify.sh",
+          "sha256": "5246897dc616e04fa1260e9b20d9970e1499f95ebb52034bba59482d401c1156"
+        },
+        {"path":"methods/explainability/tests/test_explainability_report.sh","sha256":"29ff0f72f412e3445993fc6c245718fcb70531b36449fff2c0c39be98902bf78"},
+        {"path":"methods/fill-icmje-coi/scripts/fill_icmje_coi.py","sha256":"894d94391acf765e1995065c5f7e0e9845139831a6f8459a28c9087537901bed"},
+        {"path":"methods/fill-icmje-coi/tests/test_fill_icmje_coi.sh","sha256":"f1461aed52a7f265ba44fcdd109e4ae1d954759c5f74308572a26005c380c6e1"},
+        {"path":"methods/fill-protocol/scripts/doc_to_docx.py","sha256":"01d8331bff1e5c740fca91990fe421adb910b656109397f785c685f456ab7eaa"},
+        {"path":"methods/fill-protocol/scripts/fill_form.py","sha256":"1cbb68a6653df6e2a08c02882fa6937619babe2ac913c200999b857f60958122"},
+        {"path":"methods/fill-protocol/scripts/inspect_template.py","sha256":"ee06c60e76f8e8e95566c7d6c74a4848d94d30749dbbf5afdcbeed4a2170321d"},
+        {"path":"methods/fill-protocol/setup.sh","sha256":"69a0afe3554e70a26c608ba51d90ff45f4e0f1787dad8eb2939be7f75943ab3f"},
+        {"path":"methods/fill-protocol/tests/test_fill_form.sh","sha256":"573d3c3ad506dd79659e8c73ec25bbb54aa5395b98607d9473e8d01fc081c941"},
+        {"path":"methods/fill-protocol/tests/test_fill_form_newlines.sh","sha256":"2ebbf6b1827785a843b0c09890d75163c3de03e34f2b4fce16778c45e4ad8332"},
+        {
+          "path": "methods/find-journal/scripts/acceptance_readiness_challenge/verify.sh",
+          "sha256": "0c525f322306fd5229269f155179924d80a419301988fff0171115c3b323d795"
+        },
+        {"path":"methods/find-journal/scripts/assess_acceptance_readiness.py","sha256":"32930f970f308d95aaf82c61d809a307685668165df4fe2bf7c2b4f5052b3e87"},
+        {"path":"methods/generate-codebook/scripts/generate_codebook.py","sha256":"1a2db77ed0c13b7d5080f0d422ab6198a2d2fa88d0c9adbdabb9fc2a0dba8ddc"},
+        {"path":"methods/generate-codebook/tests/test_generate_codebook.sh","sha256":"b9a8a8dfe5abf25b8cc8d69169da9d93717025deb079cd6b2cddc2a1fc23467f"},
+        {"path":"methods/mllm-eval/scripts/check_mllm_eval_completeness.py","sha256":"4364431238fec7dd01a9f8cf293bc70b7205b8d5f966928da6743b4d90e29a32"},
+        {
+          "path": "methods/mllm-eval/scripts/mllm_eval_completeness_challenge/verify.sh",
+          "sha256": "7c3afbcd5adecdcdc8a2c9d14251521e2bfa39cbd3f650e77c92f37aabe49c9c"
+        },
+        {"path":"methods/mllm-eval/tests/test_mllm_eval_completeness.sh","sha256":"7daa49c49f8ab3c19c6d983b6bb63926571206cc71bff2316b1737b70e27a799"},
+        {"path":"methods/model-card/scripts/check_model_card_complete.py","sha256":"ccdf8e58b571f38b6014ecaa8de5ce1326034d66841a10e4f9a161c97b4a5157"},
+        {
+          "path": "methods/model-card/scripts/check_model_card_complete_challenge/verify.sh",
+          "sha256": "8a8ee577857f4333b38313d6a322f02a54d8011698251bbec4e1a7d6bd758b21"
+        },
+        {"path":"methods/model-card/tests/test_model_card_complete.sh","sha256":"670ff084aec0948623ecaef6535a2fa9b489a96d39c101d8de7759090155bcba"},
+        {"path":"methods/model-evaluation/scripts/check_metric_reporting.py","sha256":"9eba3bd5d0a255825b232fe94003afa0dd6d489d8d02235b247e3da8eef18a30"},
+        {
+          "path": "methods/model-evaluation/scripts/metric_reporting_challenge/verify.sh",
+          "sha256": "3efa9aff1f4ed223b7114740cac9cb67801456ffbfa3e5f7a7f1df7f46ada565"
+        },
+        {"path":"methods/model-evaluation/tests/test_metric_reporting.sh","sha256":"5d0034f533f32b1cccc08914d39effdc5a36c378b49b3499f5b0d7b3e2f19148"},
+        {"path":"methods/model-scaffold/scripts/check_training_hygiene.py","sha256":"ff08cc101819def5ba1471c9426bd67dbc12978435a8a6456877e75a63bbd4e1"},
+        {"path":"methods/model-scaffold/scripts/scaffold.py","sha256":"150abbc4864a92913b202893962c29cda8ec6ce1918f35558aa5b02514b6a0cb"},
+        {"path":"methods/model-scaffold/scripts/scaffold_challenge/verify.sh","sha256":"77d81387647abf00de4b03f91a7c7bf9bef38d9679b148762c906eaccfee9f73"},
+        {"path":"methods/model-scaffold/tests/fixtures/bad_evaluate.py","sha256":"280d1b88243cd779b99c41db8f473cab63b8a72f7af47e878e4f392e20898eff"},
+        {"path":"methods/model-scaffold/tests/fixtures/bad_train.py","sha256":"13b87ff6e1246736e981f1689bdc30e944f549522a44e361435bc0f24277c999"},
+        {
+          "path": "methods/model-scaffold/tests/fixtures/finetune_no_provenance/train.py",
+          "sha256": "ae0c9ec0bc29a2ca64b811fc113bf798bdfe7fc433a8915f88612452404a5198"
+        },
+        {"path":"methods/model-scaffold/tests/test_training_hygiene.sh","sha256":"873d0a0285d5fc221278b9fb2b83a20b4434f59f1d241dd5ca21080f577b9e8c"},
+        {"path":"methods/model-sourcing/scripts/check_model_provenance.py","sha256":"36d81bf11180e0afaea2e6da2c420f39427f82f428802975af88dca63d9d2dcc"},
+        {
+          "path": "methods/model-sourcing/scripts/check_model_provenance_challenge/verify.sh",
+          "sha256": "523310a3c40bb3f0a989199ebf7b190e657ae83d960b7aa01206278c1e68fddb"
+        },
+        {"path":"methods/model-sourcing/tests/test_model_provenance.sh","sha256":"81db8ee84ec9c877447d716917af54d1f6c84a48937b3f14f21df2441e06d632"},
+        {"path":"methods/model-validation/scripts/check_split_leakage.py","sha256":"479f1572e1754787d38d83004711deb2a8c33d2b0a13402498e9a9856a0d5285"},
+        {
+          "path": "methods/model-validation/scripts/check_split_leakage_challenge/verify.sh",
+          "sha256": "9ae88c109caa1408a3a3b08ea0583fc97ce98b93c909f75d043f08a231e91e61"
+        },
+        {"path":"methods/model-validation/tests/test_split_leakage.sh","sha256":"aafac83e87c491a4a368f3c09607b8019c7b7f90bd0af42be4170f18449659a7"},
+        {"path":"methods/polish-language/scripts/lint_challenge/verify.sh","sha256":"6b3faa91892bb4651795e4943b04171ef87e6162acce58a65390446e14251560"},
+        {"path":"methods/polish-language/scripts/lint_consistency.py","sha256":"cc892d682ea4ccd648effb1facf8d404503d9c5d89b2cf954acfedd12a967857"},
+        {"path":"methods/polish-language/scripts/lint_figure_locale.py","sha256":"fd177e21948f6995f6c124cc55dc19a98f3d56f6f38c7ff12a87a2aef3cf3263"},
+        {
+          "path": "methods/polish-language/scripts/lint_figure_locale_challenge/verify.sh",
+          "sha256": "6dc0d2bae3bf6dd9394514f73dfefa6f29cd3b49a10f39d9e6ddcddba9a7b702"
+        },
+        {"path":"methods/polish-language/tests/test_consistency_controls.py","sha256":"9768cb7e193554f6de594cb9db98b59fa9b5953bfbbfd515be1419c882b0e5f4"},
+        {"path":"methods/polish-language/tests/test_numeral_designators.sh","sha256":"a665f5157cd391db3448eb01169510cb595beeadc26e6293b399738ae712d45a"},
+        {"path":"methods/preprocess-imaging/scripts/check_normalizer_domain.py","sha256":"41fc867fdc0b78e1c7327f05c2a0853a4333c8219bca3dc546a1c6d2ca1d01b4"},
+        {
+          "path": "methods/preprocess-imaging/scripts/check_normalizer_domain_challenge/verify.sh",
+          "sha256": "f365c66f43db20f2bb450d3e1408e95971db9fd3e2975fe0572cd4d3b9d9ff7d"
+        },
+        {
+          "path": "methods/preprocess-imaging/scripts/check_preprocessing_leakage.py",
+          "sha256": "c0118907fb4382d4459700c7cf36d53966e59503ad03ad2b25df03894d85ce08"
+        },
+        {
+          "path": "methods/preprocess-imaging/scripts/check_preprocessing_leakage_challenge/verify.sh",
+          "sha256": "9201d264720627f7281f43bcf3b1093bf6940f67acd7c299c8b3ac64fb58b564"
+        },
+        {"path":"methods/preprocess-imaging/tests/test_preprocessing_leakage.sh","sha256":"af32ea238774043cd140d44008664172ad67ea196aee6e874d537359728367b9"},
+        {"path":"methods/profile-imaging/scripts/check_dataset_profile.py","sha256":"3726e8205fe69cfcb06f4854cc97be95bd2c6fc89e02400fff11153a68be61e7"},
+        {
+          "path": "methods/profile-imaging/scripts/check_dataset_profile_challenge/verify.sh",
+          "sha256": "e5b23d1addc2510d343036b9100491b40eaf9dc57824e0d593ee8f77c610c8cb"
+        },
+        {"path":"methods/profile-imaging/scripts/profile_imaging_dataset.py","sha256":"379283bde44c048664b5ba2c92b1742995c900749146108fb78c7a2fa1ccc3c2"},
+        {"path":"methods/profile-imaging/tests/test_dataset_profile.sh","sha256":"a57e4bb1a6b9ad40772bae8b2da10927a9a382acebb9fc20687163ce304e616e"},
+        {"path":"methods/radiomics-ml/scripts/check_radiomics_ml.py","sha256":"46dd0049f0ad1c580b7ea647a0ca6f86a49644f886ddc8995131fdb03970589b"},
+        {
+          "path": "methods/radiomics-ml/scripts/check_radiomics_ml_challenge/verify.sh",
+          "sha256": "b9e55aaf9b29f3e810b837fc373c7a212dc5f778a49bac11854bdb50ed84a184"
+        },
+        {"path":"methods/radiomics-ml/tests/test_radiomics_ml.sh","sha256":"46c6372ebb4a96745567b46926968131240bd755e2937d046d3f161f95618cb1"}
+      ],
+      "references": [
+        {"path":"methods/academic-aio/METHOD.md","sha256":"9e43ec3cc38ab1988770cd0e071be92431bdef0d596d8f80b86abe79379c0117"},
+        {"path":"methods/academic-aio/references/ai_tool_citation_framing.md","sha256":"e3c8403cc698a45bb5626b233c5cbf18eb283e6a606d6232471f0f0c657d0fec"},
+        {"path":"methods/academic-aio/references/case_studies/kjr_mllm_2025.md","sha256":"392c9f32bd00e3bb32a4e6b5db0c8921918196555fb70b3cbba9d98136651290"},
+        {"path":"methods/academic-aio/references/checklists/AIO_GENERAL.md","sha256":"3d6a0152c262a78059a65c843536c9448effbc87056ac6fff2528708186308bd"},
+        {
+          "path": "methods/academic-aio/references/journal_summarybox_templates.yaml",
+          "sha256": "f6f0bf270a25b6f0f8588c4f77ba096f01be7414afc57b9be8f5c35384d1df7d"
+        },
+        {"path":"methods/academic-aio/references/oac_funding_checklist.yaml","sha256":"ef2a957bd1098b1e9fc2393379840cf6566058442a164c21266a8ced86c27a25"},
+        {"path":"methods/academic-aio/references/reporting_guideline_mapping.md","sha256":"8704259253d86404f4a8f9feb411d7aff3def38fb8bea8650634f9779014c9c1"},
+        {
+          "path": "methods/academic-aio/references/schema_markup_templates/CodeRepository.jsonld",
+          "sha256": "6307f4e92e059df977306214c441de212378229f263bd2106d5e1d760c499849"
+        },
+        {
+          "path": "methods/academic-aio/references/schema_markup_templates/Dataset.jsonld",
+          "sha256": "53b6053a4a63c54a9cdd985188407753ff5d330b361c6526fb67062d340af186"
+        },
+        {
+          "path": "methods/academic-aio/references/schema_markup_templates/Person.jsonld",
+          "sha256": "46ff4b02348436b1565664b5ffceaf22398a5a1090699164e07cf1063d65feb5"
+        },
+        {
+          "path": "methods/academic-aio/references/schema_markup_templates/README.md",
+          "sha256": "602c2e54617e1b36811be61b2252c3d88aa105b927e3b6e8af69e8f7e8e3297c"
+        },
+        {
+          "path": "methods/academic-aio/references/schema_markup_templates/ScholarlyArticle.jsonld",
+          "sha256": "9d0848894190268aa2ad7a97e22501ef18e3ce720aacdeb81002b3ae6b338c61"
+        },
+        {"path":"methods/academic-aio/references/summary_box_specs.json","sha256":"cb70229dfbf8c95dab4b5077c06bbde17c81f460c726f06bc7a4708644ebb357"},
+        {"path":"methods/academic-aio/skill.yml","sha256":"dc7f2a2602038d5d58fc4fe1802d6ecd3a4e94443724f7cf4b67a7e206ed72e4"},
+        {"path":"methods/academic-aio/templates/aio_audit_checklist.md.j2","sha256":"b732adea279fd1e0f1b789f71ba4bf2718be61638477c55111c3e8ee0303687a"},
+        {"path":"methods/architecture-zoo/METHOD.md","sha256":"0fc0139c83914bf10a705cef72a3e8db7ee68ba40966128d318ee46ba240e560"},
+        {"path":"methods/architecture-zoo/references/classification.md","sha256":"cf6f79be97395e672b06bc934c483735c827ff8ea89301e822bba30fbb7bbb8f"},
+        {"path":"methods/architecture-zoo/references/detection.md","sha256":"a651e6b5487fd6fe9726101d6068985b0aeb297bfaaefbaadd1af2b543bf3dfc"},
+        {"path":"methods/architecture-zoo/references/foundation_models.md","sha256":"65344180359e01ef2bd66a1f910a9a11445d1a0e0530e26baf336a0b93ef3e53"},
+        {"path":"methods/architecture-zoo/references/graph.md","sha256":"d6bea2d61a2f1d515810d1bf96bef80f156d816998134a3c911e6c4585728c2e"},
+        {"path":"methods/architecture-zoo/references/index.md","sha256":"e77ce445ffe345ea25ee6472f7d7cee561ff1271b5fd056ea583db7a92d1fa8a"},
+        {"path":"methods/architecture-zoo/references/segmentation.md","sha256":"33b22ddb466f22b0e0af0bbaec8f361f2b0264766f429ead364b259e44dc5c3a"},
+        {"path":"methods/architecture-zoo/references/synthesis.md","sha256":"8b28acf945627250add63a3cc294d28fd89d852feff0f1c51aa122d2f5e05327"},
+        {"path":"methods/architecture-zoo/skill.yml","sha256":"c9e03a47973bab737587d22ebac4cd7b27b5c5af55a271efb8f71abba7fa70cf"},
+        {"path":"methods/batch-cohort/METHOD.md","sha256":"a344f46fa0dad9d659b0a955ca2b245d5d70add97c773b1aaeedc402978a5398"},
+        {"path":"methods/batch-cohort/references/variable_coding_registry.md","sha256":"35342ac888d8dd89184c2fc9d943ccf88cda9e67472d75bb38d60663c85c78e5"},
+        {"path":"methods/batch-cohort/skill.yml","sha256":"9ba41af6e18f694dc6ec23e3be9cdd7eeb16d25624f30e982efeea4d63fe089b"},
+        {"path":"methods/calc-sample-size/METHOD.md","sha256":"623d9b99d03e21fd8a164d467ed54e3390f5edffc059c4d6145750aa09808eda"},
+        {"path":"methods/calc-sample-size/references/formulas.md","sha256":"e6b9e32f8999a06b9bdf7ffe14f88c3e348306635de65071327d47e4527e8cde"},
+        {"path":"methods/calc-sample-size/references/justification_examples.md","sha256":"66c9fbf593d9e9a4264da8fa3cdbfca7bd24dddefd88265609dcfb3d099c3a3d"},
+        {
+          "path": "methods/calc-sample-size/references/mrmc_reader_study_sample_size.md",
+          "sha256": "67e391fc4ce9800f3ac98d1aa84afacbbb975c6343d1cd8affdf5faad08e7dc8"
+        },
+        {
+          "path": "methods/calc-sample-size/references/multi_model_comparison_sample_size.md",
+          "sha256": "0d071f01849a2831a001237a9676c647b00bb9a8586bf12f50d21195ca753c22"
+        },
+        {"path":"methods/calc-sample-size/references/observational_cohort.md","sha256":"97062f5aa63ce8f5b5e340e6b65683720b3ce1d94e34d201977d9a2601293038"},
+        {
+          "path": "methods/calc-sample-size/references/prediction_model_sample_size.md",
+          "sha256": "bf3d42ad59d2a3b3abc2f00db9559de671514b7b64bd4cf44ec53717966dc635"
+        },
+        {
+          "path": "methods/calc-sample-size/references/segmentation_acceptability_sample_size.md",
+          "sha256": "76c4cba1625df348e331d5dbf1a335ce67867d33da122eb14c45643152619396"
+        },
+        {
+          "path": "methods/calc-sample-size/references/segmentation_metric_sample_size.md",
+          "sha256": "0a93b7d19c5183287598ba3a53a51b3f29714d8cff9f35b58c5b1bc1a83d62e5"
+        },
+        {"path":"methods/calc-sample-size/skill.yml","sha256":"73a3c11cf65f93bd9e48af3bb71634f82497f30d72f6ea607b3a5ea8f36f61b5"},
+        {"path":"methods/check-reporting/METHOD.md","sha256":"7e4c0a30554f8f3cdfec03c1cb3fea5c336d4616891d4448930895d2cd1aff71"},
+        {"path":"methods/check-reporting/references/LICENSES.md","sha256":"ab367cc5716ec07f514405244683443464dca0c710a82ccb13d3772c26e1f685"},
+        {"path":"methods/check-reporting/references/appraisal_tools/METRICS.md","sha256":"ee59d959b91c831d34e04853a83a969bb6315e49f692baa904ab8805b8f17147"},
+        {
+          "path": "methods/check-reporting/references/appraisal_tools/METRICS_RELOADED.md",
+          "sha256": "e06267be7ffa5b5e3f52de387b745bf2676f016c29b02a5872d38c68ddf762ec"
+        },
+        {"path":"methods/check-reporting/references/checklists/AMSTAR2.md","sha256":"34aeb9f9f8302d6a17a46f9142dd6ad0d51b6e565db5ea94dcf6bc0e4f193bf5"},
+        {"path":"methods/check-reporting/references/checklists/ARRIVE_2.md","sha256":"201d73191d0145dbca3b352c4990a0d7ae2deafbd3fd7ecdc5cdf87f1354ef8f"},
+        {"path":"methods/check-reporting/references/checklists/CARE.md","sha256":"d2ae84368daab0f75798ab7cb8dc02fec34ff1bf8ce3b458a5603fb0524559ce"},
+        {"path":"methods/check-reporting/references/checklists/CHEERS_2022.md","sha256":"fd66e5b197946a7d6576f43061bfc60f1adf342b055258ee4ecea8ec7f322ab0"},
+        {"path":"methods/check-reporting/references/checklists/CLAIM_2024.md","sha256":"f3db92f230360d1d6480d3e482a5308437fc210459513cd94560ef9fb0956c1b"},
+        {"path":"methods/check-reporting/references/checklists/CLEAR.md","sha256":"206d74b4b1bf1764cc9ca25853b7281902e16a115be03b84ae3a8d0b445ef155"},
+        {"path":"methods/check-reporting/references/checklists/CONSORT.md","sha256":"45e96036e25059c07a23b3d26a2fd42584dccac0c7d4f46f2a1c49912dd9103f"},
+        {"path":"methods/check-reporting/references/checklists/CONSORT_AI.md","sha256":"b1c0b76ee5c84ae0fdd515c98e26594b318366f1cb1cd3db4cedb28bc2c44ecd"},
+        {"path":"methods/check-reporting/references/checklists/COREQ.md","sha256":"dd6cc4ca1222dbdb4fb2a03454ec0e043ba001800b66d4d9586d4666baedd93e"},
+        {"path":"methods/check-reporting/references/checklists/COSMIN_RoB.md","sha256":"98a9c998e74ca4d5472fe3c664b83e646e7eb497d3b3574c6c48568e9d41b4b4"},
+        {"path":"methods/check-reporting/references/checklists/CROSS.md","sha256":"dff471f7565e934ca568311a3ef61c0cc8674e620671b8ba8d89c45660b8a15e"},
+        {"path":"methods/check-reporting/references/checklists/DECIDE_AI.md","sha256":"df46f3478cbb16b259325fc67a6c0c8c737127671c2f746b7248bf4c0e98e7dd"},
+        {"path":"methods/check-reporting/references/checklists/GATHER.md","sha256":"382670ae55fc701c4a58601459d4247932be33885ccb0ca654d4ae9304aa39fb"},
+        {"path":"methods/check-reporting/references/checklists/GRRAS.md","sha256":"51ee96c57b9a0447e9d67898adea3186da5b404621e37813047eb869e6a23053"},
+        {"path":"methods/check-reporting/references/checklists/MI_CLEAR_LLM.md","sha256":"45c34a2959d0541d52998290d36c94f58e5bdcef85a3b807590888474b24a66d"},
+        {"path":"methods/check-reporting/references/checklists/MOOSE.md","sha256":"592795bb92f23b4e7e436aa4acf38f7fa4f51c9d94d624ca652f661b8d507513"},
+        {"path":"methods/check-reporting/references/checklists/NOS.md","sha256":"6b0a7b2819fd35fe99c34dd867e4e313e8f7a22134765a5a9072cb8702647dc9"},
+        {"path":"methods/check-reporting/references/checklists/PGS_RS.md","sha256":"bd09c087822b64ae3eab5e4c8cc4e5f0163cf460032874998f791ae3d4e75d44"},
+        {"path":"methods/check-reporting/references/checklists/PRISMA_2020.md","sha256":"2929a83ada5e5aca614109beefffff467bc8ebc7560ae44b929372352a9d7afa"},
+        {
+          "path": "methods/check-reporting/references/checklists/PRISMA_2020_Abstracts.md",
+          "sha256": "bd81f26fcd4ab6c4ead3de8fb6c0236331aa5d195ddbefcce8e9662b9559084b"
+        },
+        {"path":"methods/check-reporting/references/checklists/PRISMA_DTA.md","sha256":"2404f5f702975fb5365a408f3c20cc401b7f066a6885f3ec5fa954f38f520d50"},
+        {"path":"methods/check-reporting/references/checklists/PRISMA_P.md","sha256":"9d3e4c0a0e75e91724cbf084777f445615871003587be33a4b55075a6e38ca09"},
+        {"path":"methods/check-reporting/references/checklists/PRISMA_ScR.md","sha256":"3bc17ee943c4d495c94f235b2b307e055f52b453d6674184b53bf01f4600d919"},
+        {"path":"methods/check-reporting/references/checklists/PROBAST.md","sha256":"b05dd5e132c569fd0b0cb7884a437a59b5084e73cdd45044bd55010907e3be5b"},
+        {"path":"methods/check-reporting/references/checklists/PROBAST_AI.md","sha256":"0789104531cf1b4f9f26aba1c282cb6c85529bc74290a919381a319ac87e2e05"},
+        {"path":"methods/check-reporting/references/checklists/QUADAS2.md","sha256":"800f71eaad6c40211682087ba94db466bc8c62d525814d2b564c5e25bf3c4ae5"},
+        {"path":"methods/check-reporting/references/checklists/QUADAS3.md","sha256":"f3555841f8d7c0865991032325fe0513bf8f906b6f1b4fdaeedbe13880ce705f"},
+        {"path":"methods/check-reporting/references/checklists/QUADAS_C.md","sha256":"a18909843ab83fe5db4c1337ce8a7e19caec2fca051887ca4736e9e958a48092"},
+        {"path":"methods/check-reporting/references/checklists/RECORD.md","sha256":"fd6d3aa584d475693cc91ce13d5766a7c5ffb70e8bb149a8eeac9f1a85a5849d"},
+        {"path":"methods/check-reporting/references/checklists/REMARK.md","sha256":"9cfa5df3729f7da1551f90e3d42ffaf55e230e79ed746385377c7916b6fee1b8"},
+        {"path":"methods/check-reporting/references/checklists/ROBINS_E.md","sha256":"0ea22fc884a8d3c56d2155de4a8fdd98ed66838cb77a8d146907e79300389c77"},
+        {"path":"methods/check-reporting/references/checklists/ROBINS_I.md","sha256":"55cf842fa7fb113c4ae0543689cb007acbfad244294ca719c2fbb8c260d825b3"},
+        {"path":"methods/check-reporting/references/checklists/ROBIS.md","sha256":"fdbb672f1fbbf6aeb435a8795227a46b11d345766344286a16efc5ec85eef475"},
+        {"path":"methods/check-reporting/references/checklists/ROB_ME.md","sha256":"bf151b4c28a0f057ffaa0eef50c8c5c66f9c3efc91ad8721118bc88d4445a038"},
+        {"path":"methods/check-reporting/references/checklists/RoB2.md","sha256":"8a6563dc54120adf30300af72dd8e8676fead2cd195abdbefbe1cd9e49524f97"},
+        {"path":"methods/check-reporting/references/checklists/RoB_NMA.md","sha256":"8df29beb3e0aa4eab085523de5c573a0630cb02dde80edd6e5c2b8ce95d737e7"},
+        {"path":"methods/check-reporting/references/checklists/SPIRIT.md","sha256":"ac10eb09b5bf792b989dae16b88900fe24aa33c30af3792e557da62efce97cac"},
+        {"path":"methods/check-reporting/references/checklists/SPIRIT_AI.md","sha256":"0174d3b05e4ec68eee8e3ec686cd7c6d57bbc9e5120921a7c09687abb9937021"},
+        {"path":"methods/check-reporting/references/checklists/SQUIRE_2.md","sha256":"c439afdac6bef6361e5823e4421a3ca2b01beb79a4bc6fd0ca5a3462941e2070"},
+        {"path":"methods/check-reporting/references/checklists/SRQR.md","sha256":"015b05cf04ce7227238e1700a27438ee872ee01ca263bfac2ed3c86f7394d1a6"},
+        {"path":"methods/check-reporting/references/checklists/STARD.md","sha256":"69336af1f8ed0f39708049b80df33abd04674271325cd1382bae78727d282e02"},
+        {"path":"methods/check-reporting/references/checklists/STARD_AI.md","sha256":"61c6f9cb217ae842c9e2e4c35f144f82b4735e533847bf9f00426cccd1c120c6"},
+        {"path":"methods/check-reporting/references/checklists/STROBE.md","sha256":"e0e86e20746fc1d53e03c932484cbbf884653cdde401f1dca40253b7295a50d8"},
+        {"path":"methods/check-reporting/references/checklists/STROBE_MR.md","sha256":"0a4662da8025c366b0ff3dc2e8b3b67043df91b523e76a834d7fa51144b92746"},
+        {"path":"methods/check-reporting/references/checklists/SWiM.md","sha256":"4df80fbfab159b7c63fd1e6fc8df2488ca403f6bf3c2527678674005c802c9ef"},
+        {"path":"methods/check-reporting/references/checklists/TARGET.md","sha256":"933f8c2e8957ff3faa1044fbe108aa6767df6e1797729701895100f73371b4c3"},
+        {"path":"methods/check-reporting/references/checklists/TRIPOD.md","sha256":"f9bc556e0b772c3a9271a5750f76cd473d3dcc952ad975949710f5d53f5514c7"},
+        {"path":"methods/check-reporting/references/checklists/TRIPOD_AI.md","sha256":"64ea85b19951d297274559c5a668dd16a37f93a6fd6ee11bbcadd3ec89309e0d"},
+        {"path":"methods/check-reporting/references/checklists/TRIPOD_LLM.md","sha256":"eaf44b27414d1f320191b45bc13b33c33b77330a5f59bfea7dcdf7843d4a6853"},
+        {"path":"methods/check-reporting/references/critical_item_floor.md","sha256":"2c8aaf303bda8c5295ea13d3a41f3318ccbe65e053d23dcadc06f7fa5148e8fb"},
+        {
+          "path": "methods/check-reporting/references/genai_image_study_object_decision_aid.md",
+          "sha256": "34f79571566ef06eee0fc4c8c646be530806fca658720902d16642faadc8844b"
+        },
+        {"path":"methods/check-reporting/references/report_templates.md","sha256":"60ef41961934dd32ca9eda4db139441a67519222c661fe7de8a97476fbab3648"},
+        {
+          "path": "methods/check-reporting/references/step4c_registration_timing.md",
+          "sha256": "e0e76c5fb061ac2df0b61048461124abfa16217ea72cd9eed41f83d372343310"
+        },
+        {
+          "path": "methods/check-reporting/references/step4d_prisma_figure_audit.md",
+          "sha256": "af74f1a128cc9c5485ea16dac73ca133a8391488fdc4a8e5416c8def19a32ce8"
+        },
+        {"path":"methods/check-reporting/skill.yml","sha256":"913a2f2984033c0c121b2ebf066bde4bfaf3dfa68d919ab32e0d787dac8c5117"},
+        {"path":"methods/check-reporting/tests/fixtures/framework_bad.md","sha256":"8dbc028832a0433f5fd6df86810516dee84da3d42e9a4c1f7687bfe4370e4625"},
+        {"path":"methods/check-reporting/tests/fixtures/framework_clean.md","sha256":"2037bbc1f0f1a84b2ab3684497e8170faa97ceb794c342b2e9f79fab328f6b2b"},
+        {"path":"methods/check-reporting/tests/fixtures/prisma_body.md","sha256":"af61d11b5ca807e5fdd43d8328d4af3749eceec0a13354ea1c694dd67b05f9d5"},
+        {"path":"methods/check-reporting/tests/fixtures/prisma_fig_clean.md","sha256":"4b48f32e1b7c4a46acafd193b6a98fe1ae174f5f5bf8f0e0ed434ee11fd20a3e"},
+        {"path":"methods/check-reporting/tests/fixtures/prisma_fig_mismatch.md","sha256":"6e57306f95710513fba188ff439426642b119f4df907281c7f3f535217983fcc"},
+        {"path":"methods/cross-national/METHOD.md","sha256":"0bd9581d2033ccfa46d70e2afe0a4c2c5b85474cbbc0d526b4721341d83b8017"},
+        {"path":"methods/cross-national/skill.yml","sha256":"cef56c6f75bf3d3cd212402c95531adc97d511d3c819c6817d0e74f0720d9624"},
+        {"path":"methods/define-variables/METHOD.md","sha256":"bcbc6775dbb73d0e456076796764f1c540704c47dcc08ba98c8dae7b3b4a06d2"},
+        {"path":"methods/define-variables/references/common_definitions.md","sha256":"185c6f0de3dba0e637bcf6b5a6fd5997633f28fc50b54d533394f9e1fda719af"},
+        {"path":"methods/define-variables/skill.yml","sha256":"4951e2166ddb4ea081aab0128c5e9fb3b51e620327c8f2d031b043871101ba3f"},
+        {
+          "path": "methods/define-variables/templates/variable_operationalization.md",
+          "sha256": "3a35004ad8507ed09a64451e83a15b9018208d31815303bdc04f6cbfe688d67d"
+        },
+        {"path":"methods/deidentify/METHOD.md","sha256":"04e6883fad7b5830194659ea0115ae04f5cda5c15bda7416a72286ccd25719be"},
+        {"path":"methods/deidentify/locales/_template.json","sha256":"259256a16402ebbbeadf05b3d9d411588f186957a2b214d51aad7ae06099fd78"},
+        {"path":"methods/deidentify/locales/au.json","sha256":"33fc1b8c55bce202f35c9b5feb51876265c3c2799aa2f2f547b1f0ccd02d98ff"},
+        {"path":"methods/deidentify/locales/ca.json","sha256":"7eca6a0252cf8a68946da71f2574fa880a34d30c728bcc5e5db8c80c0f142af6"},
+        {"path":"methods/deidentify/locales/cn.json","sha256":"596ff23f6497c91fc19661ba14fa36d86b3aa5710fdcd8b8a4a8c7d7dc025dd4"},
+        {"path":"methods/deidentify/locales/de.json","sha256":"e42fc9c0570054fcd0b9f17160542fd2bfcb980e3dc3771e71b166f540fab84a"},
+        {"path":"methods/deidentify/locales/fr.json","sha256":"42835d882045d5714f8a37b5e81f434c880f71ed7dee95c1f0c2d2c773646633"},
+        {"path":"methods/deidentify/locales/in.json","sha256":"8789ebb3aa6db02b006f11b7561cdf81e900211fdec3f2e1eea9f05450e7a9e2"},
+        {"path":"methods/deidentify/locales/jp.json","sha256":"bbb7fcb944b6353ed4e83b0c5d5ec644fd5526d981024ab0f9de6dfb0eb1fdf0"},
+        {"path":"methods/deidentify/locales/kr.json","sha256":"f58e2a3a29060dc4de98778c2bf79ee0d81cb4115013cdc0663f35898c99a507"},
+        {"path":"methods/deidentify/locales/uk.json","sha256":"d55072c65b3603512e2154378c0ba943cf0f54e2e74a744e8fa09b1fe9ff76b1"},
+        {"path":"methods/deidentify/locales/us.json","sha256":"38589cfda5795499ddb8611b241a4a283fc62e425d80fb0d09764fa75ec38969"},
+        {"path":"methods/deidentify/references/date_shift_guide.md","sha256":"66f22e692e0861dfd2d5e8f77cc3bfb4bddf4b757b5b7257e3d6046df777b097"},
+        {"path":"methods/deidentify/references/hipaa_18_identifiers.md","sha256":"c449503781baacfa832f809d726238f33e5d6ecc160287c734b8837795816db1"},
+        {"path":"methods/deidentify/references/korean_phi_patterns.md","sha256":"f66f3ca2d7229f1e883693b4eac93f531c16ef15d3ac78c4eda802dc8284e5db"},
+        {"path":"methods/deidentify/skill.yml","sha256":"80dc2ba1f1c13588001249fb5e7969605e7af30ed3e2df17f7e4e0a2e22d6fb3"},
+        {"path":"methods/deidentify/tests/README.md","sha256":"1f4fd92a9dbb86630a4f6f906fa8ce7f206da21961658a8ae7963c7dd2952962"},
+        {"path":"methods/deidentify/tests/test_clean.csv","sha256":"81c8e32322f6c8634d5b4724c48d5754450956ccfce2c91418382a7e1bf8c874"},
+        {"path":"methods/deidentify/tests/test_edge_cases.csv","sha256":"ecfa041fb1a41d64cafbe80c47919d804e2af90d3f2ec285c27ef1acb3583689"},
+        {"path":"methods/deidentify/tests/test_phi_korean.csv","sha256":"61e581c8f4e5d20f956b6bbab6ddf3c47e4eb5a06e1cbf6d6218be8df8ae3906"},
+        {"path":"methods/design-ai-benchmarking/METHOD.md","sha256":"b8f794a1f6c800d821305a4df8a797bea61cf34a602e0dc0dbea8f2c0c458ca5"},
+        {
+          "path": "methods/design-ai-benchmarking/references/anchor_rotate_reader_allocation.md",
+          "sha256": "a763572efd764118e6ee57c950268c175cfeeecca00a43be53412e97c053421d"
+        },
+        {
+          "path": "methods/design-ai-benchmarking/references/benchmark_export_schema.json",
+          "sha256": "781b4db38c40ccf4b3c2f1de4426bb3ccd3300258123572a33ebc0733733575c"
+        },
+        {
+          "path": "methods/design-ai-benchmarking/references/elicitation_rubric_template.md",
+          "sha256": "703405bb6bf85040ed469dc7efb6ce74797e6b772b4fd9bfdee978327f506853"
+        },
+        {"path":"methods/design-ai-benchmarking/skill.yml","sha256":"946e756036cfb27dace034e4d5be8afd7a577abc2c0b317663f3c0a6aba98deb"},
+        {"path":"methods/design-study/METHOD.md","sha256":"392181a1d425341380be95e482b712048edb22d9a454316358b59d2c29ab5086"},
+        {
+          "path": "methods/design-study/references/combine_models_ablation_design.md",
+          "sha256": "22bf79fafe2ad340aa90d70bc8bd1195e92cff1ce2add3627e8bbc37c258fb0e"
+        },
+        {"path":"methods/design-study/references/dag_adjustment.md","sha256":"8b6c9d2b2d4e79652b355cf30f0d56f4232619cad8589489707107f85bef9de3"},
+        {
+          "path": "methods/design-study/references/multi_model_comparison_design.md",
+          "sha256": "73b0c806e2997b8620e694a43186ae46616b87635884f0f38a1d181b04b857ff"
+        },
+        {"path":"methods/design-study/references/reader_elicitation_design.md","sha256":"01984bc2cd4a88616ae4fe94fa9da80cdf52e433a0c542d9c0afc0a3b8ec9e83"},
+        {
+          "path": "methods/design-study/references/segmentation_failure_characterization_design.md",
+          "sha256": "46b747623ecf1a49e813e654d5ff0e8f2c98a0d11ea798219de483f35b46faf0"
+        },
+        {"path":"methods/design-study/references/target_trial_emulation.md","sha256":"3f3b8aa8256689a2109e06b0eaa92f0e793869838711c19f0b2d9e9e01dcb0ff"},
+        {"path":"methods/design-study/references/venue_accept_recipe.md","sha256":"510eda5a443db5273e792ef48266808c669864695f1e2dca1aa18773242de772"},
+        {
+          "path": "methods/design-study/scripts/adjustment_set_challenge/fixture/confounder.json",
+          "sha256": "3d1c43f40a41e91f674cca1d47fd9bb8566e9d74f9ebb18aa097a41fbf0b11ff"
+        },
+        {
+          "path": "methods/design-study/scripts/adjustment_set_challenge/fixture/instrument.json",
+          "sha256": "5a99731963404b122cb3e233cc5c850885fe42cc49c9b1cfbac0206ea936703b"
+        },
+        {
+          "path": "methods/design-study/scripts/adjustment_set_challenge/fixture/mbias.json",
+          "sha256": "b05f7d537b9a25841172d4325fba858933aedab20718ac78e58547d11f8b6561"
+        },
+        {
+          "path": "methods/design-study/scripts/adjustment_set_challenge/fixture/mediator.json",
+          "sha256": "9e3fe1ed554a115058e9d7916856eaeca4d666c00741282960320cb87e1cfe91"
+        },
+        {
+          "path": "methods/design-study/scripts/adjustment_set_challenge/problem.md",
+          "sha256": "79cba6ed5f3259a9e633c88d7a4d6d08994fff5f4f8461482dd86bcd2c7239ab"
+        },
+        {"path":"methods/design-study/skill.yml","sha256":"3981d5da7734b90e6905ac329e996b145af82bd6a28ec2a8d42918e9ce077ee5"},
+        {"path":"methods/explainability/METHOD.md","sha256":"4d1c082ad48393adb65203ffbedf63f772fdc521d873f657cbfc81150c7b36de"},
+        {"path":"methods/explainability/references/explainability_guide.md","sha256":"24bc06181e54801b148f142f9312fe0eede9f540a4e57810701506681e254b4b"},
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/expected/strong.txt",
+          "sha256": "317018eb7546f77b2de39ff1b73c9e82584a9d65c25eb91a940de76a4c7d2ec5"
+        },
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/expected/weak.txt",
+          "sha256": "de5c090c1ee4c632d7d59bc0d5f20fac8d28342b74b68eb51066677658245451"
+        },
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/fixture/report_strong.json",
+          "sha256": "b835871c1d98313f736575faf7f6adbb5cfabe4e3dfd1abe1279976c8c5f1867"
+        },
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/fixture/report_weak.json",
+          "sha256": "dfde5db357a83660f941fdde957bb3a9af25f60d26300322f04b3981b13c429a"
+        },
+        {
+          "path": "methods/explainability/scripts/check_explainability_report_challenge/problem.md",
+          "sha256": "1b667c138ac54e38614e438efdb995adba208588007e95eed6f374233ff6dcdc"
+        },
+        {"path":"methods/explainability/skill.yml","sha256":"5b3e135825470392867dc851627d9899bc512d9a5ee52556c205eea8fae4edb1"},
+        {"path":"methods/fill-icmje-coi/METHOD.md","sha256":"8aa0c34d18e197b0b21ec35c6e53e40c8f5ca3b610ae801441352b99be6968f6"},
+        {"path":"methods/fill-icmje-coi/skill.yml","sha256":"c09435df5781b943e0e1e5a8c60fc2221dbf2755274fe24308d81685f11d6ab0"},
+        {"path":"methods/fill-icmje-coi/templates/icmje_coi_seed_synthetic.docx","sha256":"80453e0e7686f28d73aa045b9dc4324dba957947d1f751bf034020d384992d35"},
+        {"path":"methods/fill-protocol/METHOD.md","sha256":"64880365203bc95d6b950f17a593f5c6eace147cbc2b9f2eb68568381b66f037"},
+        {"path":"methods/fill-protocol/examples/example_irb_template.yaml","sha256":"951692dddd7dad1dc31d32223e44c39d30437e5b196cd93fe7a2d34c4d8eee68"},
+        {"path":"methods/fill-protocol/references/best_practices.md","sha256":"79f57070f936600becb00ddb8c0717605354d11ea625a5b931d67e4acfab3727"}
+      ],
+      "dependencies": [
+        {
+          "kind": "python-package",
+          "name": "dataset",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/model-scaffold/tests/fixtures/bad_evaluate.py"
+        },
+        {"kind":"python-package","name":"docx","supply":"image","optional":true,"basis":"observed","evidence":"methods/fill-protocol/scripts/fill_form.py"},
+        {
+          "kind": "python-package",
+          "name": "model",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/model-scaffold/tests/fixtures/bad_evaluate.py"
+        },
+        {
+          "kind": "python-package",
+          "name": "nibabel",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/profile-imaging/scripts/profile_imaging_dataset.py"
+        },
+        {"kind":"python-package","name":"numpy","supply":"image","optional":true,"basis":"observed","evidence":"methods/model-scaffold/scripts/scaffold.py"},
+        {"kind":"python-package","name":"openpyxl","supply":"image","optional":true,"basis":"observed","evidence":"methods/deidentify/deidentify.py"},
+        {
+          "kind": "python-package",
+          "name": "pandas",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/generate-codebook/scripts/generate_codebook.py"
+        },
+        {
+          "kind": "python-package",
+          "name": "timm",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/model-scaffold/tests/fixtures/finetune_no_provenance/train.py"
+        },
+        {
+          "kind": "python-package",
+          "name": "torch",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/model-scaffold/tests/fixtures/bad_evaluate.py"
+        },
+        {"kind":"python-package","name":"yaml","supply":"image","optional":true,"basis":"observed","evidence":"methods/fill-protocol/scripts/fill_form.py"},
+        {
+          "kind": "r-package",
+          "name": "dplyr",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/batch-cohort/references/base_template_knhanes.R"
+        },
+        {
+          "kind": "r-package",
+          "name": "glue",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/batch-cohort/references/batch_template_generator.R"
+        },
+        {
+          "kind": "r-package",
+          "name": "optparse",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/batch-cohort/references/batch_template_generator.R"
+        },
+        {
+          "kind": "r-package",
+          "name": "survey",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/batch-cohort/references/base_template_knhanes.R"
+        },
+        {
+          "kind": "r-package",
+          "name": "tidyr",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/batch-cohort/references/base_template_knhanes.R"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "community/pharma-trial-methods",
+      "name": "pharma-trial-methods",
+      "origin": "community",
+      "source": {"kind":"repository","repository":"rconsortium/pharma-skills","commit":"4bd5632509a343a674d0762266f1cea9a6d382ad"},
+      "licence": {"id":"MIT","basis":"inventory"},
+      "digest": "sha256:06f8c93d1a7ca498f64d97bff2c732cc5fc63953831897fca310723b907417c9",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [
+        {"path":"methods/group-sequential-design/scripts/compute_event_prob.R","sha256":"e97650f6b716350e2256cd9febb88f0670c12d8ab7a6c5808baf04249b5413f7"},
+        {"path":"methods/group-sequential-design/scripts/gsd_report_template.py","sha256":"075662fe6e3aa3ab600d48a22cb7b9e592f379cc576dd688d55def0f01cf7948"},
+        {"path":"methods/rounding/evals/fixtures/build-fixture.sh","sha256":"6ba9bab53e1b28e4a53dbf98919332314fe384c2a7c3baffbc66f4d72d1c44fa"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/plot-scales.R","sha256":"b8b0dc57ac564aefa6da3b8a0a6b5cef0d1749a556782a67b7b3129320200fed"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/render.R","sha256":"693a05296f9d4975b7d4d61f286ea091e4112a014f15dee12741a6fdf2d499c0"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-change.R","sha256":"fe486c526810ce7a6dce6ca20a7f42ff08f8f0c22331d661a0be516a061bd613"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-ci.R","sha256":"cf07e64d91d0aa2e4c204e1c298094a6eab960b638c0c39963bf047cf4a25c23"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-counts.R","sha256":"4244fae8f20c72c0dd706cdee9ed09ef69a2f6b51b5e51ab75da48188c01fcf5"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-exposure.R","sha256":"89705e2c97ef704b48d1b2ed582e83fdb9f24583d49222ab3de66bc0f5d7b36d"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-listing.R","sha256":"8ff2be8b44dd8c4727d7c4c8f2c89ec573f70221952b3b818f306be23800f185"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-means.R","sha256":"5c74619a571d46cf4e767f7b523718c56ad2ad23fbe40f883d305eeb70883127"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/report-rates.R","sha256":"1ea3ee85b999d2f741fadd30b534767e9e82527b233d71b92cc66afcba224f6e"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/rounding-helpers.R","sha256":"8a5a1676f789f1966d2d3fbcb56f2fc06c016feed5589feaf62f225f0a27d43d"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/R/solver-utils.R","sha256":"bd44e3502af5f8774d7d4bc0b8aefb2faf7c408d378a63d73565ccd7079c43e7"},
+        {"path":"methods/rounding/scripts/probe-tie-behavior.R","sha256":"ca52b00a5c7df8e9415af3ddd098f02543adefec687bf469c4ff4242c5c808a3"},
+        {"path":"methods/rounding/scripts/scan-rounding-calls.R","sha256":"4491348bd7454e20cef226acbdeebb4e65b753f898f038417e45618dfe7cbb37"}
+      ],
+      "references": [
+        {"path":"PROVENANCE.md","sha256":"9d120c5b58ff706e58a6c635b0ce0b97138a5c63792d650b632f2c52d964218f"},
+        {"path":"methods/admiral/METHOD.md","sha256":"f931f086f0e7d89ed355592cfca2bcaaf9ae0b135b807b9fd9a053a5b5a65a62"},
+        {"path":"methods/admiral/README.md","sha256":"478cf7943fff43c4fddd33cf87af0b4927a2f8daa287b22d6b785d1b24366c38"},
+        {"path":"methods/admiral/admiral-adae/DESIGN.md","sha256":"27584eb0a109d9d69ea9260b709359309dd6a67f1ae7b1eca05aec68a2751810"},
+        {"path":"methods/admiral/admiral-adae/METHOD.md","sha256":"12e0619a2cb290381ff2b98175faa0d60262ccb938666e9a8e2de90729934a69"},
+        {"path":"methods/admiral/admiral-adae/README.md","sha256":"2d82d19ec7821770993494b03cdfb18d8ad36074409b39ffb334360548740e8a"},
+        {"path":"methods/admiral/admiral-adae/benchmarks/README.md","sha256":"cd4a06d0e25c154b18e25b2888fd8979af8e2f9f9c3a7fccecc7d84677961995"},
+        {"path":"methods/admiral/admiral-adae/references/adae-conventions.md","sha256":"d60f6cf46589a1e2641f8bb1cbf9308ff12e20acf3f5caa336a636cf610dd8e3"},
+        {
+          "path": "methods/admiral/admiral-adae/references/admiral-adae-functions.md",
+          "sha256": "9fdc41a4fddb4e488a51d21daab8c25703ca6f6b77e41ad6584e95e4503b0a2e"
+        },
+        {"path":"methods/admiral/admiral-adrs/DESIGN.md","sha256":"b9193e995ca85f5f1de84c38b230ca3731068125c766c5e0f7bfd732390f6efc"},
+        {"path":"methods/admiral/admiral-adrs/LICENSE","sha256":"3b8726d8a0877a6f708a622446151a6701a8873a1637eb3adaed87346dfc6b6b"},
+        {"path":"methods/admiral/admiral-adrs/METHOD.md","sha256":"ccd83f0dece89d8684e9297762caa61873351a57a488ac100037914e1705a144"},
+        {"path":"methods/admiral/admiral-adrs/README.md","sha256":"42b84c5fc04d6eb059fe81a696a4c387a78961a79c27d28e2aa60fb315dc5d75"},
+        {"path":"methods/admiral/admiral-adrs/benchmarks/README.md","sha256":"ea201efe4b49bfec66a11cdddc27f70bb3a861b7145037d27648848e7d4df156"},
+        {"path":"methods/admiral/admiral-adsl/DESIGN.md","sha256":"4d61a6697c2dda45ccdead5c58616163158ec65d5e909b836b06e0d2d4cb143f"},
+        {"path":"methods/admiral/admiral-adsl/LICENSE","sha256":"3b8726d8a0877a6f708a622446151a6701a8873a1637eb3adaed87346dfc6b6b"},
+        {"path":"methods/admiral/admiral-adsl/METHOD.md","sha256":"a15061f4a4b3b810ab99a04e8862177de6a2183a3eb17c030a83c470d7f11229"},
+        {"path":"methods/admiral/admiral-adsl/README.md","sha256":"be44a198921dd75ae1fd9aba04b138d047de45551fd14175d6e94f46e0fdcf9c"},
+        {"path":"methods/admiral/admiral-adsl/benchmarks/README.md","sha256":"7dcc51d2ab1338fccd5d1456802beff8a02906871e7a90cea1c531688e970632"},
+        {"path":"methods/admiral/admiral-adsl/references/admiral-functions.md","sha256":"a42a471308837233a46fd15fbb6d10dde885f60e75f9ce39732c36cd91f37700"},
+        {"path":"methods/admiral/admiral-adsl/references/adsl-conventions.md","sha256":"2c543dba8b46c50639e388f9303ddce5f9f772be02494d4e5b12f753a29510b9"},
+        {"path":"methods/admiral/admiral-adtte/DESIGN.md","sha256":"b827c42b758f76a2a6ded1333d28bc89d1ca5aae63232c55dff7dec9d5650169"},
+        {"path":"methods/admiral/admiral-adtte/LICENSE","sha256":"3b8726d8a0877a6f708a622446151a6701a8873a1637eb3adaed87346dfc6b6b"},
+        {"path":"methods/admiral/admiral-adtte/METHOD.md","sha256":"b21061277a47816a35edae145467543dc94eb116f6a4acb56f0eb37fbbd9c869"},
+        {"path":"methods/admiral/admiral-adtte/README.md","sha256":"81adaecdaad8f43b0b2ffd53ff58efbd4ab9b63011a50e1007d5e8a65c4a6828"},
+        {"path":"methods/admiral/admiral-adtte/benchmarks/README.md","sha256":"7f4558dde97a00ce6a907de5dcdd34269c54aed17a90599da08e2bf40e1eff09"},
+        {"path":"methods/admiral/admiral-bds/DESIGN.md","sha256":"40bf49d719db70e6920d77545d1417899ea7b3e977fdcb9fdf63094a75f5633d"},
+        {"path":"methods/admiral/admiral-bds/LICENSE","sha256":"3b8726d8a0877a6f708a622446151a6701a8873a1637eb3adaed87346dfc6b6b"},
+        {"path":"methods/admiral/admiral-bds/METHOD.md","sha256":"5f76a769252517c919fa841a1c0951899f8ac59e4923b9a9bdeebf0ed6ae48c4"},
+        {"path":"methods/admiral/admiral-bds/README.md","sha256":"135c3babb49404fdd8690b096cafbec5a93c93e44becbef67d0afe5191c7303f"},
+        {"path":"methods/admiral/admiral-bds/benchmarks/README.md","sha256":"30e524fa74ccdd9daa44d375bd2581ac5619475943894b63cc574748a4b56a0f"},
+        {"path":"methods/admiral/admiral-bds/references/bds-conventions.md","sha256":"d77261d947979ec837c8cf3d345a503135013e61ab5b3d67d7c3edbf10693505"},
+        {"path":"methods/clinical-trial-simulation/LICENSE","sha256":"6850fec861077a689d9c740d14a97d6caa42f07b05974b30de07959932963752"},
+        {"path":"methods/clinical-trial-simulation/METHOD.md","sha256":"d01cc02e1157bbee30aa85a81c8a33fe48720643a1288b2ed4c7417f5b559c53"},
+        {"path":"methods/clinical-trial-simulation/README.md","sha256":"1cff1140273e3adfb49e8b3b16e78765098c0b8605eb70abe7653417add8fe24"},
+        {"path":"methods/clinical-trial-simulation/references/building_blocks.md","sha256":"2cf02f861dcce0d8a1e161217edb2383d5de2a17fcd9d5dfd24e6e7c1d4cc25c"},
+        {"path":"methods/clinical-trial-simulation/references/helpers.md","sha256":"796e8120f545735eeb0d195935fb37a1d54cd3781739f05f3661e5e5b60c81ad"},
+        {"path":"methods/clinical-trial-simulation/references/report.md","sha256":"95fa2622b97d788f373b9301c0bec6b4961fd503374f80681d8bd40f3ca91a0c"},
+        {"path":"methods/group-sequential-design/LICENSE","sha256":"b925cbb24f42a99ebc3ce78d5e71740ed6c98efe1669dd404aa69cba512cd908"},
+        {"path":"methods/group-sequential-design/METHOD.md","sha256":"b09aa4b1e3213401e0b0426a3a21416745e2951b6e1fe8d5f637e8f24f8e4596"},
+        {"path":"methods/group-sequential-design/README.md","sha256":"7acac49b0105320de342511f993cb316ddf89330dda5eb424c20c8d9469e864f"},
+        {"path":"methods/group-sequential-design/examples.md","sha256":"947385f7657115c6ad50ea71675338bff9b23c79a3cc5bb526654f597084bd68"},
+        {"path":"methods/group-sequential-design/post_design.md","sha256":"43a3d8ad54717e4379968fbb48c001d58d2bdef68b985fa47ef05fb4b3ffb1b6"},
+        {"path":"methods/group-sequential-design/reference.md","sha256":"ae5aa767bb03d9c7e5ebd31be97874834389d67fb443ef3a40f098279cb7002a"},
+        {"path":"methods/rounding/LICENSE","sha256":"d1610dda0d755110c6b22f0a7d52d772a1d14005a852f1fdd05e0b5d745088dd"},
+        {"path":"methods/rounding/METHOD.md","sha256":"f1cda741804bd7422c6dcda1b8ef822f4c9dedf3467f8d192ee59322a62adbe3"},
+        {"path":"methods/rounding/README.md","sha256":"eb2c529d0d1c8fe60e3d026093d3619ea969010da621d1f998be45d1a9469492"},
+        {"path":"methods/rounding/assets/report-template.md","sha256":"034d434e9f69aebe678085495709e65a3a5107f9eacb60012e07573fc7a8106f"},
+        {"path":"methods/rounding/evals/README.md","sha256":"9d5ea443e16da113748b507b4e698cc42c1e0d59b31b63926722751934c1016d"},
+        {"path":"methods/rounding/evals/evals.json","sha256":"f7ec232bf10d243fb172deb13a26ca8f59f3e8a9f79c1c11e4175f0927ea3f30"},
+        {"path":"methods/rounding/evals/fixtures/ANSWER-KEY.md","sha256":"79c2b02cd72c11e70c0c273c17c842bb7426e26caa53b292c304954f9515ea85"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis-fixture.zip","sha256":"5d3edb52f211a9ca150883c6ee43d2fe59b84349472222ca271e1e87239846ee"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/DESCRIPTION","sha256":"94f568af3548af4b1cd180032f9c60f6dcda5c745d8290010f4922a8659b3d89"},
+        {"path":"methods/rounding/evals/fixtures/myanalysis/NAMESPACE","sha256":"2fcd3a2d049211f9f92ff75fa1d22cb529450474d56c746a0c4e2b25e2575fe6"},
+        {
+          "path": "methods/rounding/evals/fixtures/myanalysis/vignettes/summary.Rmd",
+          "sha256": "f742a5376a1427cac49f9b01a4c3137562c061f7614b9585fa224707a8cb2a57"
+        },
+        {"path":"methods/rounding/evals/fixtures/precision-spec.yml","sha256":"08bb78827b3913e7e878eaf7639759959feec870a1a44adf3ec1907febf016ad"},
+        {"path":"methods/rounding/references/br-001-tie-method.md","sha256":"9d76357c64daf2b0ee588c33435e13d0c3197b3e77ea343e28fa6507fe4365be"},
+        {"path":"methods/rounding/references/br-002-rounding-stage.md","sha256":"b03e2dcb19541fb04bcc8c4154c81946442ce24980821f166f6ed11271d048f4"},
+        {"path":"methods/rounding/references/br-003-display-precision.md","sha256":"a3065b67a9146fb7815e63556af964fac95133ffab70cecf1f9cf2c2cfe30499"},
+        {"path":"methods/rounding/references/function-catalog.md","sha256":"b36bac3e5ff0b8f56a258fe7f41598fdd15a4429fadc6acf7ead034380378683"},
+        {"path":"methods/sdtm-oak/LICENSE","sha256":"ea80bada3ebb6ba7b770d15e6acb46259372601871f9dd5ff98b13d04c4359be"},
+        {"path":"methods/sdtm-oak/METHOD.md","sha256":"0eff740690a7425c03f297a12a5779eaaa70111a7e884df1fa1ad95cad44d9c5"},
+        {"path":"methods/sdtm-oak/README.md","sha256":"4e0f5ebd88dc33160f1cc86b5c81321e4ab8aecc856703d0e35d5f01364db852"},
+        {"path":"methods/sdtm-oak/references/oak-functions.md","sha256":"89c034ccaf5c69417da7d05ba3185a21824a926a160a92209edefc290a631de2"},
+        {"path":"methods/statistical-reviewer/METHOD.md","sha256":"2b0b24c15172dd7ed4d817cb095c83c12f799fc6025f66664b33c2e296b820c4"},
+        {"path":"methods/statistical-reviewer/example_findings.md","sha256":"4fea200a7a244ba515fa207b5079fa504961b16071c2529168f6d36625a9a7e1"},
+        {"path":"methods/statistical-reviewer/references/adam_checks.md","sha256":"09faaa013a6c0db6ed86828a9193686ee6b27bc897f653bbc353c05cc4a39c83"},
+        {
+          "path": "methods/statistical-reviewer/references/cross_layer_workflows.md",
+          "sha256": "9b8596340138033402360beb640bc064252eef7952550886fe03c25dc97daafe"
+        },
+        {"path":"methods/statistical-reviewer/references/realism_checks.md","sha256":"1b018365a54c8287a949596736c8f6b5ae9cfb111e0c7710f67868e8830cbc20"},
+        {"path":"methods/statistical-reviewer/references/sdtm_checks.md","sha256":"b976d3a50ae5d20779cfa770ea1f9e5d4ea6eb3079e012486f3006ecad1c3916"},
+        {"path":"methods/statistical-reviewer/references/tlf_checks.md","sha256":"87927410334b4abc53d8e7a74fcce94ea45500f00ed2361feafd436547b9772b"}
+      ],
+      "dependencies": [
+        {
+          "kind": "python-package",
+          "name": "docx",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/group-sequential-design/scripts/gsd_report_template.py"
+        },
+        {
+          "kind": "r-package",
+          "name": "admiral",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adae/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "admiralonco",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adrs/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"base","supply":"image","optional":true,"basis":"observed","evidence":"methods/rounding/scripts/probe-tie-behavior.R"},
+        {
+          "kind": "r-package",
+          "name": "dplyr",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adae/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "lubridate",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adae/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"metacore","supply":"image","optional":true,"basis":"observed","evidence":"methods/admiral/METHOD.md (instructions)"},
+        {"kind":"r-package","name":"p","supply":"image","optional":true,"basis":"observed","evidence":"methods/rounding/scripts/probe-tie-behavior.R"},
+        {
+          "kind": "r-package",
+          "name": "pharmaverseadam",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adtte/METHOD.md (instructions)"
+        },
+        {
+          "kind": "r-package",
+          "name": "pharmaversesdtm",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adae/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"pkg","supply":"image","optional":true,"basis":"observed","evidence":"methods/rounding/scripts/probe-tie-behavior.R"},
+        {
+          "kind": "r-package",
+          "name": "remotes",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/clinical-trial-simulation/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"scales","supply":"image","optional":true,"basis":"observed","evidence":"methods/rounding/scripts/scan-rounding-calls.R"},
+        {"kind":"r-package","name":"sdtm.oak","supply":"image","optional":true,"basis":"observed","evidence":"methods/sdtm-oak/METHOD.md (instructions)"},
+        {
+          "kind": "r-package",
+          "name": "tibble",
+          "supply": "image",
+          "optional": true,
+          "basis": "observed",
+          "evidence": "methods/admiral/admiral-adsl/METHOD.md (instructions)"
+        },
+        {"kind":"r-package","name":"utils","supply":"image","optional":true,"basis":"observed","evidence":"methods/rounding/scripts/scan-rounding-calls.R"},
+        {"kind":"r-package","name":"xportr","supply":"image","optional":true,"basis":"observed","evidence":"methods/admiral/METHOD.md (instructions)"}
+      ]
+    },
+    {
+      "schemaVersion": 1,
       "id": "community/stacked-data-cards",
       "name": "stacked-data-cards",
       "origin": "community",
@@ -1495,6 +3191,20 @@
     },
     {
       "schemaVersion": 1,
+      "id": "core/medical-component-catalogue",
+      "name": "medical-component-catalogue",
+      "origin": "core",
+      "source": {"kind":"release"},
+      "digest": "sha256:4eeaad98c8b45256ece743f18a60d24d6ecb0a631913e41d665c5a9e62c9240c",
+      "digestAlgorithm": "release-directory-v1",
+      "scripts": [{"path":"scripts/search_catalogue.py","sha256":"f6f0255b30b9515f67e5630cdb333d7f5948b2d6a31d720d82e55742e779b881"}],
+      "references": [
+        {"path":"data/catalogue.jsonl.gz","sha256":"91f9a8b29a0e066f5c15ea477b645a0f8dd86f4a1d992478017ed61e444fbebf"},
+        {"path":"data/catalogue.meta.json","sha256":"2aea0b3c34a86e03b2b3e058f392bdfd60080503bf542fe06fa7389d19801eda"}
+      ]
+    },
+    {
+      "schemaVersion": 1,
       "id": "core/modal-run",
       "name": "modal-run",
       "origin": "core",
@@ -1535,14 +3245,14 @@
       "name": "research-team",
       "origin": "core",
       "source": {"kind":"release"},
-      "digest": "sha256:e1b8d800821f0f89836c977a0ce76e7906b129285ac4b9bb3613ba30cd81a801",
+      "digest": "sha256:681e99f31a7d36c9c34921437d9c66cd42c533fbd94ff5fc16df82f95c2a0da9",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"notebook.py","sha256":"ad0dd0e49d1c3cef52fc86ebe8bdea8fe6d53608c22ea936ed07f20a4ba53be0"},
         {"path":"trace-numbers.mjs","sha256":"5379c511fdc01904fe31da6b0ddca3b7f2bcbec6e2bc736836bc83f1e0bac559"}
       ],
       "references": [
-        {"path":"references/engines.md","sha256":"e77644bd0a8b1bc79d710a6b844b1c83932bf000cd94c9f147e2b62967f3736d"},
+        {"path":"references/engines.md","sha256":"e886241d5677eaa103d54d9c5331086557d6e6f31aead01ca18f156621dd7c08"},
         {"path":"references/experiment.md","sha256":"f97868b63905535a4c31adc112f1facd38ee3740b942ce0b8f49f8fb112da05f"},
         {"path":"references/manuscript.md","sha256":"a89d7c9eec837e0449ab9a7cb93a8652d7942b330a8a76509854b6461fa4cc90"},
         {"path":"references/methods-note.md","sha256":"147800cff46467c4253bbbebb0c77d21968862ddee9b5d5e70ceca428db39079"},
@@ -1558,7 +3268,10 @@
       "digest": "sha256:e8cc16d272ccce8f986bc6200867838c967aece56793768459238c98c56239e4",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [{"path":"stats_integrity_check.py","sha256":"42537c57b945f75b30e1393381c5d1f30ce4d126fc85b905dd417d24021f75a7"}],
-      "dependencies": [{"kind":"python-package","name":"pandas","supply":"image","optional":true,"basis":"observed","evidence":"SKILL.md (instructions)"}]
+      "dependencies": [
+        {"kind":"python-package","name":"pandas","supply":"image","optional":true,"basis":"observed","evidence":"SKILL.md (instructions)"},
+        {"kind":"r-package","name":"foreign","supply":"image","optional":true,"basis":"observed","evidence":"SKILL.md (instructions)"}
+      ]
     },
     {
       "schemaVersion": 1,

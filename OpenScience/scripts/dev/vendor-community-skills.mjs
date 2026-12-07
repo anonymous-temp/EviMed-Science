@@ -16,11 +16,17 @@
  * Usage:
  *   node scripts/dev/vendor-community-skills.mjs           # fetch and install
  *   node scripts/dev/vendor-community-skills.mjs --check    # verify in place, fetch nothing
+ *   node scripts/dev/vendor-community-skills.mjs --only=a,b # fetch only these, check the rest in place
+ *
+ * `packs` in the same manifest are libraries of upstream methods vendored behind one catalogue entry each; their own
+ * rules are in `community-skill-packs.mjs`.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { packIntakeFailures, vendorPack } from "./community-skill-packs.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const communityDir = path.join(root, "runtime/skills/community");
@@ -226,6 +232,9 @@ function fetchSkill(source) {
 }
 
 const checkOnly = process.argv.includes("--check");
+/** `--only=a,b` fetches just those skills or packs again; every other entry is checked in place. */
+const only = new Set((process.argv.find((arg) => arg.startsWith("--only="))?.slice("--only=".length) ?? "").split(",").filter(Boolean));
+const fetches = (/** @type {string} */ name) => !checkOnly && (only.size === 0 || only.has(name));
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const taken = existingSkillNames();
 /** @type {string[]} */
@@ -233,7 +242,7 @@ const failures = [];
 
 for (const source of manifest.skills) {
   const dir = path.join(communityDir, source.name);
-  if (!checkOnly) {
+  if (fetches(source.name)) {
     try {
       fetchSkill(source);
     } catch (error) {
@@ -248,11 +257,25 @@ for (const source of manifest.skills) {
   failures.push(...intakeFailures(dir, source, taken));
 }
 
+// Packs: one catalogue entry over a library of upstream methods (community-skill-packs.mjs says why and how).
+const packs = manifest.packs ?? [];
+for (const pack of packs) {
+  if (fetches(pack.name)) {
+    try {
+      vendorPack(pack, communityDir);
+    } catch (error) {
+      failures.push(`${pack.name}: ${String(error instanceof Error ? error.message : error)}`);
+      continue;
+    }
+  }
+  failures.push(...packIntakeFailures(pack, communityDir, (dir, source) => intakeFailures(dir, source, taken)));
+}
+
 // A vendored directory nobody declared is the same problem as an undeclared
 // dependency: it loads, and no record says where it came from.
 for (const entry of fs.readdirSync(communityDir, { withFileTypes: true })) {
   if (!entry.isDirectory()) continue;
-  if (!manifest.skills.some((source) => source.name === entry.name)) {
+  if (![...manifest.skills, ...packs].some((source) => source.name === entry.name)) {
     failures.push(`${entry.name}: present on disk but not in sources.json`);
   }
 }
@@ -261,4 +284,4 @@ if (failures.length) {
   for (const failure of failures) process.stderr.write(`✗ ${failure}\n`);
   process.exit(1);
 }
-process.stdout.write(`✓ ${manifest.skills.length} community skill(s) vendored and checked; ${manifest.deferred.length} deferred to the try-install lane\n`);
+process.stdout.write(`✓ ${manifest.skills.length} community skill(s) and ${packs.length} pack(s) of ${packs.reduce((sum, pack) => sum + pack.methods.length, 0)} method(s) vendored and checked; ${manifest.deferred.length} deferred to the try-install lane\n`);

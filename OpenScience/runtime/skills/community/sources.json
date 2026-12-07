@@ -1,6 +1,6 @@
 {
   "$schema": "./sources.schema.md",
-  "$comment": "Community skills vendored into the composition, each pinned to one commit. This file is the whole record: what we took, from where, at which commit, under which licence, and why. `pnpm vendor:community-skills` reads it, fetches exactly these commits, runs the intake checks and rewrites the directories. Nothing here updates on its own — the ecosystem moves weekly and a skill that changes under us changes what the model is told to do.",
+  "$comment": "Community skills vendored into the composition, each pinned to one commit. This file is the whole record: what we took, from where, at which commit, under which licence, and why. `pnpm vendor:community-skills` reads it, fetches exactly these commits, runs the intake checks and rewrites the directories. Nothing here updates on its own — the ecosystem moves weekly and a skill that changes under us changes what the model is told to do. `packs` are libraries of upstream methods vendored behind one catalogue entry each (scripts/dev/community-skill-packs.mjs): only the methods listed are taken, each screened as `screening` says, and `left` names every method of the library that was not, with the reason.",
   "skills": [
     {
       "name": "dsh-ppt",
@@ -65,6 +65,276 @@
       "requiresTools": [],
       "reviewedOn": "2026-10-22",
       "why": "Anthropic's focused product-interface design guidance for building or reshaping real UI. It adds deliberate visual direction, typography, layout, interaction motion, responsive behavior, keyboard focus and reduced-motion review without requiring a framework, package install or external tool."
+    }
+  ],
+  "packs": [
+    {
+      "name": "medical-statistics-r",
+      "repo": "leigao0203/r-medical-statistics-skills",
+      "commit": "68d54b7d661a00bbfc84f5986198cf325b95abaa",
+      "license": "CC-BY-SA-4.0 (statistics methods) AND MIT (quarto-report and r-script)",
+      "methods": [
+        "advanced-stats/ancova",
+        "advanced-stats/anova-attention",
+        "advanced-stats/cluster",
+        "advanced-stats/discriminant",
+        "advanced-stats/factor-analysis",
+        "advanced-stats/gee",
+        "advanced-stats/latent-profile-analysis",
+        "advanced-stats/log-linear",
+        "advanced-stats/logistic-reg",
+        "advanced-stats/multi-anova",
+        "advanced-stats/multi-reg",
+        "advanced-stats/multilevel",
+        "advanced-stats/partial-canonical",
+        "advanced-stats/pca",
+        "advanced-stats/pca-reg",
+        "advanced-stats/pca-vis",
+        "advanced-stats/poisson-nb-reg",
+        "advanced-stats/recoding",
+        "advanced-stats/repeated-anova",
+        "advanced-stats/sphericity",
+        "advanced-stats/structural-eq",
+        "advanced-stats/survival",
+        "advanced-stats/survival-vis",
+        "basic-stats/anova",
+        "basic-stats/chisq",
+        "basic-stats/cochran-armitage",
+        "basic-stats/correlation",
+        "basic-stats/discrete-distrib",
+        "basic-stats/nonparametric",
+        "basic-stats/randomization",
+        "basic-stats/roc",
+        "basic-stats/sample-size",
+        "basic-stats/stat-plot",
+        "basic-stats/three-line-table",
+        "basic-stats/tidy-stats",
+        "basic-stats/ttest",
+        "literature-stats/fine-gray",
+        "literature-stats/p-for-trend",
+        "literature-stats/polynomial",
+        "literature-stats/ps-matching",
+        "literature-stats/ps-stratification",
+        "literature-stats/ps-weighting",
+        "literature-stats/spline-reg",
+        "literature-stats/subgroup-analysis",
+        "literature-stats/subgroup-forest",
+        "literature-stats/subgroup-onecode",
+        "quarto-report",
+        "r-script"
+      ],
+      "screening": "书生·青囊 (uni-medical/Sage-Med-Harness at 55f66f2e, integrations/shusheng-qingnang/data/market-user-cards.json): only entries with the verdict 暂未发现风险, a formal and QA-eligible source, every quality score at least 2 and a mean of at least 3.0; then the platform's own fit (no key, connector or direct internet the runtime lacks, not a duplicate of a platform capability).",
+      "left": [
+        {
+          "path": "advanced-stats/hotelling-t2",
+          "reason": "书生·青囊 quality scores [1, 3, 4, 3, 5]: a score below 2"
+        }
+      ],
+      "requiresTools": [],
+      "reviewedOn": "2026-12-07",
+      "why": "Forty-eight R recipes for the statistics clinical papers use most — t tests to SEM, Table 1, survival, competing risks, propensity scores, RCS, subgroup forests — written for Chinese medical researchers, each a short method with runnable code. One catalogue line instead of forty-eight; the model reads the index only when a statistical question in R comes up."
+    },
+    {
+      "name": "pharma-trial-methods",
+      "repo": "rconsortium/pharma-skills",
+      "commit": "4bd5632509a343a674d0762266f1cea9a6d382ad",
+      "license": "MIT",
+      "methods": [
+        "admiral",
+        "admiral/admiral-adae",
+        "admiral/admiral-adrs",
+        "admiral/admiral-adsl",
+        "admiral/admiral-adtte",
+        "admiral/admiral-bds",
+        "clinical-trial-simulation",
+        "group-sequential-design",
+        "rounding",
+        "sdtm-oak",
+        "statistical-reviewer"
+      ],
+      "screening": "书生·青囊 (uni-medical/Sage-Med-Harness at 55f66f2e, integrations/shusheng-qingnang/data/market-user-cards.json): only entries with the verdict 暂未发现风险, a formal and QA-eligible source, every quality score at least 2 and a mean of at least 3.0; then the platform's own fit (no key, connector or direct internet the runtime lacks, not a duplicate of a platform capability).",
+      "left": [
+        {
+          "path": "clinical-trial-ipd-sim",
+          "reason": "书生·青囊 verdict 需确认"
+        }
+      ],
+      "requiresTools": [],
+      "reviewedOn": "2026-12-07",
+      "why": "The R Consortium's pharma skills: ADaM derivations with admiral (ADSL, ADAE, ADTTE, ADRS, BDS), SDTM with sdtm.oak, group sequential design, clinical trial simulation, a statistical reviewer and regulatory rounding rules. Industry-standard clinical programming the platform had no method for."
+    },
+    {
+      "name": "medsci-research-workflows",
+      "repo": "aperivue/medsci-skills",
+      "commit": "d7df5142971efe58ef40b1986711fabc50ebc6ec",
+      "license": "MIT",
+      "methods": [
+        "skills/academic-aio",
+        "skills/architecture-zoo",
+        "skills/batch-cohort",
+        "skills/calc-sample-size",
+        "skills/check-reporting",
+        "skills/cross-national",
+        "skills/define-variables",
+        "skills/deidentify",
+        "skills/design-ai-benchmarking",
+        "skills/design-study",
+        "skills/explainability",
+        "skills/fill-icmje-coi",
+        "skills/fill-protocol",
+        "skills/find-journal",
+        "skills/generate-codebook",
+        "skills/mllm-eval",
+        "skills/model-card",
+        "skills/model-evaluation",
+        "skills/model-scaffold",
+        "skills/model-sourcing",
+        "skills/model-validation",
+        "skills/polish-language",
+        "skills/preprocess-imaging",
+        "skills/profile-imaging",
+        "skills/radiomics-ml",
+        "skills/replicate-study",
+        "skills/review-paper"
+      ],
+      "screening": "书生·青囊 (uni-medical/Sage-Med-Harness at 55f66f2e, integrations/shusheng-qingnang/data/market-user-cards.json): only entries with the verdict 暂未发现风险, a formal and QA-eligible source, every quality score at least 2 and a mean of at least 3.0; then the platform's own fit (no key, connector or direct internet the runtime lacks, not a duplicate of a platform capability).",
+      "left": [
+        {
+          "path": "skills/add-journal",
+          "reason": "writes into the skill's own journal library, which is read-only in the runtime image"
+        },
+        {
+          "path": "skills/analyze-stats",
+          "reason": "the platform's statistical-analysis capability and the medical-statistics-r pack cover this"
+        },
+        {
+          "path": "skills/author-strategy",
+          "reason": "its scripts fetch PubMed directly; the runtime has no direct internet"
+        },
+        {
+          "path": "skills/clean-data",
+          "reason": "书生·青囊 quality scores [3, 3, 4, 3, 1]: a score below 2"
+        },
+        {
+          "path": "skills/find-cohort-gap",
+          "reason": "scans the literature from its own script over the network; research-topic-selection is the platform workflow for this"
+        },
+        {
+          "path": "skills/fulltext-retrieval",
+          "reason": "its scripts download PDFs from Unpaywall/PMC/OpenAlex directly; the runtime has no direct internet (the platform fetches full text through its public-source gateway)"
+        },
+        {
+          "path": "skills/grant-builder",
+          "reason": "the platform's research-grant-development capability is the workflow for this"
+        },
+        {
+          "path": "skills/intake-project",
+          "reason": "scaffolds its own project-memory files; the platform keeps project memory itself"
+        },
+        {
+          "path": "skills/lit-sync",
+          "reason": "syncs to Zotero and Obsidian, neither of which the runtime reaches"
+        },
+        {
+          "path": "skills/ma-scout",
+          "reason": "needs the Consensus, Scholar Gateway and bioRxiv connectors and an NCBI key; the platform's own literature tools do this"
+        },
+        {
+          "path": "skills/make-figures",
+          "reason": "needs a Gemini API key"
+        },
+        {
+          "path": "skills/manage-project",
+          "reason": "needs a Zotero API key"
+        },
+        {
+          "path": "skills/manage-refs",
+          "reason": "needs a Zotero API key"
+        },
+        {
+          "path": "skills/meta-analysis",
+          "reason": "the platform's meta-analysis capability is the workflow for this"
+        },
+        {
+          "path": "skills/obsidian-paper-vault",
+          "reason": "书生·青囊 quality scores [3, 4, 3, 3, 1]: a score below 2"
+        },
+        {
+          "path": "skills/orchestrate",
+          "reason": "routes between this bundle's slash commands; the pack index does that job here"
+        },
+        {
+          "path": "skills/peer-review",
+          "reason": "the platform's peer-review capability is the workflow for this"
+        },
+        {
+          "path": "skills/present-paper",
+          "reason": "书生·青囊 quality scores [2, 3, 4, 4, 1]: a score below 2"
+        },
+        {
+          "path": "skills/search-lit",
+          "reason": "drives a PubMed connector this composition does not mount; the platform's own literature search does this"
+        },
+        {
+          "path": "skills/uncertainty-imaging",
+          "reason": "书生·青囊 quality scores [3, 4, 4, 4, 1]: a score below 2"
+        },
+        {
+          "path": "skills/verify-refs",
+          "reason": "its scripts call PubMed and CrossRef directly; the runtime has no direct internet (the platform verifies references through its own gateways)"
+        },
+        {
+          "path": "skills/write-paper",
+          "reason": "the platform's manuscript-support capability is the workflow for this"
+        },
+        {
+          "path": "skills/write-protocol",
+          "reason": "书生·青囊 quality scores [2, 4, 3, 3, 1]: a score below 2"
+        }
+      ],
+      "requiresTools": [],
+      "reviewedOn": "2026-12-07",
+      "why": "Medical-research workflows the platform's own capabilities do not cover: reporting-guideline checks (49 guidelines), study design and AI-benchmark design reviews, de-identification of clinical data, codebooks and variable definitions, journal matching, cohort replication and batch analyses, imaging-AI model cards, validation and evaluation, and ICMJE/IRB form filling."
+    },
+    {
+      "name": "medical-writing-methods",
+      "repo": "aipoch/medical-research-skills",
+      "commit": "686e09dfdb45d9fa1a08664f06bb93769b3c9d91",
+      "license": "MIT",
+      "methods": [
+        "awesome-med-research-skills/Academic Writing/arxiv-preflight",
+        "awesome-med-research-skills/Academic Writing/author-response-builder",
+        "awesome-med-research-skills/Academic Writing/claim-strength-calibrator",
+        "awesome-med-research-skills/Academic Writing/conference-abstract-writer",
+        "awesome-med-research-skills/Academic Writing/consistency-checker-across-manuscript",
+        "awesome-med-research-skills/Academic Writing/cover-letter-drafter",
+        "awesome-med-research-skills/Academic Writing/discussion-composer",
+        "awesome-med-research-skills/Academic Writing/figure-legend-writer",
+        "awesome-med-research-skills/Academic Writing/grant-specific-aims-writer",
+        "awesome-med-research-skills/Academic Writing/graphical-abstract-generator",
+        "awesome-med-research-skills/Academic Writing/introduction-logic-builder",
+        "awesome-med-research-skills/Academic Writing/introduction-section-writer",
+        "awesome-med-research-skills/Academic Writing/latex-manuscript-format-converter",
+        "awesome-med-research-skills/Academic Writing/lay-summary-for-cross-disciplinary-teams",
+        "awesome-med-research-skills/Academic Writing/limitation-and-risk-writer",
+        "awesome-med-research-skills/Academic Writing/medical-english-precision-editor",
+        "awesome-med-research-skills/Academic Writing/methods-section-writer",
+        "awesome-med-research-skills/Academic Writing/paper-sprint-review",
+        "awesome-med-research-skills/Academic Writing/reference-integrity-checker",
+        "awesome-med-research-skills/Academic Writing/reporting-guideline-compliance-checker",
+        "awesome-med-research-skills/Academic Writing/results-section-structurer",
+        "awesome-med-research-skills/Academic Writing/results-section-writer",
+        "awesome-med-research-skills/Academic Writing/revision-strategy-planner",
+        "awesome-med-research-skills/Academic Writing/slide-deck-for-lab-meeting",
+        "awesome-med-research-skills/Academic Writing/table-narrative-writer",
+        "awesome-med-research-skills/Academic Writing/target-journal-matcher",
+        "awesome-med-research-skills/Academic Writing/title-and-abstract-optimizer"
+      ],
+      "screening": "书生·青囊 (uni-medical/Sage-Med-Harness at 55f66f2e, integrations/shusheng-qingnang/data/market-user-cards.json): only entries with the verdict 暂未发现风险, a formal and QA-eligible source, every quality score at least 2 and a mean of at least 3.0; then the platform's own fit (no key, connector or direct internet the runtime lacks, not a duplicate of a platform capability).",
+      "left": [],
+      "requiresTools": [],
+      "reviewedOn": "2026-12-07",
+      "why": "Section-by-section methods for medical manuscripts — titles and abstracts, introduction, methods, results, discussion, limitations, figure legends, cover letters, rebuttals, revision plans, consistency and reference checks, reporting-guideline compliance, lay summaries and grant aims."
     }
   ],
   "deferred": [
