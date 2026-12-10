@@ -1302,11 +1302,11 @@
       "origin": "capability",
       "version": "1.5.1",
       "source": {"kind":"release"},
-      "digest": "sha256:b94eb0643651f012c328d0744ab8c2ad344be7b1f8282ee5de5661ab7f36bd1b",
+      "digest": "sha256:6c72617874b6a7cb334f34bae6f29c4505f8dc60e752bc3c6f57785c39460b5e",
       "digestAlgorithm": "release-directory-v1",
       "scripts": [
         {"path":"scripts/analysis_checks.py","sha256":"40adc68ef0f749f8c69859999684be324831bb95917bfc3ee33f21ecbac568c5"},
-        {"path":"scripts/analysis_methods.py","sha256":"57fb994767c7a569f32329300b002c13316d9dd092a073b59cf9fec07ee57201"},
+        {"path":"scripts/analysis_methods.py","sha256":"9cfc7fa8ec5c153a52f4d1ca53488556f0ca1b1433f506439089d74b5752be79"},
         {"path":"scripts/analysis_session.py","sha256":"2b62a585a569c0eb83b0d8c5e4a5f898ac989f2a3c8d77cd1aa41cbcdd95c5cf"},
         {"path":"scripts/run_analysis.py","sha256":"d4161a3f888a59409e314f8e8c1eb2462f52241efb8083488abbae5f21825198"}
       ],
