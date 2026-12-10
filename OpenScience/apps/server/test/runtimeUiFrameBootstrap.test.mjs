@@ -40,7 +40,7 @@ async function bootstrapFor(t, overrides = {}) {
   const me = await fetch(`${base}/api/me`);
   const cookie = me.headers.getSetCookie().map((value) => value.split(";")[0]).join("; ");
   const body = (await me.json()).data;
-  return { app, base, cookie, csrfToken: body.csrfToken, userId: String(body.user.id) };
+  return { app, base, cookie, csrfToken: body.csrfToken, userId: String(body.user.id), displayName: body.user.name };
 }
 
 /** @param {Awaited<ReturnType<typeof bootstrapFor>>} f */
@@ -62,6 +62,7 @@ test("a researcher's frame carries no operator flag and no switched-off bodies b
   const f = await bootstrapFor(t);
   const frame = await frameObject(f);
   assert.equal(frame.operator, false);
+  assert.equal(frame.displayName, f.displayName);
   assert.equal(frame.muxResponseMaxBytes, 32 * 1024 * 1024);
   assert.deepEqual([...frame.off], []);
   assert.ok(Object.isFrozen(frame));

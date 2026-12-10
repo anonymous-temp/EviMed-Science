@@ -234,8 +234,8 @@ export function GeoHomePage() {
   const none = listing.kind === "ready" && projects.length === 0;
   const newProject = <Button actionKind="set" onClick={() => void create(false)} loading={creating} disabled={listing.kind !== "ready" || pending !== null || !accountKey || identityError !== null}><Plus size={16} aria-hidden="true" />新建项目</Button>;
   return (
-    <div className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col px-4 md:px-6">
-      <PageHeader title="循证 GEO" actions={none && !pending ? undefined : newProject} className="shrink-0 pb-3 pt-5" />
+    <div data-geo-canvas="" className="mx-auto flex min-h-0 w-full max-w-wide flex-1 flex-col px-4 md:px-6">
+      <PageHeader title="循证 GEO" actions={none && !pending ? undefined : newProject} className="shrink-0 pb-3 pt-4 md:pt-6" />
       {identityError && <div role="alert" className="mb-4 text-ui">{identityError === "missing-generation" ? "服务器未返回确认新建请求所需的账号信息，暂时无法新建项目。" : "无法确认账号或保存创建状态，请重试后再新建。"}<Button variant="secondary" size="sm" onClick={() => setAccountRevision((n) => n + 1)}>重试账号读取</Button></div>}
       {pending?.kind === "unknown" && <div role="status" className="mb-4 rounded border border-border p-4 text-ui"><p>项目创建结果未知，项目可能仍在创建，稍后才出现在列表中；再次新建可能产生重复项目。</p>{!creating && pending.requestKey && <Button variant="secondary" size="sm" onClick={() => void create(true)}>重试同一创建请求</Button>}{listing.kind === "ready" && !creating && <Button variant="secondary" size="sm" onClick={clearPending}>已检查列表，仍要新建</Button>}</div>}
       {(pending?.kind === "gone" || pending?.kind === "conflict") && <div role="status" className="mb-4 rounded border border-border p-4 text-ui">{pending.kind === "gone" ? "该创建请求对应的项目已删除。" : "此请求编号已用于另一项创建，无法重试。请检查项目列表后再开始新项目。"}<Button variant="secondary" size="sm" onClick={clearPending}>开始另一个项目</Button></div>}
@@ -245,7 +245,7 @@ export function GeoHomePage() {
         options: [{ value: "recent", label: "最近活动" }, { value: "state", label: "需要处理的在前" }],
         onChange: (next) => setParams((current) => { const updated = new URLSearchParams(current); if (next === "recent") updated.delete("sort"); else updated.set("sort", next); return updated; }, { replace: true }),
       }]} search={{ label: "搜索项目", value: query, onChange: setQuery, onClear: () => setQuery("") }} summary={`${ordered.length} 个项目`} />}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 md:pb-6">
         {loading ? <GeoListSkeleton /> : listing.kind === "error" ? <LoadError message={listing.message} onRetry={() => setReloads((value) => value + 1)} /> : none ? <EmptyState icon={Radar} title="还没有循证 GEO 项目" description={EMPTY_SENTENCE} action={pending ? undefined : newProject} className="min-h-0 flex-1" /> : ordered.length === 0 ? <p className="py-6 text-ui text-text-2">没有符合的项目。</p> : (
           <ul aria-label="循证 GEO 项目" className="grid grid-cols-1 gap-4 py-4 sm:grid-cols-2 xl:grid-cols-3">
             {ordered.map((project) => {

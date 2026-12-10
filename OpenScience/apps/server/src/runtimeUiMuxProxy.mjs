@@ -5,6 +5,9 @@ import { connect } from "node:net";
 import { HttpError } from "./security.mjs";
 
 const MAX_STREAMS = 256;
+// The kernel sends transport pings every two seconds. A backpressured reader
+// must reopen in time to receive them even if the current projection never settles.
+const RESPONSE_PAUSE_MS = 500;
 const REVALIDATE_MS = 1000;
 /** Consecutive standing rechecks a carrier may fail for want of the data its authority is read from (a database or a kernel
  * inventory that does not answer) before it closes: the browser reconnects, and the reconnect runs the full handshake check
@@ -50,6 +53,7 @@ function send(peer, data) {
  * headers are copied: the kernel receives only its own authority and cookie.
  *
  * @param {{ req: any, socket: any, head: Buffer, runtime: any, maxPayload: number,
+ * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number})=>void,
  * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number,
  * admit?: (endpoint:string,operation:()=>Promise<void>,payload?:any) => Promise<void>,
  * submit?: (endpoint:string,operation:(signal?:AbortSignal)=>Promise<void>,payload?:any) => Promise<void>,
@@ -76,6 +80,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   projectItem = null,
   onStreamClosed = null,
   onProjectionDiscarded = null,
+  onDisconnect,
   lifetimeStreams = MAX_LIFETIME_STREAMS,
   unavailableRechecks = REVALIDATE_UNAVAILABLE_LIMIT,
   heartbeat = { intervalMs: 15_000, timeoutMs: 10_000 }, acceptanceTimeoutMs = 30000 }) {
@@ -89,6 +94,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   });
   /** @type {WebSocket | undefined} */
   let browser;
+  const startedAt = Date.now();
   let closed = false;
   const streams = new Map();
   const retiring = new Set();
@@ -118,11 +124,15 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   /** @type {NodeJS.Timeout | undefined} */
   let pongTimer;
   /** @type {NodeJS.Timeout | undefined} */
+  let responseResumeTimer;
+  /** @type {NodeJS.Timeout | undefined} */
   let closeTimer;
   const terminate = () => { browser?.terminate(); upstream.terminate(); };
-  const shutdown = (code = 1001, reason = "runtime_ui_closed") => {
+  const shutdown = (code = 1001, reason = "runtime_ui_closed", source = "proxy", peerCode = /** @type {number|null} */ (null)) => {
     if (closed) return;
     closed = true;
+    // Report only this proxy's fixed reasons and numeric close codes. Peer-supplied text may contain private data.
+    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt }); } catch { /* Diagnostics cannot hold a connection open. */ }
     for (const operation of streams.values()) finishStream(operation);
     for (const operation of retiring) finishStream(operation);
     for (const operation of authorizing) finishStream(operation);
@@ -136,6 +146,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     clearInterval(validationTimer);
     clearInterval(heartbeatTimer);
     clearTimeout(pongTimer);
+    clearTimeout(responseResumeTimer);
     // A paused receiver must read the peer's close response as well.
     for (const peer of [browser, upstream]) {
       if (peer?.readyState === WebSocket.OPEN) {
@@ -148,7 +159,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     closeTimer.unref();
   };
   socket.once("close", () => {
-    shutdown();
+    shutdown(1001, "runtime_ui_closed", "downstream_socket");
     upstream.terminate();
     clearTimeout(closeTimer);
   });
@@ -159,7 +170,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       shutdown(1009, "runtime_ui_response_limit");
     } else shutdown(1011, "runtime_unavailable");
   });
-  upstream.on("close", () => shutdown(1001, "runtime_unavailable"));
+  upstream.on("close", (peerCode) => shutdown(1001, "runtime_unavailable", "kernel", peerCode));
   try {
     await new Promise((resolve, reject) => {
       upstream.once("open", () => resolve(undefined));
@@ -194,6 +205,25 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   let queue = Promise.resolve();
   let responseQueue = Promise.resolve();
   let validating = false;
+  let readingForKernelPing = false;
+  // ws reads control frames on the same socket as data. Under pressure, pause
+  // briefly, then read through the next ping. Every frame read in that window
+  // is still charged to the hard bounds before it can enter the ordered queue.
+  function applyResponseBackpressure() {
+    if (closed || acknowledgements.size || responseResumeTimer || readingForKernelPing) return;
+    if (responseQueuedFrames < MAX_STREAMS / 2 && responseQueuedBytes < RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 2) return;
+    upstream.pause();
+    responseResumeTimer = setTimeout(() => {
+      responseResumeTimer = undefined;
+      readingForKernelPing = true;
+      upstream.resume();
+    }, RESPONSE_PAUSE_MS);
+    responseResumeTimer.unref();
+  }
+  upstream.on("ping", () => {
+    readingForKernelPing = false;
+    applyResponseBackpressure();
+  });
 
   /**
    * What the kernel's own window prints for a refused stream: its `message` is
@@ -351,7 +381,10 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       shutdown(1009, "runtime_ui_queue_limit");
       return;
     }
-    client.pause();
+    // ws pauses control frames together with application frames. Keep reading
+    // during a heartbeat probe so a slow authorization cannot hide its pong.
+    // Data admitted during that window still obeys the byte and frame limits above.
+    if (!pongTimer) client.pause();
     queue = queue.then(() => dispatch(data, binary)).catch(() => shutdown(1011, "runtime_ui_proxy_failed")).finally(() => {
       queuedBytes -= data.length;
       queuedFrames--;
@@ -388,15 +421,15 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     } catch { shutdown(1008, "runtime_ui_frame_invalid"); return; }
     const data = Buffer.isBuffer(raw) ? raw : Buffer.from(/** @type {ArrayBuffer} */ (raw));
     // Include the current frame and every outstanding send, not just the
-    // socket's last bufferedAmount. pause() may leave messages already parsed
-    // from the current TCP chunk; resume only when those writes also finish.
+    // socket's last bufferedAmount. Messages can already have been parsed from
+    // the current TCP chunk when the carrier pauses.
     if (responseQueuedBytes + data.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES || responseQueuedFrames >= MAX_STREAMS) {
       shutdown(1009, "runtime_ui_queue_limit"); return;
     }
     responseQueuedBytes += data.length;
     let charge = data.length;
     responseQueuedFrames++;
-    if (!acknowledgements.size) upstream.pause();
+    applyResponseBackpressure();
     responseQueue = responseQueue.then(async () => {
       if (closed || operation?.cancelled && frame.type === 'item') return;
       if (projectItem && frame.type === 'item') {
@@ -422,11 +455,16 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     }).catch(() => shutdown(1011, "runtime_ui_proxy_failed")).finally(() => {
       responseQueuedBytes -= charge;
       responseQueuedFrames--;
-      if (!closed && responseQueuedFrames === 0) upstream.resume();
+      if (!closed && responseQueuedFrames === 0) {
+        clearTimeout(responseResumeTimer);
+        responseResumeTimer = undefined;
+        readingForKernelPing = false;
+        upstream.resume();
+      }
     });
   });
   client.on("error", () => shutdown(1008, "runtime_ui_frame_invalid"));
-  client.on("close", () => shutdown());
+  client.on("close", (peerCode) => shutdown(1001, "runtime_ui_closed", "browser", peerCode));
   // Upstream pings stop at this bridge. Only the browser's matching pong
   // proves that it is still reachable and may retain its proxy capacity.
   let heartbeatSequence = 0;
@@ -437,12 +475,16 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     clearTimeout(pongTimer);
     pongTimer = undefined;
     expectedPong = undefined;
+    if (!closed && queuedFrames > 0) client.pause();
   });
   heartbeatTimer = setInterval(() => {
     if (closed || pongTimer) return;
     expectedPong = Buffer.from(String(++heartbeatSequence));
     pongTimer = setTimeout(() => shutdown(1001, "runtime_ui_heartbeat_timeout"), heartbeat.timeoutMs);
     pongTimer.unref();
+    // Even while dispatch is backpressured, grant this fresh challenge its
+    // full response window. A silent browser still loses its capacity on time.
+    client.resume();
     client.ping(expectedPong, false, (error) => { if (error) shutdown(1011, "runtime_ui_proxy_failed"); });
   }, heartbeat.intervalMs);
   heartbeatTimer.unref();

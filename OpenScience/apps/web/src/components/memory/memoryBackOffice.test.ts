@@ -53,7 +53,10 @@ describe("the memory page says nothing of where a memory came from", () => {
     join(src, "app/routes/MemoryHubPage.tsx"),
   ];
   const texts = files.map((path) => ({ path, text: readFileSync(path, "utf8") }));
-  const relative = (path: string) => path.slice(path.indexOf("/src/") + 1);
+  const relative = (path: string) => {
+    const normalized = path.replaceAll("\\", "/");
+    return normalized.slice(normalized.indexOf("/src/") + 1);
+  };
 
   // A walk that found nothing proves nothing: a moved tree would pass every assertion below by reading no file at all.
   it("walks the page's sources", () => {

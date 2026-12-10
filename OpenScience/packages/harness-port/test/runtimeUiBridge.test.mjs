@@ -112,6 +112,33 @@ test('the scheduled-task page is shown over the session once it is open, before 
   f.ctx.dispose();
 });
 
+test('ack for schedules panel waits until TaskManagerPage renders and paints a frame', async () => {
+  const f = fixture();
+  /** @type {Array<(time: number) => void>} */
+  const rafQueue = [];
+  let mountedPanel = false;
+  /** @type {any} */ (f.target).requestAnimationFrame = (/** @type {(time: number) => void} */ cb) => {
+    rafQueue.push(cb);
+    return rafQueue.length;
+  };
+  /** @type {any} */ (f.target).document = {
+    querySelector: (/** @type {string} */ sel) => (mountedPanel && sel === '[data-testid="task-manager-page"]' ? {} : null),
+  };
+  apply(f.ctx, {}, f.target); await settle();
+  f.navigate({ intent: { kind: 'create', sessionId: 'session-new', panel: 'schedules' } }); await settled();
+  assert.deepEqual(f.calls, [['create', 'session-new'], ['open', 'session-new'], ['panel', 'schedules']]);
+  assert.equal(f.sent.some(row => row.message.type === 'evimed.runtime-ui.ack'), false, 'ack waits until panel paints');
+
+  mountedPanel = true;
+  while (rafQueue.length > 0 && !f.sent.some(row => row.message.type === 'evimed.runtime-ui.ack')) {
+    const next = rafQueue.shift();
+    next?.(0);
+    await settle();
+  }
+  assert.ok(f.sent.some(row => row.message.type === 'evimed.runtime-ui.ack' && row.message.ok === true));
+  f.ctx.dispose();
+});
+
 test('the scheduled-task page is waited for while the kernel registers it, and a page that never comes leaves the conversation open', async () => {
   const f = fixture(); apply(f.ctx, {}, f.target); await settle();
   f.panels.clear();
@@ -154,6 +181,8 @@ test('wrong source, origin, frame, project, sequence and replayed request cannot
   assert.equal(f.calls.filter((/** @type {any} */ call) => call[0] === 'create').length, 1);
   assert.equal(f.calls.filter((/** @type {any} */ call) => call[0] === 'draft').length, 1);
   f.navigate({ requestId: 'request-b', seq: 1 }); await settle(); assert.equal(f.calls.length, 3);
+  f.navigate({ seq: 3, intent: { kind: 'create', sessionId: 'session-new', draft: 'Plan it', panel: 'schedules' } }); await settle();
+  assert.equal(f.calls.length, 3, 'replaying the same requestId with a different panel never passes deduplication');
   f.ctx.dispose();
 });
 
@@ -175,6 +204,44 @@ test('a native session creation may return its actual canonical identity', async
   f.ctx.dispose();
 });
 
+test('a new chat never mirrors the previous session while the main view changes its retain', async () => {
+  const f = fixture();
+  /** @type {() => void} */ let changed = () => {};
+  let snapshot = mainView('session-a');
+  f.ctx.sessions.list = {
+    getSnapshot: () => snapshot,
+    subscribe: (/** @type {() => void} */ listener) => { changed = listener; return () => {}; },
+  };
+  f.ctx.uiWorkspace.openSession = (/** @type {string} */ id) => { f.calls.push(['open', id]); };
+  apply(f.ctx, {}, f.target);
+  await settle();
+  f.navigate({ intent: { kind: 'open', sessionId: 'session-a' } });
+  await settle();
+  f.navigate({ requestId: 'request-b', seq: 2, intent: { kind: 'create', sessionId: 'session-new' } });
+  await settle();
+  const sessions = () => f.sent.filter(row => row.message.type === 'evimed.runtime-ui.session').map(row => row.message.sessionId);
+  assert.ok(f.sent.some(row => row.message.type === 'evimed.runtime-ui.ack' && row.message.requestId === 'request-b'
+    && row.message.ok && row.message.sessionId === 'session-new'));
+  assert.deepEqual(sessions(), [], 'a snapshot containing only the stale retain cannot undo the acknowledgement');
+
+  snapshot = mainView('session-new', { 'session-a': { retainedBy: { mainView: 1 } } });
+  changed();
+  changed();
+  snapshot = mainView('session-new', { 'session-a': {} });
+  changed();
+  assert.deepEqual(sessions(), [], 'the same retain overlap cannot undo the switch');
+
+  snapshot = mainView('session-a', { 'session-new': { retainedBy: { mainView: 1 } } });
+  changed();
+  changed();
+  snapshot = mainView('session-a');
+  changed();
+  snapshot = mainView(null, { 'session-a': {} });
+  changed();
+  assert.deepEqual(sessions(), ['session-a', null], 'a later native selection and clear still reach the shell');
+  f.ctx.dispose();
+});
+
 test('a generation replaced during refresh becomes ready and restores the chosen native session', async () => {
   const f = fixture();
   /** @type {any} */ let release;
@@ -189,6 +256,47 @@ test('a generation replaced during refresh becomes ready and restores the chosen
   assert.equal(f.calls.filter(row => row[0] === 'create').length, 1);
   assert.equal(f.calls.filter(row => row[0] === 'open' && row[1] === 'session-new').length, 2);
   assert.equal(f.calls.filter(row => row[0] === 'draft').length, 1);
+  f.ctx.dispose();
+});
+
+test('a stale readiness read cannot block the new carrier or release its in-flight read', async () => {
+  const f = fixture(); apply(f.ctx, {}, f.target); await settle();
+  f.navigate(); await settle();
+  const readyCount = () => f.sent.filter(row => row.message.type === 'evimed.runtime-ui.ready').length;
+  const wasReady = readyCount();
+  /** @type {{ resolve: () => void, reject: (error: Error) => void }[]} */ const reads = [];
+  f.ctx.sessions.refresh = () => new Promise((resolve, reject) => reads.push({ resolve: () => resolve(undefined), reject }));
+  f.replaceGeneration();
+  f.replaceGeneration();
+  assert.equal(reads.length, 2, 'read the live generation while the old carrier is still pending');
+  reads[0].reject(new Error('old carrier closed'));
+  await settle();
+  const resume = { type: 'evimed.runtime-ui.resume', seq: 2 };
+  f.navigate(resume);
+  assert.equal(reads.length, 2, 'the obsolete rejection did not clear the new read');
+  assert.equal(readyCount(), wasReady);
+  assert.ok(!f.sent.some(row => row.message.type === 'evimed.runtime-ui.error'));
+  reads[1].resolve(); await settle();
+  assert.equal(readyCount(), wasReady + 1);
+  assert.equal(f.calls.filter(row => row[0] === 'open').length, 2);
+  assert.equal(f.calls.filter(row => row[0] === 'create').length, 1);
+  assert.equal(f.calls.filter(row => row[0] === 'draft').length, 1);
+  f.ctx.dispose();
+});
+
+test('boot completing after the carrier is ready does not announce a false reconnection', async () => {
+  const f = fixture();
+  let finishBoot = () => {};
+  const boot = new Promise(resolve => { finishBoot = () => resolve(undefined); });
+  f.ctx.loader.await = () => boot;
+  let reads = 0;
+  f.ctx.sessions.refresh = async () => { reads++; };
+  apply(f.ctx, {}, f.target);
+  f.replaceGeneration(); await settle();
+  assert.equal(f.sent.at(-1).message.type, 'evimed.runtime-ui.ready');
+  finishBoot(); await settle();
+  assert.equal(reads, 1);
+  assert.ok(!f.sent.some(row => row.message.type === 'evimed.runtime-ui.connecting'));
   f.ctx.dispose();
 });
 
@@ -595,6 +703,12 @@ test('a body leaves only through a closed vocabulary, and an artifact path canno
   hub.send('open-artifact', { runId: 'run_abc', path: '/etc/passwd' });
   hub.send('open-artifact', { runId: 'bad id', path: 'deliverables/x.md' });
   hub.send('shell-navigate', { destination: 'anywhere' });
+  hub.send('home-visibility', { visible: true, unrelated: 'discard' });
+  hub.send('home-visibility', { visible: 'true' });
+  hub.send('home-visibility', { visible: false });
+  const visibility = f.sent.map(row => row.message).filter(message => message.type === 'evimed.runtime-ui.home-visibility');
+  assert.deepEqual(visibility.map(message => message.visible), [true, false]);
+  assert.ok(visibility.every(message => !Object.hasOwn(message, 'unrelated')));
   const opened = f.sent.filter(row => row.message.type === 'evimed.runtime-ui.open-artifact').map(row => row.message);
   assert.equal(opened.length, 1);
   assert.equal(opened[0].path, 'deliverables/clinical-evidence-synthesis/clinical-evidence-report.md');

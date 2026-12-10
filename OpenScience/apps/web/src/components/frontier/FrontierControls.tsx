@@ -5,11 +5,8 @@ import type { ToolbarAction, ToolbarFilter, ToolbarProps, ToolbarSearch, Toolbar
 import { feedFilters, tagToken, type ChosenTag, type FrontierFilterValue, type HotTags } from "./FrontierFilters";
 import { hotWindowFilter } from "./FrontierHot";
 
-/**
- * What the page is showing. `weekly` is the 简报 tab's second period, `daily` its first. 与我相关 is the first entry of 关注
- * (`?view=following&follow=foryou`, owner 2026-10-25: 「那就是订阅关注吧」); an older `?view=foryou` opens it.
- */
-export type PageView = "selected" | "hot" | "daily" | "all" | "following" | "weekly" | "zones" | "track";
+import { FRONTIER_VIEWS, type PageView } from "./FrontierViews";
+export { FRONTIER_VIEWS, FRONTIER_TITLES, frontierViewParams, type PageView } from "./FrontierViews";
 
 /**
  * The page's own action: only 证据专区 has one, 「新建专区」 for a reader who may make a zone. It is the header's primary and not the
@@ -24,23 +21,12 @@ export function frontierHeaderActions(view: PageView, onCreate: (() => void) | n
 export type FollowChoice = { kind: "foryou" } | { kind: "all" } | { kind: "follow"; id: string } | { kind: "zone"; id: string };
 
 /**
- * The page's controls, as the `Toolbar` of the page shell takes it (owner, 2026-10-25: 「不要横着罗列着，顶上弄好几行」): one row on
- * every view — the open view's controls and the search last. The seven views themselves are the global sidebar's nested directory
- * (`FrontierWorkspaceNav`, 2026-11-08), not a control of this row:
- *
- *  - 精选 / 全部, and 关注 while it lists items: what is applied as tokens (the chosen tag with its 「关注」), then 「筛选」, which holds
- *    the feed's filters (`feedFilters`); while searching, 「按时间」;
- *  - 热榜: 当前 · 本周 · 本月 and when the ranking was taken;
- *  - 简报: 日报 · 周报, and the issue's own 分类, 往期 and 复制 (`issue`);
- *  - 追踪 (c3-track): 审批 · 指南 · 会议 and, where it fits, one filter (the agency, the specialty) — `trackControls`;
- *  - 证据专区: the directory's view as the first control (推荐 · 我的 · 大家建的, pinned on a phone), the 专科 menu and the count of the
- *    zones listed (`zones`); 「新建专区」, for a reader who may make one, is the page's action in its header (`frontierHeaderActions`),
- *    at every width.
- *
- * The followed things are 关注's own column on a wide screen; on a phone they are the first section of the 「筛选」 sheet
- * (`followList`), and the one follow the list is narrowed to is a token (「只看：肿瘤」). On a phone 热榜's window and 简报's 日报 | 周报 stay in sight on the line under them (`pinned`). The search is the
- * feed's, in every view; in 证据专区 it searches the zones. The row is in the shell's sticky band, so it stays at the top while a feed
- * of six thousand pixels scrolls under it.
+ * One set of control declarations for the workbench sidebar and the page's search header.
+ * Feed dimensions, saved state and applied tags live in the sidebar's filter disclosure.
+ * View-specific controls (ranking window, briefing period, tracking segment and zone scope)
+ * become vertical secondary choices; specialty multi-selection and follow actions keep their
+ * existing panels. The search and issue actions are rendered by the content header.
+ * On phones the followed-content list is available through the same sidebar controls.
  */
 export function frontierToolbar({
   view, onView, filters, onFilters, showWindow, searching, search, tag, hotTags, specialtyFollow, hot, following, issue, zones, track, onClear, onReset,
@@ -116,8 +102,9 @@ export function frontierToolbar({
     case "weekly":
       navigation = [
         { kind: "chips", label: "简报周期", pinned: true, options: [{ value: "daily", label: "日报" }, { value: "weekly", label: "周报" }], value: view, onChange: (next) => onView(next as PageView) },
+        // Archive dates, months and section jumps are navigation, not pending feed conditions.
+        ...issue.filters.filter((filter): filter is Extract<ToolbarFilter, { kind: "select" }> => filter.kind === "select"),
       ];
-      controls = issue.filters;
       actions = issue.actions;
       break;
     case "track":
@@ -127,7 +114,7 @@ export function frontierToolbar({
       } else controls = track.filters;
       break;
     case "zones":
-      // The directory's view is a place, as 追踪's segment: first on the row, and kept in sight on a phone.
+      // The directory's destinations are places; zonePageNavigation adapts them to the shell's side menu.
       if (zones.filters[0]?.kind === "chips") {
         navigation = [zones.filters[0]];
         controls = zones.filters.slice(1);
@@ -139,7 +126,16 @@ export function frontierToolbar({
   }
   return {
     label: "动态筛选与搜索",
+    views: {
+      label: "动态视图",
+      items: FRONTIER_VIEWS,
+      value: view === "weekly" ? "daily" : view,
+      // The 简报 tab is the daily and the weekly: pressing it on the weekly stays there.
+      onChange: (next) => { if (!(next === "daily" && view === "weekly")) onView(next as PageView); },
+      panelId: "frontier-view",
+    },
     filters: controls,
+    controlsLayout: "grouped",
     navigation,
     tokens,
     sheetLead,
@@ -148,6 +144,7 @@ export function frontierToolbar({
     search,
     summary,
     actions,
+    oneRow: true,
     searchShortcut: true,
   };
 }

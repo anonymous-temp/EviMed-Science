@@ -1,3 +1,4 @@
+import { invalidateEvidenceZoneData } from "@/components/evidence-zone/useEvidenceZoneData";
 import { optionalOpaqueRuntimeUiIntent } from "@/test/runtimeUiIntentAssertions";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -5,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { Toaster } from "@/components/ui/Toaster";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebApiError } from "@/lib/apiClient";
+import { useToastStore } from "@/lib/toast";
 import { NotTopicZoneError, parseZoneDetail, type ZoneItemsPage } from "@/lib/evidenceTopicClient";
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
 import { cardRecord, overview, rawCard, rawItem, rawOverview, rawZone, zone } from "@/components/frontier/zone/__fixtures__/zones";
@@ -18,13 +20,18 @@ const topic = vi.hoisted(() => ({
   fetchZone: vi.fn(), fetchZoneOverview: vi.fn(), fetchZoneItems: vi.fn(), fetchZoneCards: vi.fn(),
   followZone: vi.fn(), updateZone: vi.fn(), deleteZone: vi.fn(), zoneItemFeedback: vi.fn(),
 }));
+const coreWorkspace = vi.hoisted(() => vi.fn((_props: { active: boolean }) => null));
+vi.mock("@/components/frontier/zone/ZoneCoreWorkspace", async original => ({
+  ...await original<typeof import("@/components/frontier/zone/ZoneCoreWorkspace")>(), ZoneCoreWorkspace: coreWorkspace,
+}));
+vi.mock("@/lib/evidenceZoneLinkClient", () => ({ fetchEvidenceZoneLink: vi.fn().mockResolvedValue({ link: null }) }));
 vi.mock("@/lib/evidenceTopicClient", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/evidenceTopicClient")>()), ...topic }));
 // A zone of the old kind is read through the old zone client; its page is `LegacyZoneView`.
 const old = vi.hoisted(() => ({ fetchEvidenceZoneDetail: vi.fn(), listZoneEvidence: vi.fn(), followEvidenceZone: vi.fn() }));
 vi.mock("@/lib/evidenceZoneClient", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/evidenceZoneClient")>()), ...old }));
-// Whether the directory has said this reader may make a zone (it has not been read here: nothing says no).
+// Creation uses a confirmed publisher permission; native feature gating stays in the real entry hook.
 const create = vi.hoisted(() => ({ allowed: true }));
-vi.mock("@/components/frontier/zone/useZoneCreate", () => ({ useZoneCreate: () => create.allowed }));
+vi.mock("@/components/evidence-zone/useEvidenceZoneCreatePermission", () => ({ useEvidenceZoneCreatePermission: () => ({ allowed: create.allowed }) }));
 const frontier = vi.hoisted(() => ({ useFrontierFeature: vi.fn(), starFrontierItem: vi.fn(), unstarFrontierItem: vi.fn(), hideFrontierItem: vi.fn(), unhideFrontierItem: vi.fn() }));
 vi.mock("@/lib/frontierClient", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/frontierClient")>()), ...frontier }));
 // The project reference on the 证据卡片 tab asks whether the deployment offers it; here it does not.
@@ -68,6 +75,8 @@ const page = (items: ReturnType<typeof rawItem>[], more: Partial<ZoneItemsPage> 
 });
 
 beforeEach(() => {
+  invalidateEvidenceZoneData("native-zones");
+  for (const message of useToastStore.getState().toasts) useToastStore.getState().dismiss(message.id);
   vi.clearAllMocks();
   create.allowed = true;
   wideScreen(false);
@@ -80,6 +89,43 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const header = async () => (await screen.findByRole("heading", { level: 1, name: "GLP-1 受体激动剂减重" })).closest("header")!;
+
+it.each(["pending", "ready"])("opens the panorama from the core tab while the zone read is %s", async state => {
+  if (state === "pending") topic.fetchZone.mockReturnValue(new Promise(() => {}));
+  const path = "/app/frontier/zones/s/glp1-obesity";
+  mount(`${path}?tab=functions&function=product&profile=p1&product=legacy&indication=condition&evidenceType=guidelines&dossierView=timeline&window=all`);
+  if (state === "ready") await header();
+  await userEvent.click(screen.getByRole("tab", { name: "概览" }));
+  await userEvent.click(screen.getByRole("tab", { name: "核心功能" }));
+  const url = new URL(where(), "https://example.test");
+  expect(url.pathname).toBe(path);
+  expect(Object.fromEntries(url.searchParams)).toEqual({ tab: "functions", window: "all" });
+});
+
+it("keeps native header slots and working view tabs while the zone is being read", async () => {
+  topic.fetchZone.mockReturnValue(new Promise(() => {}));
+  mount("/app/frontier/zones/zone-glp1?window=all");
+  expect(document.querySelector('[data-zone-loading="header"]')).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "正在读取专区概览" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: "证据卡片" }));
+  expect(where()).toContain("tab=cards");
+  expect(where()).toContain("window=all");
+  expect(screen.getByRole("status", { name: "正在读取专区关联" })).toBeInTheDocument();
+  expect(screen.queryByRole("status", { name: "正在读取专区概览" })).toBeNull();
+  expect(topic.fetchZoneCards).not.toHaveBeenCalled();
+  expect(coreWorkspace).not.toHaveBeenCalled();
+});
+
+it("keeps the native zone header while its overview modules are being read", async () => {
+  topic.fetchZoneOverview.mockReturnValue(new Promise(() => {}));
+  mount();
+  await header();
+  expect(coreWorkspace.mock.lastCall?.[0]).toEqual(expect.objectContaining({ active: false, zone: expect.objectContaining({ id: "zone-glp1" }) }));
+  expect(screen.getByRole("list", { name: "关键词" })).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "概览" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("status", { name: "正在读取专区概览" })).toBeInTheDocument();
+  expect(document.querySelector('[data-zone-loading="header"]')).toBeNull();
+});
 
 describe("a zone's header", () => {
   it("names the zone, the way back to the directory, the keywords as labels, the scope and the counts as links to the 动态 tab", async () => {
@@ -121,11 +167,11 @@ describe("a zone's header", () => {
     expect(screen.queryByText(/截至 .*（北京时间）/)).toBeNull();
   });
 
-  it("says the number of cards only when there are some, and the tab with them is offered then and not before", async () => {
+  it("says known native card counts while always offering the evidence association tab", async () => {
     mount();
     await header();
-    expect(screen.queryByText(/证据卡片/)).toBeNull();
-    expect(screen.queryByRole("tab", { name: "证据卡片" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /证据卡片.*张/ })).toBeNull();
+    expect(screen.getByRole("tab", { name: "证据卡片" })).toBeInTheDocument();
     cleanup();
     topic.fetchZone.mockResolvedValue(zone({ cards: 3 }));
     mount();
@@ -243,25 +289,25 @@ describe("a zone's header", () => {
 });
 
 describe("a zone's overview", () => {
-  it("draws the modules in the order the server sent them, each under its own heading, and none that came empty", async () => {
-    topic.fetchZoneOverview.mockResolvedValue(overview({ modules: [...(rawOverview().modules as unknown[]), { key: "safety", items: [], more: null }] }));
+  it("orders the supplied modules for theme reading while leaving empty categories absent", async () => {
+    topic.fetchZoneOverview.mockResolvedValue(overview({ modules: [...(rawOverview().modules as unknown[])].reverse().concat({ key: "safety", items: [], more: null }) }));
     mount();
     await screen.findByRole("heading", { level: 2, name: "最新进展" });
     const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
-    expect(headings.slice(0, 6)).toEqual(["最新进展", "重要更新", "已获批药物", "指南与共识", "多方报道", "最新动态"]);
+    expect(headings.slice(0, 7)).toEqual(["最新进展", "核心功能", "重要更新", "获批与研究信息", "指南与共识", "多方报道", "最新动态"]);
     expect(headings).not.toContain("安全信号");
   });
 
-  it("folds the modules' headings into contents on a narrow page, where they stand one under another, and not beside the wide page's rail", async () => {
+  it("offers folded section navigation on phones and desktop without a second persistent side column", async () => {
     wideScreen(false);
     const narrow = mount();
     await screen.findByRole("heading", { level: 2, name: "最新进展" });
-    expect((await screen.findByText(/目录/)).closest("[data-outline]")).not.toBeNull();
+    expect((await screen.findByText(/内容导航/)).closest("[data-outline]")).not.toBeNull();
     narrow.unmount();
     wideScreen(true);
     mount();
     await screen.findByRole("heading", { level: 2, name: "最新进展" });
-    expect(document.querySelector("[data-outline]")).toBeNull();
+    expect((await screen.findByText(/内容导航/)).closest("[data-outline]")).not.toBeNull();
     wideScreen(false);
   });
 
@@ -302,15 +348,29 @@ describe("a zone's overview", () => {
     expect(within(latest).getByRole("link", { name: "查看全部动态 ›" })).toHaveAttribute("href", "/app/frontier/zones/s/glp1-obesity?tab=items&window=30d");
   });
 
-  it("draws the approved drugs as a small table whose approval is a link to its item and whose count opens the drug's items", async () => {
+  it("keeps approval evidence and research use separate, with explicit missing-source states", async () => {
+    const base = rawOverview().modules as Array<Record<string, unknown>>;
+    topic.fetchZoneOverview.mockResolvedValue(overview({ modules: base.map(module => module.key !== "approved-drugs" ? module : {
+      ...module, rows: (module.rows as Array<Record<string, unknown>>).map((row, index) => index ? { ...row, study: { itemId: "trial-1", title: "替尔泊肽研究用途" } } : row),
+    }) }));
     mount();
-    const section = (await screen.findByRole("heading", { level: 2, name: "已获批药物" })).closest("section")!;
-    const table = within(section).getByRole("table", { name: "已获批药物" });
-    expect(within(table).getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual(["药物", "最近获批", "近 30 天"]);
-    const row = within(table).getByRole("row", { name: /司美格鲁肽/ });
+    const section = (await screen.findByRole("heading", { level: 2, name: "获批与研究信息" })).closest("section")!;
+    const list = within(section).getByRole("list", { name: "药物获批与研究信息" });
+    const row = within(list).getByRole("heading", { name: "司美格鲁肽" }).closest("li")!;
     expect(within(row).getByRole("link", { name: "NMPA · 10月20日 · 新适应症" })).toHaveAttribute("href", "/app/frontier/items/k1");
     expect(within(row).getByRole("link", { name: "31 条" })).toHaveAttribute("href", `/app/frontier/zones/s/glp1-obesity?tab=items&window=30d&q=${encodeURIComponent("司美格鲁肽")}`);
-    expect(within(within(table).getByRole("row", { name: /替尔泊肽/ })).queryByRole("link")).toBeNull();
+    const researchOnly = within(list).getByRole("heading", { name: "替尔泊肽" }).closest("li")!;
+    expect(within(researchOnly).getByRole("link", { name: "替尔泊肽研究用途" })).toHaveAttribute("href", "/app/frontier/items/trial-1");
+    expect(within(researchOnly).getByText("获批依据").nextElementSibling).toHaveTextContent("当前未取得");
+  });
+
+  it("bounds linked editorial previews and retains the existing complete category destination", async () => {
+    topic.fetchZoneOverview.mockResolvedValue(overview({ modules: [{ key: "guidelines", items: [1, 2, 3, 4].map(i => rawItem(`g${i}`, `指南更新 ${i}`)), more: { role: "guideline", window: "90d" } }] }));
+    mount();
+    const section = (await screen.findByRole("heading", { level: 2, name: "指南与共识" })).closest("section")!;
+    expect(within(section).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(section).queryByRole("link", { name: "指南更新 4" })).toBeNull();
+    expect(within(section).getByRole("link", { name: "查看全部 ›" })).toHaveAttribute("href", "/app/frontier/zones/s/glp1-obesity?tab=items&role=guideline&window=90d");
   });
 
   it("draws 多方报道 as rows that open the event, with how many institutions and whether the first-hand text is among them", async () => {
@@ -321,7 +381,7 @@ describe("a zone's overview", () => {
     expect(row.closest("li")).toHaveTextContent("5 家机构报道 · 含一手材料");
   });
 
-  it("sets evidence cards apart from the item rows — a bordered block with the question, the conclusion, the certainty and the producer — opening in the app or on the other site", async () => {
+  it("sets evidence cards apart from the item rows — a rounded surface with the question, the conclusion, the certainty and the producer — opening in the app or on the other site", async () => {
     topic.fetchZone.mockResolvedValue(zone({ cards: 2 }));
     topic.fetchZoneOverview.mockResolvedValue(overview({ modules: [
       { key: "cards", total: 5, cards: [rawCard(), rawCard({ id: "card-2", title: "替尔泊肽与睡眠呼吸暂停", conclusion: "", status: "updating", certainty: null, detail: { kind: "link", url: "https://example.org/card-2" } })] },
@@ -330,12 +390,12 @@ describe("a zone's overview", () => {
     mount();
     const section = (await screen.findByRole("heading", { level: 2, name: "证据卡片" })).closest("section")!;
     const blocks = within(section).getAllByRole("listitem");
-    expect(blocks[0]).toHaveClass("border", "rounded-card");
+    expect(blocks[0]).toHaveClass("bg-surface", "rounded-panel");
     const inline = within(blocks[0]).getByRole("link", { name: "司美格鲁肽能降低非糖尿病肥胖者的心血管事件吗" });
     expect(inline).toHaveAttribute("href", "/app/frontier/zones/zone-glp1/evidence/card-1");
     expect(blocks[0]).toHaveTextContent("能：主要心血管事件相对下降约 20%。");
     expect(within(blocks[0]).getByText("中等确定性")).toHaveAttribute("data-tag");
-    expect(blocks[0]).toHaveTextContent("4 项研究");
+    expect(blocks[0]).toHaveTextContent("4 条来源");
     expect(blocks[0]).toHaveTextContent("EviMed 证据中心");
     const outside = within(blocks[1]).getByRole("link", { name: /替尔泊肽与睡眠呼吸暂停/ });
     expect(outside).toHaveAttribute("href", "https://example.org/card-2");
@@ -513,7 +573,7 @@ describe("a zone that went quiet, was archived, or is not a topic zone", () => {
     expect(editor).not.toHaveBeenCalled();
   });
 
-  it("leaves 以此新建我的专区 out of the ⋯ menu once the directory has said this reader may not make one", async () => {
+  it("leaves 以此新建我的专区 out of the ⋯ menu without confirmed publisher permission", async () => {
     create.allowed = false;
     const editor = (props: ZoneEditorProps) => <div role="dialog" aria-label="新建专区">{props.mode}</div>;
     mount("/app/frontier/zones/zone-glp1", editor);
@@ -541,11 +601,11 @@ describe("the address", () => {
     expect(topic.fetchZone).toHaveBeenLastCalledWith("zone-glp1");
   });
 
-  it("holds the tab, and a tab that is not offered is the overview", async () => {
+  it("holds the cards tab even when no native cards have been counted", async () => {
     mount("/app/frontier/zones/zone-glp1?tab=cards");
     await header();
-    expect(screen.getByRole("tab", { name: "概览" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByRole("tab", { name: "证据卡片" })).toBeNull();
+    expect(screen.getByRole("tab", { name: "证据卡片" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("尚未关联证据专区")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "动态" }));
     expect(where()).toBe("/app/frontier/zones/zone-glp1?tab=items");
     expect(screen.getByRole("tab", { name: "动态" })).toHaveAttribute("aria-selected", "true");
@@ -822,3 +882,26 @@ describe("a zone that is being filled (module workspace audit, D6)", () => {
       expect(await screen.findByRole("link", { name: "刚到的第一条动态" })).toBeInTheDocument();
     });
   });
+
+it("keeps cached native detail, overview and cards readable while a return visit revalidates", async () => {
+  topic.fetchZone.mockResolvedValue(zone({ cards: 1 }));
+  topic.fetchZoneCards.mockResolvedValue([cardRecord()]);
+  const first = mount("/app/frontier/zones/zone-glp1?tab=cards");
+  await screen.findByRole("list", { name: "证据卡片" });
+  const cardReads = topic.fetchZoneCards.mock.calls.length;
+  first.unmount();
+  topic.fetchZone.mockReturnValue(new Promise(() => {}));
+  topic.fetchZoneOverview.mockReturnValue(new Promise(() => {}));
+  topic.fetchZoneCards.mockReturnValue(new Promise(() => {}));
+  mount("/app/frontier/zones/zone-glp1?tab=cards");
+  expect(screen.getByRole("heading", { level: 1, name: "GLP-1 受体激动剂减重" })).toBeInTheDocument();
+  expect(screen.getByRole("list", { name: "证据卡片" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: "概览" }));
+  expect(screen.getByRole("heading", { level: 2, name: "最新进展" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "关注" })).toBeDisabled();
+  await userEvent.click(screen.getByRole("button", { name: "关注" }));
+  expect(topic.followZone).not.toHaveBeenCalled();
+  expect(topic.fetchZone).toHaveBeenCalledTimes(2);
+  expect(topic.fetchZoneOverview).toHaveBeenCalledTimes(2);
+  expect(topic.fetchZoneCards.mock.calls.length).toBeGreaterThan(cardReads);
+});

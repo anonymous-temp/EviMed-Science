@@ -23,7 +23,12 @@ function localeRuntime(document) {
   const publish = () => { for (const listener of [...listeners]) listener(); };
   const runtime = {
     languages, dictionaries, selected,
-    addLanguage: (/** @type {any} */ input) => { languages.push(input); publish(); return () => {}; },
+    addLanguage: (/** @type {any} */ input) => {
+      languages.push(input);
+      if (input.id === EVIMED_LOCALE) active = input.id;
+      publish();
+      return () => {};
+    },
     register: (/** @type {string} */ ns, /** @type {string} */ id, /** @type {any} */ dict) => { dictionaries.push({ ns, id, dict }); publish(); return () => {}; },
     setLocale: (/** @type {string} */ id) => { selected.push(id); active = id; publish(); },
     getSnapshot: () => ({ active }),
@@ -46,16 +51,31 @@ test('the language body requires only the locale runtime', () => {
   assert.deepEqual(inject, ['locale']);
 });
 
+test('ordinary project homes share a placeholder and scoped homes retain their own', () => {
+  for (const [projectId, scoped, expected] of [
+    ['default', false, '询问 EviMed'],
+    ['project-a', false, '询问 EviMed'],
+    ['project-a', true, '描述你的问题或任务…'],
+  ]) {
+    const target = fakeTarget({ frame: { projectId, ...(scoped ? { access: { role: 'viewer' } } : {}) } });
+    const locale = localeRuntime(target.document);
+    const ctx = fakeCtx({ locale });
+    apply(ctx, {}, target, undefined, kitFor(ctx, target, { react: false }));
+    assert.equal(locale.dictionaries.find((entry) => entry.ns === 'conversation').dict['placeholder.hero'], expected);
+  }
+});
+
 test('the product language is a private-use pack over zh, registered and selected', () => {
   const f = fixture();
   apply(f.ctx, {}, f.target, undefined, f.kit);
   assert.deepEqual(f.locale.languages, [{ id: EVIMED_LOCALE, label: '中文', fallback: 'zh' }]);
   assert.equal(EVIMED_LOCALE, 'zh-x-evimed');
-  assert.deepEqual(f.locale.selected, [EVIMED_LOCALE]);
+  assert.equal(f.locale.getSnapshot().active, EVIMED_LOCALE);
+  assert.deepEqual(f.locale.selected, [], 'registering the pack must not persist a Host preference');
   assert.deepEqual(f.locale.dictionaries.map((entry) => entry.ns), Object.keys(EVIMED_DICTIONARIES));
   for (const entry of f.locale.dictionaries) {
     assert.equal(entry.id, EVIMED_LOCALE, 'the three-argument register form, never the typed one that demands complete zh and en');
-    assert.deepEqual(entry.dict, /** @type {Record<string, any>} */ (EVIMED_DICTIONARIES)[entry.ns], `${entry.ns}: the body registers a dictionary the export does not describe`);
+    assert.deepEqual(entry.dict, /** @type {Record<string, any>} */ (evimedDictionaries(true))[entry.ns], `${entry.ns}: the body registers a dictionary the export does not describe`);
   }
   assert.deepEqual(evimedDictionaries(), JSON.parse(JSON.stringify(EVIMED_DICTIONARIES)));
 });
@@ -92,6 +112,7 @@ test('the strings written for a coding agent on a laptop are rephrased for a hos
   assert.equal(EVIMED_DICTIONARIES.conversation['tool.title.code'], '运行代码');
   // What to type, and nothing about the machinery.
   assert.equal(EVIMED_DICTIONARIES.conversation['placeholder.hero'], '描述你的问题或任务…');
+  assert.equal(evimedDictionaries(true).conversation['placeholder.hero'], '询问 EviMed');
   assert.equal(EVIMED_DICTIONARIES.conversation['placeholder.default'], '继续提问…');
   assert.equal(EVIMED_DICTIONARIES.conversation['placeholder.workspace'], '正在连接');
   assert.equal(EVIMED_DICTIONARIES.chat['message.maxTokens.hint'], '发送“继续”接着写');
@@ -147,7 +168,8 @@ test('a language-pack failure falls back to the kernel zh rather than to the bro
   const f = fixture();
   f.locale.addLanguage = () => { throw new Error('duplicate id'); };
   apply(f.ctx, {}, f.target, undefined, f.kit);
-  assert.deepEqual(f.locale.selected, ['zh']);
+  assert.equal(f.locale.getSnapshot().active, 'zh');
+  assert.deepEqual(f.locale.selected, []);
 });
 
 test('a locale runtime without the documented surface is left alone', () => {

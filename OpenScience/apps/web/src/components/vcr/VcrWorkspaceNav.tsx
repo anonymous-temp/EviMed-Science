@@ -26,8 +26,8 @@ const rows = [
 export function VcrWorkspaceNav() {
   const location = useLocation();
   const active = vcrWorkspaceCurrentArea(location.pathname, location.search);
-  return <nav aria-label="虚拟临床研究工作区" className="flex flex-col gap-1 pl-7 pr-3">
-    {rows.map(row => <Link key={row.area} to={vcrWorkspaceDestinationPath(row.area, location)} state={sanitizeRuntimeUiHistoryState(location.state)} aria-current={active === row.area ? "page" : undefined} className={navItemClasses({ current: active === row.area })}>
+  return <nav aria-label="虚拟临床研究工作区" className="mb-2 ml-11 flex flex-col gap-0.5 border-l border-border pb-1 pl-3">
+    {rows.map(row => <Link key={row.area} to={vcrWorkspaceDestinationPath(row.area, location)} state={sanitizeRuntimeUiHistoryState(location.state)} aria-current={active === row.area ? "page" : undefined} className={navItemClasses({ current: active === row.area, variant: "nested" })}>
       <row.icon size={16} aria-hidden="true" /><span className="truncate">{row.label}</span>
     </Link>)}
   </nav>;

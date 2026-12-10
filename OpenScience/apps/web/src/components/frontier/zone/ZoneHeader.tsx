@@ -1,81 +1,84 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Clock3, Stethoscope } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { Disclosure } from "@/components/ui/Disclosure";
 import type { ZoneDetail } from "@/lib/evidenceTopicClient";
 import { Tag } from "@/components/ui/Tag";
 import { FEED_ZONE_NOTE, dateClock, feedDay } from "../frontierText";
 import { itemsHref, zoneOwnerLine, zonePath, zoneSpecialties } from "./zoneText";
 
-/** A count that opens what it counts: an underlined link in the line, the way a number in a sentence is (`Note`, DESIGN.md rule 7). */
-const COUNT = "rounded text-link underline decoration-1 underline-offset-2 hover:decoration-2";
+/** Link the whole label and value so the number can be read and opened as one fact. */
+function CoverageCount({ label, value, unit = "", href }: { label: string; value: number; unit?: string; href?: string }) {
+  const content = <>{label} <strong className={cn("text-ui font-semibold tabular-nums", href ? "text-link underline decoration-1 underline-offset-2 group-hover:decoration-2" : "text-text")}>{value}</strong>{unit && ` ${unit}`}</>;
+  return href ? <Link to={href} aria-label={`${label} ${value} ${unit || "条"}，查看`}
+    className="group inline-flex min-h-sm items-baseline gap-x-1.5 rounded-control px-1.5 py-1 text-caption text-text-2 hover:bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus coarse:min-h-11">
+    {content}
+  </Link> : <span className="inline-flex items-baseline gap-x-1.5 text-caption text-text-2">{content}</span>;
+}
 
 /**
- * What stands under a zone's title: its keywords as labels (two or three, never inside a link), the scope sentence, and one line of
- * facts — the specialty, how many items came in the last 7 days, the last 30 and in all (each a link to the 动态 tab with that window),
- * how many evidence cards the team's interface holds (only when it holds any), whose zone it is (only for a reader's own) and the time
- * the counts were taken, in Beijing time.
- *
- * A zone that went quiet says when it last had something (「最近更新于 …」, first in the facts); one that was archived says it is no
- * longer updated, and where the reader goes instead when a merge or a split gave it successors (plan 6.4: the page stays, readable, at
- * its address, and says what it is).
+ * Anatomy: keywords, scope and a single coverage line under the zone's page title.
+ * Variants: reading views show scope and coverage; compact working views fold scope.
+ * States: timestamp and card counts appear only when supplied; lifecycle notices stay visible.
+ * Hit area: each linked count includes its time window; the scope disclosure has a native summary.
+ * Keyboard: native links and disclosure retain keyboard access and visible focus.
+ * Long content: keywords, scope and specialty names wrap; the scope uses a reading measure.
+ * Theme: research identifiers use the research palette and interactive numbers use link ink.
+ * Responsive: the coverage line wraps at each fact and the compact summary opens on its own row.
+ * Verification: FrontierZonePage.test.tsx covers keyword, window, timestamp and archive semantics.
  */
-export function ZoneHeader({ zone, path, cards, linked = true }: {
+export function ZoneHeader({ zone, path, cards, linked = true, compact = false }: {
   zone: ZoneDetail;
-  /** The zone's address, which a count opens the 动态 tab of. */
   path: string;
   cards: number;
-  /**
-   * Whether the counts open what they count. They do from the 概览; on the 动态 and 证据卡片 tabs the toolbar's window and the tab row
-   * already say it, and a second kind of link in the header was an eleventh kind of control on the 动态 tab.
-   */
   linked?: boolean;
+  compact?: boolean;
 }) {
   const owner = zoneOwnerLine(zone);
   const specialties = zoneSpecialties(zone);
-  // The time of the counts shown, not of the zone's last edit; while they are being counted again there is no time to state.
   const taken = zone.countsAt ? dateClock(zone.countsAt) : "";
   const hasCounts = zone.counts.all > 0;
-  /** A count: the link it is on the overview, plain text elsewhere. */
-  const figure = (to: string, label: string, value: number) => linked
-    ? <Link to={to} aria-label={`${label}，查看`} className={COUNT}>{value}</Link>
-    : <span>{value}</span>;
   const lastDay = feedDay(zone.lastItemAt);
   const facts: ReactNode[] = [
     ...(zone.lifecycle === "quiet" ? [<span key="quiet" className="tabular-nums">{lastDay ? `最近更新于 ${lastDay}` : "近期没有新动态"}</span>] : []),
-    ...(specialties ? [<span key="specialty">{specialties}</span>] : []),
+    ...(specialties ? [<span key="specialty" className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-text-2"><Stethoscope size={16} aria-hidden="true" className="shrink-0 text-category-research" />{specialties}</span>] : []),
     ...(owner ? [<span key="owner">{owner}</span>] : []),
     ...(hasCounts ? [
-      <span key="week" className="tabular-nums">近 7 天 {figure(itemsHref(path, { window: "7d" }), `近 7 天 ${zone.counts.week} 条`, zone.counts.week)}</span>,
-      <span key="month" className="tabular-nums">近 30 天 {figure(itemsHref(path, { window: "30d" }), `近 30 天 ${zone.counts.month} 条`, zone.counts.month)}</span>,
-      <span key="all" className="tabular-nums">全部 {figure(itemsHref(path, { window: "all" }), `全部 ${zone.counts.all} 条`, zone.counts.all)} 条</span>,
+      <CoverageCount key="week" label="近 7 天" value={zone.counts.week} href={linked ? itemsHref(path, { window: "7d" }) : undefined} />,
+      <CoverageCount key="month" label="近 30 天" value={zone.counts.month} href={linked ? itemsHref(path, { window: "30d" }) : undefined} />,
+      <CoverageCount key="all" label="全部" value={zone.counts.all} unit="条" href={linked ? itemsHref(path, { window: "all" }) : undefined} />,
     ] : []),
-    ...(cards > 0 ? [<span key="cards" className="tabular-nums">证据卡片 {figure(`${path}?tab=cards`, `证据卡片 ${cards} 张`, cards)} 张</span>] : []),
-    ...(taken ? [<span key="taken" className="tabular-nums">截至 {taken}{FEED_ZONE_NOTE}</span>] : []),
+    ...(cards > 0 ? [<CoverageCount key="cards" label="证据卡片" value={cards} unit="张" href={linked ? `${path}?tab=cards` : undefined} />] : []),
+    ...(taken ? [<span key="taken" className="inline-flex flex-wrap items-center gap-x-1.5 text-meta tabular-nums"><Clock3 size={16} aria-hidden="true" />截至 {taken}{FEED_ZONE_NOTE}</span>] : []),
   ];
+  const scopeAndCoverage = (zone.scope || facts.length > 0) ? <div className="min-w-0 space-y-2.5">
+    {zone.scope && <p data-prose="" className="max-w-measure-body text-ui leading-relaxed text-text-2">{zone.scope}</p>}
+    {facts.length > 0 && <p className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-control bg-home-rail px-3 py-1.5 text-caption text-text-3 sm:gap-x-3">
+      {facts.map((fact, index) => <Fragment key={index}>
+        {index > 0 && <span aria-hidden="true" className="text-border-strong">·</span>}
+        {fact}
+      </Fragment>)}
+    </p>}
+  </div> : null;
   return (
-    <div className="space-y-2.5">
-      {zone.keywords.length > 0 && (
-        <ul aria-label="关键词" className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          {zone.keywords.map((keyword, index) => (
-            <Fragment key={`${index}:${keyword}`}>
-              {index > 0 && <li aria-hidden="true" className="text-caption text-text-3">×</li>}
-              <li><Tag>{keyword}</Tag></li>
-            </Fragment>
-          ))}
-        </ul>
-      )}
+    <div className={cn("min-w-0 rounded-panel", !compact && "bg-surface p-4 sm:p-5")}>
+      <div className="min-w-0 space-y-3">
       {zone.lifecycle === "archived" && <Archived zone={zone} lastDay={lastDay} />}
-      {zone.scope && <p data-prose="" className="max-w-measure-body text-ui text-text-2">{zone.scope}</p>}
-      {facts.length > 0 && (
-        <p className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-3")}>
-          {facts.map((fact, index) => (
-            <Fragment key={index}>
-              {index > 0 && <span aria-hidden="true">·</span>}
-              {fact}
-            </Fragment>
-          ))}
-        </p>
-      )}
+      {(zone.keywords.length > 0 || (compact && scopeAndCoverage)) && <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {zone.keywords.length > 0 && <ul aria-label="关键词" className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+          {zone.keywords.map((keyword, index) => <Fragment key={`${index}:${keyword}`}>
+            {index > 0 && <li aria-hidden="true" className="text-caption text-text-3">×</li>}
+            <li className="min-w-0 max-w-full"><Tag className="h-auto min-h-tag max-w-full whitespace-normal break-words bg-category-research-soft px-2 text-category-research">{keyword}</Tag></li>
+          </Fragment>)}
+        </ul>}
+        {compact && scopeAndCoverage && <Disclosure summary="专区范围与收录" className="min-w-0 open:basis-full"
+          summaryClassName="w-fit px-1.5 text-caption text-text-2 hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus coarse:min-h-11">
+          {scopeAndCoverage}
+        </Disclosure>}
+      </div>}
+      {!compact && scopeAndCoverage}
+      </div>
     </div>
   );
 }

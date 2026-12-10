@@ -72,9 +72,9 @@ export function useOverviewSelection() {
   const drawer = useAddressOpen("open");
   const preview = useAddressOpen("preview");
 
-  /** Choosing a panel pushes an entry. */
-  const setExplore = useCallback((explore: ExploreView) => {
-    setParams((current) => selectionParams({ ...parseSelection(current), explore }, current));
+  /** Choosing a panel pushes an entry. A topic link carries its scope into the new view. */
+  const setExplore = useCallback((explore: ExploreView, topic?: string) => {
+    setParams((current) => selectionParams({ ...parseSelection(current), explore, ...(topic === undefined ? {} : { topic }) }, current));
   }, [setParams]);
 
   /** Narrowing replaces the entry. */

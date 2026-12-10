@@ -512,7 +512,8 @@ export function frontierSnapshotReading(sample, ids) {
       const value = Number(entry?.rank);
       if (String(entry?.eventId ?? "") === id && Number.isSafeInteger(value) && value > 0 && (rank == null || value < rank)) rank = value;
     }
-    const recorded = Object.hasOwn(heats, id) ? Number(heats[id]) : Number.NaN;
+    const value = Object.hasOwn(heats, id) ? heats[id] : null;
+    const recorded = value == null || value === "" || typeof value === "boolean" ? Number.NaN : Number(value);
     if (Number.isFinite(recorded) && (heat == null || recorded > heat)) heat = recorded;
   }
   return { rank, heat };
@@ -556,9 +557,10 @@ export function frontierHotBadge({ firstAt, takenAt, rank, heat, before }) {
  * What the hot list says about one listed event beyond its rank, from the
  * snapshots (plan 2026-09-23 §6.5 #1, #2): the heat shown (×10, rounded), the
  * rank change and the badge against the list six hours before, and the
- * 24-hour trend — seven points four hours apart, oldest first, ending with the
- * list itself — or null, 「暂无走势」, when the snapshot six hours before did
- * not record the event's heat: less history than that is not a trend.
+ * 24-hour trend at the preserved snapshots' actual times, oldest first,
+ * ending with the list itself. Two measured heats suffice; the six-hour
+ * comparison affects rank and badge only. Missing event readings and gaps
+ * longer than the snapshot tolerance remain breaks, never invented heats.
  *
  * Limitation, said here because the page cannot say it better: AIHOT compares
  * a trend over the sources covered the whole time (「可比范围」). A snapshot
@@ -568,9 +570,9 @@ export function frontierHotBadge({ firstAt, takenAt, rank, heat, before }) {
  * adds brings no backlog (its first contact is `backfill`, never an item), so
  * it enters a trend with what it reports from then on, as new coverage.
  * @param {{ rank: number, ids: string[], firstAt: Date | string | null, fallbackHeat?: number | null,
- *           latest: FrontierHotSample, compare: FrontierHotSample | null, earlier: Array<FrontierHotSample | null> }} input
+ *           latest: FrontierHotSample, compare: FrontierHotSample | null, earlier: FrontierHotSample[] }} input
  *   `ids` the event's public id and those of events folded into it; `earlier` the
- *   trend's points before the list, oldest first (a missing snapshot is null).
+ *   preserved snapshots before the list, oldest first.
  */
 export function frontierHotReading({ rank, ids, firstAt, fallbackHeat = null, latest, compare, earlier }) {
   const now = frontierSnapshotReading(latest, ids);
@@ -579,13 +581,21 @@ export function frontierHotReading({ rank, ids, firstAt, fallbackHeat = null, la
   const heat = frontierHeatDisplay(now.heat ?? fallbackHeat);
   const then = compare ? frontierSnapshotReading(compare, ids) : null;
   const before = then ? { rank: then.rank, heat: frontierHeatDisplay(then.heat) } : null;
-  const trend = then?.heat == null ? null : [
-    ...earlier.map((sample, index) => ({
-      at: new Date(sample?.at ?? new Date(latest.at).getTime() - (earlier.length - index) * FRONTIER_HOT_TREND.stepHours * HOUR).toISOString(),
-      heat: sample ? frontierHeatDisplay(frontierSnapshotReading(sample, ids).heat) : null,
-    })),
-    { at: new Date(latest.at).toISOString(), heat },
-  ];
+  /** @type {Array<{ at: string, heat: number | null }>} */
+  const points = [];
+  let previousAt = null;
+  let readings = 0;
+  for (const sample of [...earlier, latest]) {
+    const at = new Date(sample.at).getTime();
+    if (previousAt !== null && at - previousAt > FRONTIER_HOT_SNAPSHOT_TOLERANCE_MS) {
+      points.push({ at: new Date(previousAt + FRONTIER_HOT_SNAPSHOT_TOLERANCE_MS).toISOString(), heat: null });
+    }
+    const measured = frontierHeatDisplay(frontierSnapshotReading(sample, ids).heat);
+    points.push({ at: new Date(at).toISOString(), heat: measured });
+    if (measured !== null) readings += 1;
+    previousAt = at;
+  }
+  const trend = readings >= 2 ? points : null;
   return {
     heat,
     rankChange: frontierRankChange({ rank, before }),
@@ -2006,11 +2016,13 @@ export class FrontierEvents {
       }));
       // The heats go with the list, for its trend: what was measured now, of
       // every event that could be listed (`frontierTrackedHeats`).
-      await client.query(`INSERT INTO evimed_frontier.hot_snapshots (taken_at, ranking, heats) VALUES ($1, $2::jsonb, $3::jsonb)
-        ON CONFLICT (taken_at) DO NOTHING`, [now, JSON.stringify(ranking), JSON.stringify(frontierTrackedHeats(scored))]);
+      const inserted = await client.query(`INSERT INTO evimed_frontier.hot_snapshots (taken_at, ranking, heats) VALUES ($1, $2::jsonb, $3::jsonb)
+        ON CONFLICT (taken_at) DO NOTHING RETURNING taken_at`, [now, JSON.stringify(ranking), JSON.stringify(frontierTrackedHeats(scored))]);
       const shown = (/** @type {any[]} */ list) => JSON.stringify(list.map((entry) => [entry?.eventId, entry?.rank, entry?.sourceCount, entry?.reportCount]));
       const changed = shown(ranking) !== shown(Array.isArray(previous) ? previous : []);
-      if (changed) await bumpFrontierVersion(client, FRONTIER_META_KEYS.hotVersion);
+      // A new measured point and its heat are visible changes even when ranks
+      // and counts stay the same; the page refreshes from this version.
+      if (changed || inserted.rowCount > 0) await bumpFrontierVersion(client, FRONTIER_META_KEYS.hotVersion);
       return { ranking, changed };
     });
     this.counters.hotRuns += 1;
@@ -2080,28 +2092,23 @@ export class FrontierEvents {
   }
 
   /**
-   * The snapshots a list's trend and comparison read: the latest one at most
-   * an hour before each of the trend's earlier points (24, 20 … 4 hours before
-   * the list, oldest first) and before the comparison (six hours). A point
-   * with no snapshot in its hour is null — the worker was not running then.
+   * One indexed range read supplies the list's preserved 24-hour trend and
+   * the six-hour comparison. Actual timestamps keep short histories usable;
+   * the reading adds explicit gaps when the worker was not recording.
    * @param {Date} takenAt
-   * @returns {Promise<{ earlier: Array<FrontierHotSample | null>, compare: FrontierHotSample | null }>}
+   * @returns {Promise<{ earlier: FrontierHotSample[], compare: FrontierHotSample | null }>}
    */
   async #hotSamples(takenAt) {
-    const count = Math.round(FRONTIER_HOT_TREND.hours / FRONTIER_HOT_TREND.stepHours);
-    const targets = Array.from({ length: count }, (_, index) => new Date(takenAt.getTime() - (count - index) * FRONTIER_HOT_TREND.stepHours * HOUR));
-    const compareAt = new Date(takenAt.getTime() - FRONTIER_HOT_BADGE_HOURS.rising * HOUR);
-    const rows = (await this.database.query(`SELECT t.k, s.ranking, s.heats
-      FROM unnest($1::timestamptz[]) WITH ORDINALITY AS t(at, k)
-      LEFT JOIN LATERAL (SELECT h.ranking, h.heats FROM evimed_frontier.hot_snapshots h
-        WHERE h.taken_at <= t.at AND h.taken_at > t.at - make_interval(secs => $2::float8)
-        ORDER BY h.taken_at DESC LIMIT 1) s ON true
-      ORDER BY t.k`, [[...targets, compareAt], FRONTIER_HOT_SNAPSHOT_TOLERANCE_MS / 1000])).rows ?? [];
-    const sample = (/** @type {number} */ index, /** @type {Date} */ at) => {
-      const row = rows[index];
-      return row && row.ranking != null ? { at, ranking: row.ranking, heats: row.heats } : null;
-    };
-    return { earlier: targets.map((at, index) => sample(index, at)), compare: sample(targets.length, compareAt) };
+    const since = new Date(takenAt.getTime() - FRONTIER_HOT_TREND.hours * HOUR);
+    const rows = (await this.database.query(`SELECT taken_at, ranking, heats FROM evimed_frontier.hot_snapshots
+      WHERE taken_at >= $1::timestamptz AND taken_at < $2::timestamptz ORDER BY taken_at`, [since, takenAt])).rows ?? [];
+    const earlier = rows.map((row) => ({ at: row.taken_at, ranking: row.ranking, heats: row.heats }));
+    const compareAt = takenAt.getTime() - FRONTIER_HOT_BADGE_HOURS.rising * HOUR;
+    const compare = earlier.findLast((sample) => {
+      const at = new Date(sample.at).getTime();
+      return at <= compareAt && at > compareAt - FRONTIER_HOT_SNAPSHOT_TOLERANCE_MS;
+    }) ?? null;
+    return { earlier, compare };
   }
 
   /**

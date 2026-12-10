@@ -1,0 +1,30 @@
+/* The reading surfaces use the same translucent tray and reflected edge as Frontier's navigation. */
+[data-reader-frame] .reader-glass {
+  border: 1px solid rgb(255 255 255 / 72%);
+  background: rgb(255 255 255 / 44%);
+  box-shadow: 0 0 0 1px rgb(15 23 42 / 5%), inset 0 1px 0 rgb(255 255 255 / 70%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  backdrop-filter: blur(12px) saturate(150%);
+}
+
+html[data-theme="dark"] [data-reader-frame] .reader-glass {
+  border-color: rgb(255 255 255 / 10%);
+  background: rgb(22 28 36 / 70%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 16%), inset 0 1px 0 rgb(255 255 255 / 8%);
+}
+
+/* Match the shared Frontier filter control's geometry on the reader actions. */
+[data-reader-frame] [data-reader-action-surface] [role="group"] .astryx-button,
+[data-reader-frame] [data-reader-source],
+[data-reader-frame] [data-reader-back] {
+  min-height: var(--height-control);
+  padding-inline: 14px;
+}
+
+@media (max-width: 1023px), (pointer: coarse) {
+  [data-reader-frame] [data-reader-action-surface] [role="group"] .astryx-button,
+  [data-reader-frame] [data-reader-source],
+  [data-reader-frame] [data-reader-back] {
+    min-height: var(--height-form-primary);
+  }
+}

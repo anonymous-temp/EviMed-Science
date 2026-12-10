@@ -116,15 +116,16 @@ class TaskService:
 
     # ==================== V5.0: 阶段一 - 检索与规划 ====================
 
-    async def create_task(self, input_text: str, options: Dict = None) -> AnalysisTask:
-        """创建新任务"""
+    async def create_task(self, input_text: str, options: Dict = None, owner_user_id: Optional[str] = None) -> AnalysisTask:
+        """创建新任务；owner_user_id 为发起任务的平台用户（只有他本人或运维可读取）"""
         context = validate_research_context(options)
-        task_id = f"TASK_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
+        task_id = f"TASK_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:16]}"
 
         task = AnalysisTask(
             task_id=task_id,
             status=TaskStatus.PENDING,
             input_text=input_text,
+            owner_user_id=owner_user_id,
             options=context,
             created_at=datetime.now(),
             updated_at=datetime.now(),

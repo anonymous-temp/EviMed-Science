@@ -117,7 +117,7 @@ export function ReceivedTab({ packs, handover, onShare, onChanged }: {
   return (
     <div className="space-y-4">
       {sentence && <Note action={<Button size="sm" variant="secondary" onClick={onShare}>去分享</Button>}>{sentence}</Note>}
-      <List label="收到的胶囊">
+      <List label="收到的胶囊" data-memory-card-grid="">
         {ordered.map((item) => (
           <ListRow
             key={item.id}

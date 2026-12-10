@@ -32,7 +32,8 @@ function fail(code, message, details) {
 }
 
 async function read(rel) {
-  return fs.readFile(path.join(repoRoot, rel), "utf8");
+  // Audit canonical source text, independent of Git's checkout line endings.
+  return (await fs.readFile(path.join(repoRoot, rel), "utf8")).replaceAll("\r\n", "\n");
 }
 
 /** The Docker runtime image's build definition, phases expanded in place. */

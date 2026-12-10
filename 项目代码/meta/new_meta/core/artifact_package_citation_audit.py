@@ -135,17 +135,17 @@ def _canonical_publication_heading(heading: str) -> str:
             return "conclusion"
         if "引言" in compact or "绪论" in compact or "前言" in compact or "背景" in compact:
             return "introduction"
-    if re.search(r"(?:abstract|summary)", raw):
+    if re.search(r"\b(?:abstract|summary)\b", raw):
         return "abstract"
-    if re.search(r"(?:introduction|intro|background|rationale|objectives?|aims?)", raw):
+    if re.search(r"\b(?:introduction|intro|background|rationale|objectives?|aims?)\b", raw):
         return "introduction"
-    if re.search(r"(?:methods?|materials\s+and\s+methods|methodology|statistical\s+analysis)", raw):
+    if re.search(r"\b(?:methods?|materials\s+and\s+methods|methodology|statistical\s+analysis)\b", raw):
         return "methods"
-    if re.search(r"(?:results?|findings)", raw):
+    if re.search(r"\b(?:results?|findings)\b", raw):
         return "results"
-    if re.search(r"discussion", raw):
+    if re.search(r"\bdiscussion\b", raw):
         return "discussion"
-    if re.search(r"(?:conclusions?|conclusions\s+and\s+relevance)", raw):
+    if re.search(r"\b(?:conclusions?|conclusions\s+and\s+relevance)\b", raw):
         return "conclusion"
     return raw
 
@@ -417,7 +417,7 @@ def _review_language_from_text(text: str) -> str:
         cjk_share = cjk_chars / max(1, cjk_chars + latin_letters)
         if 0.01 <= cjk_share <= 0.80:
             return "mixed"
-    latin_words = len(re.findall(r"[A-Za-z][A-Za-z'-]*", raw))
+    latin_words = len(re.findall(r"\b[A-Za-z][A-Za-z'-]*\b", raw))
     return "zh" if cjk_chars and cjk_chars >= latin_words else "en"
 
 

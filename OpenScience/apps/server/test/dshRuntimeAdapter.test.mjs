@@ -195,6 +195,8 @@ test("the method allow-list is derived from the seam manifest, and 0.1.1's dotte
   // The patient-matching plugin adds its two status/cancel methods (allowed).
   // The memory bridge adds one read-only registration receipt method (allowed).
   assert.equal(ALLOWED_WIRE_METHODS.size + DENIED_WIRE_METHODS.size, 203);
+  assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/status"));
+  assert.ok(ALLOWED_WIRE_METHODS.has("patientMatching/cancel"));
   for (const method of ALLOWED_WIRE_METHODS) {
     assert.ok(!DENIED_WIRE_METHODS.has(method), `${method} is both allowed and denied`);
   }

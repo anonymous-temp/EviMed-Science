@@ -317,7 +317,7 @@ export function MeshView({ filename, bytes }: { filename: string; bytes: ArrayBu
       </div>
 
       <div className="pointer-events-none relative order-3 ml-auto rounded-input border border-border bg-surface px-3 py-1.5 text-caption text-muted shadow-e2 backdrop-blur">
-        <span className="font-semibold text-text">{ext.toUpperCase()}</span>
+        <span className="text-text">{ext.toUpperCase()}</span>
         {meta && <span className="ml-2">{formatNumber(meta.tris)} 个三角面</span>}
       </div>
 

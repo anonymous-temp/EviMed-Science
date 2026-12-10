@@ -206,7 +206,12 @@ export class SpecialistClassifier {
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: classifierInstructions },
-            { role: "user", content: JSON.stringify({ query: query.slice(0, 4_000), namedInRequest: namedSpecialistIds(query, agents), specialists: catalog }) },
+            // Keep the shared catalog in the cacheable prefix for different questions.
+            { role: "user", content: JSON.stringify({
+              specialists: catalog,
+              query: query.slice(0, 4_000),
+              namedInRequest: namedSpecialistIds(query, agents),
+            }) },
           ],
         },
       });

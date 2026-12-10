@@ -37,7 +37,9 @@ const customerKinds = ["capsule", "fact", "method", "source", "source-unit", "kn
   // their basis, the file hashes they were read from, no patient row (dataSemanticsService.mjs).
   "dataset-semantics",
   // The person's own analyses through the data-analysis API: the analysis, its inputs and the turns they asked, with what each returned (dataAnalysisService.mjs).
-  "data-analysis", ...EXTENSION_CUSTOMER_KINDS];
+  "data-analysis",
+  // The person's explicit selection of readable zone material, preserved as bounded metadata and summaries.
+  "evidence-zone-package", ...EXTENSION_CUSTOMER_KINDS];
 
 /** The document kinds the archive deliberately leaves out, and why.
  *
@@ -306,6 +308,46 @@ function recorded(payload, recordType) {
  * identifiers, the same ones `researchSessions` and `usage` carry. */
 const producerKeys = ["kind", "sessionId", "runId", "callId", "eventId", "parentSessionId", "branchId"];
 
+/** Scalars only: a future nested operational record cannot pass through a formerly textual field.
+ * @param {any} value @param {string[]} keys */
+function packageScalars(value, keys) {
+  return Object.fromEntries(Object.entries(pick(value, keys)).filter(([, entry]) => entry === null
+    || ["string", "boolean"].includes(typeof entry) || (typeof entry === "number" && Number.isFinite(entry))));
+}
+
+/** A package is the selected snapshot, not its persistence wrapper. Source identities and reader links remain useful
+ * provenance; account bindings, integrity bookkeeping and any future private fields do not leave the deployment.
+ * @param {any} payload */
+function projectEvidenceZonePackage(payload) {
+  const snapshot = payload?.snapshot;
+  if (snapshot?.schemaVersion !== 1 || typeof snapshot.id !== "string" || typeof snapshot.zone?.id !== "string"
+    || snapshot.zone.id !== payload.zoneId || typeof snapshot.purpose !== "string" || typeof snapshot.scope !== "string"
+    || !Array.isArray(snapshot.items) || !Array.isArray(snapshot.cards) || !snapshot.coverage || !snapshot.selection) {
+    throw new Error("Not an evidence-zone-package snapshot.");
+  }
+  return {
+    ...packageScalars(snapshot, ["schemaVersion", "id", "version", "generatedAt", "dataCutoff", "purpose", "scope"]),
+    zone: packageScalars(snapshot.zone, ["id", "title", "slug", "readerHref"]),
+    coverage: {
+      ...packageScalars(snapshot.coverage, ["basis", "window", "truncated"]),
+      items: packageScalars(snapshot.coverage.items, ["available", "selected", "limit", "total", "hasMore"]),
+      cards: packageScalars(snapshot.coverage.cards, ["available", "selected", "limit", "hasMore"]),
+    },
+    selection: Object.fromEntries(["itemIds", "cardIds", "excludedItemIds", "excludedCardIds"].map(key => [key,
+      Array.isArray(snapshot.selection[key]) ? snapshot.selection[key].filter((/** @type {unknown} */ id) => typeof id === "string") : []])),
+    items: snapshot.items.map((/** @type {any} */ item) => ({
+      ...packageScalars(item, ["id", "title", "summary", "summaryTruncated", "readerHref", "doi", "pmid", "publishedAt"]),
+      source: packageScalars(item?.source, ["id", "name", "homepage", "url"]),
+      registryIds: Array.isArray(item?.registryIds) ? item.registryIds.filter((/** @type {unknown} */ id) => typeof id === "string") : [],
+    })),
+    cards: snapshot.cards.map((/** @type {any} */ card) => ({
+      ...packageScalars(card, ["key", "provider", "id", "title", "summary", "summaryTruncated", "version", "updatedAt", "status", "sourceCount", "readerHref", "url"]),
+      producer: packageScalars(card?.producer, ["name", "kind"]),
+      certainty: card?.certainty ? packageScalars(card.certainty, ["scheme", "level", "labelZh"]) : null,
+    })),
+  };
+}
+
 /** What the archive carries of a result and of a document conversion.
  *
  * Where the bytes are. A result version records a file the way a source record
@@ -348,6 +390,7 @@ const producerKeys = ["kind", "sessionId", "runId", "callId", "eventId", "parent
  *
  * @type {Record<string, (payload: any) => any>} */
 const payloadProjections = {
+  "evidence-zone-package": projectEvidenceZonePackage,
   // The shape the result routes serve, from the same domain projection.
   "result-version": payload => {
     recorded(payload, "result-version");

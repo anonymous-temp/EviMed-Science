@@ -1,5 +1,7 @@
 import type { EvimedSearchCategory, EvimedSearchFilters } from "./evimedSearchClient";
 
+export const EVIMED_SEARCH_DEFAULT_SORT = "newest";
+
 const ARRAY_KEYS = ["articleType", "keyWords", "p", "ic", "jcrPartition", "journalPartition", "zdzs", "keywords", "sType",
   "firstLevelDepartment", "secondLevelDepartment", "studyType", "testPhase", "recruitmentStatus", "associatedArticles"] as const;
 const NUMBER_KEYS = ["startYear", "endYear", "smallJcr", "bidJcr", "minSampleSize", "maxSampleSize"] as const;
@@ -35,10 +37,10 @@ export function parseEvimedSearchFilters(category: EvimedSearchCategory, params:
   if (words) filters.words = words;
   if (scholarly) {
     filters.language = ["zh", "en"].includes(params.get("language") ?? "") ? params.get("language") as "zh" | "en" : "";
-    const sort = params.get("sort") ?? "comprehensive";
+    const sort = params.get("sort") ?? EVIMED_SEARCH_DEFAULT_SORT;
     const allowedSorts = category === "guidelines" ? ["comprehensive", "newest", "oldest"]
       : ["comprehensive", "relevance", "newest", "oldest", ...(filters.language === "en" ? ["impact-high", "impact-low"] : [])];
-    filters.sort = (allowedSorts.includes(sort) ? sort : "comprehensive") as EvimedSearchFilters["sort"];
+    filters.sort = (allowedSorts.includes(sort) ? sort : EVIMED_SEARCH_DEFAULT_SORT) as EvimedSearchFilters["sort"];
   } else filters.source = category === "drugs"
     ? ["NMPA", "FDA", "EMA", "PMDA"].includes(params.get("source") ?? "") ? params.get("source")! : ""
     : ["1", "2"].includes(params.get("source") ?? "") ? params.get("source")! : "0";
@@ -83,14 +85,14 @@ export function writeEvimedSearchFilters(category: EvimedSearchCategory, params:
   const next = new URLSearchParams(params);
   for (const key of EVIMED_SEARCH_FILTER_KEYS) next.delete(key);
   for (const [key, value] of Object.entries(filters)) {
-    if (value === undefined || value === "" || key === "sort" && value === "comprehensive" || key === "source" && value === "0") continue;
+    if (value === undefined || value === "" || key === "sort" && value === EVIMED_SEARCH_DEFAULT_SORT || key === "source" && value === "0") continue;
     if (Array.isArray(value)) { if (value.length) next.set(key, JSON.stringify(value)); }
     else next.set(key, String(value));
   }
   const canonical = parseEvimedSearchFilters(category, next);
   for (const key of EVIMED_SEARCH_FILTER_KEYS) next.delete(key);
   for (const [key, value] of Object.entries(canonical)) {
-    if (value === "" || key === "sort" && value === "comprehensive" || key === "source" && value === "0") continue;
+    if (value === "" || key === "sort" && value === EVIMED_SEARCH_DEFAULT_SORT || key === "source" && value === "0") continue;
     next.set(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
   }
   return next;

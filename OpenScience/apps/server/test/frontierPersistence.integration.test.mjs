@@ -86,10 +86,11 @@ test(
     // automation and job tables and the public topic requests' three were dropped on 2026-10-29), two exposure attribution tables, the tag tree's four (2026-10-23) and what each
     // reader was served and did (interactions, list_serves; ct-track 2026-10-24), the hot-event topics and their items (c2-base
     // 2026-10-25), a typed follow's matches and the congress recaps (c3-base 2026-10-25), the topic zones' items and changes
-    // (2026-10-29) and what a reader's daily notice named of their zones (zone_notice_claims), plus the optional vector table. (The topics' sightings are frontierTopics.mjs's own migration, not this one.)
+    // (2026-10-29), what a reader's daily notice named of their zones (zone_notice_claims), the evidence-card matching cache,
+    // and the optional vector table. (The topics' sightings are frontierTopics.mjs's own migration, not this one.)
     assert.equal(
       created.tables.length,
-      capabilities.vector ? 52 : 51,
+      capabilities.vector ? 53 : 52,
       created.tables.join(),
     );
     for (const table of [
@@ -123,6 +124,7 @@ test(
       "monthlies",
       "evidence_zones",
       "evidence_cards",
+      "evidence_card_matches",
       "evidence_zone_follows",
       "evidence_comments",
       "evidence_reviews",
@@ -152,6 +154,7 @@ test(
       "frontier_items_selected_idx",
       "frontier_items_lane_idx",
       "frontier_items_published_idx",
+      "frontier_items_media_idx",
       "frontier_items_lexemes_idx",
       "frontier_entries_queue_idx",
       "frontier_items_doi_key",

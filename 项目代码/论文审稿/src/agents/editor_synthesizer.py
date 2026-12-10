@@ -505,7 +505,8 @@ class EditorSynthesizerAgent:
         critical_findings: List[RubricItemOutputSchema],
         major_findings: List[RubricItemOutputSchema],
         minor_findings: List[RubricItemOutputSchema],
-        security_alerts: List[SecurityAlert]
+        security_alerts: List[SecurityAlert],
+        language: str = "en"
     ) -> EditorReport:
         """Generate concise editor-facing report with decision recommendation"""
 

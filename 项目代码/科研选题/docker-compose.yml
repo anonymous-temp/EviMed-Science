@@ -3,7 +3,9 @@ version: '3.8'
 services:
   # API服务
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: 科研选题/Dockerfile
     container_name: research-agent-api
     ports:
       - "8000:8000"
@@ -22,16 +24,31 @@ services:
       - MONGODB_URL=${MONGODB_URL:-mongodb://mongo:27017}
       - ES_HOST=${ES_HOST:-elasticsearch}
       - ES_PORT=${ES_PORT:-9200}
+      # Unified access (项目代码/service-kit/README.md): the platform's token public key, and
+      # optionally the introspection and audit endpoints with this service's credential.
+      - EVIMED_SERVICE_ID=topic-selection
+      - EVIMED_AUTH_PUBLIC_KEY_FILE=${EVIMED_AUTH_PUBLIC_KEY_FILE:-}
+      - EVIMED_AUTH_JWKS_URL=${EVIMED_AUTH_JWKS_URL:-}
+      - EVIMED_AUTH_INTROSPECT_URL=${EVIMED_AUTH_INTROSPECT_URL:-}
+      - EVIMED_SERVICE_SECRET_FILE=${EVIMED_SERVICE_SECRET_FILE:-}
+      - EVIMED_AUDIT_URL=${EVIMED_AUDIT_URL:-}
+      - EVIMED_AUDIT_SPOOL_DIR=/var/lib/evimed-audit
+      - EVIMED_CORS_ALLOW_ORIGINS=${EVIMED_CORS_ALLOW_ORIGINS:-}
     depends_on:
       - redis
       - mongo
     volumes:
       - ./:/app
+      # The shared kit, where app/main.py looks for it in a source mount.
+      - ../service-kit:/service-kit:ro
+      - audit_spool:/var/lib/evimed-audit
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 
   # Celery Worker（可选，如不需要可注释掉）
   worker:
-    build: .
+    build:
+      context: ..
+      dockerfile: 科研选题/Dockerfile
     container_name: research-agent-worker
     environment:
       - DEBUG=false
@@ -49,14 +66,16 @@ services:
       - mongo
     volumes:
       - ./:/app
+      - ../service-kit:/service-kit:ro
     command: celery -A app.celery_app worker --loglevel=info --concurrency=4
 
   # Redis（可选，如不使用可注释掉）
   redis:
     image: redis:7-alpine
     container_name: research-agent-redis
+    # Loopback only: this Redis has no password.
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
@@ -64,8 +83,9 @@ services:
   mongo:
     image: mongo:7
     container_name: research-agent-mongo
+    # Loopback only: this MongoDB has no authentication.
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongo_data:/data/db
     environment:
@@ -74,3 +94,4 @@ services:
 volumes:
   redis_data:
   mongo_data:
+  audit_spool:

@@ -28,8 +28,7 @@ it("returns to a different in-app entry page with its query and anchor", async (
   expect(screen.getByTestId("location").textContent).toBe(origin);
 });
 
-it("uses a persisted entry source when a reader is loaded directly or refreshed", async () => {
-  const origin = "/app/files?view=collections";
+it.each(["/app/files?view=collections", "/app/evidence-cards/task-1?filter=recent#card"])("uses a persisted entry source when a reader is loaded directly or refreshed: %s", async origin => {
   open({ pathname: "/app/search/literature", search: "?detail=one", state: { returnTo: origin } });
   expect(screen.getByRole("link", { name: "返回" })).toHaveAttribute("href", origin);
   await userEvent.click(screen.getByRole("link", { name: "返回" }));

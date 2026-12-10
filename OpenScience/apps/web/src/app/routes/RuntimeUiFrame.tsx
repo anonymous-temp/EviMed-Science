@@ -3,7 +3,9 @@ import { geoChatPath, geoConversationPane, geoIdFromChatPath, geoPanePath } from
 import { putConversationReference, recordWebVital, stageVcrConversationReference } from "@/lib/apiClient";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { errorCodeMessage, runtimeLockMessage, runtimeStartRecovery, SIMULATED_WALLET_PAGES } from "@evimed/domain";
+import { BLANK_EXAMPLES, errorCodeMessage, runtimeLockMessage, runtimeStartRecovery, SIMULATED_WALLET_PAGES } from "@evimed/domain";
+import { AlertCircle, FileText, Layers, LoaderCircle, Presentation, Table2 } from "lucide-react";
+import "./generalHomeCover.css";
 import { createWebRuntimeUiFrame, fetchWebRuntimeStatus, listWebAgentRuns, listWebResearchAgents, renewWebRuntimeUiFrame, releaseWebRuntimeUiFrame, startWebRuntime, webErrorMessage, WebApiError, type WebAgentRun, type WebRuntimeStartStatus, type WebRuntimeUiFrame } from "@/lib/apiClient";
 import { sessionOwner, subscribeSessionBoundary } from "@/lib/sessionLifecycle";
 import { prepareRuntimeUiIntent, scopedConversationPath, conversationNavigationState, acknowledgeRuntimeUiIntent, pendingRuntimeUiIntent, registerPendingRuntimeUiIntent, newRuntimeUiIntent, runtimeUiIntentFromState, runtimeUiIntentMarkerFromState, runtimeUiIntentWasLost, type RuntimeUiIntent } from "@/lib/runtimeUiNavigation";
@@ -11,12 +13,14 @@ import { bindConversationCapability, conversationCapability } from "@/lib/dispat
 import { saveToKnowledgeBase } from "@/lib/sourceClient";
 import { listPath } from "@/lib/knowledgeNav";
 import { getWebSessionSourceScope, putWebSessionSourceScope } from "@/lib/apiClient";
+import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
 import { CONVERSATION_SETTLED_EVENT, provideFrameSessionSearch, reportPathOf, searchKnowledgeSources, useFrameRunBinding, type FrameSessionSearchResult } from "@/lib/runtimeUiBridge";
 import { useFrameReplyChecks } from "@/lib/replyChecks";
 import { useResearchBilling } from "@/lib/useResearchBilling";
 import { conversationTitle } from "@/lib/conversationTitles";
 import { Button } from "@/components/ui/Button";
+import { EviMedMark } from "@/components/brand/EviMedMark";
 import { ConnectorNeedNotice } from "@/components/runs/ConnectorNeedNotice";
 import { SHORTCUT_HELP_TOGGLE_EVENT } from "@/components/ui/ShortcutHelp";
 import { useUiStore } from "@/lib/store";
@@ -277,6 +281,31 @@ const OPEN_DEADLINES_MS: Record<OpenMoment, number> = {
 };
 /** One sentence for every stalled moment: which one stalled goes to the console, for whoever diagnoses it. */
 const OPEN_TIMEOUT_TEXT = "打开超时，请重试";
+const RECONNECT_GRACE_MS = 15_000;
+
+// Count foreground time only: browsers can suspend the frame and its callbacks in a hidden
+// tab. Repeated visibility notifications must not extend a genuinely stalled opening.
+function foregroundDeadline(delay: number, expire: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let remaining = delay;
+  let since: number | null = null;
+  const schedule = () => {
+    if (document.visibilityState === "hidden") {
+      clearTimeout(timer);
+      if (since !== null) remaining = Math.max(0, remaining - (performance.now() - since));
+      since = null;
+    } else if (since === null) {
+      since = performance.now();
+      timer = setTimeout(() => {
+        if (document.visibilityState === "hidden") schedule();
+        else expire();
+      }, remaining);
+    }
+  };
+  document.addEventListener("visibilitychange", schedule);
+  schedule();
+  return () => { document.removeEventListener("visibilitychange", schedule); clearTimeout(timer); };
+}
 
 /**
  * How a renewal that failed is retried: silently, and at widening intervals.
@@ -302,9 +331,14 @@ const RENEW_RETRY_MS = [1_000, 3_000, 10_000, 30_000] as const;
  */
 export function FrameSkeleton({ title = null, line = "正在打开" }: { title?: string | null; line?: string }) {
   return (
-    <div role="status" aria-live="polite" data-frame-skeleton="" className="absolute inset-0 z-sticky flex flex-col items-center justify-center gap-2 bg-bg px-6 text-center">
-      {title && <p className="line-clamp-2 max-w-content-narrow text-ui font-semibold text-text">{title}</p>}
-      <p className="text-ui text-muted">{line}</p>
+    <div role="status" aria-live="polite" data-frame-skeleton="" className="absolute inset-0 z-sticky flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center">
+      <div aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-panel border border-border bg-surface text-accent shadow-e1">
+        <LoaderCircle size={20} className="motion-safe:animate-spin" />
+      </div>
+      <div className="flex flex-col items-center gap-1">
+        {title && <p className="line-clamp-2 max-w-content-narrow text-section font-semibold text-text">{title}</p>}
+        <p className="text-ui text-text-3">{line}</p>
+      </div>
     </div>
   );
 }
@@ -320,7 +354,7 @@ type DeliveredRuntimeIntent = Pick<RuntimeUiIntent, "kind" | "projectId" | "requ
 };
 
 function coverTakesText(intent: RuntimeUiIntent | null, scope: unknown): boolean {
-  return intent?.kind === "create" && intent.draft === undefined && !scope;
+  return intent?.kind === "create" && intent.draft === undefined && intent.panel !== "schedules" && !scope;
 }
 
 /**
@@ -333,13 +367,60 @@ function coverTakesText(intent: RuntimeUiIntent | null, scope: unknown): boolean
  * typed before the hand-over's acknowledgement, or after it) goes to the opened conversation as one more draft (`coverFollowUp`).
  * It takes focus only from nobody and never on a touch screen, where focus would raise a keyboard over the page.
  */
-function ConversationCover({ line, draft, onDraft }: { line?: string; draft: string; onDraft: (value: string) => void }) {
+const draftIcons = [FileText, Table2, Presentation] as const;
+
+function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
+  line?: string; draft: string; onDraft: (value: string) => void; generalHome: boolean; displayName?: string;
+}) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (document.activeElement === document.body && window.matchMedia("(hover: hover)").matches) box.current?.focus();
   }, []);
+  if (generalHome) {
+    return (
+      <div data-frame-skeleton="" data-general-home="" className="conversation-home-cover home-draft-cover">
+        <div className="home-draft-layout">
+          <h1 className="home-draft-greeting">{displayName ? `${displayName}，` : ""}我能帮你做些什么？</h1>
+          <div className="home-draft-pill">
+            <textarea ref={box} rows={2} maxLength={COVER_DRAFT_MAX_CHARS} value={draft}
+              aria-label="输入你想做的事" placeholder="询问 EviMed"
+              onChange={event => onDraft(event.target.value)} />
+            <div className="home-draft-toolbar">
+              <div className="home-draft-toolbar-left">
+                <button type="button" data-home-workflow-pending="" disabled aria-label="科研工作流正在准备">
+                  <Layers size={16} aria-hidden="true" />
+                  <span>科研工作流</span>
+                </button>
+              </div>
+              <span className="home-draft-opening" aria-hidden="true">
+                <LoaderCircle size={16} className="motion-safe:animate-spin" />
+              </span>
+            </div>
+          </div>
+          <div className="home-draft-below">
+            {draft.trim() === "" && <ul aria-label="任务建议">
+              {draftIcons.map((Icon, index) => {
+                const example = BLANK_EXAMPLES[index];
+                return <li key={example.label}>
+                  <button type="button" onClick={() => { onDraft(example.draft); box.current?.focus(); }}>
+                    <Icon size={16} aria-hidden="true" />{example.label}
+                  </button>
+                </li>;
+              })}
+            </ul>}
+            <p role="status" aria-live="polite" className={line ? "home-draft-status" : "sr-only"}>{line ?? "正在打开"}</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
-    <div data-frame-skeleton="" className="absolute inset-0 z-sticky flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center">
+    <div data-frame-skeleton="" className="conversation-home-cover absolute inset-0 z-sticky flex flex-col items-center justify-center gap-6 overflow-y-auto bg-bg px-6 py-10 text-center">
+      <div className="flex flex-col items-center gap-3">
+        <div className="conversation-home-mark shadow-e1"><EviMedMark className="h-9 w-9" /></div>
+        <span className="text-caption tracking-wide text-brand-ink">EviMed Science</span>
+      </div>
+      <h1 className="text-display font-semibold text-text">今天想做点什么？</h1>
       <textarea
         ref={box}
         aria-label="输入你想做的事"
@@ -348,9 +429,12 @@ function ConversationCover({ line, draft, onDraft }: { line?: string; draft: str
         maxLength={COVER_DRAFT_MAX_CHARS}
         value={draft}
         onChange={(event) => onDraft(event.target.value)}
-        className="w-full max-w-content-narrow resize-none rounded-composer border border-border-control bg-surface px-4 py-3 text-body text-text placeholder:text-text-3"
+        className="conversation-home-input w-full max-w-read resize-none rounded-composer border border-border-control bg-surface px-5 py-4 text-body text-text transition-colors duration-fast placeholder:text-text-3 hover:border-text-3 focus:border-focus-input"
       />
-      <p role="status" aria-live="polite" className="text-ui text-muted">{line ?? "正在打开"}</p>
+      <p role="status" aria-live="polite" className="inline-flex items-center gap-2 text-caption text-text-3">
+        <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />
+        <span>{line ?? "正在打开"}</span>
+      </p>
     </div>
   );
 }
@@ -391,8 +475,10 @@ function SimulatedRechargeButton() {
  * `active` is the conversation surface being on screen in this project:
  * inactive frames keep their document and their lease and send nothing.
  */
-export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwner = false, sessionId = null, active = true, mirrorAddress = true, suspended = false, onRelease, onPaneAcknowledged }: {
+export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInput, scopeOwner = false, sessionId = null, active = true, mirrorAddress = true, suspended = false, onRelease, onPaneAcknowledged, onHomeChange }: {
   projectId: string;
+  displayName?: string;
+  onHomeChange?: (visible: boolean) => void;
   origin: string;
   scope?: GeoConversationScope;
   /**
@@ -450,7 +536,24 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   // The catalogue, for turning a capability id into the {id, version} pair a
   // binding needs. Read once per surface; a tool the deployment does not offer
   // is a choice this shell refuses rather than binds.
-  const capabilityAgents = useRef(new Map<string, { agentId: string; agentVersion: string }>());
+  const capabilityAgentsRead = useRef<Promise<Map<string, { agentId: string; agentVersion: string }> | null> | null>(null);
+  const capabilityAgentsOwner = useRef<string | null>(null);
+  const confirmedCapability = useRef<string | null>(null);
+  const knownBoundCapability = useRef<{ sessionId: string; capabilityId: string | null } | null>(null);
+  const capabilitySelection = useRef(0);
+  const capabilityBindingQueue = useRef<Promise<void>>(Promise.resolve());
+  const currentFrameTask = useRef(frameTask); currentFrameTask.current = frameTask;
+  const currentSessionTarget = useRef(sessionId); currentSessionTarget.current = sessionId;
+  const readCapabilityAgents = useCallback(() => {
+    const owner = sessionOwner();
+    if (capabilityAgentsOwner.current !== owner) { capabilityAgentsRead.current = null; capabilityAgentsOwner.current = owner; }
+    if (capabilityAgentsRead.current) return capabilityAgentsRead.current;
+    const read = listWebResearchAgents().then((agents) => owner === sessionOwner()
+      ? new Map(agents.map((agent) => [agent.id, { agentId: agent.id, agentVersion: agent.version }])) : null).catch(() => null);
+    capabilityAgentsRead.current = read;
+    void read.then((catalogue) => { if (!catalogue && capabilityAgentsRead.current === read) capabilityAgentsRead.current = null; });
+    return read;
+  }, []);
   // The capability the task on screen is bound to, as the control plane said
   // it: what decides whether the 「循证 GEO」 chip carries its options.
   const [frameCapability, setFrameCapability] = useState<string | null>(null);
@@ -461,6 +564,8 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   const theme = useUiStore((state) => state.theme);
   const [pending, setPending] = useState(false);
   const [navigated, setNavigated] = useState(false);
+  const [reconnectStalled, setReconnectStalled] = useState(false);
+  const [nativeHome, setNativeHome] = useState(false);
   const [error, setError] = useState<FrameFailure | null>(null);
   /** A renewal that failed, kept while it is retried underneath. */
   const [leaseFailure, setLeaseFailure] = useState<{ text: string; final: boolean } | null>(null);
@@ -472,9 +577,8 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   const [renewing, setRenewing] = useState(false);
   const [attempt, setAttempt] = useState(0);
   // What was typed on a new conversation's cover, until the frame has been handed it (`ConversationCover`).
-  const [coverDraft, setCoverDraft] = useState("");
+  const [coverDraft, setCoverDraft] = useState<{ requestId: string; text: string } | null>(null);
   const coverDraftRef = useRef("");
-  coverDraftRef.current = coverDraft;
   // What the frame was handed of it for this opening (`frameId:requestId`), and the follow-up draft sent at the acknowledgement.
   const coverHanded = useRef<{ key: string; text: string } | null>(null);
   const coverFollowUp = useRef<{ requestId: string; owner: string; sessionId: string; opening: string } | null>(null);
@@ -512,16 +616,21 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   const renewBinding = useRef<(() => void) | null>(null);
   const recoveryAttempted = useRef(false);
   const nativeReady = useRef(false);
+  const settledRequest = useRef<string | null>(null);
   currentBinding.current = binding;
   const frameId = binding?.frameId;
   useEffect(() => subscribeSessionBoundary(() => {
     bindingOwner.current = null;
     deliveredRequests.current.clear();
     currentRequest.current = null;
+    settledRequest.current = null;
     lastSent.current = "";
     coverHanded.current = null;
     coverFollowUp.current = null;
-    setCoverDraft("");
+    capabilitySelection.current += 1;
+    knownBoundCapability.current = null;
+    capabilityBindingQueue.current = Promise.resolve();
+    setCoverDraft(null);
   }), []);
   // A maintenance retry remounts the frame for the same opening.
   const opening = useMemo<{ intent: RuntimeUiIntent; implicit: boolean; mirroredAttempt?: number } | null>(() => {
@@ -531,7 +640,9 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
     const explicit = runtimeUiIntentFromState(location.state, projectId);
     if (explicit) return (!sessionId || explicit.sessionId === sessionId) && (scope ? explicit.scope?.geoProjectId === scope.geoProjectId && explicit.scope.sessionId === scope.sessionId : !explicit.scope) ? { intent: explicit, implicit: false } : null;
     if (scope && sessionId !== scope.sessionId) return null;
-    const pending = runtimeUiIntentMarkerFromState(location.state, projectId) ? null : pendingRuntimeUiIntent(projectId, sessionId, scope);
+    const marker = runtimeUiIntentMarkerFromState(location.state, projectId);
+    if (marker && marker.requestId === settledRequest.current) return null;
+    const pending = marker ? null : pendingRuntimeUiIntent(projectId, sessionId, scope);
     if (pending) return { intent: pending, implicit: false };
     // The frame may select or clear another session before the router commits its new address.
     // An address that arrived as a mirror stays consumed for that frame attempt.
@@ -547,6 +658,11 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   const intent = opening?.implicit && (opening.mirroredAttempt === attempt ||
     (mirroredSession.current?.sessionId === sessionId && mirroredSession.current?.attempt === attempt))
     ? null : opening?.intent ?? null;
+  const coverRequestId = intent?.requestId;
+  const coverText = coverDraft && coverDraft.requestId === coverRequestId ? coverDraft.text : "";
+  coverDraftRef.current = coverText;
+  const generalHome = mirrorAddress && !scope;
+  const openingNewHome = generalHome && !sessionId && intent?.kind === "create" && intent?.panel !== "schedules";
 
   useEffect(() => {
     const explicit = runtimeUiIntentFromState(location.state, projectId);
@@ -575,6 +691,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   // Another project is another opening: nothing of the last one's preparing carries over.
   useEffect(() => {
     endPreparation();
+    knownBoundCapability.current = null;
     waitKind.current = null;
     waitAsks.current = 0;
     setWaiting(null);
@@ -643,7 +760,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
     const delay = Math.max(rung, retryAfterSeconds ? retryAfterSeconds * 1_000 : 0);
     const ask = () => {
       roomTimer.current = undefined;
-      if (!roomHold.current.active || roomHold.current.suspended) { waitToStart(kind, null); return; }
+      if (!roomHold.current.active || roomHold.current.suspended || document.visibilityState === "hidden") { waitToStart(kind, null); return; }
       void startCurrentRuntime().then(() => {
         // A slot was free, or the cleanup is done: the opening begins again, and finds its runtime up.
         endWait();
@@ -700,6 +817,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
       onReleaseRef.current?.(done);
     };
     setBinding(null); setReady(false); setBooted(0); setFrameTask(null); setPending(false); setNavigated(false); setError(null);
+    setNativeHome(false);
     setLeaseFailure(null); setLeaseExpired(false); setNativeError(null); setRenewing(false); setStartStatus(null);
     recoveryAttempted.current = false;
     nativeReady.current = false;
@@ -819,16 +937,24 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   const deadlineMoment: OpenMoment | null = navigated || pending || ready || waiting !== null || preparing ? null
     : runtimeUp && binding ? "interface" : runtimeMoment;
   useEffect(() => {
-    if (error || deadlineMoment === null) return;
+    if (!active || suspended || error || deadlineMoment === null) return;
     // A slow start is not a failure while it is moving: each moment the
     // control plane reports, and the frame's bridge booting, restarts the
     // count (see OPEN_DEADLINES_MS).
-    const timeout = setTimeout(() => {
+    return foregroundDeadline(OPEN_DEADLINES_MS[deadlineMoment], () => {
       console.warn(`EviMed: opening a conversation stalled at "${deadlineMoment}" for ${OPEN_DEADLINES_MS[deadlineMoment] / 1000} s`, { projectId });
       setError(frameFailure(OPEN_TIMEOUT_TEXT));
-    }, OPEN_DEADLINES_MS[deadlineMoment]);
-    return () => clearTimeout(timeout);
-  }, [error, attempt, deadlineMoment, booted, projectId]);
+    });
+  }, [active, suspended, error, attempt, deadlineMoment, booted, projectId]);
+
+  // A renewed lease does not mean the document has a live transport. A bridge with no
+  // new generation may never answer resume. Keep its draft until the reader elects to reopen.
+  useEffect(() => {
+    setReconnectStalled(false);
+    if (!active || suspended || !navigated || ready || error || waiting || !frameId) return;
+    const timer = setTimeout(() => setReconnectStalled(true), RECONNECT_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [active, suspended, navigated, ready, error, waiting, frameId]);
 
   // This opening's own start. The frame document starts the runtime too, and
   // the two join one start on the server; this call is made because its answer
@@ -845,28 +971,34 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
     return () => { live = false; };
   }, [projectId, attempt, meetStartRefusal, startCurrentRuntime]);
 
-  // The moment the start is in, asked while the runtime is not up yet. A
-  // status read that fails changes nothing: the deadline stays in charge.
+  // A capacity/cleanup wait has its own timer. Poll only for progress on a foreground start.
   useEffect(() => {
-    if (error || navigated || ready) return;
+    if (!active || suspended || error || runtimeUp || waiting) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const poll = () => {
-      void (scope ? geoConversationStatus(scope) : fetchWebRuntimeStatus())
-        .then((status) => {
+    const poll = async () => {
+      let delay = 1_500;
+      try {
+        if (document.visibilityState !== "hidden") {
+          const status = await (scope ? geoConversationStatus(scope) : fetchWebRuntimeStatus());
           if (!live) return;
           setStartStatus(status);
           if (status.startWait === "memory_source_cleanup_busy" && preparingRetries.current !== Infinity) {
             preparingSince.current ??= Date.now();
             setPreparing(status.startWait);
           }
-        })
-        .catch(() => {})
-        .finally(() => { if (live) timer = setTimeout(poll, 1_500); });
+        }
+      } catch (cause) {
+        if (cause instanceof WebApiError && cause.status === 429) {
+          delay = Math.max(5_000, (cause.retryAfterSeconds ?? 0) * 1_000);
+        }
+      } finally {
+        if (live) timer = setTimeout(poll, delay);
+      }
     };
-    poll();
+    void poll();
     return () => { live = false; clearTimeout(timer); };
-  }, [error, navigated, ready, attempt, projectId, scope]);
+  }, [active, suspended, error, runtimeUp, waiting, attempt, projectId, scope]);
 
   // 重新连接: the reader asking for this conversation back. Its runtime may
   // have yielded to a project opened in another tab, and the frame's own
@@ -888,7 +1020,8 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   useLayoutEffect(() => {
     if (!binding) return;
     const onMessage = (event: MessageEvent) => {
-      if (!bindingOwner.current || bindingOwner.current !== sessionOwner() || event.origin !== origin || event.source !== iframe.current?.contentWindow) return;
+      const frameWindow = iframe.current?.contentWindow;
+      if (!frameWindow || !bindingOwner.current || bindingOwner.current !== sessionOwner() || event.origin !== origin || event.source !== frameWindow) return;
       const message = event.data;
       // A notice page carries no frame claims and no sequence: it is served
       // INSTEAD of the kernel's application, so the bridge that owns those
@@ -927,6 +1060,11 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
         else toast.error(message.type === "evimed.runtime-ui.save-to-knowledge-base" ? MEMBER_SAVE_TEXT : MEMBER_OPEN_TEXT);
         return;
       }
+      if (message.type === "evimed.runtime-ui.home-visibility" && !scope && typeof message.visible === "boolean") {
+        incoming.current = message.seq;
+        setNativeHome(message.visible);
+        return;
+      }
       if (message.type === "evimed.runtime-ui.turn-settled") {
         if (typeof message.sessionId !== "string" || message.sessionId !== frameTask
           || (scope && message.sessionId !== scope.sessionId)) return;
@@ -936,6 +1074,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
       }
       if (message.type === "evimed.runtime-ui.booted") {
         incoming.current = message.seq;
+        setNativeHome(false);
         setBooted(value => value + 1);
       } else if (message.type === "evimed.runtime-ui.ready") {
         nativeReady.current = true;
@@ -974,6 +1113,11 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
         };
         const to = routes[String(message.destination)];
         if (!to) return;
+        // Leaving for a new conversation abandons any pending tool choice. A
+        // late write belongs to the old conversation and cannot open it again.
+        if (message.destination === "new-task") {
+          capabilitySelection.current += 1; knownBoundCapability.current = null; capabilityBindingQueue.current = Promise.resolve(); capabilityAgentsRead.current = null;
+        }
         if (message.destination === "geo") {
           // 「循证 GEO」, at one of this project's tabs when the frame names
           // one (a run's report linking to 诊断): the tab is a closed
@@ -1121,17 +1265,54 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
         const capabilityId = typeof message.capabilityId === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(message.capabilityId)
           ? message.capabilityId : null;
         const draft = typeof message.draft === "string" && message.draft.length <= 100_000 ? message.draft : "";
-        const agent = capabilityId ? capabilityAgents.current.get(capabilityId) ?? null : null;
-        if (capabilityId && !agent) return;
         const from = typeof message.sessionId === "string" && SESSION_ID.test(message.sessionId) ? message.sessionId : null;
         const owner = sessionOwner();
-        void bindConversationCapability(from, agent)
+        const task = currentFrameTask.current;
+        const target = currentSessionTarget.current;
+        const selection = ++capabilitySelection.current;
+        const isCurrent = () => owner === sessionOwner() && currentBinding.current?.frameId === binding.frameId
+          && currentFrameTask.current === task && currentSessionTarget.current === target && capabilitySelection.current === selection;
+        void (async () => {
+          const catalogue = capabilityId ? await readCapabilityAgents() : null;
+          if (!isCurrent()) return null;
+          const agent = capabilityId ? catalogue?.get(capabilityId) ?? null : null;
+          // A later pick must observe an earlier write before binding; hiding an
+          // old response alone cannot prevent the control plane ending on it.
+          const write = capabilityBindingQueue.current.then(() => {
+            if (!isCurrent()) return null;
+            if (capabilityId && !agent) throw new Error("Research tool unavailable");
+            return bindConversationCapability(from, agent);
+          });
+          capabilityBindingQueue.current = write.then(() => {}, () => {});
+          return write;
+        })()
           .then((bound) => {
-            if (owner !== sessionOwner() || currentBinding.current?.frameId !== binding.frameId) return;
+            if (!bound || !isCurrent()) return;
+            confirmedCapability.current = capabilityId; setFrameCapability(capabilityId);
             if (!bound.rebound) { postToFrame("capability", { capabilityId, sessionId: bound.sessionId }); return; }
-            navigate("/app/chat", { state: { runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent(draft || undefined, bound.sessionId)), capabilityId } });
+            knownBoundCapability.current = { sessionId: bound.sessionId, capabilityId };
+            // Address the bound session directly with its project scope so the
+            // live frame switches smoothly without mounting the new-home cover
+            // or triggering a second route canonicalisation redirect.
+            navigate(scopedConversationPath(`/app/chat/${encodeURIComponent(bound.sessionId)}`, projectId), {
+              replace: true,
+              state: {
+                ...conversationNavigationState(location.state, projectId),
+                runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent(draft || undefined, bound.sessionId)),
+                capabilityId,
+              },
+            });
           })
-          .catch(() => { postToFrame("capability", { capabilityId: null, sessionId: from }); });
+          .catch(async () => {
+            if (!isCurrent()) return;
+            // A previous queued choice may have completed while this choice was
+            // pending. Read the control plane before restoring the chip.
+            const actual = from ? await conversationCapability(from).catch(() => confirmedCapability.current) : null;
+            if (!isCurrent()) return;
+            confirmedCapability.current = actual; setFrameCapability(actual);
+            postToFrame("capability", { capabilityId: actual, sessionId: from });
+            toast.error("科研工具暂时无法选择，请重试。");
+          });
       } else if (message.type === "evimed.runtime-ui.geo-options") {
         // 覆盖周期 or AI 引擎 changed beside the 「循证 GEO」 chip; the handler
         // validates it again and writes it to this project's GEO row.
@@ -1150,7 +1331,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
           incoming.current = message.seq;
           coverFollowUp.current = null;
           if (followUp.opening !== lastSent.current || !roomHold.current.active || roomHold.current.suspended) return;
-          if (message.ok === true) setCoverDraft("");
+          if (message.ok === true) setCoverDraft(null);
           else toast.error("刚输入的内容没能带进输入框，请重新输入。");
           return;
         }
@@ -1172,6 +1353,8 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
           return;
         }
         endPreparation();
+        settledRequest.current = delivery.requestId;
+        if (request.panel === "schedules") setNativeHome(false);
         if (request.restoreDraft && message.draftRestored === false) toast.error("输入框已有内容或暂不能确认草稿状态，旧草稿仍已保留。可先查看当前输入，再返回恢复。");
         currentRequest.current = null; setPending(false); setNavigated(true);
         // What the cover holds now differs from what the composer was handed (nothing yet, or an earlier state of the box): the
@@ -1183,7 +1366,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
             const followUp = crypto.randomUUID();
             coverFollowUp.current = { requestId: followUp, owner: request.owner, sessionId: message.sessionId, opening: lastSent.current };
             postToFrame("navigate", { requestId: followUp, intent: { kind: "open", sessionId: message.sessionId, draft: text } });
-          }
+          } else setCoverDraft(null);
         }
         mirroredSession.current = { sessionId: message.sessionId, attempt };
         setFrameTask(message.sessionId);
@@ -1207,6 +1390,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
       } else if (message.type === "evimed.runtime-ui.session" && (message.sessionId === null
         || (typeof message.sessionId === "string" && SESSION_ID.test(message.sessionId)))) {
         incoming.current = message.seq;
+        if (openingNewHome) return;
         if (!currentRequest.current && navigated) setFrameTask(message.sessionId);
         if (!roomHold.current.active || roomHold.current.suspended || currentRequest.current || !navigated || mirroredSession.current?.sessionId === message.sessionId) return;
         mirroredSession.current = message.sessionId === null ? null : { sessionId: message.sessionId, attempt };
@@ -1231,7 +1415,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [binding, origin, projectId, sessionId, frameTask, intent, location, navigate, navigated, attempt, postToFrame, waitToStart, endWait, retryPreparation, endPreparation, mirrorAddress, scope, scopeOwner, readCurrentRuns]);
+  }, [binding, origin, projectId, sessionId, frameTask, intent, location, navigate, navigated, openingNewHome, attempt, postToFrame, waitToStart, endWait, retryPreparation, endPreparation, mirrorAddress, scope, scopeOwner, readCurrentRuns, readCapabilityAgents]);
 
   useEffect(() => {
     if (!ready || error || !binding || !intent || !iframe.current?.contentWindow) return;
@@ -1332,25 +1516,29 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   // frame's bridge is listening and a task is open; cleared when the task
   // changes or has no run.
   useEffect(() => {
-    let active = true;
-    void listWebResearchAgents()
-      .then((agents) => {
-        if (!active) return;
-        capabilityAgents.current = new Map(agents.map((agent) => [agent.id, { agentId: agent.id, agentVersion: agent.version }]));
-      })
-      .catch(() => { /* a catalogue that did not load costs the tool chip, never the conversation */ });
-    return () => { active = false; };
-  }, []);
+    void readCapabilityAgents();
+  }, [readCapabilityAgents]);
 
   // Which tool the conversation on screen runs, as the control plane holds it.
   // The frame draws the chip and the tool's page from this; it never decides it.
   useEffect(() => {
     if (!booted || error || !frameId) return undefined;
     let active = true;
-    if (!frameTask) { postToFrame("capability", { capabilityId: null, sessionId: null }); setFrameCapability(null); return undefined; }
+    confirmedCapability.current = null;
+    if (!frameTask) { confirmedCapability.current = null; postToFrame("capability", { capabilityId: null, sessionId: null }); setFrameCapability(null); return undefined; }
+    const known = knownBoundCapability.current;
+    if (known && known.sessionId === frameTask) {
+      knownBoundCapability.current = null;
+      confirmedCapability.current = known.capabilityId;
+      postToFrame("capability", { capabilityId: known.capabilityId, sessionId: frameTask });
+      setFrameCapability(known.capabilityId);
+      return undefined;
+    }
+    const selection = capabilitySelection.current;
     void (scope ? geoConversationCapability(scope) : conversationCapability(frameTask))
       .then((capabilityId) => {
-        if (!active) return;
+        if (!active || selection !== capabilitySelection.current) return;
+        confirmedCapability.current = capabilityId;
         postToFrame("capability", { capabilityId, sessionId: frameTask });
         setFrameCapability(capabilityId);
       })
@@ -1393,25 +1581,26 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
   // shell — and onto 「重试」 when opening failed, instead of staying on
   // whatever had it before the page changed under it.
   useEffect(() => {
-    if (!navigated || pending || error || !ready) return;
+    if (!navigated || pending || openingNewHome || error || !ready) return;
     const focused = document.activeElement;
     if (!focused || focused === document.body) iframe.current?.focus();
-  }, [navigated, pending, error, ready]);
+  }, [navigated, pending, openingNewHome, error, ready]);
   useEffect(() => {
     if (error?.retryable) retryButton.current?.focus();
   }, [error]);
 
   useEffect(() => {
-    if (!pending || error || preparing) return;
-    const timeout = setTimeout(() => setError(frameFailure("这条对话暂时无法打开")), 20_000);
-    return () => clearTimeout(timeout);
-  }, [pending, error, preparing, attempt, intent?.requestId]);
+    if (!active || suspended || !pending || error || preparing) return;
+    return foregroundDeadline(20_000, () => setError(frameFailure("这条对话暂时无法打开")));
+  }, [active, suspended, pending, error, preparing, attempt, intent?.requestId]);
 
-  // The conversation is open: what the cover held is in the composer now, unless a follow-up draft is still on its way (its
-  // acknowledgement clears the box). A failed opening keeps it for the retry.
+  // A ready bridge normally starts the opening immediately. If the frame or its intent cannot be
+  // handed off, neither the startup deadline nor the pending-request deadline owns the cover.
+  // Bound that gap as well, while leaving intentionally suspended or off-screen frames alone.
   useEffect(() => {
-    if (navigated && !coverFollowUp.current) setCoverDraft("");
-  }, [navigated]);
+    if (!active || suspended || (navigated && !openingNewHome) || !ready || pending || error || preparing || waiting) return;
+    return foregroundDeadline(20_000, () => setError(frameFailure("这条对话暂时无法打开")));
+  }, [active, suspended, navigated, openingNewHome, ready, pending, error, preparing, waiting, attempt]);
 
   // How long this opening took, reported once (`OPEN_COLD`, `OPEN_WARM`): the browser's own measures cannot see inside the frame.
   const openStartedAt = useRef(0);
@@ -1432,24 +1621,45 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
 
   // What covers the conversation, and when: until this frame has opened one,
   // the conversation's title and 「正在打开…」, cold start or warm alike. Once
-  // it has, switching to another shows nothing — the kernel is on screen and
-  // keeps its own composer (a switch inside a live runtime used to read as a
-  // cold start: walk of 2026-09-20, 「每次点会话都要冷启动」).
+  // it has, a history selection keeps the kernel on screen. Starting a new
+  // global conversation covers the previous transcript until the new one opens.
   //
   // The line says what the opening is waiting for when it is something other than a start: a full
   // house, or the previous task's runtime still being cleaned up — which the control plane
   // reports (`cleanupPending`) before the start that will be refused for it has even been asked.
+  useEffect(() => {
+    if (!runtimeUiIntentMarkerFromState(location.state, projectId)) settledRequest.current = null;
+  }, [location.state, projectId]);
+
   const cleaning = waiting === "cleanup" || (startStatus?.cleanupPending === true && !runtimeUp);
   const waitLine = waiting === "room" ? ROOM_FULL_LINE : cleaning ? CLEANUP_LINE : null;
   const preparation = preparing ?? startStatus?.startWait;
   const coverLine = waitLine ?? (preparation ? PREPARING_LINES[preparation] : undefined);
-  const cover = navigated ? null : coverTakesText(intent, scope) && !sessionId
-    ? <ConversationCover line={coverLine} draft={coverDraft} onDraft={setCoverDraft} />
-    : <FrameSkeleton title={active ? conversationTitle(sessionId) : null} line={coverLine} />;
+  const committedIntent = active ? runtimeUiIntentFromState(location.state, projectId) : null;
+  const scheduleOpeningIntent = intent ?? committedIntent;
+  const openingSchedules = scheduleOpeningIntent?.panel === "schedules"
+    && (pending || !navigated || suspended || Boolean(intent));
+  const frameHiddenByCover = openingNewHome || openingSchedules;
+  const draftCover = coverTakesText(intent, scope) && !sessionId;
+  const covered = !navigated || openingNewHome || openingSchedules;
+  const showHome = active && generalHome && !error && (covered ? draftCover : nativeHome);
+  useLayoutEffect(() => {
+    onHomeChange?.(showHome);
+    return () => onHomeChange?.(false);
+  }, [onHomeChange, showHome]);
+  const cover = !covered ? null : draftCover
+    ? <ConversationCover line={coverLine} draft={coverText} onDraft={text => {
+        if (coverRequestId) setCoverDraft({ requestId: coverRequestId, text });
+      }}
+        generalHome={generalHome} displayName={displayName} />
+    : <FrameSkeleton title={scheduleOpeningIntent?.panel === "schedules" ? "定时任务" : active ? conversationTitle(sessionId) : null} line={coverLine} />;
   // A renewal that failed is only worth saying once the lease it renews has
   // actually run out — or when it is an expired login, which no retry fixes.
   const leaseAlert = leaseFailure && (leaseFailure.final || leaseExpired) ? leaseFailure.text : null;
-  const connectionNotice = nativeError ?? leaseAlert;
+  const connectionNotice = leaseAlert ?? nativeError;
+  const canReopen = reconnectStalled && !leaseAlert && !pending && sessionId && frameTask === sessionId
+    && opening?.implicit && opening.intent.kind === "open";
+  const blockDisconnectedFrame = Boolean(leaseAlert || waiting);
   // 重试: another opening with a fresh allowance of waiting, on the same intent — a brief handed over by a
   // capability card or a hand-off lives in the address's state and is sent again with it.
   const retry = () => { endWait(); endPreparation(); setAttempt(value => value + 1); };
@@ -1478,7 +1688,7 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
       {/* A source this conversation's last run went without: a strip above the
           kernel's frame, never inside it, with the credential form in place and
           a 继续 that asks for the skipped part in the same conversation. */}
-      {active && !error && <ConnectorNeedNotice run={boundRun} />}
+      {active && !error && !frameHiddenByCover && <ConnectorNeedNotice run={boundRun} />}
       {/* The frame's container keeps the device's bottom inset (E-17). The composer
           inside the frame leaves at least max(16px, env(safe-area-inset-bottom))
           under its card, but `env()` is the browser's to fill and a frame on
@@ -1489,32 +1699,48 @@ export function RuntimeUiFrame({ projectId, origin, scope: scopeInput, scopeOwne
       <div className="min-h-0 flex-1" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <div className="relative h-full w-full">
           {error ? (
-            <div className="absolute inset-0 flex flex-col">
-            <div role="alert" className="flex flex-col items-center justify-center gap-3 px-6 py-6 text-center text-ui text-error">
-              <p>{error.text}</p>
-              {error.retryable && <Button ref={retryButton} variant="ghost" onClick={retry}>重试</Button>}
-              {error.newTask && <Button variant="ghost" onClick={() => navigate("/app/chat", { state: { runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent()) } })}>新建对话</Button>}
-              {/* A cleanup that outlasted the wait: what the project already holds needs no runtime. */}
-              {error.recovery === "wait" && <Button variant="ghost" onClick={() => { void openExistingResults(); }}>查看已有成果</Button>}
-              {error.recovery === "autopilot" && <Button variant="ghost" onClick={() => navigate("/app/autopilot")}>查看定时任务</Button>}
-              {/* The usage section of settings, where a spend ceiling is stated — or,
-                  for a simulated allowance that ran out, the page that tops it up. */}
-              {error.recovery === "spend" && (error.code === SIMULATED_CREDITS_EXHAUSTED ? <SimulatedRechargeButton /> : <UsageButton />)}
+            <div className="absolute inset-0 flex flex-col bg-bg">
+            <div role="alert" className="flex shrink-0 flex-col items-center justify-center px-6 py-8 text-center">
+              <div className="flex w-full max-w-md flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-6 shadow-e2">
+                <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-danger-soft text-danger">
+                  <AlertCircle size={20} />
+                </span>
+                <p className="text-ui text-text">{error.text}</p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {error.retryable && <Button ref={retryButton} variant="secondary" onClick={retry}>重试</Button>}
+                  {error.newTask && <Button variant="ghost" onClick={() => navigate("/app/chat", { state: { runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent()) } })}>新建对话</Button>}
+                  {/* A cleanup that outlasted the wait: what the project already holds needs no runtime. */}
+                  {error.recovery === "wait" && <Button variant="ghost" onClick={() => { void openExistingResults(); }}>查看已有成果</Button>}
+                  {error.recovery === "autopilot" && <Button variant="ghost" onClick={() => navigate("/app/autopilot")}>查看定时任务</Button>}
+                  {/* The usage section of settings, where a spend ceiling is stated — or,
+                      for a simulated allowance that ran out, the page that tops it up. */}
+                  {error.recovery === "spend" && (error.code === SIMULATED_CREDITS_EXHAUSTED ? <SimulatedRechargeButton /> : <UsageButton />)}
+                </div>
+              </div>
             </div>
             <PreservedConversation scope={scope} projectId={projectId} sessionId={sessionId ?? frameTask} />
             </div>
           ) : (
             <>
-              {navigated && (connectionNotice || !ready) && (
-                <div role={connectionNotice ? "alert" : "status"} className="absolute inset-0 z-sticky flex flex-col items-center justify-center gap-3 bg-bg text-ui text-muted">
-                  <p>{waiting === "cleanup" ? CLEANUP_LINE : connectionNotice ?? "正在重连"}</p>
-                  {connectionNotice && waiting !== "cleanup" && <Button variant="ghost" onClick={reconnect} disabled={renewing}>重新连接</Button>}
+              {navigated && !frameHiddenByCover && (connectionNotice || !ready) && (
+                <div role={connectionNotice ? "alert" : "status"} className={cn("absolute inset-x-0 z-sticky flex justify-center px-4 text-center",
+                  blockDisconnectedFrame ? "inset-y-0 items-center bg-bg" : "pointer-events-none top-3")}>
+                  <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-panel border border-border bg-surface px-4 py-2 shadow-e2">
+                    <span aria-hidden="true" className={connectionNotice && waiting !== "cleanup" ? "text-danger" : "text-info"}>
+                      {connectionNotice && waiting !== "cleanup" ? <AlertCircle size={16} /> : <LoaderCircle size={16} className="motion-safe:animate-spin" />}
+                    </span>
+                    <p className="text-ui text-text">{waiting === "cleanup" ? CLEANUP_LINE : connectionNotice ?? (reconnectStalled ? "连接尚未恢复" : "正在重连")}</p>
+                    {waiting !== "cleanup" && (canReopen
+                      ? <Button variant="secondary" onClick={retry}>重新打开对话</Button>
+                      : (connectionNotice || reconnectStalled) && <Button variant="secondary" onClick={reconnect} disabled={renewing}>重新连接</Button>)}
+                  </div>
                 </div>
               )}
               {cover}
               {binding && <iframe
                 key={binding.frameId} ref={iframe} src={binding.frameUrl} title="对话"
-                className="absolute inset-0 h-full w-full border-0"
+                className={cn("absolute inset-0 h-full w-full border-0", frameHiddenByCover && "invisible")}
+                inert={frameHiddenByCover || (navigated && blockDisconnectedFrame) || undefined}
                 // A link the conversation opens in a new tab (an answer's citation, a source card, 2026-10-27) is the site's own page,
                 // not a page that inherits this frame's sandbox and so loses its scripts' origin, its storage and its logins.
                 sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals"

@@ -49,7 +49,9 @@ export function useResultModalFocus(
   kind: "drawer" | "dialog",
   initialFocus: () => HTMLElement | SVGElement | null | undefined,
   onEscape: () => void,
+  options: { open?: boolean; returnFocusRef?: RefObject<HTMLElement | null>; preventScrollOnReturn?: boolean } = {},
 ) {
+  const enabled = options.open !== false;
   const activity = useContext(WorkspaceResultActivity);
   const workspace = activity?.workspace;
   const scoped = workspace !== undefined;
@@ -77,6 +79,7 @@ export function useResultModalFocus(
   }, [suspended]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     if (suspended) {
       // A nested modal's cleanup may have tried to refocus a control in the hidden panel.
       releaseFocusWithin(lastPanel.current);
@@ -126,11 +129,17 @@ export function useResultModalFocus(
       if (panel && workspace) activeModalOrder.delete(panel);
       document.removeEventListener("keydown", onKey);
     };
-  }, [activation, detail, kind, panelRef, scoped, suspended, workspace]);
+  }, [activation, detail, enabled, kind, panelRef, scoped, suspended, workspace]);
 
-  useEffect(() => () => { if (!isSuspended.current) origin.current?.focus(); }, []);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    return () => {
+      if (!isSuspended.current) (options.returnFocusRef?.current ?? origin.current)?.focus({ preventScroll: options.preventScrollOnReturn });
+      origin.current = null;
+    };
+  }, [enabled, options.returnFocusRef, options.preventScrollOnReturn]);
 
-  const onFocus = scoped && !suspended ? (event: FocusEvent<HTMLDivElement>) => {
+  const onFocus = enabled && scoped && !suspended ? (event: FocusEvent<HTMLDivElement>) => {
     if (event.target instanceof HTMLElement && event.currentTarget.contains(event.target)) {
       lastFocus.current = { element: event.target, detail };
     }

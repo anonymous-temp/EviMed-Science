@@ -9,7 +9,9 @@ import os
 import base64
 from typing import AsyncGenerator, Optional
 
-from fastapi import APIRouter, HTTPException
+from evimed_service_kit import Principal
+from evimed_service_kit.web import audit, require
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -63,7 +65,7 @@ def _build_status_list(current_index: int, plan_todos: list, status_for_current:
     return result
 
 
-async def _analysis_generator(input_text: str) -> AsyncGenerator[str, None]:
+async def _analysis_generator(input_text: str, owner_user_id: Optional[str] = None) -> AsyncGenerator[str, None]:
     task_id = ""
     try:
         # 输入校验
@@ -73,7 +75,7 @@ async def _analysis_generator(input_text: str) -> AsyncGenerator[str, None]:
             return
 
         # 创建任务
-        task = await task_service.create_task(input_text=input_text, options={})
+        task = await task_service.create_task(input_text=input_text, options={}, owner_user_id=owner_user_id)
         task_id = task.task_id
 
         yield _ndjson({"id": task_id, "finished": False, "type": "stream",
@@ -187,9 +189,7 @@ async def _analysis_generator(input_text: str) -> AsyncGenerator[str, None]:
                 yield _ndjson({"id": task_id, "finished": False, "type": "raw",
                                "data": {"type": "tool_call", "str": "正在写作", "front_display": "正在撰写分析报告…", "inprogress": True}})
 
-                final_md = ""
                 async for _, cumulative_md in task_service.generate_report_streaming(task_id):
-                    final_md = cumulative_md
                     yield _ndjson({"id": task_id, "finished": False, "type": "report_writing_stream",
                                    "data": {"type": "text", "delta": cumulative_md, "inprogress": True}})
 
@@ -209,17 +209,20 @@ async def _analysis_generator(input_text: str) -> AsyncGenerator[str, None]:
     except Exception as e:
         logger.exception(f"[HTTP流式] task_id={task_id} 异常: {e}")
         yield _ndjson({"id": task_id, "finished": True, "type": "stream",
-                       "data": {"type": "text", "delta": f"⚠️ 处理过程中发生错误：{str(e)}", "inprogress": True, "isFinished": True}})
+                       "data": {"type": "text", "delta": "⚠️ 处理过程中发生错误，请稍后重试。", "inprogress": True, "isFinished": True}})
 
 
 @router.post("/analysis/stream", summary="科研选题分析（HTTP流式）")
-async def http_stream_analysis(request: StreamAnalysisRequest):
+async def http_stream_analysis(request: StreamAnalysisRequest, http_request: Request,
+                               principal: Principal = Depends(require("topic-selection.run"))):
     input_text = request.title.strip()
     if not input_text:
         raise HTTPException(status_code=400, detail="title 不能为空")
+    audit(http_request, principal, "topic-selection.task.stream", "success", resource_type="task",
+          detail={"title": input_text[:200]})
 
     return StreamingResponse(
-        _analysis_generator(input_text),
+        _analysis_generator(input_text, owner_user_id=principal.user_id),
         media_type="application/x-ndjson",
         headers={
             "X-Accel-Buffering": "no",

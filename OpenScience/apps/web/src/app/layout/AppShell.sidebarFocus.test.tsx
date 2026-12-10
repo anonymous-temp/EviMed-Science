@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import { createMemoryRouter, Link, RouterProvider, useLocation } from "react-router";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useUiStore } from "@/lib/store";
-import { AppShell } from "./AppShell";
 import { Drawer } from "@/components/ui/Drawer";
+import { FormDialog } from "@/components/ui/FormDialog";
+import { AppShell } from "./AppShell";
 
 /**
  * Where keyboard focus goes as the sidebar opens and closes, and what is reachable while it is a drawer (2026-10-07 audit B-02,
@@ -37,18 +40,22 @@ vi.mock("@/app/layout/SessionFrameHost", () => ({ SessionFrameHost: () => null }
 vi.mock("@/components/ui/Toaster", () => ({ Toaster: () => null }));
 // The sidebar has its own tests; here it is a landmark with a nav, a collapse button and an `inert` it takes from the store.
 vi.mock("@/components/sidebar/Sidebar", () => ({
-  Sidebar: function MockSidebar() {
+  Sidebar: function MockSidebar({ presentation, previewOpen, onCollapse }: { presentation?: "docked" | "flyout"; previewOpen?: boolean; onCollapse?: () => void }) {
     const { sidebarCollapsed, toggleSidebar } = useUiStore();
+    const [searchOpen, setSearchOpen] = useState(false);
     return (
-      <aside aria-label="侧栏" data-sidebar="" inert={sidebarCollapsed}>
-        <button type="button" onClick={toggleSidebar}>收起侧边栏</button>
+      <aside aria-label="侧栏" data-sidebar="" inert={presentation === "flyout" ? !previewOpen : sidebarCollapsed}>
+        {presentation !== "flyout" && <button type="button" onClick={onCollapse ?? toggleSidebar}>收起侧边栏</button>}
         <nav aria-label="工作台">
           <a href="/app/chat">新对话</a>
           <a href="/app/files">知识库</a>
+          <Link to="/app/frontier">前沿动态</Link>
           <Link to="/app/virtual-research?area=virtual-population">虚拟人群</Link>
           <Link to="/app/virtual-research?area=patient-trajectory">患者轨迹预测</Link>
         </nav>
         <input aria-label="搜索对话" />
+        <button type="button" onClick={() => setSearchOpen(true)}>搜索项目与会话</button>
+        {searchOpen && createPortal(<div data-sidebar-overlay="search"><FormDialog title="搜索项目与会话" onClose={() => setSearchOpen(false)}><input aria-label="查找项目或会话" /></FormDialog></div>, document.body)}
       </aside>
     );
   },
@@ -85,14 +92,26 @@ function resizableViewport(narrow: boolean) {
   return { cross: (next: boolean) => act(() => { isNarrow = next; listeners.forEach((listener) => listener()); }) };
 }
 
-async function renderShell() {
+/** A real retained modal outside main, matching the search filter workbench. */
+function FilterPage() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" onClick={() => setOpen(true)}>筛选条件</button>
+    {createPortal(<Drawer title="筛选条件" open={open} onClose={() => setOpen(false)}>
+      <input aria-label="结果中搜索" />
+    </Drawer>, document.body)}
+  </>;
+}
+
+async function renderShell(entry = "/app/chat") {
   mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
   const router = createMemoryRouter(
-    [{ path: "/app", element: <AppShell />, children: [{ path: "chat", element: <div>页面内容</div> }, { path: "next", element: <h1>新页面</h1> }] }],
-    { initialEntries: ["/app/chat"] },
+    [{ path: "/app", element: <AppShell />, children: [{ path: "chat", element: <div>页面内容</div> }, { path: "next", element: <h1>新页面</h1> }, { path: "filters", element: <FilterPage /> }] }],
+    { initialEntries: [entry] },
   );
   render(<RouterProvider router={router} />);
-  await screen.findByText("页面内容");
+  if (entry === "/app/filters") await screen.findByRole("button", { name: "筛选条件" });
+  else await screen.findByText("页面内容");
   return router;
 }
 
@@ -112,16 +131,19 @@ describe("the sidebar's focus and the page behind it", () => {
     viewport(false);
   });
 
-  it("sends focus to the expand button when the sidebar's own button closes it, and back to the first destination when it opens", async () => {
+  it("returns focus to the current category after closing and enters navigation when the shortcut expands its preview", async () => {
     const user = userEvent.setup();
     await renderShell();
     await user.click(screen.getByRole("button", { name: "收起侧边栏" }));
-    const expand = await screen.findByRole("button", { name: "展开侧边栏" });
+    const expand = await screen.findByRole("link", { name: "EviMed Science 首页" });
     expect(expand).toHaveFocus();
-    expect(document.querySelector("[data-sidebar]")).toHaveAttribute("inert");
+    expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+    expect(screen.queryByRole("button", { name: "展开侧边栏" })).not.toBeInTheDocument();
 
-    await user.click(expand);
+    await user.hover(expand);
     expect(document.querySelector("[data-sidebar]")).not.toHaveAttribute("inert");
+    expect(screen.queryByRole("button", { name: "固定侧边栏" })).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(screen.getByRole("link", { name: "新对话" })).toHaveFocus();
   });
 
@@ -131,7 +153,7 @@ describe("the sidebar's focus and the page behind it", () => {
     main().append(box);
     box.focus();
     act(() => { useUiStore.getState().setSidebarCollapsed(true); });
-    expect(await screen.findByRole("button", { name: "展开侧边栏" })).not.toHaveFocus();
+    expect(await screen.findByRole("link", { name: "EviMed Science 首页" })).not.toHaveFocus();
     expect(box).toHaveFocus();
   });
 
@@ -140,7 +162,7 @@ describe("the sidebar's focus and the page behind it", () => {
     const search = screen.getByRole("textbox", { name: "搜索对话" });
     search.focus();
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-    expect(await screen.findByRole("button", { name: "展开侧边栏" })).toHaveFocus();
+    expect(await screen.findByRole("link", { name: "EviMed Science 首页" })).toHaveFocus();
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(screen.getByRole("link", { name: "新对话" })).toHaveFocus();
   });
@@ -150,15 +172,48 @@ describe("the sidebar's focus and the page behind it", () => {
     try {
       await renderShell();
       fireEvent.keyDown(window, { key: "b", ctrlKey: true });
-      expect(await screen.findByRole("button", { name: "展开侧边栏" })).toBeInTheDocument();
+      expect(await screen.findByRole("link", { name: "EviMed Science 首页" })).toBeInTheDocument();
       expect(useUiStore.getState().sidebarCollapsed).toBe(true);
     } finally {
-      useUiStore.setState({ singleKeyShortcuts: true });
+      act(() => { useUiStore.setState({ singleKeyShortcuts: true }); });
     }
+  });
+
+  it.each([{ isComposing: true }, { keyCode: 229 }])("leaves sidebar shortcuts to an active input method: %j", async composition => {
+    await renderShell();
+    const search = screen.getByRole("textbox", { name: "搜索对话" });
+    search.focus();
+    fireEvent.keyDown(search, { key: "b", ctrlKey: true, ...composition });
+    expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+    expect(search).toHaveFocus();
+  });
+
+  it("does not toggle the sidebar for a chord already handled by its owner", async () => {
+    await renderShell();
+    const search = screen.getByRole("textbox", { name: "搜索对话" });
+    search.focus();
+    const key = new KeyboardEvent("keydown", { key: "b", ctrlKey: true, bubbles: true, cancelable: true });
+    key.preventDefault();
+    fireEvent(search, key);
+    expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+    expect(search).toHaveFocus();
   });
 
   describe("below lg, where it is a drawer over the page", () => {
     beforeEach(() => { viewport(true); });
+
+    it("closes the owned search dialog on Escape while preserving its mobile drawer and opener focus", async () => {
+      await renderShell();
+      await userEvent.click(await screen.findByRole("button", { name: "展开侧边栏" }));
+      const search = screen.getByRole("button", { name: "搜索项目与会话" });
+      await userEvent.click(search);
+      const dialog = await screen.findByRole("dialog", { name: "搜索项目与会话" });
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "搜索项目与会话" })).not.toBeInTheDocument();
+      expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+      expect(main()).toHaveAttribute("inert");
+      expect(search).toHaveFocus();
+    });
 
     it("closes the mobile sidebar when a GEO settings destination opens on the same path", async () => {
       mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
@@ -193,6 +248,41 @@ describe("the sidebar's focus and the page behind it", () => {
       await userEvent.click(screen.getByRole("link", { name: "患者轨迹预测" }));
       expect(router.state.location.search).toBe("?area=patient-trajectory");
       expect(main()).not.toHaveAttribute("inert");
+    });
+
+    it.each(["/app/frontier", "/app/frontier?province=jiangsu"])("closes the workbench drawer on selecting the Frontier entry from %s", async entry => {
+      mocks.fetchWebMe.mockResolvedValue({ user: { id: "alice", name: "Alice" } });
+      const router = createMemoryRouter([{ path: "/app", element: <AppShell />, children: [{ path: "frontier", element: <h1>前沿动态</h1> }] }], { initialEntries: [entry] });
+      render(<RouterProvider router={router} />);
+      await screen.findByRole("heading", { name: "前沿动态" });
+      await userEvent.click(await screen.findByRole("button", { name: "展开侧边栏" }));
+      await userEvent.click(screen.getByRole("link", { name: "前沿动态" }));
+      expect(router.state.location.search).toBe("");
+      expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+      expect(main()).not.toHaveAttribute("inert");
+      expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveFocus();
+    });
+
+    it.each([{ ctrlKey: true }, { metaKey: true }])("keeps the sidebar behind an open filter modal for %j and restores shortcuts after close", async modifier => {
+      await renderShell("/app/filters");
+      const trigger = screen.getByRole("button", { name: "筛选条件" });
+      await userEvent.click(trigger);
+      const dialog = screen.getByRole("dialog", { name: "筛选条件" });
+      expect(dialog).toHaveFocus();
+
+      fireEvent.keyDown(dialog, { key: "b", ...modifier });
+      expect(useUiStore.getState().sidebarCollapsed).toBe(true);
+      expect(document.querySelector("[data-sidebar]")).toHaveAttribute("inert");
+      expect(main()).not.toHaveAttribute("inert");
+      expect(dialog).toHaveFocus();
+
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      expect(screen.queryByRole("dialog", { name: "筛选条件" })).toBeNull();
+      expect(trigger).toHaveFocus();
+      fireEvent.keyDown(window, { key: "b", ...modifier });
+      expect(useUiStore.getState().sidebarCollapsed).toBe(false);
+      expect(main()).toHaveAttribute("inert");
+      expect(screen.getByRole("link", { name: "新对话" })).toHaveFocus();
     });
 
     it("makes the page behind an open drawer inert, and the page live again when it closes", async () => {
@@ -268,7 +358,7 @@ describe("the sidebar's focus and the page behind it", () => {
   // L-13 (live walk 2026-10-10): the sidebar a phone had closed stayed closed at desktop width in the same browser.
   describe("when the window crosses lg", () => {
     it("keeps the drawer's state out of the column's preference, and settles the sidebar by the layout both ways", async () => {
-      window.localStorage.setItem("ai4s.sidebar.collapsed", "0");
+      window.localStorage.setItem("ai4s.sidebar.pinned.v2", "1");
       const resize = resizableViewport(true);
       await renderShell();
       // Narrow: the drawer starts closed, and the reader opens it and shuts it again.
@@ -276,7 +366,7 @@ describe("the sidebar's focus and the page behind it", () => {
       await userEvent.click(await screen.findByRole("button", { name: "展开侧边栏" }));
       await userEvent.click(screen.getByRole("button", { name: "关闭侧边栏" }));
       expect(useUiStore.getState().sidebarCollapsed).toBe(true);
-      expect(window.localStorage.getItem("ai4s.sidebar.collapsed")).toBe("0");
+      expect(window.localStorage.getItem("ai4s.sidebar.pinned.v2")).toBe("1");
       // Wide again: the column is as the reader left it (open), not the drawer the phone closed.
       await resize.cross(false);
       expect(useUiStore.getState().sidebarCollapsed).toBe(false);
@@ -289,12 +379,16 @@ describe("the sidebar's focus and the page behind it", () => {
     });
 
     it("gives a reader who closed the column at desktop width a closed column again when the window widens", async () => {
-      window.localStorage.setItem("ai4s.sidebar.collapsed", "1");
+      window.localStorage.setItem("ai4s.sidebar.pinned.v2", "0");
       const resize = resizableViewport(true);
       await renderShell();
       await resize.cross(false);
       expect(useUiStore.getState().sidebarCollapsed).toBe(true);
-      expect(await screen.findByRole("button", { name: "展开侧边栏" })).toBeInTheDocument();
+      expect(await screen.findByRole("navigation", { name: "导航分类" })).toBeVisible();
+      expect(screen.getByRole("link", { name: "EviMed Science 首页" })).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("button", { name: "展开侧边栏" })).not.toBeInTheDocument();
+      expect(document.querySelector("[data-sidebar]")).toHaveAttribute("inert");
+      expect(main()).not.toHaveAttribute("inert");
     });
   });
 

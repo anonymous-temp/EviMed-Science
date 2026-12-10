@@ -12,6 +12,7 @@ import os
 import pathlib
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -419,12 +420,85 @@ class ThroughTheServerTests(Workspace):
     def setUpClass(cls):
         cls.server = load_server()
 
-    def test_the_tool_accepts_the_two_new_flags_and_nothing_else(self):
+    def test_single_and_paired_full_text_shapes(self):
         schema = self.server.TOOLS["open_access_full_text"]["inputSchema"]
-        self.assertEqual(sorted(schema["properties"]), ["identifier", "intake", "supplements"])
+        self.assertEqual(sorted(schema["properties"]), ["identifier", "identifiers", "intake", "supplements"])
         self.assertFalse(schema["additionalProperties"])
         for flag in ("supplements", "intake"):
             self.assertEqual(schema["properties"][flag]["type"], "boolean")
+
+    def call_pair(self, identifiers, **flags):
+        return self.server.handle_request({"jsonrpc": "2.0", "id": 21, "method": "tools/call", "params": {
+            "name": "open_access_full_text", "arguments": {"identifiers": identifiers, **flags},
+        }})["result"]["structuredContent"]
+
+    def test_pair_validates_both_references_and_flags_before_any_io(self):
+        with mock.patch.object(fulltext, "fetch") as fetch:
+            for ids, flags in [
+                ([], {}), ([PMCID], {}), ([PMCID, "not an article"], {}), ([PMCID, 34], {}),
+                ([PMCID, "PMCID:" + PMCID], {}), (["DOI:10.1016/XXX", "https://doi.org/10.1016/xxx"], {}),
+                ([PMCID, "10.x/foo"], {}), ([PMCID, "123456", "123457"], {}), ([PMCID, "123456"], {"intake": True}),
+                ([PMCID, "123456"], {"supplements": True}), ([PMCID, "123456"], {"identifier": PMCID}),
+            ]:
+                with self.subTest(ids=ids, flags=flags):
+                    self.assertEqual(self.call_pair(ids, **flags)["error"]["code"], "invalid_input")
+            fetch.assert_not_called()
+
+    def test_paired_network_reads_overlap_with_separate_capture_and_provenance(self):
+        barrier = threading.Barrier(2, timeout=4)
+        def read(url, *args, **kwargs):
+            barrier.wait()
+            return XML.replace(PMCID.encode(), b"PMC1234567") if "PMC1234567" in url else XML
+        with mock.patch.object(fulltext, "_request_bytes", side_effect=read), \
+                mock.patch.object(fulltext, "_intake_section") as intake:
+            result = self.call_pair([PMCID, "PMC1234567"])
+        self.assertEqual(result["status"], "success", result.get("warnings"))
+        self.assertEqual(result["data"]["provenance"]["arguments"]["identifiers"], [PMCID, "PMC1234567"])
+        for source, article in zip(result["sources"], result["data"]["articles"]):
+            self.assertEqual(article["identifier"], source["id"])
+            self.assertEqual(source["artifactPath"], article["data"]["markdownPath"])
+            self.assertTrue(source["artifactPath"].startswith(".evimed-sources/" + source["id"] + "/"))
+        for path in result["artifacts"]:
+            self.assertEqual(hashlib.sha256((self.workspace / path).read_bytes()).hexdigest(), result["data"]["artifactSha256s"][path])
+        intake.assert_not_called()
+
+    def test_aliases_can_resolve_to_the_same_capture(self):
+        with mock.patch.object(fulltext, "_resolve", return_value=dict(META)), mock.patch.object(fulltext, "_request_bytes", return_value=XML):
+            result = self.call_pair([PMCID, META["doi"]])
+        self.assertEqual(result["status"], "success", result.get("warnings"))
+        self.assertEqual(len(result["sources"]), 1)
+        paths = [article["data"]["markdownPath"] for article in result["data"]["articles"]]
+        self.assertEqual(paths, [result["sources"][0]["artifactPath"]] * 2)
+        self.assertFalse(list(self.workspace.rglob("*.tmp")))
+
+    def test_one_source_failure_preserves_its_reason_and_the_other_read(self):
+        missing = public_sources.SourceNotConfigured("unpaywall", "Unpaywall")
+        failure = fulltext.FullTextError(missing.code, str(missing), not_configured=missing)
+        def resolve(identifier, **kwargs):
+            if identifier == PMCID:
+                return dict(META)
+            raise failure
+        with mock.patch.object(fulltext, "_resolve", side_effect=resolve), mock.patch.object(fulltext, "_request_bytes", return_value=XML):
+            partial = self.call_pair(["10.1016/missing", PMCID])
+            empty = self.call_pair(["10.1016/missing", "PMID:123456"])
+        self.assertEqual(partial["status"], "warning", partial.get("warnings"))
+        self.assertEqual([s["id"] for s in partial["sources"]], [PMCID])
+        self.assertTrue((self.workspace / partial["sources"][0]["artifactPath"]).is_file())
+        self.assertEqual(partial["data"]["articles"][0]["error"]["code"], missing.code)
+        self.assertEqual(partial["data"]["notConfigured"], ["unpaywall"])
+        self.assertEqual(partial["data"]["outcome"]["failed"][0]["state"], "denied")
+        self.assertEqual(empty["status"], "error")
+        self.assertFalse(empty["error"]["retryable"])
+        self.assertEqual(empty["artifacts"], [])
+        self.assertEqual(empty["sources"], [])
+
+    def test_an_unexpected_reader_failure_can_be_retried_and_does_not_disclose_exception_text(self):
+        with mock.patch.object(fulltext, "fetch", side_effect=RuntimeError("private detail")):
+            result = self.call_pair([PMCID, "PMC1234567"])
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["error"]["code"], "source_unavailable")
+        self.assertTrue(result["error"]["retryable"])
+        self.assertNotIn("private detail", json.dumps(result))
 
     def test_the_new_result_shape_passes_the_servers_tool_result_contract(self):
         xml, archive, _files = SupplementsTests.whole(SupplementsTests("test_a_whole_archive_is_preserved_file_by_file_each_verified_against_the_article"))

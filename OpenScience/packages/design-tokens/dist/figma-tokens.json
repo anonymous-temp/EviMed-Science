@@ -4,135 +4,135 @@
     "ramp": {
       "brand": {
         "50": {
-          "value": "#fbefe8",
+          "value": "#eef4fc",
           "type": "color"
         },
         "100": {
-          "value": "#f6dfd1",
+          "value": "#dde9f9",
           "type": "color"
         },
         "200": {
-          "value": "#edbfa7",
+          "value": "#bcd3f3",
           "type": "color"
         },
         "300": {
-          "value": "#e3a385",
+          "value": "#8fb5ea",
           "type": "color"
         },
         "400": {
-          "value": "#d98c6b",
+          "value": "#5f97e0",
           "type": "color"
         },
         "500": {
-          "value": "#bc6442",
+          "value": "#2a72d0",
           "type": "color"
         },
         "600": {
-          "value": "#a34427",
+          "value": "#0a5dc1",
           "type": "color"
         },
         "700": {
-          "value": "#8d3922",
+          "value": "#0a4da0",
           "type": "color"
         },
         "800": {
-          "value": "#71301f",
+          "value": "#0c3e7f",
           "type": "color"
         },
         "900": {
-          "value": "#55281d",
+          "value": "#0e305f",
           "type": "color"
         },
         "950": {
-          "value": "#321c16",
+          "value": "#0a1f3e",
           "type": "color"
         }
       },
       "n": {
         "0": {
-          "value": "#fffdf8",
+          "value": "#ffffff",
           "type": "color"
         },
         "25": {
-          "value": "#f7f5ef",
+          "value": "#f6f7fa",
           "type": "color"
         },
         "50": {
-          "value": "#f2efe7",
+          "value": "#f0f1f5",
           "type": "color"
         },
         "100": {
-          "value": "#ebe7de",
+          "value": "#e8eaf0",
           "type": "color"
         },
         "150": {
-          "value": "#e3ded3",
+          "value": "#dee1e8",
           "type": "color"
         },
         "200": {
-          "value": "#d6d0c4",
+          "value": "#ced3dd",
           "type": "color"
         },
         "300": {
-          "value": "#bcb5a9",
+          "value": "#b9c1ce",
           "type": "color"
         },
         "400": {
-          "value": "#9b9387",
+          "value": "#939ca6",
           "type": "color"
         },
         "500": {
-          "value": "#686157",
+          "value": "#5f686f",
           "type": "color"
         },
         "600": {
-          "value": "#645c52",
+          "value": "#535b64",
           "type": "color"
         },
         "700": {
-          "value": "#494239",
+          "value": "#3e454d",
           "type": "color"
         },
         "800": {
-          "value": "#36302a",
+          "value": "#2a3037",
           "type": "color"
         },
         "900": {
-          "value": "#24211e",
+          "value": "#1a1f25",
           "type": "color"
         },
         "950": {
-          "value": "#191714",
+          "value": "#12161b",
           "type": "color"
         },
         "control": {
-          "value": "#8c8173",
+          "value": "#7a8693",
           "type": "color"
         }
       },
       "dark": {
         "bg": {
-          "value": "#171512",
+          "value": "#0f1318",
           "type": "color"
         },
         "surface": {
-          "value": "#211e1a",
+          "value": "#161b21",
           "type": "color"
         },
         "surface-2": {
-          "value": "#2a2621",
+          "value": "#1e242b",
           "type": "color"
         },
         "border-faint": {
-          "value": "#2a2621",
+          "value": "#1e242b",
           "type": "color"
         },
         "border": {
-          "value": "#342f29",
+          "value": "#262d35",
           "type": "color"
         },
         "border-strong": {
-          "value": "#81766a",
+          "value": "#858e97",
           "type": "color"
         }
       },
@@ -275,71 +275,71 @@
     },
     "light": {
       "bg": {
-        "value": "#f7f5ef",
+        "value": "#fcfcfc",
         "type": "color"
       },
       "surface": {
-        "value": "#fffdf8",
+        "value": "#ffffff",
         "type": "color"
       },
       "surface-1": {
-        "value": "#f2efe7",
+        "value": "#f9f9f9",
         "type": "color"
       },
       "surface-2": {
-        "value": "#ebe7de",
+        "value": "#e8eaf0",
         "type": "color"
       },
       "surface-3": {
-        "value": "#e3ded3",
+        "value": "#e8eaf0",
         "type": "color"
       },
       "scrim": {
-        "value": "rgba(36, 33, 30, 0.32)",
+        "value": "rgba(0, 0, 0, 0.32)",
         "type": "color"
       },
       "border-hairline": {
-        "value": "#e3ded3",
+        "value": "#dee1e8",
         "type": "color"
       },
       "border-faint": {
-        "value": "#ebe7de",
+        "value": "#e8eaf0",
         "type": "color"
       },
       "border-light": {
-        "value": "#d6d0c4",
+        "value": "#ced3dd",
         "type": "color"
       },
       "border-control": {
-        "value": "#8c8173",
+        "value": "#7a8693",
         "type": "color"
       },
       "text": {
-        "value": "#24211e",
+        "value": "#1a1f25",
         "type": "color"
       },
       "text-2": {
-        "value": "#494239",
+        "value": "#3e454d",
         "type": "color"
       },
       "text-3": {
-        "value": "#686157",
+        "value": "#5f686f",
         "type": "color"
       },
       "title-ink": {
-        "value": "#24211e",
+        "value": "#1a1f25",
         "type": "color"
       },
       "text-graphic": {
-        "value": "#9b9387",
+        "value": "#939ca6",
         "type": "color"
       },
       "brand-ink": {
-        "value": "#24211e",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "accent": {
-        "value": "#a34427",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "accent-fg": {
@@ -347,15 +347,15 @@
         "type": "color"
       },
       "accent-soft": {
-        "value": "#fbefe8",
+        "value": "#dde9f9",
         "type": "color"
       },
       "accent-pressed": {
-        "value": "#8d3922",
+        "value": "#0a4da0",
         "type": "color"
       },
       "accent-strong": {
-        "value": "#71301f",
+        "value": "#0c3e7f",
         "type": "color"
       },
       "ok": {
@@ -407,7 +407,7 @@
         "type": "color"
       },
       "link": {
-        "value": "#a34427",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "verify-ok": {
@@ -423,11 +423,11 @@
         "type": "color"
       },
       "focus": {
-        "value": "#a34427",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "focus-input": {
-        "value": "#24211e",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "badge": {
@@ -444,6 +444,58 @@
       },
       "member-to": {
         "value": "#fbe7be",
+        "type": "color"
+      },
+      "favorite": {
+        "value": "#8f6100",
+        "type": "color"
+      },
+      "favorite-soft": {
+        "value": "#fff4ce",
+        "type": "color"
+      },
+      "favorite-fill": {
+        "value": "#f4c44e",
+        "type": "color"
+      },
+      "ai": {
+        "value": "#7c3dbd",
+        "type": "color"
+      },
+      "ai-soft": {
+        "value": "#f3eafb",
+        "type": "color"
+      },
+      "heat": {
+        "value": "#ad2f45",
+        "type": "color"
+      },
+      "heat-soft": {
+        "value": "#fdf0f2",
+        "type": "color"
+      },
+      "category-research": {
+        "value": "#7356b7",
+        "type": "color"
+      },
+      "category-research-soft": {
+        "value": "#f0ebfa",
+        "type": "color"
+      },
+      "category-resources": {
+        "value": "#19786f",
+        "type": "color"
+      },
+      "category-resources-soft": {
+        "value": "#e7f4f0",
+        "type": "color"
+      },
+      "category-work": {
+        "value": "#9a602d",
+        "type": "color"
+      },
+      "category-work-soft": {
+        "value": "#fbeee3",
         "type": "color"
       },
       "dot-running": {
@@ -463,45 +515,77 @@
         "type": "color"
       },
       "dot-canceled": {
-        "value": "#8c8173",
+        "value": "#7a8693",
         "type": "color"
       },
       "chart-grid": {
-        "value": "#e3ded3",
+        "value": "#dee1e8",
         "type": "color"
       },
       "chart-axis": {
-        "value": "#8c8173",
+        "value": "#7a8693",
         "type": "color"
       },
       "chart-band": {
-        "value": "#fbefe8",
+        "value": "#eef4fc",
         "type": "color"
       },
       "chart-target": {
-        "value": "#494239",
+        "value": "#3e454d",
+        "type": "color"
+      },
+      "home-canvas": {
+        "value": "#fcfcfc",
+        "type": "color"
+      },
+      "home-rail": {
+        "value": "#f9f9f9",
+        "type": "color"
+      },
+      "home-control": {
+        "value": "#ffffff",
+        "type": "color"
+      },
+      "home-ink": {
+        "value": "#0d0d0d",
+        "type": "color"
+      },
+      "home-muted": {
+        "value": "#8f8f8f",
+        "type": "color"
+      },
+      "home-edge": {
+        "value": "#e9e9e9",
+        "type": "color"
+      },
+      "home-hover": {
+        "value": "#ececec",
+        "type": "color"
+      },
+      "home-switch": {
+        "value": "#f4f4f4",
         "type": "color"
       }
     },
     "dark": {
       "bg": {
-        "value": "#171512",
+        "value": "#0f1318",
         "type": "color"
       },
       "surface": {
-        "value": "#211e1a",
+        "value": "#161b21",
         "type": "color"
       },
       "surface-1": {
-        "value": "#211e1a",
+        "value": "#161b21",
         "type": "color"
       },
       "surface-2": {
-        "value": "#2a2621",
+        "value": "#1e242b",
         "type": "color"
       },
       "surface-3": {
-        "value": "#342f29",
+        "value": "#1e242b",
         "type": "color"
       },
       "scrim": {
@@ -509,63 +593,63 @@
         "type": "color"
       },
       "border-hairline": {
-        "value": "#342f29",
+        "value": "#262d35",
         "type": "color"
       },
       "border-faint": {
-        "value": "#2a2621",
+        "value": "#1e242b",
         "type": "color"
       },
       "border-light": {
-        "value": "#342f29",
+        "value": "#262d35",
         "type": "color"
       },
       "border-control": {
-        "value": "#81766a",
+        "value": "#858e97",
         "type": "color"
       },
       "text": {
-        "value": "#f2eee6",
+        "value": "#e3eaf3",
         "type": "color"
       },
       "text-2": {
-        "value": "#d1c8ba",
+        "value": "#c8d2df",
         "type": "color"
       },
       "text-3": {
-        "value": "#a99e8f",
+        "value": "#aebdce",
         "type": "color"
       },
       "title-ink": {
-        "value": "#f2eee6",
+        "value": "#e3eaf3",
         "type": "color"
       },
       "text-graphic": {
-        "value": "#645c52",
+        "value": "#535b64",
         "type": "color"
       },
       "brand-ink": {
-        "value": "#f7f5ef",
+        "value": "#8fb5ea",
         "type": "color"
       },
       "accent": {
-        "value": "#d98c6b",
+        "value": "#5f97e0",
         "type": "color"
       },
       "accent-fg": {
-        "value": "#171512",
+        "value": "#0f1318",
         "type": "color"
       },
       "accent-soft": {
-        "value": "#321c16",
+        "value": "#0a1f3e",
         "type": "color"
       },
       "accent-pressed": {
-        "value": "#e3a385",
+        "value": "#8fb5ea",
         "type": "color"
       },
       "accent-strong": {
-        "value": "#e3a385",
+        "value": "#8fb5ea",
         "type": "color"
       },
       "ok": {
@@ -593,7 +677,7 @@
         "type": "color"
       },
       "error-fg": {
-        "value": "#171512",
+        "value": "#0f1318",
         "type": "color"
       },
       "danger": {
@@ -617,7 +701,7 @@
         "type": "color"
       },
       "link": {
-        "value": "#d98c6b",
+        "value": "#5f97e0",
         "type": "color"
       },
       "verify-ok": {
@@ -633,11 +717,11 @@
         "type": "color"
       },
       "focus": {
-        "value": "#d98c6b",
+        "value": "#5f97e0",
         "type": "color"
       },
       "focus-input": {
-        "value": "#f7f5ef",
+        "value": "#8fb5ea",
         "type": "color"
       },
       "badge": {
@@ -654,6 +738,58 @@
       },
       "member-to": {
         "value": "#5c4a1d",
+        "type": "color"
+      },
+      "favorite": {
+        "value": "#e8bd58",
+        "type": "color"
+      },
+      "favorite-soft": {
+        "value": "#332b14",
+        "type": "color"
+      },
+      "favorite-fill": {
+        "value": "#e8bd58",
+        "type": "color"
+      },
+      "ai": {
+        "value": "#c6a0ef",
+        "type": "color"
+      },
+      "ai-soft": {
+        "value": "#30203f",
+        "type": "color"
+      },
+      "heat": {
+        "value": "#e58b9c",
+        "type": "color"
+      },
+      "heat-soft": {
+        "value": "#3b121c",
+        "type": "color"
+      },
+      "category-research": {
+        "value": "#bca5eb",
+        "type": "color"
+      },
+      "category-research-soft": {
+        "value": "#29213d",
+        "type": "color"
+      },
+      "category-resources": {
+        "value": "#82c8bc",
+        "type": "color"
+      },
+      "category-resources-soft": {
+        "value": "#16312e",
+        "type": "color"
+      },
+      "category-work": {
+        "value": "#e1b184",
+        "type": "color"
+      },
+      "category-work-soft": {
+        "value": "#36271d",
         "type": "color"
       },
       "dot-running": {
@@ -673,29 +809,61 @@
         "type": "color"
       },
       "dot-canceled": {
-        "value": "#8c8173",
+        "value": "#858e97",
         "type": "color"
       },
       "chart-grid": {
-        "value": "#342f29",
+        "value": "#262d35",
         "type": "color"
       },
       "chart-axis": {
-        "value": "#81766a",
+        "value": "#858e97",
         "type": "color"
       },
       "chart-band": {
-        "value": "#321c16",
+        "value": "#0a1f3e",
         "type": "color"
       },
       "chart-target": {
-        "value": "#bcb5a9",
+        "value": "#b9c1ce",
+        "type": "color"
+      },
+      "home-canvas": {
+        "value": "#0f1318",
+        "type": "color"
+      },
+      "home-rail": {
+        "value": "#161b21",
+        "type": "color"
+      },
+      "home-control": {
+        "value": "#161b21",
+        "type": "color"
+      },
+      "home-ink": {
+        "value": "#e3eaf3",
+        "type": "color"
+      },
+      "home-muted": {
+        "value": "#aebdce",
+        "type": "color"
+      },
+      "home-edge": {
+        "value": "#262d35",
+        "type": "color"
+      },
+      "home-hover": {
+        "value": "#1e242b",
+        "type": "color"
+      },
+      "home-switch": {
+        "value": "#161b21",
         "type": "color"
       }
     },
     "data": {
       "own": {
-        "value": "#a34427",
+        "value": "#0a5dc1",
         "type": "color"
       },
       "rival": {
@@ -1373,15 +1541,15 @@
     },
     "shadow": {
       "e1": {
-        "value": "0 1px 2px rgba(36, 33, 30, 0.04), 0 0 0 1px rgba(36, 33, 30, 0.06)",
+        "value": "0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.06)",
         "type": "boxShadow"
       },
       "e2": {
-        "value": "0 6px 24px rgba(36, 33, 30, 0.06), 0 1px 3px rgba(36, 33, 30, 0.06), 0 0 0 1px rgba(36, 33, 30, 0.05)",
+        "value": "0 6px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05)",
         "type": "boxShadow"
       },
       "e3": {
-        "value": "0 24px 56px rgba(36, 33, 30, 0.14), 0 0 0 1px rgba(36, 33, 30, 0.06)",
+        "value": "0 24px 56px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06)",
         "type": "boxShadow"
       }
     },

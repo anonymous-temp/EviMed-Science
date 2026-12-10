@@ -1,0 +1,69 @@
+name: python-services
+
+# The Python specialist services under 项目代码/ and the shared service kit.
+# Until this workflow, only knowledge-plugin and vcr-engine ran in CI, so a
+# missing import in meta (every unparsed PDF dropped) and raw backspace bytes in
+# two regexes shipped unnoticed. meta's own 项目代码/meta/.github/workflows is
+# never run: GitHub reads workflows from the repository root only.
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "master", "codex/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ruff==0.16.9
+      - name: Bug-class lint (项目代码/ruff.toml)
+        run: |
+          ruff check --config 项目代码/ruff.toml 项目代码
+          ruff check --config 项目代码/ruff.toml OpenScience/runtime/mcp OpenScience/deploy/specialist-adapter
+
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - service-kit
+          - meta
+          - 孟德尔随机化
+          - 文献剂量分析
+          - 科研选题
+          - 药物安全分析agent
+          - 论文审稿
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the service's pinned dependencies and the shared kit
+        working-directory: 项目代码/${{ matrix.service }}
+        run: |
+          set -euo pipefail
+          if [ "${{ matrix.service }}" = "service-kit" ]; then
+            python -m pip install -e ".[test]"
+          else
+            # The lock decides every version; the test tools and the kit add nothing it pins.
+            python -m pip install -r requirements.lock
+            python -m pip install pytest pytest-asyncio httpx
+            python -m pip install --no-deps -e ../service-kit
+          fi
+      - name: Run tests
+        working-directory: 项目代码/${{ matrix.service }}
+        run: python -m pytest tests -q -p no:cacheprovider

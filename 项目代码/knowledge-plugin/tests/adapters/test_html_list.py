@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 
 from knowledge_plugin.adapters import REGISTRY
+from knowledge_plugin.model import FetchResult, RequestSpec, SourceConfig
 from replay import load_case
 
 ADAPTER = REGISTRY["html-list"]
@@ -24,6 +25,54 @@ def parsed(name, source=None):
 
 def day(y, m, d):
     return datetime(y, m, d, tzinfo=timezone.utc)
+
+
+def sibling_date_output(markup, date_next="span.date"):
+    source = SourceConfig(
+        id="sibling-dates", name="Sibling dates", homepage="https://example.org/", lane="regulatory",
+        source_type="regulator", access="html-list", egress="direct", authority=5, safety_feed=False,
+        owner_entity="Example", launch_tier="P0", language="en", region="CN",
+        poll_floor_s=3600, poll_ceiling_s=21600, config={
+        "url": "https://example.org/news/",
+        "allowed_hosts": ["example.org"],
+        "selectors": {"item": "span.newstxt", "title": "a", "link": "a@href", "date_next": date_next},
+    })
+    now = day(2026, 9, 20)
+    result = FetchResult(RequestSpec(source.config["url"]), source.config["url"], 200,
+                         {"content-type": "text/html; charset=utf-8"}, markup.encode("utf-8"), now)
+    return source, ADAPTER.parse(result, source, now)
+
+
+def test_next_sibling_date_uses_visible_date_instead_of_url_date():
+    _, output = sibling_date_output('''<ul>
+      <span class="newstxt"><a href="t20260919_123.html">First article</a></span>
+      <!-- CMS marker --> <span class="date">2026-09-18</span>
+      <span class="newstxt"><a href="second.html">Second article</a></span>
+      <span class="date">2026-09-17</span></ul>''')
+    assert len(output.entries) == 2
+    assert [entry.published_at for entry in output.entries] == [day(2026, 9, 18), day(2026, 9, 17)]
+    assert all(entry.date_precision == "day" for entry in output.entries)
+
+
+def test_next_sibling_date_does_not_borrow_another_articles_date():
+    _, output = sibling_date_output('''<ul>
+      <span class="newstxt"><a href="first.html">Missing date article</a></span>
+      <span class="newstxt"><a href="second.html">Dated article</a></span>
+      <span class="date">2026-09-17</span>
+      <span class="newstxt"><a href="third.html">Last undated article</a></span></ul>''')
+    assert len(output.entries) == 3
+    assert [entry.published_at for entry in output.entries] == [None, day(2026, 9, 17), None]
+
+
+def test_next_sibling_date_supports_attributes_and_validates_config():
+    source, output = sibling_date_output('''<ul>
+      <span class="newstxt"><a href="first.html">Dated article</a></span>
+      <time datetime="2026-09-18">Yesterday</time></ul>''', "time@datetime")
+    assert output.entries[0].published_at == day(2026, 9, 18)
+    assert ADAPTER.validate_config(source) == []
+    for invalid in (False, 123, "", []):
+        config = {**source.config, "selectors": {**source.config["selectors"], "date_next": invalid}}
+        assert any("date_next" in problem for problem in ADAPTER.validate_config(replace(source, config=config)))
 
 
 def test_nhsa_list_lives_in_script_cdata_records():

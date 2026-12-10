@@ -373,6 +373,61 @@ test("approved drugs are the drugs the zone names with their latest approval and
     "two institutions report E1 (the platform's note is not a third); E2 has one institution, however many reports");
 });
 
+test("product dossiers retain only official Chinese approvals for the exact indication the reader can see", options, async () => {
+  const known = (await db.query("SELECT track_facts FROM evimed_frontier.items WHERE id = $1", [items["g5 tirzepatide approval"].id])).rows[0].track_facts;
+  await insertSource(db, "nmpa", { lane: "regulatory", source_type: "regulator", owner_entity: "国家药品监督管理局" });
+  const domestic = { ...known, agency: { key: "nmpa" } };
+  async function original(name, trackFacts = domestic) {
+    const item = await addItem(name, { sourceId: "nmpa", patch: { genre: "approval", track_facts: trackFacts } });
+    await db.query("UPDATE evimed_frontier.items SET canonical_url = $2 WHERE id = $1", [item.id, `https://www.nmpa.gov.cn/yaopin/${item.publicId}.html`]);
+    return item;
+  }
+  const acrossZones = await original("Supplemental approval for the same pair");
+  const excluded = await original("Excluded supplemental approval");
+  await addMember("ez_glp1", "Excluded supplemental approval", { state: "excluded" });
+  const hidden = await original("Hidden supplemental approval");
+  await db.query("INSERT INTO evimed_frontier.user_state (user_id, item_id, hidden_at) VALUES ('alice', $1, clock_timestamp())", [hidden.id]);
+  const different = await original("An approval for another indication", { ...domestic, indication: { text: "2型糖尿病", quote: "type 2 diabetes" } });
+  const media = await addItem("Non-official report of the same approval", { sourceId: "newsco", patch: { genre: "approval", track_facts: domestic } });
+  const result = await reads.products(alice, "glp1-obesity");
+  assert.equal(result.profiles.length, 1);
+  const [profile] = result.profiles;
+  assert.equal(profile.product, "tirzepatide");
+  assert.equal(profile.indication, "肥胖");
+  const local = profile.approvals.find((fact) => fact.id === acrossZones.publicId);
+  assert.equal(local?.agency, "国家药监局");
+  assert.equal(local?.dateKind, "event");
+  assert.equal(local?.articleId, local?.id);
+  assert.ok([items["g5 tirzepatide approval"], excluded, hidden, different, media]
+    .every((item) => !profile.approvals.some((fact) => fact.id === item.publicId)));
+  assert.ok(profile.approvals.every(fact => fact.region === "国内"));
+  assert.deepEqual(profile.reimbursement, []);
+  assert.ok(result.coverage.unassigned > 0);
+  const otherReader = await reads.products(bob, "glp1-obesity");
+  assert.ok(otherReader.profiles[0].approvals.some((fact) => fact.id === hidden.publicId));
+  assert.equal(otherReader.coverage.itemsReviewed, result.coverage.itemsReviewed + 1, "the research article Alice hid stays invisible to her");
+});
+
+test("a product lookup enriches its confirmed zone pair and never asks sources about unrelated pairs", options, async () => {
+  const calls = [];
+  const productReads = createEvidenceZoneReads({ database: db, service: { async hydrate() { return new Map(); } },
+    cards: null, config, now: () => NOW, productSources: async (selection) => {
+      calls.push(selection);
+      return { guidelines: { status: "unavailable", facts: [] }, reimbursement: { status: "available", facts: [] } };
+    } });
+  const outside = { product: "Dapagliflozin", indication: "Type 2 Diabetes" };
+  const pair = { product: "tirzepatide", indication: "肥胖" };
+  await assert.rejects(productReads.products(bob, "ez_alice_private", outside), error => error.status === 404);
+  assert.deepEqual((await productReads.products(alice, "ez_alice_private", outside)).profiles, []);
+  assert.deepEqual((await productReads.products(alice, "glp1-obesity", outside)).profiles, []);
+  assert.deepEqual((await productReads.products(alice, "glp1-obesity", { ...pair, indication: outside.indication })).profiles, []);
+  assert.equal(calls.length, 0);
+  const result = await productReads.products(alice, "glp1-obesity", pair);
+  assert.deepEqual(calls, [{ ...pair, productTerms: [pair.product], indicationTerms: [pair.indication] }]);
+  assert.equal(result.profiles[0].product, pair.product);
+  assert.deepEqual(result.sources, { approvals: "available", guidelines: "unavailable", reimbursement: "available" });
+});
+
 test("the side panel: related zones, the month's most named entities, twelve Monday weeks, the hot topics on its entities and the congresses of its specialty", options, async () => {
   const { side } = await reads.overview(alice, "glp1-obesity");
   assert.deepEqual(titles(side.related).sort(), ["GLP-1 受体激动剂治疗 2 型糖尿病", "我公开的专区"].sort());
@@ -420,11 +475,13 @@ test("a disease zone has its own order, and a congress module appears only while
 
 test("another reader's private zone and a zone that is not a topic zone answer 404 in every read; a reader's own does not", options, async () => {
   for (const read of [() => reads.overview(bob, "ez_alice_private"), () => reads.items(bob, "ez_alice_private", params()), () => reads.cards(bob, "ez_alice_private"),
+    () => reads.products(bob, "ez_alice_private"), () => reads.products(alice, "ez_product"),
     () => reads.overview(alice, "ez_product"), () => reads.items(alice, "ez_product", params()), () => reads.cards(alice, "ez_product"), () => reads.overview(alice, "unknown")]) {
     await assert.rejects(read(), (error) => error.status === 404 && error.code === "evidence_not_found");
   }
   assert.equal((await reads.overview(alice, "ez_alice_private")).zoneId, "ez_alice_private");
   assert.equal((await reads.items(alice, "ez_alice_private", params())).total, 0);
+  assert.deepEqual((await reads.products(alice, "ez_alice_private")).profiles, []);
 });
 
 test("the 「动态」 list: one row per event, newest first, with the window's tab counts and the filters", options, async () => {
@@ -496,5 +553,5 @@ test("cards come through the port: none today, the adapter's when the team's int
   const overview = await connected.overview(alice, "ez_glp1");
   assert.deepEqual(overview.modules.slice(0, 2).map((module) => module.key), ["progress", "cards"], "the card module follows 最新进展 in the drug order");
   assert.equal(moduleOf(overview, "cards").total, 1);
-  assert.deepEqual(asked.at(-1)[2], { limit: 3 });
+  assert.deepEqual(asked.at(-1)[2], { limit: 50 }, "the preview's count covers the card tab's bounded selection, not only its first three rows");
 });

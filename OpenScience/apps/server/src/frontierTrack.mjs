@@ -17,8 +17,8 @@
  *   the item's day otherwise; 指南 is the guideline records newest first. A reader's hidden items are left out by the service.
  * - **A congress's items** are the published items of the days from three days before its start to three days after its end that
  *   name it — by the calendar's keywords or by its code with its year in either order (「ESMO 2026」, 「2026 ESMO」) — in their
- *   title, Chinese title, summary, 导读 or tags, together with every item of an event one of those belongs to. The words are the
- *   calendar's names, not a reading of language.
+ *   title, Chinese title, summary, 导读, tags or opening source text, together with every item of an event one of those belongs to.
+ *   The words are the calendar's names, not a reading of language.
  * - **A day's recap** (`recapRound`) is one deepseek-flash call on that day's best items (selected first), written under the
  *   feed's budget with every number held to the items shown and every `[n]` to an item shown; the same day is written again only
  *   when its best items changed and three hours passed. Empty is a valid answer, stored so it is not asked again. Days are the
@@ -60,6 +60,8 @@ const RECAP_MAX_TOKENS = 900;
 const RECAP_TIMEOUT_MS = 90_000;
 /** How many items a congress hub lists (the newest days first; its count says how many it holds, 2026-10-27). */
 const HUB_ITEM_LIMIT = 400;
+/** The opening of each original source field, where a release typically names its meeting. */
+const CONGRESS_SOURCE_PREFIX = 1000;
 /** The days an item is dated in the feed's zone. */
 const ITEM_DAY_SQL = (/** @type {string} */ zone) => `((COALESCE(i.published_at, i.visible_at)) AT TIME ZONE ${zone})::date`;
 
@@ -81,8 +83,8 @@ const codeOf = (error) => (typeof /** @type {any} */ (error)?.code === "string" 
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
- * The patterns a congress is named by (POSIX, case-insensitive, matched against the title, Chinese title, summary, 导读 and tags): each
- * of the calendar's keywords; the code with its year in either order (「ESMO 2026」, 「2026 ESMO」, 「2026年ESMO」); and the code's name
+ * The patterns a congress is named by (POSIX, case-insensitive): its formal Chinese name and the calendar's keywords;
+ * the code with its year in either order (「ESMO 2026」, 「2026 ESMO」, 「2026年ESMO」); and the code's name
  * followed by a word that makes it the meeting (「ESMO Congress」, 「ESMO大会」). A name alone is not a pattern: 「CHEST」 and 「AHA」
  * are words in their own right.
  * @param {import("@evimed/domain").FrontierCongress} congress
@@ -97,7 +99,8 @@ export function frontierCongressPatterns(congress) {
     const body = escapeRegex(phrase.normalize("NFKC").trim()).replace(/\s+/g, "\\s*");
     return (/^[A-Za-z0-9]/.test(phrase) ? START : "") + body + (/[A-Za-z0-9]$/.test(phrase) ? END : "");
   };
-  const patterns = [...(congress.keywords_zh ?? []), ...(congress.keywords_en ?? [])].filter((phrase) => String(phrase).trim().length >= 3).map(word);
+  const patterns = [congress.name_zh, ...(congress.keywords_zh ?? []), ...(congress.keywords_en ?? [])]
+    .filter((phrase) => typeof phrase === "string" && phrase.trim().length >= 3).map(word);
   const code = frontierCongressCode(congress);
   const match = /^([A-Za-z][A-Za-z0-9&./ -]{1,20}?)\s*(\d{4})$/.exec(code);
   if (match) {
@@ -123,9 +126,15 @@ function congressItemsSql(congress, timeZone, firstParam) {
   const day = (/** @type {string} */ alias) => `((COALESCE(${alias}.published_at, ${alias}.visible_at)) AT TIME ZONE $${zone})::date`;
   const words = (/** @type {string} */ alias) => `(coalesce(${alias}.title_raw, '') || ' ' || coalesce(${alias}.title_zh, '') || ' ' || coalesce(${alias}.summary_zh, '') || ' ' || coalesce(${alias}.lead_zh, '')
     || ' ' || coalesce(array_to_string(${alias}.tags, ' '), ''))`;
-  const sql = `i.state = 'published' AND ${near("i")} AND ${day("i")} BETWEEN $${from}::date AND $${to}::date AND (${words("i")} ~* $${pattern}
+  // A scalar lookup on the item's text primary key keeps the fallback inside the date-filtered scan.
+  const namesCongress = (/** @type {string} */ alias) => `(${words(alias)} ~* $${pattern} OR coalesce((
+        SELECT left(t.abstract_raw, ${CONGRESS_SOURCE_PREFIX}) ~* $${pattern}
+          OR left(t.body_excerpt, ${CONGRESS_SOURCE_PREFIX}) ~* $${pattern}
+          OR left(t.body_text, ${CONGRESS_SOURCE_PREFIX}) ~* $${pattern}
+        FROM evimed_frontier.item_texts t WHERE t.item_id = ${alias}.id), false))`;
+  const sql = `i.state = 'published' AND ${near("i")} AND ${day("i")} BETWEEN $${from}::date AND $${to}::date AND (${namesCongress("i")}
       OR i.event_id IN (SELECT h.event_id FROM evimed_frontier.items h WHERE h.event_id IS NOT NULL AND h.state = 'published' AND ${near("h")}
-        AND ${day("h")} BETWEEN $${from}::date AND $${to}::date AND ${words("h")} ~* $${pattern}))`;
+        AND ${day("h")} BETWEEN $${from}::date AND $${to}::date AND ${namesCongress("h")}))`;
   return { sql, params: [timeZone, window.from, window.to, frontierCongressPatterns(congress).join("|"),
     `${frontierShiftDay(window.from, -1)}T00:00:00Z`, `${frontierShiftDay(window.to, 2)}T00:00:00Z`] };
 }

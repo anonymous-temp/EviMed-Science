@@ -154,7 +154,7 @@ Effect size dominates sample size quadratically (halve the difference, four time
 - Simulation of accrual needs a centre-level heterogeneity model (Poisson-gamma), not a constant rate; evidence that the UK median centre rate is under 1 participant per month with wide IQR supports modelling heterogeneity.
 
 ### Gaps
-- No sensitivity study found that ranks all inputs head-to-head for binary, continuous and survival endpoints; the ranking above rests on formulae and separate audits. 
+- No sensitivity study found that ranks all inputs head-to-head for binary, continuous and survival endpoints; the ranking above rests on formulae and separate audits.
 - Lin et al. 2020 (Stat Biopharm Res, cross-pharma comparison of NPH analysis methods) was not read; only its existence and arXiv location (1909.09467) were seen.
 - Anisimov and Fedorov 2007 and Lakatos 1988 were not read in the original; accuracy of Poisson-gamma forecasts against real trials not found.
 

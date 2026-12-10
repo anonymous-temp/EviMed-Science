@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -77,21 +78,22 @@ describe("the filter", () => {
     expect(NO_FILTERS.industryKind).toBe("");
   });
 
-  it("is one more choice of 「筛选」, beside 栏目: all, then the five kinds worth asking for, and a choice is applied at once", () => {
+  it("is a single-choice field between publisher province and evidence type, with five kinds and an unrestricted choice", () => {
     const onChange = vi.fn();
     const filters = feedFilters({ value: { ...NO_FILTERS, byTime: false }, showWindow: true, searching: false, onChange,
       hotTags: { loading: false, tags: [] } });
     const labels = filters.map((filter) => filter.label);
-    expect(labels.indexOf("行业动态")).toBe(labels.indexOf("栏目") + 1);
+    expect(labels.indexOf("行业动态")).toBe(labels.indexOf("省份") + 1);
+    expect(labels.indexOf("证据类型")).toBe(labels.indexOf("行业动态") + 1);
     const group = filters.find((filter) => filter.label === "行业动态");
-    expect(group).toMatchObject({ kind: "chips", folded: true, value: "", neutral: "", tokenPrefix: "行业动态" });
-    if (!group || group.kind !== "chips") throw new Error("the kinds are a choice");
-    expect(group.options.map((option) => option.label)).toEqual(["全部", "交易与授权", "融资与上市", "人事与组织", "公司经营", "研发管线"]);
-    (group.onChange as (value: string) => void)("people");
+    expect(group).toMatchObject({ kind: "select", pinned: true, value: null, allLabel: "不限" });
+    if (!group || group.kind !== "select") throw new Error("the kinds are a single choice");
+    expect(group.options.map((option) => option.label)).toEqual(["交易与授权", "融资与上市", "人事与组织", "公司经营", "研发管线"]);
+    group.onChange("people");
     expect(onChange).toHaveBeenLastCalledWith({ industryKind: "people" });
-    (group.onChange as (value: string) => void)("merger");
+    group.onChange("merger");
     expect(onChange).toHaveBeenLastCalledWith({ industryKind: "" });
-    (group.onChange as (value: string) => void)("");
+    group.onChange(null);
     expect(onChange).toHaveBeenLastCalledWith({ industryKind: "" });
   });
 });
@@ -99,14 +101,15 @@ describe("the filter", () => {
 describe("the kind on the row", () => {
   afterEach(cleanup);
 
-  it("is said as 「行业动态 · 融资与上市」, so a kind is read for what it is of, and a press lets go of it", () => {
+  it("names the selected industry kind on its selector and clears it through the unrestricted menu choice", async () => {
     const onChange = vi.fn();
     const views = { label: "动态视图", items: [{ value: "a", label: "精选" }, { value: "b", label: "关注" }], value: "a", onChange: () => {}, panelId: "feed" };
     const filters = feedFilters({ value: { ...NO_FILTERS, byTime: false, industryKind: "financing" }, showWindow: false, searching: false, onChange, hotTags: { loading: false, tags: [] } });
     render(<Toolbar oneRow views={views} filters={filters} />);
-    const token = screen.getByRole("button", { name: "移除筛选：行业动态 · 融资与上市" });
-    expect(token).toHaveTextContent("行业动态 · 融资与上市");
-    token.click();
+    const selector = screen.getByRole("button", { name: "行业动态：融资与上市" });
+    expect(selector).toHaveTextContent("行业动态：融资与上市");
+    await userEvent.click(selector);
+    await userEvent.click(await screen.findByRole("menuitemradio", { name: "不限" }));
     expect(onChange).toHaveBeenLastCalledWith({ industryKind: "" });
   });
 });

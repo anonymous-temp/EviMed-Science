@@ -3,6 +3,7 @@ import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Star } from "lucide-react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button } from "./Button";
 import { Toolbar, type ToolbarFilter, type ToolbarProps, type ToolbarToken } from "./Toolbar";
 
 /** A viewport that matches the narrow query and nothing else (jsdom has no layout). */
@@ -17,6 +18,45 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const LANES = [{ value: "evidence", label: "临床证据" }, { value: "safety", label: "药物安全" }];
 const WINDOWS = [{ value: "now", label: "当前" }, { value: "week", label: "本周" }, { value: "month", label: "本月" }];
+
+it.each([false, true])("groups dimensions apart from saved/search utilities and preserves the search across views (narrow: %s)", async (phone) => {
+  if (phone) narrow();
+  function Grouped() {
+    const [view, setView] = useState("feed");
+    const [query, setQuery] = useState("");
+    const [starred, setStarred] = useState(false);
+    return <Toolbar oneRow viewsPlacement="above" controlsLayout="grouped"
+      views={{ label: "动态视图", items: [{ value: "feed", label: "精选" }, { value: "hot", label: "热榜" }], value: view, onChange: setView }}
+      filters={view === "feed" ? [
+        { kind: "select", label: "栏目", pinned: true, value: null, options: LANES, onChange: () => {} },
+        { kind: "toggle", label: "只看收藏", pinned: true, trailing: true, pressed: starred, onChange: setStarred },
+      ] : []}
+      actions={view === "hot" ? <Button size="sm" variant="text">复制</Button> : undefined}
+      summary={view === "hot" ? "3 条" : undefined}
+      onClear={() => { setQuery(""); setStarred(false); }}
+      search={{ label: "搜索", value: query, onChange: setQuery }} />;
+  }
+  const { container } = render(<Grouped />);
+  const filters = container.querySelector<HTMLElement>("[data-toolbar-filters]")!;
+  const utilities = container.querySelector<HTMLElement>("[data-toolbar-utilities]")!;
+  const search = screen.getByRole("searchbox", { name: "搜索" });
+  expect(filters).toContainElement(screen.getByRole("button", { name: "栏目" }));
+  expect(filters).not.toContainElement(search);
+  expect(utilities).toContainElement(search);
+  await userEvent.click(within(utilities).getByRole("button", { name: "只看收藏" }));
+  await userEvent.type(search, "研究");
+  await userEvent.click(screen.getByRole("tab", { name: "热榜" }));
+  expect(screen.getByRole("searchbox", { name: "搜索" })).toBe(search);
+  expect(search).toHaveValue("研究");
+  expect(utilities).toContainElement(screen.getByRole("button", { name: "复制" }));
+  expect(filters).toContainElement(screen.getByText("3 条"));
+  expect(container.querySelector("[data-toolbar-row]")).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "精选" }));
+  await userEvent.click(within(utilities).getByRole("button", { name: "清除筛选" }));
+  expect(search).toHaveValue("");
+  expect(screen.getByRole("button", { name: "只看收藏" })).toHaveAttribute("aria-pressed", "false");
+  expect(container.querySelector("[data-toolbar-row]")).toBeNull();
+});
 
 it("keeps a real selected scope reachable alongside a list action at narrow widths", async () => {
   narrow();
@@ -38,8 +78,8 @@ it("draws the open step's action as the toolbar's own quiet text button: never a
     search={{ label: "搜索问题", value: "", onChange: () => {} }} summary="24 个问题群" />);
   const action = screen.getByRole("button", { name: "加问" });
   expect(action).toHaveAttribute("data-toolbar-context");
-  expect(action).toHaveClass("h-sm", "bg-transparent");
-  expect(action).not.toHaveClass("bg-accent");
+  expect(action).toHaveClass("h-sm");
+  expect(action).toHaveAttribute("data-variant", "ghost");
   // It ends the row, after the count, where the step's action was before it was made quiet.
   const row = action.parentElement!;
   expect(row.lastElementChild).toBe(action);
@@ -76,6 +116,48 @@ describe("a `nowrap` band at a phone's width", () => {
     expect(wide.container.querySelector("[data-toolbar] > div")).toHaveClass("flex-wrap");
     expect(wide.container.querySelector("[data-toolbar] > div")).not.toHaveClass("overflow-x-auto");
   });
+});
+
+it("keeps every standalone navigation choice and trailing search/action reachable on a phone without squeezing the input", async () => {
+  narrow();
+  const choose = vi.fn(), submit = vi.fn(), refresh = vi.fn(), reward = vi.fn();
+  const options = ["我的专区", "专区目录", "证据工厂", "共建申请", "我的奖励"].map((label, index) => ({ value: String(index), label }));
+  function NavigationPage() {
+    const [view, setView] = useState("0"), [query, setQuery] = useState("");
+    return <Toolbar navigation={[{ kind: "chips", label: "专区导航", options, value: view, onChange: (next) => { choose(next); setView(next); } }]}
+      search={{ label: "搜索主题", value: query, onChange: setQuery, onSubmit: () => submit(query) }} summary="47 条待处理"
+      actions={<><Button variant="text" size="sm" onClick={refresh}>刷新</Button><Button variant="text" size="sm" onClick={reward}>奖励规则</Button></>} />;
+  }
+  const { container } = render(<NavigationPage />);
+  const navigation = screen.getByRole("group", { name: "专区导航" });
+  expect(navigation).toHaveClass("overflow-x-auto");
+  expect(navigation).not.toHaveClass("overflow-hidden");
+  const row = container.querySelector("[data-toolbar] > div")!;
+  const end = row.lastElementChild!;
+  expect(end).toHaveClass("basis-full", "flex-wrap");
+  expect(screen.getByRole("searchbox", { name: "搜索主题" }).closest("label")?.parentElement).toHaveClass("min-w-40");
+  expect(within(end as HTMLElement).getByText("47 条待处理")).toBeInTheDocument();
+  const user = userEvent.setup();
+  // Keyboard focus can reach even the last chip in the scrolling group, then the input and both trailing actions.
+  for (const option of options) {
+    await user.tab();
+    expect(screen.getByRole("button", { name: option.label })).toHaveFocus();
+  }
+  await user.keyboard("{Enter}");
+  expect(choose).toHaveBeenCalledWith("4");
+  expect(screen.getByRole("button", { name: "我的奖励" })).toHaveAttribute("aria-pressed", "true");
+  await user.tab();
+  expect(screen.getByRole("searchbox", { name: "搜索主题" })).toHaveFocus();
+  await user.keyboard("心力衰竭{Enter}");
+  expect(submit).toHaveBeenCalledWith("心力衰竭");
+  await user.tab();
+  expect(screen.getByRole("button", { name: "刷新" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await user.tab();
+  expect(screen.getByRole("button", { name: "奖励规则" })).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(reward).toHaveBeenCalledOnce();
 });
 
 function Page({ onSelect = vi.fn() }: { onSelect?: (value: string | null) => void }) {
@@ -471,8 +553,8 @@ describe("one row with a filter button (`oneRow`, 前沿动态 2026-10-25)", () 
   const views = { label: "动态视图", items: [{ value: "a", label: "精选" }, { value: "b", label: "关注" }], value: "a", onChange: () => {}, panelId: "feed" };
   const SPECIALTIES = [{ value: "onc", label: "肿瘤" }, { value: "cardio", label: "心血管" }, { value: "neuro", label: "神经" }];
 
-  function Feed({ tokens = [], extra = [], reset = vi.fn(), search = true, sheetLead }: {
-    tokens?: ToolbarToken[]; extra?: ToolbarFilter[]; reset?: () => void; search?: boolean; sheetLead?: (close: () => void) => ReactNode;
+  function Feed({ tokens = [], extra = [], reset = vi.fn(), search = true, sheetLead, viewsPlacement }: {
+    tokens?: ToolbarToken[]; extra?: ToolbarFilter[]; reset?: () => void; search?: boolean; sheetLead?: (close: () => void) => ReactNode; viewsPlacement?: ToolbarProps["viewsPlacement"];
   }) {
     const [lane, setLane] = useState("");
     const [specialties, setSpecialties] = useState<string[]>([]);
@@ -491,7 +573,7 @@ describe("one row with a filter button (`oneRow`, 前沿动态 2026-10-25)", () 
       { kind: "toggle", label: "只看收藏", folded: true, pressed: starred, onChange: setStarred },
     ];
     return (
-      <Toolbar oneRow searchShortcut views={views} filters={filters} tokens={tokens} sheetLead={sheetLead}
+      <Toolbar oneRow searchShortcut views={views} viewsPlacement={viewsPlacement} filters={filters} tokens={tokens} sheetLead={sheetLead}
         onReset={() => { reset(); setLane(""); setSpecialties([]); setStarred(false); }}
         search={search ? { label: "搜索", value: query, onChange: setQuery, onClear: () => setQuery("") } : undefined}
         summary="3 个" actions={<button type="button">新建</button>} />
@@ -512,6 +594,26 @@ describe("one row with a filter button (`oneRow`, 前沿动态 2026-10-25)", () 
     const order = [...toolbar.querySelectorAll("button, input")].map((node) => node.getAttribute("aria-label") ?? node.textContent);
     expect(order).toEqual(["精选", "关注", "筛选", "新建", "搜索"]);
     expect(within(toolbar).getByText("3 个")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("keeps opted-in view tabs above filters and a visible search while retaining filter recovery (narrow: %s)", async (phone) => {
+    if (phone) narrow();
+    const { container } = render(<Feed viewsPlacement="above" />);
+    const tabs = screen.getByRole("tablist");
+    const controls = container.querySelector("[data-toolbar-controls]")!;
+    const search = screen.getByRole("searchbox", { name: "搜索" });
+    expect(tabs.nextElementSibling).toBe(controls);
+    expect(tabs.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(controls).toContainElement(screen.getByRole("button", { name: "筛选" }));
+    expect(controls).toContainElement(search);
+    await userEvent.keyboard("/");
+    expect(search).toHaveFocus();
+    await choose("临床证据");
+    if (phone) await userEvent.click(screen.getByRole("button", { name: "查看结果" }));
+    else await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "移除筛选：临床证据" }));
+    expect(screen.getByRole("button", { name: "筛选" })).toBeInTheDocument();
+    expect(screen.getByRole("tablist")).toBe(tabs);
   });
 
   it("opens the panel with its groups in order, a choice applying at once, and counts what is on — not a quiet group — with the accent mark", async () => {
@@ -595,11 +697,11 @@ describe("one row with a filter button (`oneRow`, 前沿动态 2026-10-25)", () 
   });
 
   describe("on a phone", () => {
-    it("is the scrolling views with 「筛选」 and the search as icons, and no second line while nothing narrows the list", () => {
+    it("keeps the filter label beside scrolling views and the search icon, without an idle second line", () => {
       narrow();
       const { container } = render(<Feed />);
       expect(screen.getByRole("tablist")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "筛选" })).not.toHaveTextContent("筛选");
+      expect(screen.getByRole("button", { name: "筛选" })).toHaveTextContent("筛选");
       expect(screen.getByRole("button", { name: "搜索" })).toBeInTheDocument();
       expect(screen.queryByRole("searchbox")).toBeNull();
       expect(container.querySelector("[data-toolbar-row]")).toBeNull();
@@ -777,4 +879,78 @@ it('rechecks oneRow view crowding on window resize without ResizeObserver', () =
   expect(screen.getByRole('button', { name: '移除筛选：已选条件' })).toBeVisible();
   unmount();
   expect(remove).toHaveBeenCalledWith('resize', expect.any(Function));
+});
+
+
+it.each([
+  [false, "adaptive"], [true, "adaptive"], [false, "dropdown"], [true, "dropdown"],
+] as const)("keeps a compact folded selector's menu inside its filter focus scope (narrow=%s, presentation=%s)", async (phone, presentation) => {
+  if (phone) narrow();
+  function ScopedFilter() {
+    const [value, setValue] = useState<string | null>(null);
+    return <Toolbar oneRow filterPresentation={presentation} filters={[{ kind: "select", label: "发布机构省份", allLabel: "不限省份", folded: true,
+      panelDisplay: "select", value, onChange: setValue, options: [{ value: "JS", label: "江苏" }, { value: "BT", label: "新疆生产建设兵团" }] }]} />;
+  }
+  render(<ScopedFilter />);
+  await userEvent.click(screen.getByRole("button", { name: "筛选" }));
+  const panel = screen.getByRole("dialog", { name: "筛选" });
+  if (presentation === "dropdown") expect(panel).toHaveAttribute("data-filter-presentation", "dropdown");
+  const trigger = within(panel).getByRole("button", { name: "发布机构省份" });
+  expect(within(panel).queryByRole("button", { name: "江苏" })).not.toBeInTheDocument();
+  trigger.focus();
+  await userEvent.keyboard("{Enter}");
+  expect(screen.getByRole("menu", { name: "发布机构省份" })).toBeInTheDocument();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("menu", { name: "发布机构省份" })).not.toBeInTheDocument();
+  expect(panel).toBeVisible();
+  expect(trigger).toHaveFocus();
+  await userEvent.keyboard("{Enter}");
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "江苏" }));
+  expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "发布机构省份：江苏" })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "筛选" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "筛选，已选 1 项" })).toHaveFocus();
+  await userEvent.click(screen.getByRole("button", { name: "移除筛选：江苏" }));
+  expect(screen.queryByRole("button", { name: "移除筛选：江苏" })).not.toBeInTheDocument();
+});
+
+it("keeps a single-choice dropdown's explicit neutral value and prefixed token semantics", async () => {
+  function SingleChoice() {
+    const [value, setValue] = useState("any");
+    return <Toolbar filterPresentation="dropdown" filters={[{ kind: "chips", label: "行业动态", panelDisplay: "select", tokenPrefix: "行业动态", folded: true,
+      value, neutral: "any", onChange: setValue, options: [{ value: "finance", label: "融资与上市" }, { value: "any", label: "不限" }] }]} />;
+  }
+  render(<SingleChoice />);
+  await userEvent.click(screen.getByRole("button", { name: "筛选" }));
+  const panel = screen.getByRole("dialog", { name: "筛选" });
+  expect(within(panel).queryByRole("button", { name: "融资与上市" })).not.toBeInTheDocument();
+  await userEvent.click(within(panel).getByRole("button", { name: "行业动态" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "融资与上市" }));
+  expect(panel).toBeVisible();
+  expect(within(panel).getByRole("button", { name: "行业动态：融资与上市" })).toHaveFocus();
+  expect(screen.getByRole("button", { name: "筛选，已选 1 项" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "移除筛选：行业动态 · 融资与上市" })).toBeInTheDocument();
+  await userEvent.click(within(panel).getByRole("button", { name: "行业动态：融资与上市" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "不限" }));
+  expect(screen.getByRole("button", { name: "筛选" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^移除筛选：/ })).not.toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "行业动态" })).toHaveTextContent("不限");
+});
+
+it.each([false, true])("keeps dropdown filter content outside layout and restores the trigger after outside dismissal (narrow=%s)", async (phone) => {
+  if (phone) narrow();
+  const { container } = render(<>
+    <Toolbar filterPresentation="dropdown" filters={[{ kind: "chips", label: "栏目", folded: true, value: "all", neutral: "all", onChange: () => {}, options: [{ value: "all", label: "全部" }] }]} />
+    <button type="button">Outside target</button>
+  </>);
+  const trigger = screen.getByRole("button", { name: "筛选" });
+  await userEvent.click(trigger);
+  const panel = screen.getByRole("dialog", { name: "筛选" });
+  expect(container).not.toContainElement(panel);
+  expect(panel).toHaveAttribute("data-filter-presentation", "dropdown");
+  expect(within(panel).getByRole("button", { name: "查看结果" })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Outside target" }));
+  expect(screen.queryByRole("dialog", { name: "筛选" })).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
 });

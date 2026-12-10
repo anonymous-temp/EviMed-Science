@@ -55,12 +55,21 @@ test("with the switch on a device token is the account on the run API, with no C
   const events = request("GET", VALID);
   await authenticate(events, "/api/runs/run_1/events");
   assert.equal((await store.ensureUser(events, {})).id, "alice");
+  const frontier = request("GET", VALID);
+  await authenticate(frontier, "/api/frontier/items/");
+  assert.equal((await store.ensureUser(frontier, {})).id, "alice");
+  const detail = request("GET", VALID);
+  await authenticate(detail, "/api/frontier/items/internal-id");
+  assert.equal((await store.ensureUser(detail, {})).id, "alice");
 });
 
 test("a device token is refused by name off its route list and when it is not valid", async (t) => {
   const { authenticate } = await fixture(t, { appApiEnabled: true });
   for (const [method, pathname] of [["DELETE", "/api/account"], ["PUT", "/api/connectors/opengwas"],
-    ["POST", "/api/im/app/device-tokens"], ["POST", "/api/agent-keys"], ["GET", "/api/account/export"]]) {
+    ["POST", "/api/im/app/device-tokens"], ["POST", "/api/agent-keys"], ["GET", "/api/account/export"],
+    ["POST", "/api/frontier/items/internal-id/star"],
+    ["GET", "/api/account/sessions"], ["POST", "/api/account/sessions/revoke-others"],
+    ["DELETE", `/api/account/sessions/login_${"a".repeat(64)}`]]) {
     await assert.rejects(authenticate(request(method, VALID), pathname), { code: "device_token_route_forbidden", status: 403 },
       `${method} ${pathname}`);
   }

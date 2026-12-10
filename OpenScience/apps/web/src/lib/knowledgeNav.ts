@@ -2,7 +2,7 @@ import { SOURCE_KINDS } from "@evimed/domain";
 import type { KnowledgePageAddress, SourceKind } from "./sourceClient";
 
 /**
- * Where the knowledge base is, said in its address (design reference §13.1, E-8 and E-19): which of its four views it is at, the
+ * Where the knowledge base is, said in its address (design reference §13.1, E-8 and E-19): which of its five views it is at, the
  * type filter and search, and — on a document — the tab and the page of its original. A bookmark, a reload, the back button and a
  * link from somewhere else all land on the same place, and the way back from a document restores the list as it was left.
  *
@@ -11,11 +11,13 @@ import type { KnowledgePageAddress, SourceKind } from "./sourceClient";
  * /app/files?scope=<project id>&kind=wiki&q=<text>                                     a project's 知识页
  * /app/files?scope=<project id>&kind=wiki&view=graph&graph=<wiki | kg>&focus=<mark>&depth=<1-3>   its 图谱
  * /app/files?scope=<project id>&view=outputs&q=<text>                                  the files its conversations delivered
+ * /app/files?view=collections                                                        the account's saved search records
  * /app/files/<source id>?<the same>&tab=<content | original>&page=<n>                  one document, in the pane beside the list
  * ```
  *
  * The documents are the account's, whatever project the sidebar is in: where a document takes effect is its own choice (「生效项目」),
- * not a scope of the page, so the documents' address has no `scope`. The other three views are a project's — what the platform compiled
+ * not a scope of the page, so the documents' address has no `scope`. Collections are also the account's, with their own category,
+ * pagination and detail state owned by the collection view; they inherit no document type, search or project. The other three views are a project's — what the platform compiled
  * from its documents, and what its conversations delivered — and `scope` names the project; without one they are the project the
  * sidebar is in. `view=outputs` is not a type: when it is there `kind` is not. A document's address carries the list's own parameters so
  * that its way back (「知识库」) is the list it came from, and it reads the document by its own id, wherever that document lives.
@@ -30,13 +32,13 @@ export const SHARED_SCOPE = "shared";
 export const LIBRARY_PROJECT_ID = "evimed-library";
 
 export interface KnowledgeListState {
-  /** A project's id: whose pages, graph or delivered files the page shows. Null for the documents, which are the account's. */
+  /** A project's id: whose pages, graph or delivered files the page shows. Null for documents and collections, which are the account's. */
   scope: string | null;
   kind: SourceKind | null;
   q: string;
-  /** `outputs`: the files the project's conversations delivered, in place of its documents. `graph`: the 知识页 as a picture
-   *  (it is always the 知识页 type). Absent for the documents. */
-  view?: "outputs" | "graph" | null;
+  /** `outputs`: the files the project's conversations delivered. `graph`: the 知识页 as a picture (always the 知识页 type).
+   *  `collections`: the account's saved search records, with no project, document type or search. Absent for documents. */
+  view?: "outputs" | "graph" | "collections" | null;
   /** The graph's kind: the pages and their links (`wiki`, the default) or the entities and their relations (`kg`). */
   graph?: "kg" | null;
   /** The mark the graph is centred on, and how many steps from it it shows. */
@@ -55,6 +57,7 @@ const SOURCE_ID = /^[A-Za-z0-9_:.-]{1,200}$/;
 
 /** The list's state from an address, read as untrusted: a known type, a short scope, a bounded search. */
 export function readListState(params: URLSearchParams): KnowledgeListState {
+  if (params.get("view") === "collections") return { scope: null, kind: null, q: "", view: "collections" };
   const named = (params.get("scope") ?? "").trim();
   const scope = named === SHARED_SCOPE ? "" : named;
   const kind = params.get("kind") ?? "";
@@ -74,26 +77,31 @@ export function readListState(params: URLSearchParams): KnowledgeListState {
   };
 }
 
-/** The four views of the knowledge base: every document, and — of one project — the pages the platform compiled, their graph, and what its conversations delivered. */
-export type KnowledgeView = "documents" | "pages" | "graph" | "outputs";
+/** The account's documents and saved search records, and — of one project — its compiled pages, their graph and delivered files. */
+export type KnowledgeView = "documents" | "pages" | "graph" | "outputs" | "collections";
 
-/** The view an address is at: `view=graph` is the graph, `view=outputs` the delivered files, the 知识页 type the pages, anything else the documents. */
+/** Explicit graph, output and collection views take precedence; otherwise the 知识页 type names pages and anything else names documents. */
 export function viewOf(state: Pick<KnowledgeListState, "kind" | "view">): KnowledgeView {
+  if (state.view === "collections") return "collections";
   if (state.view === "graph") return "graph";
   if (state.view === "outputs") return "outputs";
   return state.kind === "wiki" ? "pages" : "documents";
 }
 
-/** A list state moved to a view: the documents are the account's and drop the project, the project views keep it; the search goes along. */
+/** Documents and collections drop the project. Collection navigation also drops search and collection-only state; other views retain their search. */
 export function stateForView(state: KnowledgeListState, view: KnowledgeView): KnowledgeListState {
-  if (view === "documents") return { scope: null, kind: null, q: state.q };
-  if (view === "pages") return { scope: state.scope, kind: "wiki", q: state.q };
-  if (view === "graph") return { scope: state.scope, kind: "wiki", q: state.q, view: "graph" };
-  return { scope: state.scope, kind: null, q: state.q, view: "outputs" };
+  if (view === "collections") return { scope: null, kind: null, q: "", view: "collections" };
+  const scope = state.view === "collections" ? null : state.scope;
+  const q = state.view === "collections" ? "" : state.q;
+  if (view === "documents") return { scope: null, kind: null, q };
+  if (view === "pages") return { scope, kind: "wiki", q };
+  if (view === "graph") return { scope, kind: "wiki", q, view: "graph" };
+  return { scope, kind: null, q, view: "outputs" };
 }
 
 /** The list's state as query parameters, in one order, with nothing in them that is the default. */
 export function listParams(state: KnowledgeListState): URLSearchParams {
+  if (state.view === "collections") return new URLSearchParams({ view: "collections" });
   const params = new URLSearchParams();
   if (state.scope) params.set("scope", state.scope);
   if (state.view === "outputs") params.set("view", "outputs");

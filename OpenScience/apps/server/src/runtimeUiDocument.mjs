@@ -1,4 +1,7 @@
 import { DISPLAY_TIME_ZONE, RUNTIME_UI_MUX_RESPONSE_MAX_BYTES } from "@evimed/domain";
+import { EVIMED_LOCALE } from "@evimed/harness-port/runtime-ui-locale";
+import { referenceLinkBootstrapSource, surfaceThemeBootstrapSource } from "@evimed/harness-port/runtime-ui-shell";
+import { citationMarkerBootstrapSource } from "@evimed/harness-port/runtime-ui-citation-markers";
 
 /**
  * Rewrite only native HTML attributes. Published JavaScript, CSS and the boot graph are unchanged.
@@ -36,7 +39,7 @@ export function rebaseRuntimeUiDocument(payload, headers, prefix, assetPrefix = 
     let opening = token.slice(0, end + 1).replace(/\b(src|href)=(['"])(?:\.\/|\/)?(plugins\/[^'"]*)\2/gi,
       (_attribute, name, quote, value) => `${name}=${quote}${stablePlugins && revisioned(value) ? stablePlugins : prefix}${value}${quote}`);
     if (stableAssets) {
-      opening = opening.replace(/\b(src|href)=(['"])(?:\.\/|\/)(assets\/[A-Za-z0-9._-]+)\2/gi,
+      opening = opening.replace(/\b(src|href)=(['"])(?:\.\/|\/)(assets\/(?:(?:langs|fonts)\/)?[A-Za-z0-9._-]+)\2/gi,
         (_attribute, name, quote, value) => `${name}=${quote}${stableAssets}${value}${quote}`);
     }
     return opening + token.slice(end + 1);
@@ -44,8 +47,21 @@ export function rebaseRuntimeUiDocument(payload, headers, prefix, assetPrefix = 
   return Buffer.from(rendered, "utf8");
 }
 
-/** Synchronous classic script response: install before the upstream module-loader queue. */
+/**
+ * The server embeds this function in the frame before locale plugins load.
+ * @param {any} target Browser global.
+ * @param {string} localeId Language to activate once the pack registers.
+ */
+function installHostedLocale(target, localeId) {
+  Object.defineProperty(target, "__DSH_LOCALE__", { value: Object.freeze({
+    read: async () => ({ languages: ["zh-CN"], preference: localeId }),
+    onChange() { /* The hosted shell uses a fixed language. */ },
+  }) });
+}
+
+/** Install transport, browser polyfills and same-frame presentation before the upstream module-loader queue. */
 export function runtimeUiBootstrapSource(frame, installer, polyfills = null) {
   const encoded = JSON.stringify({ timeZone: DISPLAY_TIME_ZONE, ...frame, muxResponseMaxBytes: RUNTIME_UI_MUX_RESPONSE_MAX_BYTES }).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-  return `"use strict";Object.defineProperty(globalThis,"__EVIMED_FRAME__",{value:Object.freeze(${encoded}),writable:false,configurable:false});(${installer.toString()})(globalThis.__EVIMED_FRAME__);${polyfills ? `(${polyfills.toString()})(globalThis,globalThis.__EVIMED_FRAME__.timeZone);` : ""}`;
+  const locale = frame.off?.includes("locale") ? "" : `(${installHostedLocale.toString()})(globalThis,${JSON.stringify(EVIMED_LOCALE)});`;
+  return `"use strict";Object.defineProperty(globalThis,"__EVIMED_FRAME__",{value:Object.freeze(${encoded}),writable:false,configurable:false});(${installer.toString()})(globalThis.__EVIMED_FRAME__);${polyfills ? `(${polyfills.toString()})(globalThis,globalThis.__EVIMED_FRAME__.timeZone);` : ""}\n${locale}\n${referenceLinkBootstrapSource()}\n${citationMarkerBootstrapSource()}\n${surfaceThemeBootstrapSource()}`;
 }

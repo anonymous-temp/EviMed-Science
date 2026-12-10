@@ -76,7 +76,7 @@ function frame(entries: Array<Record<string, unknown>>, extra: Record<string, un
     .filter((entry) => entry.options.name === name && (key === undefined || entry.options.key === key))
     .sort((a, b) => (a.options.priority ?? 0) - (b.options.priority ?? 0))[0]?.component;
   return {
-    sessions, uiWorkspace, kit, registrations, find, card: find("tool.call.toolview", "evimed_delegate")!,
+    ctx, sessions, uiWorkspace, kit, registrations, find, card: find("tool.call.toolview", "evimed_delegate")!,
     publish(next: Array<Record<string, unknown>>) { snapshot = mainView("session-a", next); act(() => { for (const fn of [...listeners]) fn(); }); },
   };
 }
@@ -232,7 +232,16 @@ describe("the files after the answer that delivered them", () => {
 describe("the tools on a blank conversation", () => {
   afterEach(() => { cleanup(); });
 
-  it("offer a few things to start from until a tool is chosen, then a chip and its starters under the composer, which can be left", () => {
+  it("explains when the workflow catalogue is empty", () => {
+    const f = frame([]);
+    applyCommands(f.ctx, {}, { __EVIMED_FRAME__: {} }, undefined, f.kit);
+    const Workflows = f.registrations.find((entry) => entry.options.name === "conversation.input.left" && entry.options.id === "evimed-workflows")!.component;
+    const view = render(<Workflows />);
+    fireEvent.click(view.getByRole("button", { name: "科研工作流" }));
+    expect(view.getByRole("status")).toHaveTextContent("暂无可选择的科研工作流");
+  });
+
+  it("offer a few things to start from until a tool is chosen, then a chip and its starters under the composer on the same unified home, which can be left", () => {
     const drafts: string[] = [];
     const components = new Map<string, (props: Record<string, unknown>) => unknown>();
     const ctx: Record<string, unknown> = {
@@ -246,28 +255,52 @@ describe("the tools on a blank conversation", () => {
     const target = {
       __EVIMED_FRAME__: { version: 1, frameId: "f", projectId: "p", shellOrigin: "https://app.example", cwd: "/workspace", capabilities: [
         { id: "clinical-evidence-synthesis", title: "临床证据深度分析", category: "临床证据", brief: "b", summary: "围绕一个临床问题检索并综合证据。", minutes: [30, 70], starters: ["≥70 岁人群阿司匹林一级预防的获益与出血风险。"], outputs: ["证据综述报告"], limits: [], materials: "" },
+        { id: "hidden-tool", title: "隐藏工作流", listed: false },
+        { id: "internal-tool", title: "内部工作流", internal: true },
       ] },
-      parent: { postMessage() {} }, addEventListener() {}, removeEventListener() {}, console,
+      parent: { postMessage() {} }, addEventListener() {}, removeEventListener() {}, console, document,
     };
     const kit = createFrameKit(ctx, target, (id: string) => (id === "react" ? React : undefined), FRAME_VOCABULARY);
     const sent: Array<[string, Record<string, unknown>]> = [];
     kit.hub.attach((type: string, fields: Record<string, unknown>) => { sent.push([type, fields]); });
     applyCommands(ctx, {}, target, undefined, kit);
-    // The hero seat carries the chip and the starters within the composer's
-    // width; no page of the tool above the composer.
+    // The hero seat carries general task starters while unbound; the workflow
+    // picker lives in the composer toolbar beside uploads.
     const Hero = components.get("conversation.hero.agentPreset") as (props: Record<string, unknown>) => React.ReactElement;
-    const heroView = render(<Hero />);
-    // With no tool chosen the hero offers the blank conversation's examples — general ones first, two medical — as pills, and
-    // a pill puts its whole sentence into the composer without sending it.
-    expect(heroView.container.textContent).toBe(BLANK_EXAMPLES.map((example) => example.label).join(""));
+    const Workflows = components.get("evimed-workflows") as (props: Record<string, unknown>) => React.ReactElement;
+    const heroView = render(<>
+      <Workflows />
+      <Hero />
+    </>);
+    // General task suggestions remain available on the blank home.
+    expect(heroView.queryByRole("region", { name: "科研工具" })).toBeNull();
+    for (const example of BLANK_EXAMPLES.slice(0, 3)) expect(heroView.getByRole("button", { name: example.label })).toBeInTheDocument();
     expect(heroView.container.querySelector("[data-evimed-hero-tools]")).toBeNull();
     fireEvent.click(heroView.getByRole("button", { name: BLANK_EXAMPLES[1].label }));
     expect(drafts).toEqual([BLANK_EXAMPLES[1].draft]);
     expect(sent.some(([type]) => type === "bind-capability")).toBe(false);
     drafts.length = 0;
+    const workflowTrigger = heroView.getByRole("button", { name: "科研工作流" });
+    expect(workflowTrigger).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(workflowTrigger);
+    expect(workflowTrigger).toHaveAttribute("aria-expanded", "true");
+    const workflows = heroView.getByRole("dialog", { name: "可选科研工作流" });
+    expect(workflows).toBeInTheDocument();
+    expect(heroView.queryByText("隐藏工作流")).toBeNull();
+    expect(heroView.queryByText("内部工作流")).toBeNull();
+    // Escape closes the popover and returns focus to the trigger.
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(heroView.queryByRole("dialog", { name: "可选科研工作流" })).toBeNull();
+    expect(workflowTrigger).toHaveFocus();
+    fireEvent.click(workflowTrigger);
+    fireEvent.click(heroView.getByRole("button", { name: "临床证据深度分析" }));
+    expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a", draft: "老年房颤该不该抗凝？" }]);
     act(() => kit.hub.deliver("capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a" }));
     expect(heroView.container.querySelector("[data-evimed-blank-examples]")).toBeNull();
-    expect(heroView.container.querySelector("[data-evimed-hero-tools]")).not.toBeNull();
+    expect(heroView.container.querySelector("[data-evimed-workflow-trigger]")).toBeNull();
+    const boundHero = heroView.container.querySelector("[data-evimed-hero-tools]");
+    expect(boundHero).not.toBeNull();
+    expect(boundHero).toHaveAttribute("data-evimed-general-home", "");
     expect(heroView.container.querySelector("[data-evimed-tool-page]")).toBeNull();
     expect(heroView.getByText("临床证据深度分析")).toBeInTheDocument();
     // A starter goes into the composer of the open session.
@@ -277,9 +310,11 @@ describe("the tools on a blank conversation", () => {
     // In a session the chip is in the composer's toolbar; the starters stay on the hero.
     expect(components.has("evimed-tool-starters")).toBe(false);
     const Chip = components.get("evimed-tool") as (props: Record<string, unknown>) => React.ReactElement;
-    const view = render(<Chip />);
-    expect(view.container.textContent).toBe("");
+    const view = render(<><Workflows /><Chip /></>);
+    expect(view.getByRole("button", { name: "科研工作流" })).toBeInTheDocument();
+    expect(view.container.querySelector("[data-evimed-tool-chip]")).toBeNull();
     act(() => kit.hub.deliver("capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a" }));
+    expect(view.queryByRole("button", { name: "科研工作流" })).toBeNull();
     expect(screen.getByText("临床证据深度分析")).toBeInTheDocument();
     // The tool's name alone: how long it takes was said on 科研工具.
     expect(view.container.textContent).toBe("临床证据深度分析×");
@@ -288,7 +323,7 @@ describe("the tools on a blank conversation", () => {
     // then holds the starters alone, so the chip is on the page once.
     const withToolbar = render(<Hero />);
     expect(withToolbar.container.querySelector("[data-evimed-tool-chip]")).toBeNull();
-    expect(withToolbar.container.querySelector("[data-evimed-hero-tools]")).not.toBeNull();
+    expect(withToolbar.container.querySelector("[data-evimed-hero-tools]")).toHaveAttribute("data-evimed-general-home", "");
     expect(document.querySelectorAll("[data-evimed-tool-chip]")).toHaveLength(1);
     withToolbar.unmount();
     // A tool with no settings has no menu: just its name and the way out.
@@ -298,6 +333,67 @@ describe("the tools on a blank conversation", () => {
     expect(leave).not.toHaveAttribute("title");
     fireEvent.click(leave);
     expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: null, sessionId: "session-a", draft: "老年房颤该不该抗凝？" }]);
+    act(() => kit.hub.deliver("capability", { capabilityId: null, sessionId: "session-a" }));
+    expect(view.getByRole("button", { name: "科研工作流" })).toBeInTheDocument();
+  });
+
+  it("portals the workflow menu to document.body when react-dom is available so clicks inside bind without occlusion", async () => {
+    const reactDom = await import("react-dom");
+    const components = new Map<string, (props: Record<string, unknown>) => unknown>();
+    const sent: Array<[string, Record<string, unknown>]> = [];
+    const ctx: Record<string, unknown> = {
+      slots: {
+        inject: (_name: string, setup: () => unknown) => setup(),
+        register: (options: { name: string; id?: string }, component: (props: Record<string, unknown>) => unknown) => {
+          components.set(options.id ?? options.name, component);
+          return () => {};
+        },
+      },
+      sessions: {
+        list: { getSnapshot: () => mainView("session-a"), subscribe: () => () => {} },
+        scope: (id: string) => ({ id }),
+      },
+      conversation: { input: { for: () => ({ setDraft: () => {}, state: { getSnapshot: () => ({ draft: "" }) } }) } },
+      effect: (setup: () => unknown) => setup(),
+      on: () => () => {},
+    };
+    const target = {
+      document,
+      innerWidth: 1280,
+      innerHeight: 800,
+      parent: { postMessage() {} },
+      console,
+      addEventListener: window.addEventListener.bind(window),
+      removeEventListener: window.removeEventListener.bind(window),
+      __EVIMED_FRAME__: {
+        version: 1,
+        frameId: "f".repeat(32),
+        projectId: "default",
+        shellOrigin: "https://app.example",
+        cwd: "/workspace",
+        capabilities: [
+          { id: "clinical-evidence-synthesis", title: "临床证据深度分析", category: "临床证据", brief: "b", summary: "综合临床证据" },
+        ],
+      },
+    };
+    const requireModule = (id: string) => (id === "react" ? React : id === "react-dom" ? reactDom : null);
+    const kit = createFrameKit(ctx, target, requireModule, FRAME_VOCABULARY);
+    kit.hub.attach((type: string, fields: Record<string, unknown>) => { sent.push([type, fields]); });
+    applyCommands(ctx, {}, target, requireModule, kit);
+    const Workflows = components.get("evimed-workflows") as (props: Record<string, unknown>) => React.ReactElement;
+    const view = render(<div data-testid="clipped-host"><Workflows /></div>);
+    fireEvent.click(view.getByRole("button", { name: "科研工作流" }));
+    const dialog = screen.getByRole("dialog", { name: "可选科研工作流" });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(dialog).toHaveAttribute("data-portal", "");
+    expect(view.getByTestId("clipped-host").contains(dialog)).toBe(false);
+    // Pointerdown inside the portaled menu must not close it before click binds.
+    const item = screen.getByRole("button", { name: "临床证据深度分析" });
+    fireEvent.pointerDown(item);
+    expect(screen.getByRole("dialog", { name: "可选科研工作流" })).toBeInTheDocument();
+    fireEvent.click(item);
+    expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a", draft: "" }]);
+    expect(screen.queryByRole("dialog", { name: "可选科研工作流" })).toBeNull();
   });
 });
 
@@ -376,7 +472,7 @@ describe("the 循证 GEO chip", () => {
     // A starter fills the composer; nothing is sent.
     fireEvent.click(view.getByRole("button", { name: "完整方案" }));
     expect(f.drafts).toEqual(["做一套完整的循证 GEO 方案，从证据、问题、诊断到内容、投放和监测，产品是："]);
-    expect(f.sent.filter(([type]) => type !== "geo-options")).toEqual([]);
+    expect(f.sent.filter(([type]) => type !== "geo-options" && type !== "home-visibility")).toEqual([]);
   });
 
   it("keeps one engine chosen", () => {

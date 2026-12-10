@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DIMENSION, conceptVector, cosine, databaseUrl, fixture, ingestCorpus, signedIn, titleOf } from "./helpers/knowledgeBaseApp.mjs";
+import { checkPlatformFoundation } from "../../../scripts/ops/platform-foundation-smoke.mjs";
 
 /** The concept stand-in as a reranker: it orders by the same concepts the
  *  stand-in embedder counts, which is what a real reranker does better. */
@@ -110,6 +111,67 @@ test("a small library is answered with the files to read, and a deleted source l
     const chunks = await app.store.database.query("SELECT count(*)::integer AS n FROM evimed_kb.chunks WHERE user_id=$1", [user.id]);
     assert.ok(chunks.rows[0].n >= fixture.documents.length - 1);
   } finally { await context.close(); }
+});
+
+test("authenticated app search returns real indexed passages even when the runtime reads the small library whole", {
+  skip: !databaseUrl && "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured",
+}, async () => {
+  const context = await signedIn({ kbSmallLibraryTokens: 150_000, kbEmbedder: { configured: false, counters: {} } });
+  try {
+    const { app, user, project, base, headers } = context;
+    const sources = await ingestCorpus(context);
+    const native = await app.kbIndex.search({ userId: user.id, projectId: project.id, query: "利伐沙班" });
+    assert.equal(native.mode, "small-library", "the runtime's existing choice is unchanged");
+    const response = await fetch(`${base}/api/kb/search`, { method: "POST", headers,
+      body: JSON.stringify({ query: "利伐沙班", limit: 3 }) });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+    const { data } = await response.json();
+    assert.equal(data.projectId, project.id);
+    assert.equal(data.mode, "keyword");
+    assert.ok(data.hits.length > 0 && data.hits.length <= 3);
+    for (const hit of data.hits) {
+      const source = sources.find(entry => entry.id === hit.sourceId);
+      assert.ok(source, "the hit belongs to this project's sources");
+      const capture = await app.sourceService.loadCapture(user.id, source);
+      assert.equal(capture.input.text.slice(hit.start, hit.end), hit.snippet);
+      assert.equal("path" in hit, false);
+    }
+    assert.equal("files" in data, false);
+    const me = await fetch(`${base}/api/me`, { headers });
+    assert.equal((await me.json()).data.features.knowledgeSearch, true);
+    const smoke = await checkPlatformFoundation({ baseUrl: base, cookie: headers.cookie, projectId: project.id, query: "利伐沙班" });
+    assert.equal(smoke.ok, true);
+    assert.deepEqual(smoke.checks.at(-1), { name: "knowledge_search", status: "passed", mode: "keyword", hits: 1 });
+  } finally { await context.close(); }
+});
+
+test("the app's search cannot read another account or one of its unowned projects", {
+  skip: !databaseUrl && "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured",
+}, async () => {
+  const owner = await signedIn();
+  const other = await signedIn();
+  try {
+    const sources = await ingestCorpus(owner, { names: [fixture.documents[0].name] });
+    const request = async (headers, body) => fetch(`${other.base}/api/kb/search`, {
+      method: "POST", headers, body: JSON.stringify(body),
+    });
+    const response = await request(other.headers, { query: "利伐沙班", sourceIds: [sources[0].id] });
+    assert.equal(response.status, 200);
+    const { data } = await response.json();
+    assert.equal(data.mode, "empty");
+    assert.equal(data.library.documents, 0);
+    assert.deepEqual(data.hits, []);
+    await owner.app.store.createProject(await owner.app.store.userById(owner.user.id), "private-owner-project");
+    const denied = await request({ ...other.headers, "x-open-science-project": "private-owner-project" }, { query: "q" });
+    assert.equal(denied.status, 404);
+    const noCsrf = { ...other.headers };
+    delete noCsrf["x-open-science-csrf"];
+    assert.equal((await request(noCsrf, { query: "q" })).status, 403);
+    const noCookie = { ...other.headers };
+    delete noCookie.cookie;
+    assert.equal((await request(noCookie, { query: "q" })).status, 401);
+  } finally { await other.close(); await owner.close(); }
 });
 
 test("an embedding outage leaves the keyword index standing", {

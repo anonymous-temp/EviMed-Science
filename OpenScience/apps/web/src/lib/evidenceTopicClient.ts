@@ -1,6 +1,7 @@
 import { WebApiError } from "./apiClient";
 import { parseFrontierItem, type FrontierItem } from "./frontierClient";
 import { productRequest } from "./productClient";
+import { assertSessionGeneration, sessionGeneration } from "./sessionLifecycle";
 
 /**
  * The topic zones of 「证据专区」 (owner 2026-10-29; plan `docs/superpowers/plans/2026-10-29-evidence-zone-topics.md` v1.2): the
@@ -49,12 +50,14 @@ export interface ZoneSummary {
   id: string;
   /** The zone's revision, where the directory sends it: following needs it, and the web reads the zone first where it is absent. */
   revision?: number;
-  /** How many readers follow the zone, where the server says so (大家建的 lists it). */
+  /** How many readers follow the zone, where the server says so (用户专区 lists it). */
   followers?: number;
   /** Whether the reader made this zone, where the server says so (`mine` lists the reader's own zones before the ones they follow). */
   owned?: boolean;
   slug: string | null;
   title: string;
+  /** Same-origin proxy URL for the zone's synced OSS cover image, when available. */
+  logo?: string;
   type: ZoneType | null;
   keywords: string[];
   scope: string;
@@ -93,6 +96,8 @@ export interface ZoneDetail extends ZoneSummary {
   canDelete: boolean;
   band: ZoneBand | null;
   overviewAt: string | null;
+  /** Pre-computed 「最新进展」 delivered eagerly with the zone detail so it renders before /overview finishes. */
+  progress?: ZoneProgress | null;
   related: ZoneSummary[];
   /** The zones that took over, where the zone was archived by a merge or a split; none otherwise. */
   successors: ZoneSuccessor[];
@@ -140,7 +145,7 @@ export interface ZoneSide {
 }
 export interface ZoneEntityCount { label: string; key: string | null; count: number }
 export interface ZoneOverview { zoneId: string; type: ZoneType | null; modules: ZoneModule[]; side: ZoneSide }
-export interface ZoneItemsQuery { role?: ZoneRole | null; picked?: boolean; window?: ZoneItemsWindow; q?: string; cursor?: string | null }
+export interface ZoneItemsQuery { role?: ZoneRole | null; picked?: boolean; window?: ZoneItemsWindow; q?: string; cursor?: string | null; signal?: AbortSignal }
 export interface ZoneItemsPage { items: FrontierItem[]; roleCounts: Partial<Record<ZoneRole, number>>; nextCursor: string | null; total: number | null }
 export interface ZonePreview { count30: number; perWeek: number; band: ZoneBand | null; recent: FrontierItem[]; borderline: FrontierItem[] }
 export interface ZoneDraft { title: string; definition: ZoneDefinition }
@@ -203,6 +208,7 @@ export function parseZoneSummary(value: unknown): ZoneSummary | null {
     ...(typeof raw.followers === "number" && raw.followers >= 0 ? { followers: raw.followers } : {}),
     slug: optionalText(raw.slug),
     title: text(raw.title),
+    ...(typeof raw.logo === "string" && raw.logo ? { logo: raw.logo } : {}),
     type: (optionalText(raw.type) as ZoneType | null),
     keywords: list(raw.keywords).map(text).filter(Boolean),
     scope: text(raw.scope),
@@ -224,11 +230,23 @@ export function parseZoneSummary(value: unknown): ZoneSummary | null {
 }
 const summaries = (value: unknown): ZoneSummary[] => list(value).map(parseZoneSummary).filter((zone): zone is ZoneSummary => zone !== null);
 
+function parseProgress(value: unknown): ZoneProgress | null {
+  const progress = record(value);
+  if (!progress || !text(progress.text)) return null;
+  return {
+    text: text(progress.text),
+    refs: list(progress.refs).map((entry) => record(entry)).filter((entry): entry is Raw => entry !== null)
+      .map((entry) => ({ n: count(entry.n), itemId: text(entry.itemId), title: text(entry.title), sourceName: text(entry.sourceName) })),
+    at: text(progress.at),
+  };
+}
+
 export function parseZoneDetail(value: unknown): ZoneDetail | null {
   const summary = parseZoneSummary(value);
   const raw = record(value);
   if (!summary || !raw) return null;
   const band = raw.band === "narrow" || raw.band === "normal" || raw.band === "broad" ? raw.band : null;
+  const progress = parseProgress(raw.progress);
   return {
     ...summary,
     revision: count(raw.revision),
@@ -237,6 +255,7 @@ export function parseZoneDetail(value: unknown): ZoneDetail | null {
     canDelete: raw.canDelete === true,
     band,
     overviewAt: optionalText(raw.overviewAt),
+    ...(progress ? { progress } : {}),
     related: summaries(raw.related),
     successors: list(raw.successors).map((entry) => record(entry)).filter((entry): entry is Raw => entry !== null && !!text(entry.id) && !!text(entry.title))
       .map((entry) => ({ id: text(entry.id), slug: optionalText(entry.slug), title: text(entry.title) })),
@@ -271,17 +290,8 @@ function parseModule(value: unknown): ZoneModule | null {
   const key = text(raw?.key) as ZoneModuleKey;
   if (!raw || !key || !(key in ZONE_MODULE_LABELS)) return null;
   if (key === "progress") {
-    const progress = record(raw.progress);
-    if (!progress || !text(progress.text)) return null;
-    return {
-      key,
-      progress: {
-        text: text(progress.text),
-        refs: list(progress.refs).map((entry) => record(entry)).filter((entry): entry is Raw => entry !== null)
-          .map((entry) => ({ n: count(entry.n), itemId: text(entry.itemId), title: text(entry.title), sourceName: text(entry.sourceName) })),
-        at: text(progress.at),
-      },
-    };
+    const progress = parseProgress(raw.progress);
+    return progress ? { key, progress } : null;
   }
   if (key === "cards") return { key, cards: list(raw.cards).map(parseCard).filter((card): card is TopicCard => card !== null), total: count(raw.total) };
   if (key === "approved-drugs") {
@@ -473,7 +483,7 @@ export async function fetchZoneItems(zoneId: string, query: ZoneItemsQuery = {})
   if (query.window) params.set("window", query.window);
   if (query.q) params.set("q", query.q);
   if (query.cursor) params.set("cursor", query.cursor);
-  const raw = record(await productRequest<unknown>(`/frontier/zones/${path(zoneId)}/items?${params.toString()}`)) ?? {};
+  const raw = record(await productRequest<unknown>(`/frontier/zones/${path(zoneId)}/items?${params.toString()}`, "GET", undefined, { signal: query.signal })) ?? {};
   const roleCounts = record(raw.roleCounts) ?? {};
   return {
     items: items(raw.items),
@@ -515,7 +525,9 @@ export async function updateZone(zone: Pick<ZoneDetail, "id" | "revision">, chan
  * first where it is missing (the follow route is checked against it).
  */
 export async function followZoneSummary(zone: Pick<ZoneSummary, "id" | "revision">, follow: boolean): Promise<ZoneDetail> {
+  const generation = sessionGeneration();
   const revision = zone.revision ?? (await fetchZone(zone.id)).revision;
+  assertSessionGeneration(generation);
   return followZone({ id: zone.id, revision }, follow);
 }
 

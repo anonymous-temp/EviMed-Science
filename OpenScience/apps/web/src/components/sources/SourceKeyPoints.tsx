@@ -234,33 +234,44 @@ function Understood({ source, understanding, pageMap, meaning, entries, versions
   const gist = source.display.gist;
   const summary = understanding.summary.trim();
   const gap = coverageGap(source.payload.coverage);
+  const hasContents = Boolean(understanding.contents && understanding.contents.length > 0);
+  const hasLimitations = Boolean(understanding.limitations && understanding.limitations.length > 0);
   return (
-    <div className="space-y-6 text-ui text-text">
-      {gist ? <Section title="讲了什么"><p className="max-w-measure-body">{gist}</p></Section>
-        : summary ? <Section title="讲了什么"><p className="max-w-measure-body whitespace-pre-wrap">{summary}</p></Section> : null}
+    <div data-kb-keypoints="" className="space-y-5 text-ui text-text">
+      {gist ? <Section kind="gist" title="讲了什么"><p className="max-w-measure-body leading-relaxed">{gist}</p></Section>
+        : summary ? <Section kind="gist" title="讲了什么"><p className="max-w-measure-body whitespace-pre-wrap leading-relaxed">{summary}</p></Section> : null}
       {table && gap && <Gap>{gap}</Gap>}
       {rows.length > 0 && (
-        <Section title={paper ? "研究信息" : "文献信息"}>
-          <dl className="space-y-2">
+        <Section kind="facts" title={paper ? "研究信息" : "文献信息"}>
+          <dl data-kb-facts-grid="" className="grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
             {rows.map(([name, value]) => (
-              <div key={name} className="flex gap-3">
-                <dt className="w-24 shrink-0 text-text-3">{name}</dt>
-                <dd className="min-w-0 max-w-measure whitespace-pre-wrap">{value}</dd>
+              <div key={name} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+                <dt className="w-20 shrink-0 text-caption text-text-3">{name}</dt>
+                <dd className="min-w-0 max-w-measure whitespace-pre-wrap text-ui text-text">{value}</dd>
               </div>
             ))}
           </dl>
         </Section>
       )}
-      <TextList title="包含什么" items={understanding.contents} />
-      <TextList title="局限" items={understanding.limitations} />
+      {hasContents && hasLimitations ? (
+        <div data-kb-highlights="" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <TextList kind="contents" title="包含什么" items={understanding.contents} />
+          <TextList kind="limitations" title="局限" items={understanding.limitations} />
+        </div>
+      ) : (
+        <>
+          <TextList kind="contents" title="包含什么" items={understanding.contents} />
+          <TextList kind="limitations" title="局限" items={understanding.limitations} />
+        </>
+      )}
       {table ? meaning : (
         understanding.claims.length > 0 && (
-          <Section title="要点">
-            <ol className="space-y-3">
+          <Section kind="claims" title="要点">
+            <ol className="space-y-2.5">
               {understanding.claims.slice(0, KEY_POINTS).map((claim, index) => (
-                <li key={claim.id} className="flex gap-2">
-                  <span className="w-5 shrink-0 text-text-3 tabular-nums">{index + 1}.</span>
-                  <span className="min-w-0 max-w-measure">
+                <li key={claim.id} data-kb-claim="" className="flex items-start gap-3">
+                  <span data-kb-claim-num="" className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-caption tabular-nums">{index + 1}</span>
+                  <span className="min-w-0 max-w-measure leading-relaxed">
                     {claim.statement}
                     <PageRefs pages={pagesOf(claim.evidence, pageMap)} openable={openable} onShowPage={onShowPage} />
                   </span>
@@ -281,15 +292,15 @@ function Understood({ source, understanding, pageMap, meaning, entries, versions
 }
 
 /** One of the two lists the reading writes from the document — what it contains, what limits it — or nothing where it has none. */
-function TextList({ title, items }: { title: string; items: readonly string[] | undefined }) {
+function TextList({ kind, title, items }: { kind?: string; title: string; items: readonly string[] | undefined }) {
   if (!items || items.length === 0) return null;
   return (
-    <Section title={title}>
-      <ul className="space-y-1">
+    <Section kind={kind} title={title}>
+      <ul className="space-y-1.5">
         {items.map((item, index) => (
           <li key={`${index}:${item}`} className="flex gap-2">
-            <span className="w-5 shrink-0 text-center text-text-3" aria-hidden="true">·</span>
-            <span className="min-w-0 max-w-measure">{item}</span>
+            <span className="w-4 shrink-0 text-center text-text-3" aria-hidden="true">·</span>
+            <span className="min-w-0 max-w-measure leading-relaxed">{item}</span>
           </li>
         ))}
       </ul>
@@ -318,10 +329,10 @@ function UsedBy({ source }: { source: SourceRecord }) {
   if (items.length === 0) return null;
   const here = getWebProjectId();
   return (
-    <Section title="用过它的对话">
+    <Section kind="uses" title="用过它的对话">
       <ul className="space-y-1">
         {items.map((item) => (
-          <li key={item.sessionId} className="flex min-w-0 items-baseline gap-2">
+          <li key={item.sessionId} className="flex min-w-0 items-baseline justify-between gap-2">
             <Link to={item.projectId === here ? chatPath(item.sessionId) : `/app/runs?run=${encodeURIComponent(item.runId)}`}
               className="min-w-0 truncate text-link hover:underline">{item.title || "一段对话"}</Link>
             <span className="shrink-0 text-caption text-text-3 tabular-nums">{formatDay(item.lastUsedAt)}</span>
@@ -332,9 +343,9 @@ function UsedBy({ source }: { source: SourceRecord }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ kind, title, children }: { kind?: string; title: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section data-kb-section={kind} className="space-y-2.5">
       <h2 className="text-caption text-text-3">{title}</h2>
       {children}
     </section>
@@ -351,7 +362,7 @@ function PageRefs({ pages, openable, onShowPage }: { pages: readonly number[]; o
   return (
     <>
       {pages.map((page) => openable
-        ? <Button key={page} variant="text" size="sm" className="ml-1 px-1 text-accent" onClick={() => onShowPage(page)}>第 {page} 页</Button>
+        ? <Button key={page} variant="text" size="sm" data-kb-page-ref="" className="ml-1.5 px-1.5 text-accent" onClick={() => onShowPage(page)}>第 {page} 页</Button>
         : <span key={page} className="ml-2 text-text-3">第 {page} 页</span>)}
     </>
   );
@@ -362,7 +373,7 @@ function MaterialList({ entries, openable, onShowPage }: { entries: MaterialEntr
   const [all, setAll] = useState(false);
   const shown = all ? entries : entries.slice(0, MATERIALS_SHOWN);
   return (
-    <Section title="表格与图">
+    <Section kind="materials" title="表格与图">
       <ul className="space-y-2">
         {shown.map((entry) => (
           <li key={entry.key} className="flex items-baseline gap-1">

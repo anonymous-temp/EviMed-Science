@@ -10,7 +10,7 @@ export interface CatalogueEntry {
   type: "skills" | "plugins"; group: string;
   origin: CatalogueOrigin; repository?: string | null; icon?: LucideIcon;
   state?: string; action?: ReactNode; open?: () => void;
-  /** An in-app page the entry is (memory is its own page): its title is a link there, not a drawer. */
+  /** An in-app destination; plugins describe it in their drawer and expose explicit launch there. */
   to?: string;
 }
 
@@ -43,8 +43,11 @@ export function CatalogueView({ entries }: { entries: CatalogueEntry[] }) {
     return <Section key={origin.value} title={origin.label} count={`${rows.length} 项`} compact>
       <List label={`${origin.label}已添加的技能与插件`} divided>{rows.map(entry => {
         const Icon = entryIcon(entry);
-        return <ListRow key={entry.id} title={entry.title} {...entry.to ? { to: entry.to } : { onOpen: entry.open }} leading={<Icon size={20} aria-hidden className="text-text-3" />}
-          meta={<span className="flex flex-wrap gap-x-3 gap-y-1"><span>{entry.publisher}</span>{entry.state && <span>{entry.state}</span>}</span>}
+        return <ListRow key={entry.id} title={entry.title} {...entry.to && entry.type !== "plugins" ? { to: entry.to } : { onOpen: entry.open }} leading={<Icon size={20} aria-hidden className="text-text-3" />}
+          meta={<div className="space-y-1">
+            {entry.type === "plugins" && entry.description.trim() && <p data-prose className="line-clamp-1 max-w-measure text-ui text-text-2">{entry.description}</p>}
+            <span className="flex flex-wrap gap-x-3 gap-y-1"><span>{entry.publisher}</span>{entry.state && <span>{entry.state}</span>}</span>
+          </div>}
           actions={<div className="flex items-center gap-4"><RepositoryLink href={entry.repository} title={entry.title} />{entry.action}</div>} />;
       })}</List>
     </Section>;

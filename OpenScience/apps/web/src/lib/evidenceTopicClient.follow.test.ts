@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchZoneDirectory, followZoneSummary, parseZoneSummary } from "./evidenceTopicClient";
+import { StaleSessionError, WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT } from "./sessionLifecycle";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("./productClient", () => ({ productRequest: request }));
@@ -44,5 +45,17 @@ describe("following a zone from a list", () => {
     expect(request).toHaveBeenNthCalledWith(1, "/frontier/zones/z1");
     expect(request).toHaveBeenNthCalledWith(2, "/frontier/zones/z1/follow", "DELETE", { expectedRevision: 9 });
     expect(zone.following).toBe(false);
+  });
+
+  it.each([WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT])("does not write a follow when %s occurs during the revision read", async event => {
+    let resolve!: (value: unknown) => void;
+    request.mockReturnValue(new Promise(done => { resolve = done; }));
+    const pending = followZoneSummary({ id: "z1" }, true);
+    const result = expect(pending).rejects.toBeInstanceOf(StaleSessionError);
+    window.dispatchEvent(new Event(event));
+    resolve({ zone: rawZone({ revision: 9 }) });
+    await result;
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledWith("/frontier/zones/z1");
   });
 });

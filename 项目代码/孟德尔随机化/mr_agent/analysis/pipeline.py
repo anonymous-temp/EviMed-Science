@@ -282,7 +282,6 @@ class MRPipeline:
         return results
 
     def _ensure_output_dir(self) -> Path:
-        import tempfile
         tmp = Path(tempfile.mkdtemp(prefix="mr_analysis_"))
         self.state.output_dir = tmp
         return tmp

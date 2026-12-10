@@ -372,6 +372,8 @@ class AnalysisTask(BaseModel):
     status: TaskStatus
     input_text: str
     options: Dict[str, Any] = Field(default_factory=dict)
+    # The platform user who created the task; only they (or an operator) may read it.
+    owner_user_id: Optional[str] = None
     standardized_input: Optional[StandardizedInput] = None
     execution_plan: Optional[ExecutionPlan] = None
     created_at: datetime

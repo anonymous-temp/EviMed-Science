@@ -1,9 +1,22 @@
 import {fireEvent,render,screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {createRef} from 'react';
 import {describe,it,expect,vi} from 'vitest';
 import {FormDialog} from './FormDialog';
 
 describe('centered form dialog',()=>{
+ it('returns focus to an explicit stable control after the transient opener is removed',()=>{
+  const stable=document.createElement('button');stable.textContent='题录导出';
+  const transient=document.createElement('button');transient.textContent='PDF';
+  document.body.append(stable,transient);transient.focus();
+  const returnFocusRef=createRef<HTMLButtonElement>();returnFocusRef.current=stable;
+  const view=render(<FormDialog title="下载进度" returnFocusRef={returnFocusRef} onClose={()=>{}}><p>正在生成题录</p></FormDialog>);
+  try{
+   expect(screen.getByRole('dialog',{name:'下载进度'})).toHaveFocus();
+   transient.remove();view.unmount();
+   expect(stable).toHaveFocus();
+  }finally{view.unmount();stable.remove();transient.remove();}
+ });
  it('focuses a field, traps focus, dismisses with Escape and restores the opening control',async()=>{
   const close=vi.fn();const trigger=document.createElement('button');document.body.append(trigger);trigger.focus();
   const view=render(<FormDialog title="新建任务" onClose={close}><input aria-label="名称"/><button>保存</button></FormDialog>);

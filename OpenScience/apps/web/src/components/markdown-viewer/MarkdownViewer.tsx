@@ -78,6 +78,16 @@ const STYLES: Record<Variant, Record<string, string>> = {
 };
 
 /**
+ * Anatomy: semantic Markdown prose, optional claim citations, code blocks and table scroll regions.
+ * Variants: chat or document text roles, with optional caller-rendered links.
+ * States: caller-owned source content; this component starts no read or mutation.
+ * Hit area: native links and supplied citation/code controls.
+ * Keyboard: native link and ScrollRegion focus; nested controls own their keyboard contracts.
+ * Long content: document prose wraps and tables scroll without losing source text.
+ * Theme: semantic text roles and explicit 600-weight emphasis, never browser-default bolder.
+ * Responsive: fluid prose and locally scrollable tables within the caller's reading measure.
+ * Verification: MarkdownViewer.test.tsx and isolated browser typography checks for strong text.
+ *
  * Memoized, and its element renderers held stable: react-markdown takes a
  * `components` map, and an inline map is a new component *type* for every tag
  * on every render — React then unmounts and remounts the whole document. A
@@ -122,6 +132,7 @@ export const MarkdownViewer = memo(function MarkdownViewer({
   const source = useMemo(() => sanitizeAssistantText(claims ? linkClaimMarkers(children) : children), [children, claims]);
   const components = useMemo<Components>(() => ({
     p: ({ children }) => <p className={s.p}>{children}</p>,
+    strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
     a: ({ children, href }) => {
       const ids = claims ? claimIdsFromHref(href) : null;
       if (ids && claims) return <ClaimCitation ids={ids} claims={claims} statuses={claimStatuses} reading={reading} />;

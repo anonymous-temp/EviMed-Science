@@ -28,29 +28,29 @@ describe("catalogue filter URLs", () => {
   it("drops filters incompatible with the catalogue, language, and registry", () => {
     const params = new URLSearchParams({ source: "2", language: "zh", sort: "impact-high", articleType: '["Review"]', jcrPartition: '["Q1"]',
       studyType: '["Trial"]', testPhase: '["Phase 1"]', recruitmentStatus: '["Completed"]', associatedArticles: '["1"]', minSampleSize: "20", clinicalSourceDb: "PubMed" });
-    expect(parseEvimedSearchFilters("literature", params)).toEqual({ language: "zh", sort: "comprehensive", articleType: ["Review"] });
+    expect(parseEvimedSearchFilters("literature", params)).toEqual({ language: "zh", sort: "newest", articleType: ["Review"] });
     expect(parseEvimedSearchFilters("trials", params)).toEqual({ source: "2", clinicalSourceDb: "PubMed" });
     expect(parseEvimedSearchFilters("drugs", params)).toEqual({ source: "" });
   });
 
   it("rejects inverted or non-finite ranges without generating API requests with invalid bounds", () => {
     expect(parseEvimedSearchFilters("literature", new URLSearchParams({ startYear: "2026", endYear: "2020", smallJcr: "NaN", bidJcr: "-2" })))
-      .toEqual({ language: "", sort: "comprehensive" });
+      .toEqual({ language: "", sort: "newest" });
     expect(parseEvimedSearchFilters("trials", new URLSearchParams({ minSampleSize: "0.5", maxSampleSize: "Infinity", startYear: "2020.5", endYear: "2024" })))
       .toEqual({ source: "0", endYear: 2024 });
     expect(parseEvimedSearchFilters("literature", new URLSearchParams({ smallJcr: "0", bidJcr: "5.5", startYear: "1800" })))
-      .toEqual({ language: "", sort: "comprehensive", startYear: 1800, smallJcr: 0, bidJcr: 5.5 });
+      .toEqual({ language: "", sort: "newest", startYear: 1800, smallJcr: 0, bidJcr: 5.5 });
   });
 
   it("ignores malformed arrays and caps decoded strings before calling the service", () => {
     expect(parseEvimedSearchFilters("literature", new URLSearchParams({ articleType: '{"bad":"shape"}', keyWords: '[null,3,"","valid"]' })))
-      .toEqual({ language: "", sort: "comprehensive", keyWords: ["valid"] });
+      .toEqual({ language: "", sort: "newest", keyWords: ["valid"] });
     expect(parseEvimedSearchFilters("guidelines", new URLSearchParams({ words: ` ${"a".repeat(300)} ` })).words).toHaveLength(200);
   });
 
   it("retains impact ordering only for English literature and strips all empty filter markers", () => {
     expect(parseEvimedSearchFilters("literature", new URLSearchParams({ language: "en", sort: "impact-low" })).sort).toBe("impact-low");
-    expect(parseEvimedSearchFilters("guidelines", new URLSearchParams({ language: "en", sort: "relevance" })).sort).toBe("comprehensive");
+    expect(parseEvimedSearchFilters("guidelines", new URLSearchParams({ language: "en", sort: "relevance" })).sort).toBe("newest");
     const next = writeEvimedSearchFilters("trials", new URLSearchParams({ q: "trial", years: "3", articleType: '["stale"]' }), { source: "0", words: "" });
     expect(next.toString()).toBe("q=trial");
     expect(evimedSearchFilterPatch("articleType", [])).toEqual({ articleType: null, page: null });

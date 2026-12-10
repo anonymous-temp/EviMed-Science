@@ -30,9 +30,12 @@ One request, in order:
    the adapter found no entries on the page (``is_empty_shell``). A 204, or a 200 with nothing in
    it, is ``empty-body``: the source's failure, where ``empty`` is a page that parsed to no entries.
 
-Identity: ``User-Agent: EviMedBot/1.0 (+https://www.evimed.com; knowledge-source monitor;
+Default identity: ``User-Agent: EviMedBot/1.0 (+https://www.evimed.com; knowledge-source monitor;
 mailto:<contact>)``. FDA, CDC and Health Canada refuse a browser string from a datacenter address
-but answer this honest one (measured 2026-09-22), so the crawler never pretends to be a browser.
+but answer this one (measured 2026-09-22), so it remains the default identity.
+Sources explicitly opting into random_user_agent instead pass a validated compatibility UA,
+chosen once per poll. Robots and page requests share that UA; the existing EviMedBot robots
+rules, address restrictions and budgets still apply. Adapter-provided UA headers remain ignored.
 
 Credentials are the transport's business, per host: NCBI ``tool``/``email``/``api_key``, openFDA
 ``api_key``, Unpaywall ``email`` are added to the query here and stripped from
@@ -66,6 +69,7 @@ from .browser import RENDER_HEADER, RENDER_NO_SELECTOR, RENDER_SELECTOR_FOUND, B
 from .model import IMPLEMENTED_EGRESSES, NEUTRAL_DETAILS, FetchError, FetchResult, RequestSpec
 from .robots import RobotsCache
 from .settings import Settings
+from .user_agents import valid_user_agent
 
 log = logging.getLogger("knowledge_plugin.fetch")
 
@@ -356,6 +360,7 @@ class ProtectedFetcher:
             browser = BrowserFetcher(settings.browser_cdp_url, timeout_s=settings.browser_timeout_s,
                                      user_agent_suffix=user_agent(settings.contact_email()))
         self._browser = browser
+        self._ua_robots: dict[tuple, RobotsCache] = {}
         self.robots = robots or RobotsCache(lambda origin: self._fetch_robots(origin, "direct"))
         self._robots_by_egress = {
             "direct": self.robots, "api": self.robots,
@@ -438,11 +443,16 @@ class ProtectedFetcher:
     # ---------------------------------------------------------------- public API
 
     async def fetch(self, spec: RequestSpec, *, source_id: str | None = None, egress: str = "direct",
-                    allowed_hosts: Sequence[str] | None = None, wait_for: str | None = None) -> FetchResult:
-        return await self._fetch(spec, egress=egress, allowed_hosts=allowed_hosts, robots_file=False, wait_for=wait_for)
+                    allowed_hosts: Sequence[str] | None = None, wait_for: str | None = None,
+                    user_agent_override: str | None = None) -> FetchResult:
+        return await self._fetch(spec, egress=egress, allowed_hosts=allowed_hosts, robots_file=False,
+                                 wait_for=wait_for, user_agent_override=user_agent_override)
 
     async def _fetch(self, spec: RequestSpec, *, egress: str, allowed_hosts: Sequence[str] | None,
-                     robots_file: bool, wait_for: str | None = None) -> FetchResult:
+                     robots_file: bool, wait_for: str | None = None,
+                     user_agent_override: str | None = None) -> FetchResult:
+        if user_agent_override is not None and not valid_user_agent(user_agent_override):
+            raise FetchError("blocked", "user_agent_invalid")
         if egress not in IMPLEMENTED_EGRESSES or not self.egress_configured(egress):
             raise FetchError("blocked", "egress_unavailable")
         method = spec.method.upper()
@@ -454,9 +464,11 @@ class ProtectedFetcher:
         if egress == "browser":
             if spec.same_origin_redirects:
                 raise FetchError("blocked", "strict_origin_browser_unavailable")
-            return await self._fetch_browser(spec, first, allowed_hosts, robots_file, wait_for)
+            return await self._fetch_browser(spec, first, allowed_hosts, robots_file, wait_for, user_agent_override)
         url, body = spec.url, spec.body
         headers = {k: v for k, v in (spec.headers or {}).items() if k.lower() not in HEADERS_NEVER_FROM_ADAPTERS}
+        if user_agent_override is not None:
+            headers["User-Agent"] = user_agent_override
         for hop in range(self._settings.max_redirects + 1):
             parts = _check_url(url)
             host = (parts.hostname or "").lower()
@@ -466,7 +478,8 @@ class ProtectedFetcher:
                     or parts.username is not None or parts.password is not None):
                 raise FetchError("blocked", "redirect_origin_not_allowed")
             if not spec.api:
-                allowed, delay, unreachable = await self._robots_by_egress[egress].check(url)
+                robots = self._robots_for_user_agent(egress, user_agent_override) if user_agent_override is not None else self._robots_by_egress[egress]
+                allowed, delay, unreachable = await robots.check(url)
                 self._budget.observe_crawl_delay(host, delay)
                 if not allowed:
                     raise FetchError("robots-denied", "robots_unreachable" if unreachable else "robots_disallow")
@@ -589,17 +602,23 @@ class ProtectedFetcher:
     # ---------------------------------------------------------------- one page, through the browser
 
     async def _fetch_browser(self, spec: RequestSpec, first, allowed_hosts: Sequence[str] | None, robots_file: bool,
-                             wait_for: str | None) -> FetchResult:
+                             wait_for: str | None,
+                             user_agent_override: str | None = None) -> FetchResult:
         host = (first.hostname or "").lower()
         hosts = list(allowed_hosts or [host])
+        browser = self._browser
+        robots = self._robots_by_egress["browser"]
+        if user_agent_override is not None:
+            robots = self._robots_for_user_agent("browser", user_agent_override)
         if not spec.api and not robots_file:
-            allowed, delay, unreachable = await self._robots_by_egress["browser"].check(spec.url)
+            allowed, delay, unreachable = await robots.check(spec.url)
             self._budget.observe_crawl_delay(host, delay)
             if not allowed:
                 raise FetchError("robots-denied", "robots_unreachable" if unreachable else "robots_disallow")
         async with self._budget.slot(host, robots=robots_file):
+            extra = {"user_agent_override": user_agent_override} if user_agent_override is not None else {}
             status, headers, content, final_url = await self._counted(
-                "browser", self._browser.render(spec, allowed_hosts=hosts, wait_for=wait_for, text=robots_file))
+                "browser", browser.render(spec, allowed_hosts=hosts, wait_for=wait_for, text=robots_file, **extra))
         if len(content) > self._settings.max_body_bytes:
             raise FetchError("too-large", "body_over_cap", status=status, bytes_read=len(content))
         return await self._result(spec, status, headers, content, final_url, rendered_passed=rendered_passed(status, headers, content))
@@ -650,10 +669,18 @@ class ProtectedFetcher:
 
     # ---------------------------------------------------------------- robots.txt through the same exit
 
-    async def _fetch_robots(self, origin: str, egress: str = "direct") -> tuple[int | None, str | None]:
+    def _robots_for_user_agent(self, egress: str, agent: str) -> RobotsCache:
+        key = (egress, agent)
+        if key not in self._ua_robots:
+            self._ua_robots[key] = RobotsCache(lambda origin: self._fetch_robots(origin, egress, agent))
+        return self._ua_robots[key]
+
+    async def _fetch_robots(self, origin: str, egress: str = "direct",
+                            user_agent_override: str | None = None) -> tuple[int | None, str | None]:
         spec = RequestSpec(url=origin + "/robots.txt", conditional=False, api=True)
         try:
-            result = await self._fetch(spec, egress=egress, allowed_hosts=None, robots_file=True)
+            result = await self._fetch(spec, egress=egress, allowed_hosts=None, robots_file=True,
+                                       user_agent_override=user_agent_override)
         except FetchError as error:
             # The plugin's own refusal to send (the host's budget) or this deployment's missing or failing exit says
             # nothing about the site: the page's poll ends with that same name (no failure counted), never as a

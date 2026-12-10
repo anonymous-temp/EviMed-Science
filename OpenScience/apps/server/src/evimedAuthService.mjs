@@ -56,13 +56,8 @@ export const EVIMED_SESSION_PATH = "/api/auth/evimed/session";
 /** Where EviMed's own sign-out revokes that session. */
 export const EVIMED_LOGOUT_PATH = "/api/auth/evimed/logout";
 
-/**
- * The platform's own session cookie, which a same-origin call from the shell
- * (plan §9.9 serves Science under the platform's hostname) carries. The name is
- * a fact of the shell rather than a deployment choice, so it is written here
- * instead of becoming a fifth configuration key.
- */
-const EVIMED_CREDENTIAL_COOKIE = "name1";
+/** Shared by the EviMed site with its Science subdomain. */
+const DEFAULT_EVIMED_CREDENTIAL_COOKIE = "name1";
 
 /** A credential is an opaque token in a header: bounded, one line. */
 const MAX_CREDENTIAL_BYTES = 4096;
@@ -73,15 +68,14 @@ const MAX_CACHE_ENTRIES = 512;
 /** Envelope codes EviMed's APIs use for success. */
 const SUCCESS_CODES = new Set(["0", "200", "ok", "success", "true"]);
 /** Where an identity record names the user, most specific first. */
-const USER_ID_FIELDS = ["userId", "id", "sub", "uid"];
+const USER_ID_FIELDS = ["userId", "user_id", "id", "sub", "uid"];
 /**
- * Where it names them for a reader. Deliberately none of EviMed's login
- * fields: this product registers by phone, so `phone` and `userName` are both
- * commonly the number itself, and an account name is written into a user row,
- * every ledger line and every export. An account nobody named is "EviMed User",
- * which is a worse name and not a phone number.
+ * UserProfileInfoVO.userName is the canonical nickname; the remaining fields
+ * support earlier profile responses. A nickname can default to a phone number,
+ * so phone-shaped values are excluded before a name reaches ledgers or exports.
+ * loginName and accountName are not nickname fallbacks.
  */
-const DISPLAY_NAME_FIELDS = ["nickName", "nickname", "name", "realName"];
+const DISPLAY_NAME_FIELDS = ["userName", "nickName", "nickname", "name", "realName"];
 
 /** @param {string} code @param {string} message */
 function configError(code, message) {
@@ -97,7 +91,7 @@ function isObject(value) {
  * The settings the mode needs, each checked at the moment it is used so a
  * misconfiguration is one named code rather than a failure at the first call.
  * @param {Record<string, any>} config
- * @returns {{ introspectUrl: URL, apiKey: string, timeoutMs: number, cacheTtlMs: number }}
+ * @returns {{ introspectUrl: URL, credentialCookieName: string, apiKey: string, timeoutMs: number, cacheTtlMs: number }}
  */
 export function validateEvimedAuthSettings(config) {
   if (!config?.evimedAuthEnabled) {
@@ -124,6 +118,10 @@ export function validateEvimedAuthSettings(config) {
   if (config.production && introspectUrl.protocol !== "https:") {
     throw configError("evimed_introspect_https_required", "Production EviMed introspection must use HTTPS.");
   }
+  const credentialCookieName = String(config.evimedCredentialCookieName ?? "").trim() || DEFAULT_EVIMED_CREDENTIAL_COOKIE;
+  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(credentialCookieName) || credentialCookieName === config.sessionCookieName) {
+    throw configError("evimed_credential_cookie_name_invalid", "EviMed requires a valid cookie name distinct from the Science session cookie.");
+  }
   // The shared EviMed platform key (`OPEN_SCIENCE_EVIMED_API_KEY_FILE`), which
   // this deployment already loads once for the EviMed evidence connector. The
   // login mode authenticates its server-to-server call with that same key
@@ -145,7 +143,7 @@ export function validateEvimedAuthSettings(config) {
   if (!Number.isSafeInteger(cacheTtlMs) || cacheTtlMs < 0 || cacheTtlMs > 600_000) {
     throw configError("evimed_introspect_cache_ttl_invalid", "EviMed introspection cache TTL must be between 0 and 600000 milliseconds.");
   }
-  return { introspectUrl, apiKey, timeoutMs, cacheTtlMs };
+  return { introspectUrl, credentialCookieName, apiKey, timeoutMs, cacheTtlMs };
 }
 
 /**
@@ -179,12 +177,12 @@ function credentialShape(value) {
 /**
  * The credential the shell is presenting, from the request body it sent or the
  * cookie the browser attached. Never logged, never returned.
- * @param {any} req @param {unknown} body
+ * @param {any} req @param {unknown} body @param {string} [cookieName]
  */
-export function evimedCredentialFrom(req, body) {
+export function evimedCredentialFrom(req, body, cookieName = DEFAULT_EVIMED_CREDENTIAL_COOKIE) {
   const fromBody = isObject(body) ? credentialShape(body.token) : "";
   if (fromBody) return fromBody;
-  const fromCookie = credentialShape(parseCookies(String(req?.headers?.cookie ?? "")).get(EVIMED_CREDENTIAL_COOKIE));
+  const fromCookie = credentialShape(parseCookies(String(req?.headers?.cookie ?? "")).get(cookieName));
   if (fromCookie) return fromCookie;
   throw new HttpError(400, "evimed_credential_missing", "An EviMed credential is required.");
 }
@@ -194,6 +192,35 @@ function trimmedText(value, max) {
   if (typeof value !== "string" && typeof value !== "number") return "";
   // eslint-disable-next-line no-control-regex -- stripping control characters is the intent
   return String(value).replace(/[\0-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/** An identity must never be rounded, truncated or rewritten into another identity. @param {unknown} value */
+function identityText(value) {
+  if (typeof value === "number") return Number.isSafeInteger(value) ? String(value) : "";
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  // eslint-disable-next-line no-control-regex -- refuse identifiers containing control characters
+  return text.length <= 128 && !/[\0-\x1f\x7f]/.test(text) ? text : "";
+}
+
+/**
+ * sys_user.user_id is a BIGINT. Preserve its original integer token before the
+ * Number representation can alias two users; string IDs already remain exact.
+ * Engines without source-aware revivers leave the unsafe Number rejected by
+ * identityText rather than provisioning an account under a rounded identifier.
+ * @param {string} key
+ * @param {any} value
+ * @param {{ source?: string }} [context]
+ */
+function identityJsonReviver(key, value, context = {}) {
+  if (USER_ID_FIELDS.includes(key) && typeof value === "number" && !Number.isSafeInteger(value)
+    && typeof context.source === "string" && /^-?(?:0|[1-9]\d*)$/.test(context.source)) return context.source;
+  return value;
+}
+
+/** Do not promote a phone-shaped nickname into the account's public name. @param {string} value */
+function isPhoneName(value) {
+  return /^(?:\+?86)?1[3-9]\d{9}$/.test(value.replace(/[\s()+-]/g, ""));
 }
 
 /**
@@ -214,9 +241,13 @@ export function evimedIdentityOf(payload) {
   if (Object.hasOwn(payload, "code") && !SUCCESS_CODES.has(String(payload.code).trim().toLowerCase())) return null;
   if (payload.success === false) return null;
   const record = isObject(payload.data) ? payload.data : payload;
-  const userId = USER_ID_FIELDS.map((field) => trimmedText(record[field], 128)).find(Boolean) ?? "";
+  // The original sys_user flags, when the verified profile includes them. The
+  // account service remains authoritative when a profile omits these fields.
+  if (String(record.status) === "1" || [record.del_flag, record.delFlag].some(value => String(value) === "2")) return null;
+  const idField = USER_ID_FIELDS.find(field => record[field] != null && record[field] !== "");
+  const userId = idField ? identityText(record[idField]) : "";
   if (!userId) return null;
-  const name = DISPLAY_NAME_FIELDS.map((field) => trimmedText(record[field], 128)).find(Boolean) ?? "";
+  const name = DISPLAY_NAME_FIELDS.map((field) => trimmedText(record[field], 128)).find(value => value && !isPhoneName(value)) ?? "";
   return { userId, name: name || "EviMed User" };
 }
 
@@ -234,7 +265,7 @@ async function boundedJson(response) {
   }
   if (!bytes) return null;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"), identityJsonReviver);
   } catch {
     return null;
   }
@@ -323,11 +354,14 @@ export class EvimedAuthService {
   /**
    * Exchange one EviMed credential for the identity behind it, server side.
    * @param {string} credential
+   * @param {boolean} [reauthenticate]
    * @returns {Promise<{ userId: string, name: string }>}
    */
-  async introspect(credential) {
+  async introspect(credential, reauthenticate = false) {
     const settings = this.settings();
     const key = this.#cacheKey(credential);
+    // An upstream operation may have rejected this credential during the cache TTL.
+    if (reauthenticate) this.cache.delete(key);
     const cached = this.#cached(key);
     if (cached) return cached;
     let response;
@@ -337,6 +371,7 @@ export class EvimedAuthService {
         method: "GET",
         headers: {
           accept: "application/json",
+          client: "pc",
           // The shell's own scheme: EviMed's API reads the user's credential
           // from a `token` header.
           token: credential,
@@ -377,8 +412,8 @@ export class EvimedAuthService {
    */
   async createSession(req, res, body) {
     const settings = this.settings();
-    const credential = evimedCredentialFrom(req, body);
-    const identity = await this.introspect(credential);
+    const credential = evimedCredentialFrom(req, body, settings.credentialCookieName);
+    const identity = await this.introspect(credential, isObject(body) && body.reauthenticate === true);
     const user = await this.store.upsertEvimedUser(evimedUserId(settings, identity.userId), identity.name, identity.userId);
     const session = await this.store.createSession(user, req, res, { evimedCredential: credential });
     return { user: this.store.publicUser(user), csrfToken: session.csrfToken };

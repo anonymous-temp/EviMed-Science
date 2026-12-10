@@ -40,7 +40,7 @@ from . import policy, text_policy
 from .db import lock_seq
 from .model import (ENRICHMENT_TYPES, FETCHED_FROM, NEUTRAL_DETAILS, OPEN_ACCESS, TEXT_KINDS, TRIAL_FACT_TYPES,
                     EntryTextResult)
-from .normalize import Prepared, clean_body, clean_text, cut, is_backfill, key_sha256, resolve_dates
+from .normalize import Prepared, clean_body, clean_media, clean_text, cut, is_backfill, key_sha256, resolve_dates
 
 ENTRY_COLUMNS = (
     "seq, entry_id, source_id, external_key, identity_key, url, canonical_url, doi, pmid, registry_ids, title, "
@@ -445,7 +445,8 @@ def whitelist_enrichment(enrichment: dict | None) -> dict:
     return kept
 
 
-async def save_text_result(conn: AsyncConnection, job: dict, result: EntryTextResult, now: datetime) -> str:
+async def save_text_result(conn: AsyncConnection, job: dict, result: EntryTextResult, now: datetime, *,
+                           redeliver_media: bool = True) -> str:
     """Store an enrichment outcome; returns the entry's new text status."""
     attempts = int(job.get("attempts") or 0) + 1
     status = result.status if result.status in ("available", "pending", "unavailable") else "pending"
@@ -468,7 +469,19 @@ async def save_text_result(conn: AsyncConnection, job: dict, result: EntryTextRe
         next_attempt = next_attempt if next_attempt < text_deadline(job, now) else None
     else:
         next_attempt = None
+    media = clean_media(result.media)
     async with conn.transaction():
+        # Take the stream lock before row locks, as every revision writer does. Images arriving with /text or /refresh
+        # belong to Entry.media and need a new seq so the platform sees them without any public contract change.
+        changed_media = None
+        if media:
+            await lock_seq(conn)
+            current = await (await conn.execute(
+                "SELECT media FROM evimed_knowledge.entries WHERE entry_id = %s FOR UPDATE", (job["entry_id"],))).fetchone()
+            if current:
+                merged = clean_media(list(current["media"] or []) + media)
+                if merged != current["media"]:
+                    changed_media = merged
         await conn.execute(
             """UPDATE evimed_knowledge.entry_texts SET revision = %s, attempts = %s, next_attempt_at = %s,
                       text_kind = CASE WHEN %s THEN %s ELSE text_kind END,
@@ -482,6 +495,11 @@ async def save_text_result(conn: AsyncConnection, job: dict, result: EntryTextRe
              ",".join(result.notes)[:200] or None, job["entry_id"]),
         )
         await conn.execute("UPDATE evimed_knowledge.entries SET text_status = %s WHERE entry_id = %s", (status, job["entry_id"]))
+        if changed_media is not None:
+            await conn.execute("UPDATE evimed_knowledge.entries SET media = %s WHERE entry_id = %s",
+                               (Jsonb(changed_media), job["entry_id"]))
+            if redeliver_media:
+                await redeliver(conn, job["entry_id"], now)
     return status
 
 

@@ -49,9 +49,11 @@ export function frameStyles() {
     card: {
       ...text,
       border: '1px solid var(--dsw-alias-border-l2)',
-      borderRadius: '12px',
-      padding: '8px 12px',
-      margin: '2px 0',
+      borderRadius: '14px',
+      padding: '10px 14px',
+      margin: '4px 0',
+      background: 'var(--dsw-alias-bg-base)',
+      boxShadow: '0 2px 10px -4px rgb(15 23 42 / 7%)',
       color: 'var(--dsw-alias-label-secondary)',
       minWidth: 0,
       boxSizing: 'border-box',
@@ -65,18 +67,20 @@ export function frameStyles() {
     // (DESIGN.md), and a step is not that. The count or state beside it stays the grey `tag`, 12 / 20.
     step: { ...text, display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, color: 'var(--dsw-alias-label-secondary)' },
     stepTitle: { ...ellipsis, flex: '0 1 auto', fontWeight: 400, color: 'var(--dsw-alias-label-secondary)' },
-    // A tag that nothing clicks: grey, 20 px high, radius 4. Colour is for
+    // A tag that nothing clicks: grey, 20 px high, subtle pill corner. Colour is for
     // clinical safety alone (整改方案 §4), so a state is words on grey.
     tag: {
-      flex: 'none', display: 'inline-block', height: '20px', padding: '0 6px', borderRadius: '4px',
+      flex: 'none', display: 'inline-block', height: '20px', padding: '0 8px', borderRadius: '999px',
       fontSize: '12px', lineHeight: '20px', whiteSpace: 'nowrap',
       background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-secondary)',
     },
-    // The secondary button: a grey fill, no outline, 24 px high inline.
+    // The secondary button: a crisp bordered control, 24 px high inline.
     button: {
-      flex: 'none', height: '24px', padding: '0 8px', borderRadius: '8px', border: 'none',
-      fontFamily: 'inherit', fontSize: '12px', lineHeight: '24px', cursor: 'pointer',
+      flex: 'none', height: '24px', padding: '0 10px', borderRadius: '8px',
+      border: '1px solid var(--dsw-alias-border-l2)',
+      fontFamily: 'inherit', fontSize: '12px', lineHeight: '22px', cursor: 'pointer',
       background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)',
+      transition: 'background-color 120ms ease, border-color 120ms ease',
     },
     // The text button: no fill until hovered, the same height.
     textButton: {

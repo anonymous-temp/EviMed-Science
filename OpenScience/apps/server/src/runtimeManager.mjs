@@ -38,7 +38,7 @@ import { RuntimeControllerClient } from "./runtimeControllerClient.mjs";
 import { canonicalJson } from "@evimed/domain";
 import { CITE_VERSION } from "./pinnedVersions.mjs";
 import { SEARCH_TOPICS_RUNTIME_DIR, SEARCH_TOPICS_TOKEN_FILE, SEARCH_TOPICS_NATIVE_PATH, SEARCH_TOPICS_MAX_BYTES,
-  searchTopicsSource, searchTopicsImageVersion, projectSearchTopics, supportsSearchTopicRecommendations } from './searchTopicsRuntime.mjs';
+  searchTopicsRuntimeEnabled, searchTopicsSource, searchTopicsImageVersion, projectSearchTopics, supportsSearchTopicRecommendations, SearchTopicsUnavailable } from './searchTopicsRuntime.mjs';
 import { inspectPatientMatchingWorker } from "./patientMatchingLifecycleWorkerIdentity.mjs";
 import { patientMatchingGenerationRoot, validatePatientMatchingReference, verifyPatientMatchingGeneration, PATIENT_MATCHING_RUNTIME_ROOT, PATIENT_MATCHING_TOOLS } from "./patientMatchingLifecycleArtifacts.mjs";
 import { extensionGenerationRoot, validateExtensionGenerationReference, verifyExtensionGeneration } from "./extensionGenerationService.mjs";
@@ -58,6 +58,7 @@ import { createAgentBayClient } from "./agentbay/client.mjs";
 // A cycle, on purpose and safe: the provider module reads this one's exports
 // only when a method runs, never while either module is being evaluated.
 import { AgentBayRuntimeProvider } from "./agentbay/runtimeProvider.mjs";
+import { RUNTIME_CGROUP_PARENT } from "./runtimeHostCapacity.mjs";
 import {
   isAllowedWireMethod,
   WORKSPACE_BIND_METHOD,
@@ -498,7 +499,7 @@ export function isImmutableRuntimeUiAsset(suffix) {
   const cut = target.indexOf("?");
   const pathname = cut < 0 ? target : target.slice(0, cut);
   const query = cut < 0 ? "" : target.slice(cut + 1);
-  if (/^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico|wasm)$/.test(pathname)) return true;
+  if (/^\/assets\/(?:(?:langs|fonts)\/)?[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8,}\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|gif|webp|avif|ico|wasm)$/.test(pathname)) return true;
   if (ROOT_PLUGIN_RUNTIME_ASSET.test(target)) return true;
   return pathname.startsWith("/plugins/") && /(?:^|[?&])rev=[A-Za-z0-9._-]{6,}(?:&|$)/.test(query);
 }
@@ -1269,6 +1270,7 @@ export async function cleanupDockerContainer(plan) {
 
 function dockerSecurityArgs(config) {
   const args = [];
+  if (config.runtimeCapacityMode === "adaptive") args.push("--cgroup-parent", RUNTIME_CGROUP_PARENT);
   if (config.runtimeNoNewPrivileges !== false) {
     args.push("--security-opt", "no-new-privileges");
   }
@@ -2760,10 +2762,9 @@ export function buildRuntimeLaunchPlan(config, project, port, {
     if (extensionImageId && personalSkillImageId && extensionImageId !== personalSkillImageId) throw new HttpError(400, "extension_contract_invalid", "Runtime generation images must agree.");
     const personalReference = validatePersonalGenerationReference(project, personalSkillGeneration);
     if (personalReference && !/^sha256:[a-f0-9]{64}$/.test(String(personalSkillImageId))) throw new HttpError(400, "extension_contract_invalid", "An immutable personal-skill runtime image is required.");
-    const topicsSource = searchTopicsSource(config);
-    const candidateTopicsVersion = topicsSource ? installedSearchTopicsVersion ?? searchTopicsImageVersion(config, personalSkillImageId ?? extensionImageId ?? config.runtimeContainerImage) : '';
-    const topicsVersion = supportsSearchTopicRecommendations(candidateTopicsVersion) ? candidateTopicsVersion : '';
-    const searchTopics = topicsSource && topicsVersion ? { ...topicsSource, version: topicsVersion } : null;
+    const topicsVersion = installedSearchTopicsVersion ?? searchTopicsImageVersion(config, personalSkillImageId ?? extensionImageId ?? config.runtimeContainerImage);
+    const topicsSource = supportsSearchTopicRecommendations(topicsVersion) ? searchTopicsSource(config, { prepareMount: true }) : null;
+    const searchTopics = topicsSource ? { ...topicsSource, version: topicsVersion } : null;
     const legacyControlDir = path.join(runtimeRoot, "control");
     const isolatedControlMount = Boolean(config.runtimeDataVolume)
       || Buffer.byteLength(path.join(legacyControlDir, RUNTIME_SOCKET_FILE_NAME), "utf8") + 1 > UNIX_SOCKET_PATH_LIMIT;
@@ -3450,11 +3451,16 @@ export class DockerRuntimeProvider {
     const personal = personalSkillGeneration?.reference ? await verifyPersonalSkillGeneration(this.config, project, personalSkillGeneration.reference,
       personalSkillGeneration.identity.baseRuntimeImageDigest) : null;
     if (personal) await this.assertPersonalImage(personal.identity.baseRuntimeImageDigest);
+    let installedSearchTopicsVersion;
+    if (manager.runtimeController && searchTopicsRuntimeEnabled(this.config)) {
+      // A lazily pulled image has no local label yet. Launch still handles Docker availability.
+      const image = await manager.inspectRuntimeImage().catch(() => null);
+      installedSearchTopicsVersion = String(image?.searchTopicsVersion ?? "");
+    }
     const plan = buildRuntimeLaunchPlan(this.config, project, port, { pluginConfig, personalSkillGeneration: personal?.reference ?? null,
       personalSkillImageId: personal?.identity.baseRuntimeImageDigest ?? null, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [], extensionGeneration: extensionGeneration?.reference ?? null,
       extensionImageId: extensionGeneration?.identity.baseRuntimeImageDigest ?? null, patientMatchingGeneration, memoryGatewayUrl, geoSkills, modelGatewayProfile, contextGeneration,
-      ...(this.config.searchTopicsEnabled === true && manager.runtimeController
-        ? { installedSearchTopicsVersion: String((await manager.inspectRuntimeImage())?.searchTopicsVersion ?? '') } : {}) });
+      installedSearchTopicsVersion });
     plan.personalSkillGeneration = personal ? { ...personalSkillGeneration, platformSkills: personal.platformSkills } : personalSkillGeneration;
     plan.extensionGeneration = extensionGeneration;
     plan.patientMatchingGeneration = patientMatchingGeneration;
@@ -3750,6 +3756,7 @@ export class RuntimeManager {
      *  last health call (`{ ok, code? }`), or null before one / without a
      *  controller. Read by `readinessRuntime`; it decides nothing else. */
     this.controllerReleaseManifest = null;
+    this.controllerHostCapacity = null;
     this.pluginOverrides = new Map();
     this.agentRegistry = agentRegistry;
     this.runtimeControllerMode = config.runtimeControllerMode ?? "direct";
@@ -3823,7 +3830,7 @@ export class RuntimeManager {
     this.clearWorkloadTimer = clearWorkloadTimer;
     /** @type {(project: any, status: any, errorCode?: string, options?: { by?: 'user' | 'platform' | null }) => any} */
     this.onRuntimeStop = onRuntimeStop;
-    /** @type {(project: Record<string, any>, options?: { by?: 'user' | 'platform' | null }) => Promise<void>} */
+    /** @type {(project: Record<string, any>, options?: { by?: 'user' | 'platform' | null, event?: string | null }) => Promise<void>} */
     this.onRuntimeStopping = onRuntimeStopping;
     /** @type {(project: any, sessionId: any) => any} */
     this.onSessionAbort = onSessionAbort;
@@ -4601,6 +4608,9 @@ export class RuntimeManager {
 
   assertDockerControlBoundary() {
     const mode = this.runtimeControllerMode;
+    if (this.config.runtimeCapacityMode === "adaptive" && !this.runtimeController) {
+      throw new HttpError(503, "runtime_controller_required", "Adaptive capacity requires the isolated Docker runtime controller.");
+    }
     if (!["direct", "socket"].includes(mode)) {
       throw new HttpError(503, "runtime_controller_mode_invalid", "Runtime controller mode is invalid.");
     }
@@ -4646,7 +4656,9 @@ export class RuntimeManager {
     }
     const expectedGlobal = positiveLimit(this.config.maxRunningRuntimes);
     const expectedPerUser = positiveLimit(this.config.maxRunningRuntimesPerUser);
+    const capacityMode = this.config.runtimeCapacityMode ?? "fixed";
     if (
+      (health.runtimeCapacityMode ?? "fixed") !== capacityMode ||
       health.maxRunningRuntimes !== expectedGlobal ||
       health.maxRunningRuntimesPerUser !== expectedPerUser
     ) {
@@ -4655,6 +4667,15 @@ export class RuntimeManager {
         "runtime_controller_limit_mismatch",
         "Runtime controller capacity limits do not match the Web API.",
       );
+    }
+    this.controllerHostCapacity = health.hostCapacity ?? null;
+    if (capacityMode === "adaptive" && (!["available", "pressure"].includes(health.hostCapacity?.status)
+      || health.hostCapacity.cgroupParent !== RUNTIME_CGROUP_PARENT
+      || health.hostCapacity.memoryReserveBytes !== this.config.runtimeHostMemoryReserveMiB * 1024 ** 2
+      || health.hostCapacity.diskReserveBytes !== this.config.runtimeHostDiskReserveMiB * 1024 ** 2
+      || health.hostCapacity.startMemoryBytes !== this.config.runtimeStartMemoryMiB * 1024 ** 2
+      || health.hostCapacity.startDiskBytes !== this.config.runtimeStartDiskMiB * 1024 ** 2)) {
+      throw new HttpError(503, "runtime_controller_limits_invalid", "The controller's host capacity measurements or resource settings are unavailable or inconsistent.");
     }
     return health;
   }
@@ -6798,11 +6819,12 @@ export class RuntimeManager {
    * still has to stop.
    * @param {Record<string, any>} project
    * @param {'user' | 'platform' | null} [by] who asked for the stop (`stop`'s `by`)
+   * @param {string | null} [event] stop reason (`stopIdleRuntime`'s `event`)
    * @returns {Promise<void>}
    */
-  async notifyRuntimeStopping(project, by = null) {
+  async notifyRuntimeStopping(project, by = null, event = null) {
     try {
-      await this.onRuntimeStopping(project, { by });
+      await this.onRuntimeStopping(project, { by, event });
     } catch {
       /* isolated: evimed_runtime_stopping_notify_failures_total */
     }
@@ -7411,21 +7433,31 @@ export class RuntimeManager {
 
   runtimePluginConfig(project) { return this.runtimes.get(this.key(project))?.pluginConfig ?? null; }
 
-  /** A read-only inventory fact. Looking at plugins never starts a runtime or installs a package. */
-  async searchTopicsAvailable(project) {
-    const source = searchTopicsSource(this.config);
-    if (!source) return false;
+  /** Inventory can verify the configured publisher's mount before its first publication. */
+  async searchTopicsInstalled(project, publisherFile) {
+    if (!publisherFile || !searchTopicsRuntimeEnabled(this.config)) return false;
     const runtime = this.runtimes.get(this.key(project));
-    if (runtime) return supportsSearchTopicRecommendations(runtime.searchTopics?.version) && runtime.searchTopics?.file === source.file;
-    try { return supportsSearchTopicRecommendations((await this.inspectRuntimeImage())?.searchTopicsVersion); }
-    catch { return false; }
+    if (runtime) return supportsSearchTopicRecommendations(runtime.searchTopics?.version) && runtime.searchTopics?.file === publisherFile;
+    try {
+      const version = this.runtimeController
+        ? (await this.runtimeController.inspectRuntimeImage())?.searchTopicsVersion
+        : searchTopicsImageVersion(this.config);
+      return supportsSearchTopicRecommendations(version);
+    } catch { return false; }
   }
 
   /** The native plugin is reached with its own credential, over the project's existing private transport. */
   async searchTopicsFor(project, request) {
-    if (!await this.searchTopicsAvailable(project)) throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+    const source = searchTopicsSource(this.config);
+    if (!source || !await this.searchTopicsInstalled(project, source.file)) {
+      const active = this.runtimes.get(this.key(project));
+      throw new SearchTopicsUnavailable(active && !active.searchTopics ? 'topics_plugin_not_mounted' : 'topics_runtime_not_ready');
+    }
     const runtime = await this.start(project);
-    if (!runtime?.searchTopics) throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+    // A concurrent restart can replace the instance observed above.
+    if (runtime?.searchTopics?.file !== source.file || !supportsSearchTopicRecommendations(runtime.searchTopics.version)) {
+      throw new SearchTopicsUnavailable('topics_plugin_not_mounted');
+    }
     this.beginProxy(project);
     try {
       return await this.withRuntimeDeadline(async signal => {
@@ -7455,7 +7487,7 @@ export class RuntimeManager {
         return projectSearchTopics(JSON.parse(text), request);
       }, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
     } catch {
-      throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+      throw new SearchTopicsUnavailable('topics_native_read_failed');
     } finally { this.endProxy(project); }
   }
 
@@ -8391,16 +8423,17 @@ export class RuntimeManager {
    * answers it on the shared API with the payload as it is, without the `args` envelope `callKernel` writes. With no runtime up there is
    * nobody to ask.
    * @param {Record<string, any>} project @param {Record<string, any>} payload `loopx_goalbar_request_v2`
+   * @param {AbortSignal} [signal] stop a supplementary read when its browser or retry window is gone
    * @returns {Promise<any>} the bar's response, or `{ result: { kind: "fault", code } }`
    */
-  async goalBar(project, payload) {
+  async goalBar(project, payload, signal) {
     const runtime = this.runtimes.get(this.key(project));
     if (!runtime) return { result: { kind: "fault", code: "runtime_not_running" } };
     const response = await requestRuntime(runtime, new URL(`${runtime.url}/api/loopx.goalbar`), {
       method: "POST",
       headers: { ...(runtime.cookie ? { cookie: runtime.cookie } : {}), "content-type": "application/json" },
       body: Buffer.from(JSON.stringify({ type: "client-request", rpcId: randomId("rpc_"), method: "loopx.goalbar", payload }), "utf8"),
-      signal: AbortSignal.timeout(60_000),
+      signal: signal ?? AbortSignal.timeout(60_000),
     });
     const bytes = await readRuntimeResponseBody(response.body, this.config.maxJsonBytes ?? 1_000_000);
     let answer = null;
@@ -8478,17 +8511,17 @@ export class RuntimeManager {
   /**
    * @param {any} req @param {any} res @param {Record<string, any>} project @param {string} suffix
    * @param {{ surface?: string, uiBasePath?: string, revalidate?: () => Promise<void>, uiAssetPrefix?: string | null,
-   *           immutable?: boolean, rebaseDocument?: boolean, fileBody?: boolean, beforeForward?: (() => Promise<void>) | null, admissionSignal?: AbortSignal | null, controlOnly?: boolean,
+   *           immutable?: boolean, rebaseDocument?: boolean, fileBody?: boolean, goalBarRead?: "read" | "watch" | null, beforeForward?: (() => Promise<void>) | null, admissionSignal?: AbortSignal | null, controlOnly?: boolean,
    *           observeResponse?: ((input:{body:Buffer,status:number,contentType:string})=>Promise<void>) | null,
    *           observeFailure?: ((input:{status:number|null,errorCode:string})=>Promise<void>) | null,
-   *           transformResponse?: ((input:{body:Buffer,status:number,contentType:string})=>Promise<Buffer>) | null }} [options]
+   *           transformResponse?: ((input:{body:Buffer,status:number,contentType:string,signal?:AbortSignal})=>Promise<Buffer>) | null }} [options]
    *   `uiAssetPrefix` is the project's stable path for build assets the document
    *   is rewritten to reference; `immutable` marks a URL that names its content;
    *   `rebaseDocument: false` serves bytes as they are (an asset route);
    *   `fileBody` says the request carries a file, not an RPC: it is held to
    *   `maxFileBytes` instead of the JSON ceiling, and never parsed as JSON.
    */
-  async proxy(req, res, project, suffix, { surface = "runtime", uiBasePath = "/api/runtime-ui/", revalidate = undefined, uiAssetPrefix = null, immutable = false, rebaseDocument = true, fileBody = false, beforeForward = null, transformResponse = null, observeResponse = null, observeFailure = null, admissionSignal = null, controlOnly = false } = {}) {
+  async proxy(req, res, project, suffix, { surface = "runtime", uiBasePath = "/api/runtime-ui/", revalidate = undefined, uiAssetPrefix = null, immutable = false, rebaseDocument = true, fileBody = false, beforeForward = null, transformResponse = null, observeResponse = null, observeFailure = null, admissionSignal = null, controlOnly = false, goalBarRead = null } = {}) {
     const startedAt = Date.now();
     const method = req.method ?? "GET";
     const target = surface === "ui" ? uiProxyAuditTarget(suffix) : proxyAuditTarget(suffix);
@@ -8499,7 +8532,24 @@ export class RuntimeManager {
     let requestBytes = requestContentLength(req) ?? 0;
     let responseBytes = 0;
     const abortedSessionId = abortedRuntimeSession(method, suffix);
+    const controller = new AbortController();
+    let abandoned = false;
+    const abandonRead = () => {
+      if (res.writableEnded || abandoned) return;
+      abandoned = true;
+      controller.abort();
+      if (proxyActive) {
+        proxyActive = false;
+        this.endProxy(project);
+      }
+    };
     try {
+      if (goalBarRead) {
+        res.once("close", abandonRead);
+        req.once("aborted", abandonRead);
+        if (res.destroyed || req.aborted) abandonRead();
+        if (abandoned) return;
+      }
       this.beginProxy(project);
       proxyActive = true;
       if (surface === "ui") this.enforceUiProxyEnabled();
@@ -8508,7 +8558,9 @@ export class RuntimeManager {
       // and passed through as bytes; everything else is JSON.
       await bufferProxyRequestBody(req, method, fileBody ? Number(this.config.maxFileBytes) : this.config.maxJsonBytes);
       requestBytes = Buffer.isBuffer(req.__openScienceProxyBody) ? req.__openScienceProxyBody.length : requestBytes;
+      if (abandoned) return;
       await this.enforcePreStartProxyPolicy(req, suffix, { fileBody });
+      if (abandoned) return;
       const noWake = this.noWakeProxyControlResult(project, method, suffix);
       if (noWake) {
         status = noWake.status;
@@ -8523,6 +8575,7 @@ export class RuntimeManager {
       // If a cold start has not registered yet, its durable stop intent is read
       // by the final prompt checks before anything can be sent.
       let runtime = controlOnly ? this.runtimes.get(this.key(project)) : await this.start(project);
+      if (abandoned) return;
       if (!runtime) throw new HttpError(409, 'runtime_unavailable', 'No runtime is available for cancellation.');
       if (revalidate) await revalidate();
       await this.enforceRuntimeProxyPolicy(req, suffix, runtime);
@@ -8560,7 +8613,7 @@ export class RuntimeManager {
       if (surface === "ui" && runtime.cookie) headers.cookie = runtime.cookie;
 
       const body = req.__openScienceProxyBody ?? (["GET", "HEAD"].includes(method) ? undefined : req);
-      const controller = new AbortController();
+      if (abandoned) return;
       let connectTimedOut = false;
       let responseEnded = false;
       let responseClosed = false;
@@ -8631,7 +8684,8 @@ export class RuntimeManager {
           if (observeResponse) await observeResponse({ body: payload, status: upstreamRes.status, contentType: upstreamRes.headers.get('content-type') ?? '' });
           if (revalidate) await revalidate();
           if (!responseClosed && !res.destroyed && !res.writableEnded) {
-            const projected = transformResponse ? await transformResponse({ body: payload, status: upstreamRes.status, contentType: upstreamRes.headers.get('content-type') ?? '' }) : payload;
+            const projected = transformResponse ? await transformResponse({ body: payload, status: upstreamRes.status, contentType: upstreamRes.headers.get('content-type') ?? '', signal: controller.signal }) : payload;
+            if (abandoned) return;
             if (!Buffer.isBuffer(projected) || projected.length > this.config.maxJsonBytes) throw new HttpError(413, "runtime_proxy_response_too_large", "The scoped native response exceeds its bound.");
             const served = surface === "ui" && rebaseDocument
               ? rebaseRuntimeUiDocument(projected, responseHeaders, uiBasePath, uiAssetPrefix)
@@ -8696,19 +8750,26 @@ export class RuntimeManager {
         status = status ?? 502;
         error = "runtime_proxy_error";
       }
+      if (abandoned) return;
       if (observeFailure) await observeFailure({ status, errorCode: error });
       throw err;
     } finally {
+      if (goalBarRead) {
+        res.off("close", abandonRead);
+        req.off("aborted", abandonRead);
+        if (abandoned) { status = 499; error = "runtime_ui_client_closed"; }
+      }
       if (proxyActive) this.endProxy(project);
       // A request that could have written to the workspace — an upload, a
       // mutation — is followed by one measurement, in the background and never
       // two at once. It used to run after EVERY response and before it was
       // sent, reads included: each asset and list call of the session page
       // waited for a walk of the whole project (see `startAdmitted`).
-      if (error !== "project_quota_exceeded" && !["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase())) {
+      if (!goalBarRead && error !== "project_quota_exceeded" && !["GET", "HEAD", "OPTIONS"].includes(String(method).toUpperCase())) {
         this.checkQuotaInBackground(project);
       }
       await appendRuntimeEvent(project, "proxy", {
+        ...(goalBarRead ? { goalBarOp: goalBarRead } : {}),
         method,
         target,
         status,
@@ -9098,7 +9159,7 @@ export class RuntimeManager {
     const generation = this.runtimeGeneration(project);
     return this.withRuntimeStop(project, async () => {
       if (this.runtimes.get(key) !== runtime) return false;
-      await this.notifyRuntimeStopping(project);
+      await this.notifyRuntimeStopping(project, null, event);
       await runtime.workloadWritePending?.catch(() => {});
       if (this.runtimes.get(key) !== runtime||!await guard()) return false;
       this.runtimes.delete(key);
@@ -9205,6 +9266,11 @@ export class RuntimeManager {
         acceptanceTimeoutMs:Number(this.config.runtimePromptAdmissionTimeoutMs ?? 30000),
         maxPayload: Math.max(1024, Number(this.config.maxJsonBytes) || 12 * 1024 * 1024),
         ...policy,
+        onDisconnect: info => {
+          // A close may race project deletion. Transport diagnostics never write back into its workspace.
+          const projectHash = createHash("sha256").update(this.key(project)).digest("hex").slice(0, 16);
+          process.stderr.write(`${JSON.stringify({ event: "ui_mux_closed", projectHash, ...info })}\n`);
+        },
         submit:(endpoint,operation,payload)=> {
           if(!['session/prompt','session/cancel'].includes(endpoint)) return operation();
           const sessionId=payload?.args?.request?.sessionId ?? payload?.args?.sessionId;
@@ -9334,7 +9400,7 @@ export class RuntimeManager {
     const generation = this.runtimeGeneration(project);
     const stopping = this.withRuntimeStop(project, async () => {
       if (this.runtimes.get(key) !== runtime) return false;
-      await this.notifyRuntimeStopping(project);
+      await this.notifyRuntimeStopping(project, null, event);
       await runtime.workloadWritePending?.catch(() => {});
       if (this.runtimes.get(key) !== runtime) return false;
       this.runtimes.delete(key);

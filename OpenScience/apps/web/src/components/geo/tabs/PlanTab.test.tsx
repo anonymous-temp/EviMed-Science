@@ -325,7 +325,7 @@ it("stages a versioned action as an unsent draft in the current native conversat
   const use = await screen.findByRole("button",{name:"让 AI 按此写稿"});
   // A module tab's body holds no primary action (DESIGN.md T3: the page's is the header's): the plan's actions are its section's, and
   // 刷新方案 is the text action of its sentence (the fixture walk of b559d4b7e found 53 primaries under the header's row on 方案).
-  for (const button of [use, screen.getByRole("button",{name:"让 AI 调整方案"}), screen.getByRole("button",{name:"刷新方案"})]) expect(button).not.toHaveClass("bg-accent");
+  for (const button of [use, screen.getByRole("button",{name:"让 AI 调整方案"}), screen.getByRole("button",{name:"刷新方案"})]) expect(button).not.toHaveAttribute("data-variant", "primary");
   expect(screen.getByRole("button",{name:"刷新方案"}).closest("[data-note]")).not.toBeNull();
   await userEvent.click(use);
   await waitFor(()=>expect(client.stageGeoPlanContext).toHaveBeenCalled());
@@ -448,8 +448,8 @@ it("keeps source-embedded generation subordinate while preserving its source con
   client.getGeoStrategy.mockResolvedValue({ ...strategyFilled, version: null });
   render(<MemoryRouter><GeoFrameHarness project={project} tab="sources"><PlanTab {...props} embedded sourceUrl="https://example.org/selected-page" /></GeoFrameHarness></MemoryRouter>);
   const generate = await screen.findByRole("button", { name: "让 AI 生成方案" });
-  expect(generate).toHaveClass("bg-surface-2");
-  expect(generate).not.toHaveClass("bg-accent");
+  expect(generate).toHaveAttribute("data-variant", "secondary");
+  expect(generate).not.toHaveAttribute("data-variant", "primary");
   expect(screen.getByRole("link", { name: "方案目标与实测分析" })).toHaveAttribute("href", expect.stringContaining("analysis=V26"));
   await userEvent.click(generate);
   await waitFor(() => expect(client.stageGeoPlanContext).toHaveBeenCalled());

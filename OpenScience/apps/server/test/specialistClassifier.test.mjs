@@ -126,7 +126,10 @@ test("the request the model reads carries the ids it names as a fact, and the in
   assert.match(system.content, /table or a file[^"]*ordinary work/);
   // No names, no list: an empty feature for a request that names nothing.
   await classifier.classify("把这段话翻成英文", agents);
-  assert.deepEqual(JSON.parse(JSON.parse(fetchImpl.calls[1].init.body).messages[1].content).namedInRequest, []);
+  const nextContent = JSON.parse(fetchImpl.calls[1].init.body).messages[1].content;
+  assert.deepEqual(JSON.parse(nextContent).namedInRequest, []);
+  const catalogPrefix = `{"specialists":${JSON.stringify(JSON.parse(user.content).specialists)},`;
+  assert.ok(user.content.startsWith(catalogPrefix) && nextContent.startsWith(catalogPrefix));
 });
 
 test("is unavailable and never calls the model when routing is disabled", async () => {

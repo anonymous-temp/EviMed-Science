@@ -7,6 +7,7 @@ import { HttpError, readJson, sendJson } from "./security.mjs";
  *
  * Hidden knowledge:
  *
+ * - The published item list also accepts guests when the audience is `all`.
  * - Off is invisible. With the module off — or on for operators only and the
  *   caller not among them or the preview list — every path answers 404
  *   `frontier_not_enabled`, the same answer a URL that never existed gets. The
@@ -40,6 +41,17 @@ import { HttpError, readJson, sendJson } from "./security.mjs";
  */
 
 const NOT_ENABLED = () => new HttpError(404, "frontier_not_enabled", "The frontier feed is not enabled.");
+const ITEMS_PATH = "/api/frontier/items";
+export const MOBILE_FRONTIER_ITEMS_PREFIX = "/api-dsh";
+
+/** @param {string} pathname */
+export function isFrontierItemsPath(pathname) {
+  return pathname === ITEMS_PATH || pathname === `${ITEMS_PATH}/`;
+}
+/** @param {string} pathname */
+export function isFrontierItemDetailPath(pathname) {
+  return /^\/api\/frontier\/items\/[^/]+\/?$/.test(pathname);
+}
 const ITEM_ACTIONS = Object.freeze(["star", "unstar", "hide", "unhide", "read"]);
 const OPERATOR_ITEM_ACTIONS = Object.freeze(["withdraw", "pin", "unpin"]);
 /** The one field a hide may carry. */
@@ -106,17 +118,11 @@ export function createFrontierRoutes({ store, service, config, maxJsonBytes, aud
     const url = new URL(req.url ?? "/", "http://evimed.local");
     if (url.pathname !== "/api/frontier" && !url.pathname.startsWith("/api/frontier/")) return false;
     if (!config?.frontierEnabled || !service) throw NOT_ENABLED();
-    const { user } = await store.ensureSessionUser(req, res, { allowDevAuth: false });
-    await store.assertCsrf(req, url.pathname);
-    if (!service.allows(user)) throw NOT_ENABLED();
-    let parts;
-    try { parts = url.pathname.slice("/api/frontier".length).split("/").filter(Boolean).map(decodeURIComponent); }
-    catch { throw new HttpError(400, "frontier_path_invalid", "Invalid frontier path."); }
     const method = req.method ?? "GET";
     const reply = (/** @type {any} */ value, status = 200) => { sendJson(res, status, { data: value }); return true; };
     /** @param {{ status: number, etag: string, body?: any }} result */
-    const conditional = (result) => {
-      const headers = { ETag: result.etag, "Cache-Control": "private, no-cache", Vary: "Cookie" };
+    const conditional = (result, vary = "Cookie") => {
+      const headers = { ETag: result.etag, "Cache-Control": "private, no-cache", Vary: vary };
       if (result.status === 304) {
         res.writeHead(304, headers);
         res.end();
@@ -125,6 +131,27 @@ export function createFrontierRoutes({ store, service, config, maxJsonBytes, aud
       sendJson(res, 200, { data: result.body }, headers);
       return true;
     };
+    if (method === "GET" && (isFrontierItemsPath(url.pathname) || isFrontierItemDetailPath(url.pathname))) {
+      const { user } = await store.ensureSessionUser(req, res, { allowDevAuth: false }).catch((/** @type {unknown} */ error) => {
+        if (!(error instanceof HttpError) || error.status !== 401 || error.code !== "unauthorized") throw error;
+        return { user: null };
+      });
+      if (!service.allows(user)) throw NOT_ENABLED();
+      if (isFrontierItemsPath(url.pathname)) {
+        if (user) await service.markSeen?.(user);
+        return conditional(await service.listItems(user, url.searchParams, req.headers["if-none-match"]), "Origin, Cookie, Authorization");
+      }
+      let itemId;
+      try { itemId = decodeURIComponent(url.pathname.slice(`${ITEMS_PATH}/`.length).replace(/\/$/, "")); }
+      catch { throw new HttpError(400, "frontier_path_invalid", "Invalid frontier path."); }
+      return conditional(await service.getItem(user, itemId, req.headers["if-none-match"]), "Origin, Cookie, Authorization");
+    }
+    const { user } = await store.ensureSessionUser(req, res, { allowDevAuth: false });
+    await store.assertCsrf(req, url.pathname);
+    if (!service.allows(user)) throw NOT_ENABLED();
+    let parts;
+    try { parts = url.pathname.slice("/api/frontier".length).split("/").filter(Boolean).map(decodeURIComponent); }
+    catch { throw new HttpError(400, "frontier_path_invalid", "Invalid frontier path."); }
     // What the reader's page saw and did (frontierInteractions.mjs): a batch of at most 50 events, idempotent on each event's id.
     if (parts.length === 1 && parts[0] === "events" && method === "POST") {
       if (!service.interactions) throw new HttpError(404, "not_found", "Frontier route not found.");
@@ -147,10 +174,6 @@ export function createFrontierRoutes({ store, service, config, maxJsonBytes, aud
       // Opening the page is what the daily's audience is made of (plan §10.5.5).
       await service.markSeen?.(user);
       return conditional(await service.statusAnswer(req.headers["if-none-match"]));
-    }
-    if (parts.length === 1 && parts[0] === "items" && method === "GET") {
-      await service.markSeen?.(user);
-      return conditional(await service.listItems(user, url.searchParams, req.headers["if-none-match"]));
     }
     if (parts.length === 2 && parts[0] === "items" && method === "GET") {
       return conditional(await service.getItem(user, parts[1], req.headers["if-none-match"]));
@@ -226,7 +249,7 @@ export function createFrontierRoutes({ store, service, config, maxJsonBytes, aud
     if (parts.length === 1 && parts[0] === "monthlies" && method === "GET") return reply(await service.monthlies(url.searchParams));
     if (parts.length === 2 && parts[0] === "monthlies" && method === "GET") return reply(await service.monthlyIssue(user, parts[1]));
     if (parts.length === 1 && parts[0] === "sources" && method === "GET") {
-      return reply(await service.sources(user));
+      return reply(await service.sources(user, url.searchParams));
     }
     // 追踪 (c3-track 2026-10-25): the approvals, the guideline updates and the congresses, and one congress's hub.
     if (parts.length === 2 && parts[0] === "track" && method === "GET") {

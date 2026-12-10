@@ -1,5 +1,5 @@
 /**
- * What the daily's archive and the event's record say (c5-reader, 2026-10-26): the issues of the archive cut into months, the three
+ * What the daily's archive and the event's record say (c5-reader, 2026-10-26): the archive's month and issue labels, the three
  * things an issue is read for first, the stamp of when an issue came out and the moments of an event's record. Pure functions, so each is tested once here and the components stay about layout.
  *
  * Every day and every clock is Beijing's (`FEED_TIME_ZONE`), whatever zone the browser is in; no source's own words are read here
@@ -10,54 +10,16 @@ import { FEED_ZONE_NOTE, clock, dateClock, feedDayKey, shortDate } from "./front
 
 /* ------------------------------------------------------------------ archive */
 
-/** One month of the archive: its key (`2026-10`), its name and its issues, newest first. */
-export interface ArchiveMonth<T extends { day: string } = FrontierDailySummary> {
-  key: string;
-  /** 「2026年10月」. */
-  label: string;
-  entries: T[];
-}
-
-/** `2026-10` of a day key, or null for one that is not a day. */
-export function monthKey(day: string): string | null {
-  return /^(\d{4})-(\d{2})-\d{2}$/.test(day) ? day.slice(0, 7) : null;
-}
-
 /** 「2026年10月」 from `2026-10`. */
 export function monthLabel(key: string): string {
   const match = /^(\d{4})-(\d{2})$/.exec(key);
   return match ? `${match[1]}年${Number(match[2])}月` : key;
 }
 
-/** 「26日 周一」: a day inside its month's group, which already names the month. */
-export function dayInMonth(day: string): string {
-  return shortDate(day).replace(/^\d+月/, "");
-}
-
-/**
- * The archive's issues cut into months, newest month first, each month's issues in the order given (the server's: newest first). A
- * row whose day cannot be read is left out of every month — a month it could not be named by would be a wrong one.
- */
-export function archiveMonths<T extends { day: string }>(entries: readonly T[]): Array<ArchiveMonth<T>> {
-  const months: Array<ArchiveMonth<T>> = [];
-  const byKey = new Map<string, ArchiveMonth<T>>();
-  for (const entry of entries) {
-    const key = monthKey(entry.day);
-    if (!key) continue;
-    let month = byKey.get(key);
-    if (!month) {
-      month = { key, label: monthLabel(key), entries: [] };
-      byKey.set(key, month);
-      months.push(month);
-    }
-    month.entries.push(entry);
-  }
-  return months.sort((a, b) => b.key.localeCompare(a.key));
-}
-
 /** The label an archive row has for a screen reader: the day in full and how many items the issue held. */
 export function archiveEntryName(entry: Pick<FrontierDailySummary, "day" | "itemCount">): string {
-  return entry.itemCount > 0 ? `${shortDate(entry.day)}，${entry.itemCount} 条` : shortDate(entry.day);
+  const date = shortDate(entry.day, { year: true });
+  return entry.itemCount > 0 ? `${date}，${entry.itemCount} 条` : date;
 }
 
 /* ------------------------------------------------------------------ top three */

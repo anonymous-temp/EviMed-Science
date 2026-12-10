@@ -40,6 +40,16 @@ import { HttpError } from "./security.mjs";
 /** A `$events/result` acknowledgement is a fixed, tiny envelope; anything
  *  larger is not a reply this path should be reading into memory. */
 const MAX_UNARY_REPLY_BYTES = 64 * 1024;
+/** Catalogue and session queries (`session/list`, `session/projections`,
+ *  `session/page`) scale with a project's conversation history, so they share
+ *  the control plane's 12 MiB JSON ceiling (`config.maxJsonBytes`) rather than
+ *  the 64 KiB acknowledgement cap. */
+const MAX_CATALOGUE_REPLY_BYTES = 12 * 1024 * 1024;
+const LARGE_UNARY_METHODS = new Set(["session/list", "session/projections", "session/page"]);
+/** Maximum concurrent session adoptions in one sweep, so a backlog of old
+ *  conversations does not open dozens of simultaneous transcript reads against
+ *  a single runtime container. */
+const ADOPTION_CONCURRENCY = 4;
 
 /** How long to wait before retrying a dropped or refused mux connection. */
 export const RUNTIME_DOWNLINK_RECONNECT_MS = 2_000;
@@ -102,7 +112,7 @@ export async function openRuntimeMux(runtime, { signal }) {
  * @param {{ url: string, socketPath?: string|null, cookie?: string|null, authority?: string|null }} runtime
  * @param {string} method
  * @param {Record<string, any>} payload
- * @param {{ signal?: AbortSignal }} [options]
+ * @param {{ signal?: AbortSignal, maxBytes?: number }} [options]
  * @returns {Promise<{ ok: boolean, value?: any, error?: any }>}
  */
 export async function callRuntimeUnary(runtime, method, payload, options = {}) {
@@ -123,9 +133,24 @@ export async function callRuntimeUnary(runtime, method, payload, options = {}) {
     await response.body?.cancel?.().catch(() => {});
     return { ok: false, error: { code: "gateway/internal", message: `Kernel answered HTTP ${response.status} for ${method}.` } };
   }
+  const maxBytes = typeof options.maxBytes === "number" && Number.isFinite(options.maxBytes) && options.maxBytes > 0
+    ? options.maxBytes
+    : LARGE_UNARY_METHODS.has(method)
+      ? MAX_CATALOGUE_REPLY_BYTES
+      : MAX_UNARY_REPLY_BYTES;
+  /** @type {Buffer} */
+  let raw;
+  try {
+    raw = await readRuntimeResponseBody(response.body, maxBytes);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "runtime_proxy_response_too_large") {
+      return { ok: false, error: { code: "gateway/response_too_large", message: `Kernel reply for ${method} exceeded ${maxBytes} bytes.` } };
+    }
+    throw error;
+  }
   let parsed = null;
   try {
-    parsed = JSON.parse((await readRuntimeResponseBody(response.body, MAX_UNARY_REPLY_BYTES)).toString("utf8"));
+    parsed = JSON.parse(raw.toString("utf8"));
   } catch {
     // A body that is not JSON is not an outcome. Reported as a named failure
     // rather than parsed into `undefined`, which the adapter would map onto a
@@ -168,7 +193,7 @@ export async function callRuntimeUnary(runtime, method, payload, options = {}) {
  */
 export class RuntimeEventPump {
   /**
-   * @param {{ runEvents: import("./runEventStream.mjs").RunEventHub, isDshKernel: boolean, openMux?: typeof openRuntimeMux, callUnary?: typeof callRuntimeUnary, reconnectDelayMs?: number, adoptSession?: (project: any, sessionId: string, summary?: Record<string, any>) => Promise<any>, adoptIntervalMs?: number, onRunActivity?: (project: any, runId: string, activity: { sessionId: string, seq: number, stream?: {attemptId: string, index: number} }) => void, onCompaction?: (project: any, runId: string, record: { seq: number, replaced: number, tokens: number, sessionId: string, child: boolean }) => void, onRunEvent?: (project: any, runId: string, observed: { sessionId: string, child: boolean, replay: boolean, parentSessionId:string|null, branchId:string|null, event: import('@evimed/domain').RunEvent }) => void }} options
+   * @param {{ runEvents: import("./runEventStream.mjs").RunEventHub, isDshKernel: boolean, openMux?: typeof openRuntimeMux, callUnary?: typeof callRuntimeUnary, reconnectDelayMs?: number, adoptSession?: (project: any, sessionId: string, summary?: Record<string, any>) => Promise<any>, adoptIntervalMs?: number, maxListBytes?: number, onRunActivity?: (project: any, runId: string, activity: { sessionId: string, seq: number, stream?: {attemptId: string, index: number} }) => void, onCompaction?: (project: any, runId: string, record: { seq: number, replaced: number, tokens: number, sessionId: string, child: boolean }) => void, onRunEvent?: (project: any, runId: string, observed: { sessionId: string, child: boolean, replay: boolean, parentSessionId:string|null, branchId:string|null, event: import('@evimed/domain').RunEvent }) => void }} options
    */
   constructor({
     runEvents,
@@ -181,6 +206,7 @@ export class RuntimeEventPump {
     // browser application could create one.
     adoptSession = async () => null,
     adoptIntervalMs = ADOPTION_SWEEP_MS,
+    maxListBytes = MAX_CATALOGUE_REPLY_BYTES,
     onRunActivity = () => {},
     // The kernel is the only thing that knows a compaction happened, and this
     // pump is the only thing that hears the kernel. Nothing recorded it before,
@@ -206,6 +232,7 @@ export class RuntimeEventPump {
     this.callUnary = callUnary;
     this.reconnectDelayMs = reconnectDelayMs;
     this.adoptIntervalMs = adoptIntervalMs;
+    this.maxListBytes = maxListBytes;
     this.onRunActivity = onRunActivity;
     this.onCompaction = onCompaction;
     this.onRunEvent = onRunEvent;
@@ -406,7 +433,12 @@ export class RuntimeEventPump {
         // this path — so refusing would have made every approval unanswerable
         // for a reason no message would have named.
         const transport = {
-          call: (method, payload, options) => this.callUnary(runtime, method, payload, options),
+          call: (method, payload, options) => this.callUnary(
+            runtime,
+            method,
+            payload,
+            LARGE_UNARY_METHODS.has(method) ? { ...options, maxBytes: this.maxListBytes } : options,
+          ),
           stream: (endpoint, args, options) => /** @type {DshMux} */ (mux).open(endpoint, args, options),
         };
         const adapter = new DshRuntimeAdapter(transport);
@@ -667,17 +699,29 @@ export class RuntimeEventPump {
     while (!signal.aborted) {
       await delay(this.adoptIntervalMs, signal);
       if (signal.aborted) return;
-      const reply = await this.callUnary(runtime, "session/list", { _request: {} }, { signal }).catch(() => null);
+      const reply = await this.callUnary(runtime, "session/list", { _request: {} }, { signal, maxBytes: this.maxListBytes }).catch(() => null);
       const sessions = sessionListItems(reply?.ok ? reply.value : null);
+      /** @type {Array<{ sessionId: string, summary: Record<string, any> }>} */
+      const candidates = [];
       for (const summary of sessions) {
         if (signal.aborted) return;
         if (summary && typeof summary === "object" && this.#considerChildSession(state, summary)) {
           continue;
         }
         if (summary && typeof summary === "object" && !summary.blank) {
-          this.#adopt(state, String(summary.sessionId ?? ""), summary);
+          const sessionId = String(summary.sessionId ?? summary.id ?? "");
+          if (sessionId) candidates.push({ sessionId, summary });
         }
       }
+      const queue = [...candidates];
+      const workers = Array.from({ length: Math.min(ADOPTION_CONCURRENCY, queue.length) }, async () => {
+        while (!signal.aborted) {
+          const next = queue.shift();
+          if (!next) return;
+          await this.#adopt(state, next.sessionId, next.summary);
+        }
+      });
+      await Promise.all(workers);
     }
   }
 
@@ -778,17 +822,17 @@ export class RuntimeEventPump {
    * @param {PumpProjectState} state @param {string} sessionId @param {any} summary
    */
   #adopt(state, sessionId, summary) {
-    if (!sessionId) return;
-    if (state.childSessions.has(sessionId)) return;
+    if (!sessionId) return Promise.resolve();
+    if (state.childSessions.has(sessionId)) return Promise.resolve();
     // A minted session can later be opened in the native UI. Its committed
     // input's request identity, not who created the session, decides ownership.
     // A subagent's session is already owned by its parent's run; adopting it
     // would file the same work twice. A fork has a parent too and is adopted:
     // see `#considerChildSession`.
-    if (summary?.origin === "subagent") return;
-    const head = summary?.projections?.asOfSeq;
-    if (Number.isSafeInteger(head) && state.adoptionHeads.get(sessionId) === head) return;
-    if (state.adopting.has(sessionId)) return;
+    if (summary?.origin === "subagent") return Promise.resolve();
+    const head = summary?.projections?.asOfSeq ?? summary?.asOfSeq;
+    if (Number.isSafeInteger(head) && state.adoptionHeads.get(sessionId) === head) return Promise.resolve();
+    if (state.adopting.has(sessionId)) return Promise.resolve();
     state.adopting.add(sessionId);
     // Tracked, not fired and forgotten. An adoption writes to the project's
     // ledger, and a pump that closed without waiting for it left a write
@@ -807,6 +851,7 @@ export class RuntimeEventPump {
         this.inFlightAdoptions.delete(inFlight);
       });
     this.inFlightAdoptions.add(inFlight);
+    return inFlight;
   }
 
   #handleHostFrame(state, adapter, frame) {

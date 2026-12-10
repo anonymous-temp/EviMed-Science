@@ -54,15 +54,26 @@ describe("the items list", () => {
   it("asks with every filter named and the page size bounded", async () => {
     fetchMock.mockResolvedValue(reply(200, { data: { items: [rawItem()], nextCursor: "c2", version: 41, mode: "keyword" } }));
     const page = await listFrontierItems({
-      view: "all", lane: "safety", specialties: ["pharmacy", "oncology"], tag: "hcc", evidence: "rct", unread: true, window: "7d", q: " 司美格鲁肽 ", starred: true, cursor: "c1", limit: 500,
+      view: "all", lane: "safety", province: "JS", specialties: ["pharmacy", "oncology"], tag: "hcc", evidence: "rct", unread: true, window: "7d", q: " 司美格鲁肽 ", starred: true, cursor: "c1", limit: 500,
     });
     const url = new URL(requested()[0].url, "http://localhost");
     expect(url.pathname).toBe("/api/frontier/items");
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      view: "all", by: "timeline", lane: "safety", specialty: "pharmacy,oncology", tag: "hcc", evidence: "rct", unread: "1", window: "7d", q: "司美格鲁肽", starred: "1", cursor: "c1", limit: "50",
+      view: "all", by: "timeline", lane: "safety", province: "JS", specialty: "pharmacy,oncology", tag: "hcc", evidence: "rct", unread: "1", window: "7d", q: "司美格鲁肽", starred: "1", cursor: "c1", limit: "50",
     });
     expect(page).toMatchObject({ nextCursor: "c2", version: "41", mode: "keyword", restarted: false });
     expect(page.items).toHaveLength(1);
+  });
+
+  it("omits unrestricted province and preserves a province search's explicit sort", async () => {
+    fetchMock.mockImplementation(async () => reply(200, { data: { items: [], nextCursor: null } }));
+    await listFrontierItems({ view: "all", province: "", q: "通知" });
+    await listFrontierItems({ view: "all", province: "BT", q: "通知", sort: "time" });
+    const [unrestricted, provincial] = requested().map((call) => new URL(call.url, "http://localhost").searchParams);
+    expect(unrestricted.has("province")).toBe(false);
+    expect(unrestricted.has("sort")).toBe(false);
+    expect(provincial.get("province")).toBe("BT");
+    expect(provincial.get("sort")).toBe("time");
   });
 
   it("reads the list id and each item's slot the server served (contract C); an older server's page has neither", async () => {
@@ -79,12 +90,14 @@ describe("the items list", () => {
     fetchMock
       .mockResolvedValueOnce(reply(400, { error: "The cursor no longer matches.", code: "invalid_cursor" }))
       .mockResolvedValueOnce(reply(200, { data: { items: [rawItem()], nextCursor: null, version: 42, mode: "list" } }));
-    const page = await listFrontierItems({ view: "selected", cursor: "stale" });
+    const page = await listFrontierItems({ view: "selected", province: "JS", cursor: "stale" });
     expect(page.restarted).toBe(true);
     expect(page.items).toHaveLength(1);
     const [first, second] = requested().map((call) => new URL(call.url, "http://localhost").searchParams);
     expect(first.get("cursor")).toBe("stale");
     expect(second.has("cursor")).toBe(false);
+    expect(first.get("province")).toBe("JS");
+    expect(second.get("province")).toBe("JS");
   });
 
   it("does not hide an invalid cursor on page one: there is nothing to restart from", async () => {
@@ -118,6 +131,17 @@ describe("an item that is gone", () => {
 });
 
 describe("reading an item", () => {
+  it("retains known publisher provinces on feed and detail items", async () => {
+    const source = { id: "js-nhc", name: "江苏省卫生健康委员会" };
+    const item = rawItem({ source: { ...source, province: "JS", provinceLabel: "江苏" } });
+    fetchMock.mockResolvedValue(reply(200, { data: { item } }));
+    expect((await fetchFrontierItem("js-notice")).source).toMatchObject({ province: "JS", provinceLabel: "江苏" });
+    expect(parseFrontierItem(item)?.source).toMatchObject({ province: "JS", provinceLabel: "江苏" });
+    expect(parseFrontierItem(rawItem({ source: { ...source, province: "ZZ", provinceLabel: "江苏" } }))?.source)
+      .toMatchObject({ province: null, provinceLabel: null });
+    expect(parseFrontierItem(rawItem({ source }))?.source).not.toHaveProperty("province");
+  });
+
   it("keeps only the fields a card renders: the editorial total, never a dimension's number or a model name", () => {
     const item = parseFrontierItem(rawItem({ score: 86, scoreBand: "high" }))!;
     expect([item.score, item.scoreBand]).toEqual([86, "high"]);
@@ -423,20 +447,30 @@ describe("the sources list", () => {
       { id: "nejm", name: "新英格兰医学杂志 NEJM" },
     ] } }));
     const listing = await fetchFrontierSources();
+    expect(requested()).toEqual([{ url: "/api/frontier/sources", method: "GET" }]);
     expect(listing.sources.map((source) => [source.name, source.displayName, source.selected30d])).toEqual([
       ["openFDA 药品召回（enforcement）API", "FDA", 7], ["新英格兰医学杂志 NEJM", "新英格兰医学杂志 NEJM", 0],
     ]);
   });
+
+  it("requests just the chosen province and carries its publisher labels", async () => {
+    fetchMock.mockResolvedValue(reply(200, { data: { sources: [
+      { id: "js-nhc", name: "江苏省卫生健康委员会", province: "JS", provinceLabel: "江苏" },
+    ] } }));
+    const listing = await fetchFrontierSources("JS");
+    expect(requested()).toEqual([{ url: "/api/frontier/sources?province=JS", method: "GET" }]);
+    expect(listing.sources).toMatchObject([{ id: "js-nhc", province: "JS", provinceLabel: "江苏" }]);
+  });
 });
 
 describe("searching by time", () => {
-  it("names the order only when it is time, and only with words to search", async () => {
+  it("requests time order for dated feeds and explicit time searches", async () => {
     fetchMock.mockImplementation(async () => reply(200, { data: { items: [], nextCursor: null, version: 1, mode: "keyword" } }));
     await listFrontierItems({ view: "all", q: "司美格鲁肽", sort: "time" });
     await listFrontierItems({ view: "all", q: "司美格鲁肽", sort: "relevance" });
     await listFrontierItems({ view: "all", sort: "time" });
     const sorts = requested().map((call) => new URL(call.url, "http://localhost").searchParams.get("sort"));
-    expect(sorts).toEqual(["time", null, null]);
+    expect(sorts).toEqual(["time", null, "time"]);
   });
 });
 

@@ -147,37 +147,76 @@ per-project workspace + JSONL provenance.
 
 ## Frontend conventions (design system)
 
+- **Reuse the established UI style across pages** (owner, 2026-12-04). When adjusting another page, first use the existing approved page and shared controls as the visual reference; do not independently redesign its controls. In particular, use the Frontier filter/search glass control for matching pill actions and navigation, including its light/dark, hover and focus behavior. Preserve the existing interaction and accessibility semantics.
+
 - UI baseline language is **Simplified Chinese** (code/comments stay English); technical identifiers
   (URLs, enum values, model/provider ids) stay as-is. The maintained design authority is
-  `docs/FRONTEND_DESIGN_SYSTEM.md` **v3.3**; `DESIGN.md` holds the engineering rules and the component
+  `docs/FRONTEND_DESIGN_SYSTEM.md` **v5.4**; `DESIGN.md` holds the engineering rules and the component
   adoption map; component JSDoc plus `/__gallery` and the composition fixtures own each implemented
   contract; product scope stays in the linked module plans. Chinese reading copies are dated snapshots
   or link indexes, not a second normative specification.
 - **The design tokens are one package — `@evimed/design-tokens`
-  (`packages/design-tokens/src/index.mjs`) — and `DESIGN.md` is its prose.** It generates seven
-  artifacts into `dist/` and no consumer restates a value: the block in `src/index.css`
+  (`packages/design-tokens/src/index.mjs`) — and `DESIGN.md` is its prose.** It generates eight
+  artifact families into `dist/` and no consumer restates a value: the block in `src/index.css`
   (`pnpm tokens:css`), the Tailwind preset both front ends extend, the Element Plus theme the Vue shell
-  links, the ECharts theme both sides register, the kernel frame's `overrideTokens` map, a Figma token
-  file and the DTCG export. Change a value by editing the table, `pnpm tokens:build`, bumping the
+  links, the ECharts theme both sides register, the kernel frame's `overrideTokens` map, the Astryx
+  public token map (`dist/astryx-theme.json`), a Figma token file and the DTCG export. Change a value
+  by editing the table, `pnpm tokens:build`, bumping the
   version and `record-release` (`src/release.json` binds the digests to the version); `pnpm tokens:check`
   fails on a stale artifact and `apps/web/src/app/designTokens.test.ts` regenerates and compares, so
   editing a consumer instead of the table is a red test. Contrast is recomputed at build time and a
   shortfall fails the build. The shell conforms to the kernel, not the other way around. Token
-  **3.0.0** is the implemented token set and the current specification is **3.3**: DS22 has scoped
-  local implementation and evidence, and the remaining route, state, native-runtime and accessibility
-  acceptance is recorded in `../docs/superpowers/plans/2026-10-27-page-composition-v3.2.md`. The
-  earlier main 2.2.0 and warm-brand 2.3.0 reads are historical baselines. This brand and status
-  reinterpretation is a major version, compatible additions are minor, and within-role tuning is
+  **5.7.0** is the current source token set; evidence workbenches use generated scoped color roles and the current specification is **5.5**; the added home-cover glass tokens preserve the existing authored colours. The memory ring
+  uses separate day and night marks (2026-11-30) on the 5.4 workbench theme. This iteration does not close the DS22/DS23 route, state, native-runtime and accessibility
+  boundaries in `../docs/superpowers/plans/2026-10-27-page-composition-v3.2.md`. The
+  2.x/3.x palettes, the same-day 4.0/4.0.1 neutral iteration and 5.0 blue surface candidate are historical baselines. Reinterpreting
+  brand/action roles is a major version, compatible additions are minor, and within-role tuning is
   patch. For a token release the specification, `DESIGN.md`, this file, the token package and release
   metadata, the generated consumers, the brand assets and the consumer pins/readbacks reach the
   reviewed change together; a composition-only specification revision does not require a token
   version change; publishing, merging and deploying remain separate stages with their own receipts.
-- Brand is **warm paper, terracotta actions (`#a34427`) and an ink EviMed mark** (owner, 2026-10-26;
-  the 循证蓝 `#0a5dc1` palette retired): the independent `brand-ink` role is near-black in the light
-  theme and paper ink in the dark, so an accent change never recolours the logo, and the native shell
-  keeps visible logo ink when its optional theme body is off. Role decisions implemented in 3.0.0
-  (specification DS02.3): green verification, exact text-role titles, navy information and running
-  dots, ink focus on text fields with accent focus on buttons and links, neutral popularity tags.
+- **Rounded UI corners are a permanent product standard** (owner, 2026-11-17). Visible surfaces,
+  cards, panels, menus, controls and their hover/selection feedback use the shared rounded tokens
+  throughout new features and revisions. Preserve the established per-role radii rather than
+  inventing one radius for every element. Scientific plot axes, data geometry and meaningful glyph
+  shapes retain their semantics; apply rounding through owned components, never a blanket radius
+  rule on every node. Verify default, hover, selected, focus, overflow and overlay edges together.
+- The current local candidate uses **neutral canvas/sidebar layers, white content surfaces,
+  original-logo blue actions/identity, and restrained lavender, mint/teal and apricot category
+  accents** (latest owner feedback, 2026-11-17). `brand-ink`, actions and logo assets retain the
+  preserved `#0A5DC1` blue with readable dark variants. Category roles decorate entry icons and
+  solid tiles, never status, quality, verification or another action palette.
+  Every workbench page uses the shared near-white canvas, recessed neutral rail and compact navigation. Preserve each list, table, document and conversation's existing content layout. Menu links and selection stay blue. The latest instruction excludes decorative gradients:
+  the blank general conversation uses the eight shared `home-*` roles, a centered pill composer, a personal greeting and three draft actions. The earlier 5.0 blue surface, 4.x neutral and October 26
+  warm-paper directions remain dated history. The native shell keeps visible identity
+  when its optional theme body is off. The semantic contracts continue: green verification,
+  neutral body/title text, navy information/running dots, identity-blue field focus and action-blue
+  button/link focus, and neutral popularity tags.
+  Token 5.2.0 adds gold personal-collection stars (`favorite`, `favorite-soft`, `favorite-fill`)
+  and violet AI annotations (`ai`, `ai-soft`): a saved star is filled, an unsaved star stays neutral;
+  neither means warning, evidence certainty or clinical safety. Every AI-score tier uses violet
+  ink and Sparkles with its existing exact number/tier; the scoring model and interaction are unchanged. Ordinary unread
+  messages use Mail, read/empty uses MailOpen, with truthful labels/counts; clinical notices retain
+  ShieldAlert and safety priority. Frontier's existing date groups gain a neutral 1px timeline
+  with a narrow phone gutter. Compact opaque canvas headings retain the measured sticky offset,
+  actual date/count and a small rounded CalendarDays badge. Search/navigation and selected-view safety share PageShell's measured sticky
+  context bar while the page title scrolls away. Once actually stuck, this opted-in bar expands
+  to the measured scroll viewport with rounded lower corners, the same opaque `bg` canvas and no added line
+  or shadow; safety condenses beside search into a count button opening the same notices in a
+  rounded bounded popover. The hidden full strip is inert and absent from accessibility reading.
+  Date headings remain below its dynamic chrome height; expanded safety has bounded internal scrolling. On fine-pointer desktop,
+  search grows from 320px to 640px when stuck or focused, within available space, using the 200ms motion token,
+  no transition under reduced motion and a fluid phone/coarse-pointer width.
+  Current-hotspot previews open from the trailing end of the sticky search bar. The flame trigger
+  uses the red heat roles and opens a bounded rounded popover with the supplied links and heat.
+  The content column has no persistent right-side ranking panel. Date-only cards leave the clock seat empty
+  with the timeline dot, without repeating a same-day label, and retain the source date as assistive
+  text; only actual precise clocks are visible. Preserve actual date precision/day-only
+  values, ordering, grouping, query filters and sticky headings. Its article feed requests the next
+  existing page through a bottom sentinel in the real content scroll container, with loading status
+  and retry only after failure instead of a routine Load More button. Cards use neutral hover and
+  blue title hover/focus; collection-star scale/tilt is fine-pointer only and stops under reduced
+  motion. Preserve keyboard focus, nested actions and touch access. No panel gradient is introduced.
   Scientific categorical palettes and the closed study-type colours remain explicit data exceptions.
   In a comparison chart we are the brand and every rival is a grey (`CHART_COLORS`; `CHART_OWN` /
   `CHART_COLORS.own` identify our series, `CHART_SERIES` is a different categorical contract) —
@@ -203,7 +242,7 @@ per-project workspace + JSONL provenance.
 - **The interface never explains the system** (2026-09-23 plan; blanket hint/subtitle prohibitions
   superseded for useful task guidance by the October 20 ruling below): no subtitle, no hint under a
   card title, no 「为什么入选」; no internal state as text (已交付, 核对 N 条, 用过 N 次, token, tok/s,
-  API names, ids). Say what the user can do and the result. The example pills on a blank conversation
+  API names, ids). Say what the user can do and the result. The example actions on a blank conversation
   tell the user what can be asked; that is not explaining the system. Nothing shows back-office
   provenance, an engine name or a file address. Purpose, required inputs, units, examples,
   prerequisites, limitations and recovery are explained where they help; raw implementation
@@ -358,7 +397,10 @@ Last updated: 2026-10-26. These requirements replace the VCR portions of the Oct
 - Production OA retirement is archive-first and explicit: `scripts/ops/vcr-retire-recruitment.mjs` prepares a private verified v2 archive preserving PostgreSQL JSON text losslessly, then uses locks, a READ COMMITTED comparison and a RESTRICT transaction. Legacy retired grants may be revoked. Startup never deletes legacy tables/data. Stop all old writers and prevent restart before a later explicit offline retirement; this implementation task performs no serving-database operation or deployment.
 - Apply Huashu 3.0 and Impeccable Operate/Read refinement inside the existing EviMed tokens, identity and native frame. Data requirements stay visibly outside task buttons; the population workspace distinguishes group and individual scale. Synthetic browser walks, actual DSH/model use and clinical validation are separately reported, without new approval ceremonies.
 
-## Owner direction adopted 2026-10-26: warm brand and current design authority
+## Owner direction adopted 2026-10-26: historical warm brand and design authority
+
+The palette and version pointers below describe that dated decision; the November 17 direction
+supersedes them. The historical adoption and acceptance receipts retain their original scope.
 
 - Warm paper surfaces and terracotta actions replace the intervening blue palette. Keep the EviMed molecule geometry and use a separate near-black logo role in light mode and light ink in dark mode; the reviewed identity remains near-black, and deep navy is reserved for the information family, not a second action accent. The native shell must retain visible logo ink if its optional theme body is disabled.
 - `docs/FRONTEND_DESIGN_SYSTEM.md` v3.1 is the full maintained specification, `DESIGN.md` its engineering map, and `packages/design-tokens` the numerical authority. Earlier full drafts and audits remain historical.
@@ -367,7 +409,7 @@ Last updated: 2026-10-26. These requirements replace the VCR portions of the Oct
 
 ## Owner review adopted 2026-10-26: design specification v3.1
 
-The owner supplied a detailed review and asked that decisions use its recommendations. The specification is now implemented locally with token 3.0.0, shared component contracts and scoped module repairs. Implementation is distinct from the acceptance and release receipts in the execution ledger; main/production adoption is not implied. Preserve the prior audit as dated evidence. The English canonical body is maintained; the Chinese v3.0 reading copy remains frozen and a dated link/change index points to the current specification.
+The owner supplied a detailed review and asked that decisions use its recommendations. At that review, the specification was implemented locally with token 3.0.0, shared component contracts and scoped module repairs. Implementation is distinct from the acceptance and release receipts in the execution ledger; main/production adoption is not implied. Preserve the prior audit as dated evidence. The English canonical body is maintained; the Chinese v3.0 reading copy remains frozen and a dated link/change index points to the current specification.
 
 
 ### Design v3.1 implementation evidence (2026-10-26)
@@ -377,9 +419,171 @@ Read [the execution ledger](../docs/superpowers/plans/2026-10-26-design-system-v
 
 ## Owner review adopted 2026-10-27: page composition v3.2
 
-The canonical `docs/FRONTEND_DESIGN_SYSTEM.md` DS23 and AT59–AT66 own the module workspace (one projection, one state vocabulary, one next step, four kinds of action, the conversation as a bar or a column beside the results, except for the 2026-11-03 GEO workspace described in DS15/DS23): **after fixing a front-end interaction problem, update DS and DESIGN.md in the same branch, adding what is missing and correcting what is stale** (owner, 2026-11-01). Built: `components/workspace/`, `@evimed/domain` `workState.mjs`, `attentionOf` filtering by the reader's abilities with `intake_confirm` / `intake_freeze`, `PUT /api/knowledge-pages/auto` (a project's pause of automatic compiling), `POST /api/geo/projects/:id/runs/:runId/stop`. DS22.1–DS22.8 and AT51–AT58 own composition and complexity: explicit current-task modes, scoped action ownership and header defaults, distinct workflow/view/filter controls, adaptive filters, parent-level shared first-use state, contextual import/edit, meaningful grouping and whole-page state/width verification. Apply those rules through existing PageShell, Toolbar, StepRail and DocumentExport components; preserve all eight workflow steps, actual permissions, drafts, valid results and the native composer. Token package 3.0.0 remains unchanged.
+The canonical `docs/FRONTEND_DESIGN_SYSTEM.md` DS23 and AT59–AT66 own the module workspace (one projection, one state vocabulary, one next step, four kinds of action, the conversation as a bar or a column beside the results, except for the 2026-11-03 GEO workspace described in DS15/DS23): **after fixing a front-end interaction problem, update DS and DESIGN.md in the same branch, adding what is missing and correcting what is stale** (owner, 2026-11-01). Built: `components/workspace/`, `@evimed/domain` `workState.mjs`, `attentionOf` filtering by the reader's abilities with `intake_confirm` / `intake_freeze`, `PUT /api/knowledge-pages/auto` (a project's pause of automatic compiling), `POST /api/geo/projects/:id/runs/:runId/stop`. DS22.1–DS22.8 and AT51–AT58 own composition and complexity: explicit current-task modes, scoped action ownership and header defaults, distinct workflow/view/filter controls, adaptive filters, parent-level shared first-use state, contextual import/edit, meaningful grouping and whole-page state/width verification. Apply those rules through existing PageShell, Toolbar, StepRail and DocumentExport components; preserve all eight workflow steps, actual permissions, drafts, valid results and the native composer. That composition revision left token package 3.0.0 unchanged; current palette/version authority is the November 17 section.
 
 These are adoption targets until the coordinating execution ledger records implementation and verification. The owner authorized affected-page implementation, commit and branch push; deployment remains unauthorized. Preserve the dated v3.1 audit and its seven OPEN acceptance items separately. Do not substitute a cosmetic classifier pass, arbitrary budget relaxation or a universal five-second claim for task and behavioral evidence. The specification owns detailed rules; this entry is an authority pointer, not a parallel specification.
+
+
+## Owner direction adopted 2026-11-17: initial global neutral theme and retained menus (historical 4.x)
+
+- Apply the approved Astryx Neutral direction to the existing application while preserving its
+  menu entries, destinations, project/conversation identity, permissions and native DSH controls.
+  The conversation-centered sample is a visual reference; its local sample composer never replaces
+  the production kernel-owned conversation. The standalone preview remains outside the production
+  entry and labels all sample content.
+- At that stage, authority was specification 4.0, token package 4.0.1. The eight generated artifact families
+  include `dist/astryx-theme.json`. `apps/web/src/app/theme/evimed.ts` extends official Neutral
+  with `defineTheme` and `astryxThemeTokens()`; the official CLI generates its `generated/evimed.*`
+  artifacts, checked by `theme:check` before the web build. `ThemeProvider` consumes the built
+  theme with Chinese internationalization and the existing light/dark/system preference. Keep the
+  host reset below upstream component layers; do not add the full upstream reset or a second palette.
+- The shared Button adapts the real Astryx button without changing existing API, native attributes,
+  ref/events, rich accessible labels, caller geometry, action kinds or busy guards. Keep the
+  `buttonClasses()` API for existing consumers. Native Input/Textarea/Select and Card contracts use
+  the same neutral tokens; retain their input types, uncontrolled values, constraints, slots and
+  section/header/footer semantics instead of forcing incompatible upstream substitutions. Existing
+  Menu/Popover/Drawer/Tooltip behavior remains unchanged.
+- The earlier warm-paper decisions and dated 3.x receipts remain historical evidence; the later brand-blue candidate below supersedes this section's neutral palette. Local source,
+  generated brand/theme assets and component tests do not establish serving-native acceptance,
+  real assistive-technology/touch coverage, external Vue adoption, installed-cache updates or a
+  production release. Record only observed scope; this work does not imply commit, push or deployment.
+
+## Owner direction adopted 2026-11-17: original-logo brand-blue homepage candidate (historical 5.0)
+
+- That owner feedback asked for more brand color on the home surface. At that stage, specification
+  **5.0** and token package **5.0.0** defined the local candidate: original-logo blue, pale blue
+  canvas/sidebar layers and white content surfaces, with readable dark variants. The source logo
+  is `../docs/superpowers/specs/2026-09-28-virtual-clinical-research-assets/mockups/img/evimed-logo.svg`
+  (`#0A5DC1`). Body/title ink stays neutral; clinical statuses and scientific categorical palettes
+  keep their meanings. Field focus follows `brand-ink`; buttons/links use the action focus role.
+  The eight generated artifact families and compiled Astryx consumer continue from the 4.x work.
+- At that stage, the local native blank-home implementation occupied the supported
+  `conversation.hero.brand.mark` slot with the existing molecule tile and EviMed Science wordmark
+  (`data-evimed-home-brand`). Its token-derived halo/background (superseded by the later solid-color
+  direction below) was scoped to that blank-home mark
+  and excludes `data-evimed-module-hero`; transcripts retain their own surface. Preserve the
+  centered existing native composer, all current menus and routes, project/session identity and
+  permissions. The host loading cover mirrors the brand heading and retains draft handoff; do not
+  replace the native conversation or add a second production composer.
+- The standalone Astryx preview remains a separate sample. Source, generated assets and local
+  fixtures are review evidence only; they do not establish authenticated serving-native coverage,
+  real assistive-technology/touch acceptance, external Vue adoption, installed-cache updates or
+  deployment. Preserve the dated 3.x and same-day 4.x receipts with their own scope. No commit,
+  push, publication or deployment is implied by this local candidate.
+
+## Owner direction adopted 2026-11-17: mixed category color on neutral surfaces
+
+- The mixed-color direction was introduced in specification **5.1** and token package **5.1.0**
+  and continues in 5.3: neutral canvas/sidebar layers and
+  white cards, original-logo blue actions/identity, and six decorative category roles for
+  lavender Research, teal Resources and apricot/ochre Work. Existing blue brand assets remain.
+  These category roles never encode status, evidence quality, verification or another action
+  palette; clinical and scientific data colors retain their own meanings.
+- Sidebar category icons use blue for Workbench, lavender for Research, teal for Resources and
+  ochre for Automation; capability icon tiles use blue for evidence, teal for pharmacy, lavender
+  for data and ochre for writing. Menu links, selected destinations and focus remain blue. Keep
+  current menus, routes, permissions and project/conversation identity. The existing safety strip
+  is borderless with its content and semantics retained.
+- The latest follow-up says not to use gradients. Both the host loading cover and native blank
+  home used a solid neutral canvas, a lavender logo tile and a white composer in the November 17 iteration,
+  with readable token-defined dark surfaces. Do not add decorative gradients or diffuse color
+  regions in this iteration. Preserve the public native brand slot, module-hero exclusion,
+  existing centered native composer and cover draft handoff. Do not add another conversation
+  surface or module welcome banner. The standalone Astryx preview remains a separate sample.
+- This is a local candidate for review. The dated 3.x, 4.x and 5.0 evidence retains its original
+  scope and does not certify the 5.x surfaces. Source, generated artifacts and fixture tests do
+  not imply authenticated serving-native, assistive-technology/touch, external consumer or
+  installed-cache acceptance, commit, push, publication or deployment.
+
+## Owner direction adopted 2026-11-17: personal collection, AI and read-state cues
+
+- Specification **5.2** and token package **5.2.0** add five annotation roles to the solid 5.1
+  neutral/category direction. Personal collection uses a gold filled Star with a readable gold
+  outline and soft ground; unsaved controls stay neutral. Category-following stars are a different
+  action and keep their existing meaning. Gold is not a warning state.
+- AI score pills in every tier and score parts use violet and a decorative Sparkles glyph. High
+  retains its soft violet ground; medium and low keep neutral grounds. Keep actual numbers, model,
+  tier thresholds, explanations and hover/focus/touch behavior. This is an AI-importance cue,
+  never evidence certainty or clinical confidence. Shared source tokens own the colors.
+- Ordinary unread inbox notices use Mail and information ink/ground; read or empty uses MailOpen.
+  Keep labels, counts, polling, read actions, selection, grouping and destinations. Clinical-safety
+  notices still use ShieldAlert, danger framing and their existing priority/read policy.
+- The frontier day groups use actual dates and a neutral 1px connecting timeline; phones use a
+  narrower gutter. Date/count headings use an opaque white light-mode `surface` card, hairline,
+  12px corners, a 64px minimum height and 16px/12px horizontal/vertical padding, without shadow.
+  CalendarDays is 20px inside a blue information-family badge, 32px on phones and 40px from 640px.
+  Keep readable dark surfaces and the existing sticky offset beneath dynamically measured chrome.
+  Only actual precise clocks appear on cards; date-only records keep the dot and empty clock seat,
+  with their actual source date as assistive text and no repeated same-day label. No new event,
+  date, clock time or order is inferred. Retain
+  date-only precision, query filters, grouping and sticky headings. Category panel geometry follows
+  the current sidebar contract in `DESIGN.md`; menu contents and destinations remain intact.
+- Search/navigation and selected-view safety belong to PageShell's measured sticky context bar;
+  the page title scrolls away. The normal safety strip uses bounded `min(16rem, 30dvh)` internal scrolling.
+  Date headings stay below the bar's current measured height. Search retains
+  suggestions, IME and query behavior while its fine-pointer desktop width grows from 320px to
+  640px when stuck or focused, constrained by available space, with the 200ms motion token. Reduced motion
+  removes the transition, phone/coarse-pointer width is fluid, and expanding search never creates a second field.
+- Current hotspot previews use the sticky bar's trailing flame trigger and rounded popover with
+  supplied numbers, titles and links. The separate 热榜 view retains the full ranking.
+- The Frontier article feed replaces its routine Load More control with a bottom sentinel rooted
+  in the actual content scroll container, retaining the existing paged data contract. Guard repeat
+  reads and stale queries, show a named loading status, retain articles on failure and offer retry
+  only for that failure; exhausted/empty results do not continue. This is not a global removal of
+  paging controls. Cards use neutral hover and blue title hover/focus while preserving the focus
+  outline and independent nested actions. Personal-collection stars may subtly scale/tilt on
+  fine-pointer hover, with no transform/motion under reduced motion and no hover-only touch action.
+- These are local visual contracts. Source/test evidence does not establish whole-product,
+  authenticated native, physical touch, assistive-technology or production-release acceptance.
+  No decorative gradient, backend behavior change or deployment is implied.
+
+## Owner direction adopted 2026-11-17: rounded UI and red heat
+
+- Specification **5.3** and token package **5.3.1** continue the 5.2 annotation/read-state/timeline
+  work and add `heat`/`heat-soft` for labelled popularity, separate from clinical danger roles.
+  The source/release receipt for 5.2 retains its own scope. No scoring, ranking, source or safety
+  policy changes with the new presentation.
+- Rounded surfaces and rounded state feedback are a permanent product rule for future work,
+  implemented through shared per-role tokens under DS05.r. Preserve scientific/data geometry.
+- The full HotBoard uses one solid rounded ranking card and rounded rows, a period-specific
+  heading with the supplied count, explicit rank numbers and decorative medals for the first
+  three. Red heat/Flame/trend appears only where heat is supplied; historical institution-based
+  rankings retain their period facts. New/rising labels remain neutral and topics stay on the
+  current board only. Medal color expresses rank, never collection state or clinical quality.
+- Frontier opts into `PageShell.fullWidthStickyChrome`: after it actually sticks, the bar expands
+  to the measured scroll viewport, keeps the 16px phone/24px desktop trailing gutter, the same opaque `bg`
+  canvas and 12px lower corners, without an added separator or shadow. Keep the search's left edge
+  fixed so the field grows only to the right. Band width, margins and compensating left padding
+  transition together with the 200ms motion token. The band and safety skip transitions under
+  reduced motion. The selected-view safety entry sits beside search as a compact count pill. Its rounded popover
+  shows the same notices within `min(20rem, 60dvh)`. Failure retains retry, absence reserves no
+  safety space, and the hidden full strip is inert/aria-hidden. Preserve the single search input,
+  event handlers, source links and current measured chrome height. The PageShell option defaults
+  off; aside readers keep their column. Browser/focus acceptance remains separately evidenced.
+- This option derives the sticky threshold from a stationary flow anchor before the bar and uses
+  `overflow-anchor: none` on its scroll viewport, so changing bar geometry cannot move its own
+  threshold or induce native scroll jumps. At viewports at least 1440px, its `wide` content uses
+  the existing 1280px maximum. After scrolling, 回到顶部 appears in the viewport's lower-right
+  corner with hover feedback. It scrolls the same viewport and focuses the page title. Reduced
+  motion makes the scroll immediate and removes the arrow lift. Safety
+  focus transfers to the visible full/compact branch, including an open-popover transition.
+
+### 2026-12-02 — Frontier design baseline
+
+For future Frontier UI changes, use the owner's approved 精选 desktop page at
+`/app/frontier` as the visual reference. [DS12](docs/FRONTEND_DESIGN_SYSTEM.md#ds12-frontier-feed-and-reading)
+owns its top navigation, safety strip, headline timeline and right-hand hotspot
+and conference column. It supersedes earlier layout directions for this view.
+
+### 2026-11-18 — Frontier navigation and reading width (historical)
+
+- Put Frontier destinations, view-specific choices and 分类筛选 in a 12rem page-left rail.
+  我的关注 places its follow links in that same rail. Below 768px of available page width,
+  版面与筛选 opens the existing controls in a drawer. The workbench has one 前沿动态 link to the default feed. The page owns its views and filters.
+- 精选 uses the remaining column for the timeline. Its sticky search bar holds the hotspot preview
+  trigger. The rounded popover retains the first three entries, supplied heat and full-ranking
+  action. Date headings use the compact, opaque page canvas and keep the first unread toggle.
+
 
 ## Owner decisions adopted 2026-11-07: five-entrance VCR implementation target
 

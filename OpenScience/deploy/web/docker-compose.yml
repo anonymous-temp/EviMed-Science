@@ -7,6 +7,11 @@
 # two configurations disagree without saying which value or which pair. One
 # definition removes the class rather than the instance.
 x-runtime-caps: &runtime-caps
+  OPEN_SCIENCE_RUNTIME_CAPACITY_MODE: ${OPEN_SCIENCE_RUNTIME_CAPACITY_MODE:-fixed}
+  OPEN_SCIENCE_RUNTIME_HOST_MEMORY_RESERVE_MIB: ${OPEN_SCIENCE_RUNTIME_HOST_MEMORY_RESERVE_MIB:-1024}
+  OPEN_SCIENCE_RUNTIME_HOST_DISK_RESERVE_MIB: ${OPEN_SCIENCE_RUNTIME_HOST_DISK_RESERVE_MIB:-2048}
+  OPEN_SCIENCE_RUNTIME_START_MEMORY_MIB: ${OPEN_SCIENCE_RUNTIME_START_MEMORY_MIB:-512}
+  OPEN_SCIENCE_RUNTIME_START_DISK_MIB: ${OPEN_SCIENCE_RUNTIME_START_DISK_MIB:-64}
   OPEN_SCIENCE_MAX_RUNNING_RUNTIMES: ${OPEN_SCIENCE_MAX_RUNNING_RUNTIMES:-8}
   OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER: ${OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER:-4}
   # Spend caps in the price list's currency. Zero is no cap, which is the
@@ -39,6 +44,9 @@ x-vcr-intake: &vcr-intake
   OPEN_SCIENCE_VCR_INTAKE_CONCURRENCY:
   OPEN_SCIENCE_VCR_DIGITIZE_MAX_PIXELS:
   OPEN_SCIENCE_VCR_DATA_MAX_BYTES:
+
+# The web API publishes Frontier recommendations and the controller mounts them in the project runtime.
+x-search-topics-enabled: &search-topics-enabled "${OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:-${OPEN_SCIENCE_FRONTIER_ENABLED:-false}}"
 
 services:
   evimed-postgres:
@@ -557,8 +565,7 @@ services:
       OPEN_SCIENCE_RESEARCH_TEAM_REVIVE_ATTEMPTS:
       OPEN_SCIENCE_RESEARCH_TEAM_WATCH_INTERVAL_MS:
       OPEN_SCIENCE_RESEARCH_TEAM_TICK_MS:
-      # The medical-search homepage topics: the web API serves them and the controller reads the image's version label.
-      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:
+      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED: *search-topics-enabled
       OPEN_SCIENCE_RUNTIME_SANDBOX_ENFORCEMENT:
       OPEN_SCIENCE_AGENT_RUN_LEDGER_ROTATION_ENABLED:
       # The run monitor's window and stall notice, and how long a starting
@@ -714,6 +721,13 @@ services:
       OPEN_SCIENCE_CHANNEL_WECHAT_SERVICE_ENABLED:
       OPEN_SCIENCE_CHANNEL_WECHAT_CLAWBOT_ENABLED:
       OPEN_SCIENCE_CHANNEL_EMAIL_ENABLED:
+      OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL:
+      OPEN_SCIENCE_SMTP_HOST:
+      OPEN_SCIENCE_SMTP_PORT:
+      OPEN_SCIENCE_SMTP_SECURE:
+      OPEN_SCIENCE_SMTP_USER:
+      OPEN_SCIENCE_SMTP_PASS:
+      OPEN_SCIENCE_SMTP_FROM:
       OPEN_SCIENCE_CHANNEL_APP_ENABLED:
       OPEN_SCIENCE_CHANNEL_DINGTALK_ENABLED:
       OPEN_SCIENCE_CHANNEL_WECOM_ENABLED:
@@ -820,6 +834,25 @@ services:
       OPEN_SCIENCE_EVIDENCE_ZONE_SEED_COUNT:
       OPEN_SCIENCE_EVIDENCE_ZONE_FEEDBACK_REJUDGES_PER_HOUR:
       OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_HOST:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PORT:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_USER:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PASSWORD:
+      OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_DATABASE:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ENABLED:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ACCOUNT_FILE:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_API_BASE_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_TOKEN:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_LOGIN_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_USERNAME:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_PASSWORD:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_DEFAULT_IMAGE_PATH:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE_URL:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERVAL_MS:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN:
+      OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN_FILE:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_ENABLED:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_PER_PROJECT:
       OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_ITEMS:
@@ -973,6 +1006,15 @@ services:
       # is optional, with job/input identity and output hashes checked always.
       OPEN_SCIENCE_VCR_ENGINE_TOKEN_FILE: /run/secrets/vcr-engine-token
       OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_FILE: ${OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_HOST_FILE:+/run/secrets/vcr-engine-receipt-key}
+      # Unified service access (apps/server/src/serviceAccess.mjs; `pnpm configure:service-auth` writes both
+      # files): the Ed25519 key access tokens are signed with, and the digests of the services' credentials.
+      # Unset, the token routes answer 503 by name and nothing else changes.
+      OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_FILE: ${OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_HOST_FILE:+/run/secrets/service-token-signing-key}
+      OPEN_SCIENCE_SERVICE_CLIENTS_FILE: ${OPEN_SCIENCE_SERVICE_CLIENTS_HOST_FILE:+/run/secrets/service-clients}
+      OPEN_SCIENCE_SERVICE_POLICY_FILE: ${OPEN_SCIENCE_SERVICE_POLICY_HOST_FILE:+/run/evimed/service-policy.json}
+      OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS: ${OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS:-900}
+      OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS: ${OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS:-400}
+      OPEN_SCIENCE_TRUSTED_PROXY_HOPS: ${OPEN_SCIENCE_TRUSTED_PROXY_HOPS:-1}
       # The research-database connector (a project's own PostgreSQL, read as a snapshot): it exists only when BOTH are
       # set. The allowlist is comma-separated host:port=IPv4 entries (the only addresses the control plane will dial);
       # the keyring is an owner-only JSON file mounted read-only below (/dev/null where the deployment has none, which
@@ -1125,8 +1167,10 @@ services:
       # The platform key it authenticates with is the evimed-api-key mount this
       # service already carries.
       OPEN_SCIENCE_EVIMED_AUTH_ENABLED:
+      OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME:
       OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL:
       OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL:
+      OPEN_SCIENCE_EVIMED_EVIDENCE_FACTORY_API_BASE_URL:
       OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_MAX: ${OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_MAX:-5}
       OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_WINDOW_MS: ${OPEN_SCIENCE_EVIMED_SMS_PER_PHONE_WINDOW_MS:-3600000}
       OPEN_SCIENCE_EVIMED_INTROSPECT_TIMEOUT_MS:
@@ -1236,6 +1280,7 @@ services:
       OPEN_SCIENCE_METHOD_CONCISE_DISTILLATION_ENABLED:
       OPEN_SCIENCE_MODEL_GATEWAY_SIGNING_SECRET_FILE: /run/secrets/model-gateway-signing-key
       OPEN_SCIENCE_EVIMED_API_KEY_FILE: /run/secrets/evimed-api-key
+      OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED: ${OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED:-false}
       # The remaining public-source credentials the server resolves. Without
       # these lines the values sit in .env doing nothing: the connector reports
       # "managed key: missing" and every full-text fetch through it fails, which
@@ -1536,6 +1581,18 @@ services:
       - type: bind
         source: ${OPEN_SCIENCE_VCR_ENGINE_RECEIPT_KEY_HOST_FILE:-/dev/null}
         target: /run/secrets/vcr-engine-receipt-key
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_HOST_FILE:-/dev/null}
+        target: /run/secrets/service-token-signing-key
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_CLIENTS_HOST_FILE:-/dev/null}
+        target: /run/secrets/service-clients
+        read_only: true
+      - type: bind
+        source: ${OPEN_SCIENCE_SERVICE_POLICY_HOST_FILE:-/dev/null}
+        target: /run/evimed/service-policy.json
         read_only: true
       # The research-database keyring (JSON `{activeId, keys}`, 32-byte base64 keys named by their SHA-256): owned by the
       # web user, mode 0600. It is read by the web service alone and is not derived from any other secret.
@@ -2450,8 +2507,7 @@ services:
       OPEN_SCIENCE_SCHEDULE_WAKE_ENABLED:
       OPEN_SCIENCE_SCHEDULE_WAKE_REST_AFTER_MS:
       OPEN_SCIENCE_LOOPX_ENABLED:
-      # The medical-search homepage topics: the web API serves them and the controller reads the image's version label.
-      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED:
+      OPEN_SCIENCE_SEARCH_TOPICS_ENABLED: *search-topics-enabled
       OPEN_SCIENCE_RUNTIME_SANDBOX_ENFORCEMENT:
       OPEN_SCIENCE_WEB_SEARCH_URL: ${OPEN_SCIENCE_WEB_SEARCH_URL:-}
       OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL: ${OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL:-http://open-science-web:8787/internal/search/v1/query}

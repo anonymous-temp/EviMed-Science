@@ -51,11 +51,14 @@ from psycopg.types.json import Jsonb
 
 from . import policy
 from .db import meta_get, meta_set
+from .enrich.feeds import publisher_pictures
 from .fetch import ProtectedFetcher, is_empty_shell
+from .media_backfill import enqueue_record_media
 from .model import NEUTRAL_DETAILS, UNPOLLED_ACCESSES, EntryTextResult, FetchError, SourceState, RequestSpec
 from .normalize import Rejected, drop_boilerplate_summaries, prepare
 from .registry import RegistryError, load_registry, source_from_row
 from .settings import Settings
+from .user_agents import select_user_agent
 from .social.wechat import is_article as is_wechat_article
 from .store import (StoreResult, claim_texts, reopen_top_journal_texts, insert_fetch, redeliver, reliability_24h, reliability_24h_all,
                     save_text_result, store_entries, text_failure, text_outcomes, text_outcomes_all)
@@ -110,7 +113,16 @@ class Crawler:
         if enricher is not None:
             self._enricher, self._enrich_batch = enricher, None
         else:
+            from functools import partial
+
+            from .social.media import MediaStore
+
             self._enricher, self._enrich_batch = _load_enricher()
+            media_store = MediaStore(settings, pool, fetcher=fetcher, clock=clock)
+            if self._enricher is not None:
+                self._enricher = partial(self._enricher, media_store=media_store)
+            if self._enrich_batch is not None:
+                self._enrich_batch = partial(self._enrich_batch, media_store=media_store)
         self._clock = clock
         self._tasks: list[asyncio.Task] = []
         self._inflight: set[asyncio.Task] = set()
@@ -125,6 +137,7 @@ class Crawler:
         self._social = None
         self._leads = None
         self._hot_lists = None
+        self._media_backfill = None
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -137,6 +150,7 @@ class Crawler:
         self._tasks = [
             asyncio.create_task(self._loop("poll", self._poll_tick, self._settings.tick_s)),
             asyncio.create_task(self._loop("text", self._text_tick, self._settings.tick_s)),
+            asyncio.create_task(self._loop("media", self.collect_media, 60.0, initial_delay=15.0)),
             asyncio.create_task(self._loop("maintenance", self.maintenance, MAINTENANCE_EVERY_S, initial_delay=60.0)),
             asyncio.create_task(self._loop("health", self.recheck_health, HEALTH_RECHECK_EVERY_S, initial_delay=120.0)),
             asyncio.create_task(self._loop("source-requests", self.pull_source_requests, 86400.0, initial_delay=90.0)),
@@ -311,6 +325,7 @@ class Crawler:
     async def poll(self, row: dict) -> PollReport:
         started = self._clock()
         source = source_from_row(row)
+        selected_user_agent = select_user_agent(source.config)
         report = PollReport(source_id=source.id, outcome="ok")
         adapter = self._adapters.get(source.access)
         if adapter is None:
@@ -396,6 +411,8 @@ class Crawler:
             if requests % LEASE_RENEW_EVERY == 0:
                 await self._renew_lease(source.id)
             extra = {"wait_for": wait_for} if wait_for else {}
+            if selected_user_agent is not None:
+                extra["user_agent_override"] = selected_user_agent
             try:
                 result = await self._fetcher.fetch(spec, source_id=source.id, egress=source.egress,
                                                    allowed_hosts=source.config.get("allowed_hosts"), **extra)
@@ -457,6 +474,7 @@ class Crawler:
                 break
             first_done = True
             prepared = []
+            record_pictures = {}
             for entry in output.entries:
                 try:
                     item = prepare(entry, source)
@@ -464,6 +482,8 @@ class Crawler:
                     rejected[reason.code] += 1
                     continue
                 prepared.append(item)
+                if entry.media_candidates:
+                    record_pictures[item.entry_id] = entry.media_candidates
                 for note in item.notes:
                     notes[note.split(":", 1)[0]] += 1
             for note in output.notes:
@@ -474,6 +494,22 @@ class Crawler:
             if prepared:
                 async with self._pool.connection() as conn:
                     totals.add(await store_entries(conn, source.id, prepared, now=started, first_contact=first_contact))
+                    if self._settings.media_dir and record_pictures:
+                        for entry_id, pictures in record_pictures.items():
+                            await enqueue_record_media(conn, entry_id, pictures, started)
+                if self._settings.media_dir and source.access == "crossref-issn" and source.config.get("abstract_feed"):
+                    journal_targets = {item.doi: item.entry_id for item in prepared if item.doi}
+                    # Commit the catalogue first. A slow or malformed publisher feed cannot hold its articles back.
+                    try:
+                        async with asyncio.timeout(45):
+                            matches = await publisher_pictures(self._fetcher, source, journal_targets)
+                    except (TimeoutError, ValueError, FetchError):
+                        notes["publisher_media_unavailable"] += 1
+                    else:
+                        if matches:
+                            async with self._pool.connection() as conn:
+                                for entry_id, pictures in matches.items():
+                                    await enqueue_record_media(conn, entry_id, pictures, started)
             if output.cursor is not None:
                 cursor = output.cursor
             if output.next is not None:
@@ -840,6 +876,13 @@ class Crawler:
                     log.info("health %s: %s -> %s (24 h: %s ok, %s failure episodes)",
                              row["id"], row["health"], health, successes, episodes)
         return changed
+
+    async def collect_media(self) -> dict:
+        if self._media_backfill is None:
+            from .media_backfill import MediaBackfill
+
+            self._media_backfill = MediaBackfill(self._settings, self._pool, self._fetcher, now=self._clock)
+        return await self._media_backfill.tick()
 
     def social(self):
         """The social collector (``knowledge_plugin.social``), made on first use; its loop and the WeChat texts share it

@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
 import { HttpError } from "./security.mjs";
 import { validateEvimedAccountSettings } from "./evimedAccountService.mjs";
 import { openEvimedSearchReference, sealEvimedSearchReference } from "./evimedSessionCredentials.mjs";
+import { nodeWebTransport, validatedWebUrl, headerValue } from "./webReadNetwork.mjs";
 
-export const EVIMED_SEARCH_ACTIONS = ["collection", "citations", "export", "fulltext-status", "fulltext-request", "fulltext-offer", "fulltext-confirm"];
+export const EVIMED_SEARCH_ACTIONS = ["collection", "citations", "export", "fulltext-status", "fulltext-request", "fulltext-offer", "fulltext-file", "fulltext-confirm"];
 export const EVIMED_ACTION_PATHS = {
   literatureCollection: "FineScreenController/collectionLiterature", guidelinesCollection: "archive-api/guideStatus/put",
   drugsCollection: "archive-api/instructionStatus/put", citations: "FineScreenController/literatureCited", export: "FineScreenController/batchExport",
@@ -58,7 +59,7 @@ function fullTextParameters(category, parameters) {
   if (!dataId) throw invalid();
   return { dataId, type: { literature: 1, guidelines: 2, drugs: 3 }[category], ...(category === "drugs" ? { source: parameters.source } : {}) };
 }
-/** The browser downloads public files without application credentials; no server URL proxy exists. @param {unknown} value @param {string} credential */
+/** Only accept public source URLs that do not expose the account credential. @param {unknown} value @param {string} credential */
 function publicFileUrl(value, credential) {
   if (typeof value !== "string" || !value || value.length > 8000 || value.includes(credential)) return null;
   try {
@@ -76,7 +77,7 @@ function pdfFilename(title) {
   const name = clean(title, 160).replace(/[\x00-\x1f\x7f\\/:*?"<>|]/g, "_").replace(/[.\s]+$/g, "").trim() || "original";
   return /\.pdf$/i.test(name) ? name : `${name}.pdf`;
 }
-/** @param {string} value */
+/** @param {string | Buffer} value */
 const digest = value => createHash("sha256").update(value).digest("hex");
 /** @param {any} session @param {string} category @param {any} parameters */
 const confirmationKey = (session, category, parameters) => JSON.stringify([session.binding, category, fullTextParameters(category, parameters).dataId]);
@@ -114,6 +115,65 @@ async function fullTextOffer(service, req, session, category, parameters) {
   const kind = status.status === 5 ? "owned" : unlimited ? "unlimited" : daily > 0 || permanent > 0 ? "free" : "beans";
   const amount = kind === "beans" ? category === "guidelines" ? 4 : 3 : 0;
   return { ...status, filename: pdfFilename(String(parameters.title || parameters.name || "").split(session.credential).join("redacted")), daily, permanent, unlimited, kind, amount };
+}
+
+/** Fetch only the file in a signed, current offer. No account credential leaves for the file host.
+ * @param {any} service @param {any} req @param {any} res @param {any} session @param {string} category @param {string} offerRef @param {any} approved @param {any} parameters */
+async function fullTextFile(service, req, res, session, category, offerRef, approved, parameters) {
+  const current = await fullTextStatus(service, req, session, category, parameters);
+  if (!current.url) throw unavailable();
+  if (digest(current.url) !== approved.fileDigest || Number(approved.until) < Date.now()) throw new HttpError(409, "evimed_search_download_cost_changed", "The download offer changed or expired.");
+  await service.confirmSession(req, res, session); connected(req, res);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new DOMException("Timed out", "TimeoutError")), 120_000);
+  const cancel = () => controller.abort();
+  req.once?.("aborted", cancel);
+  res.once?.("close", cancel);
+  try {
+    let target = validatedWebUrl(current.url);
+    const transport = service.webTransport ?? nodeWebTransport();
+    for (let hop = 0; hop <= 4; hop += 1) {
+      const response = await transport({ url: target, headers: { accept: "application/pdf, application/octet-stream" }, signal: controller.signal, maxBytes: 50 * 1024 * 1024 });
+      controller.signal.throwIfAborted();
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = headerValue(response.headers, "location");
+        if (!location || hop === 4) throw unavailable();
+        const next = publicFileUrl(new URL(location, target).href, session.credential);
+        if (!next) throw unavailable();
+        const redirected = validatedWebUrl(next);
+        if (target.protocol === "https:" && redirected.protocol !== "https:") throw unavailable();
+        target = redirected;
+        continue;
+      }
+      if (response.body.length > 50 * 1024 * 1024) throw new HttpError(413, "evimed_search_download_too_large", "The original file exceeds the download size limit.");
+      const declared = headerValue(response.headers, "content-length");
+      if (response.status !== 200 || (declared && Number(declared) !== response.body.length)
+        || !/^%PDF-\d\.\d\b/.test(response.body.subarray(0, 1024).toString("latin1").trimStart())
+        || !response.body.subarray(-1024).toString("latin1").trimEnd().endsWith("%%EOF")
+        || response.body.includes(Buffer.from(session.credential))) throw unavailable();
+      if (Number(approved.until) < Date.now()) throw new HttpError(409, "evimed_search_download_cost_changed", "The download offer expired.");
+      await service.confirmSession(req, res, session); connected(req, res);
+      // Transfer the complete file before charging, but release its key only after confirmation.
+      const key = randomBytes(32);
+      const iv = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, iv);
+      const bytes = Buffer.concat([iv, cipher.update(response.body), cipher.final(), cipher.getAuthTag()]);
+      const fileRef = sealEvimedSearchReference(service.config, session, `${category}:file`, {
+        offerDigest: digest(offerRef), fileDigest: digest(bytes), key: key.toString("base64"),
+      });
+      return { bytes, fileRef };
+    }
+    throw unavailable();
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    if (controller.signal.aborted && controller.signal.reason?.name === "TimeoutError") throw new HttpError(504, "evimed_search_timeout", "The original file download timed out.");
+    if (error?.code === "web_read_response_too_large") throw new HttpError(413, "evimed_search_download_too_large", "The original file exceeds the download size limit.");
+    throw new HttpError(502, "evimed_search_file_read_failed", "The original file could not be read.");
+  } finally {
+    clearTimeout(timeout);
+    req.off?.("aborted", cancel);
+    res.off?.("close", cancel);
+  }
 }
 
 /** Binary exports use one fixed path, a bounded body, verified file signatures and an owned filename. @param {any} service @param {any} req @param {any} res @param {any} session @param {string[]} ids @param {number} format */
@@ -189,7 +249,7 @@ async function confirmDownload(service, req, res, session, category, approved, p
 export async function evimedSearchAction(service, req, res, category, operation, body) {
   if (!["literature", "guidelines", "drugs"].includes(category) || !EVIMED_SEARCH_ACTIONS.includes(operation)) throw new HttpError(404, "evimed_search_action_unavailable", "The action is unavailable for this record.");
   const batch = ["citations", "export"].includes(operation);
-  fields(body, batch ? ["actionRefs", "format"] : operation === "collection" ? ["actionRef", "collected"] : operation === "fulltext-confirm" ? ["offerRef"] : ["actionRef"]);
+  fields(body, batch ? ["actionRefs", "format"] : operation === "collection" ? ["actionRef", "collected"] : operation === "fulltext-confirm" ? ["offerRef", "fileRef", "fileSha256"] : operation === "fulltext-file" ? ["offerRef"] : ["actionRef"]);
   if (!object(body)) throw invalid();
   const session = await service.session(req, res);
   if (batch) {
@@ -203,11 +263,19 @@ export async function evimedSearchAction(service, req, res, category, operation,
     await service.confirmSession(req, res, session);
     return redact({ quotes }, session.credential);
   }
-  if (operation === "fulltext-confirm") {
+  if (["fulltext-confirm", "fulltext-file"].includes(operation)) {
     const approved = reference(service, session, `${category}:download`, body.offerRef);
     if (!Number.isFinite(Number(approved.until)) || Number(approved.until) < Date.now()) throw new HttpError(409, "evimed_search_download_cost_changed", "The download offer expired. Confirm the current allowance.");
     const parameters = reference(service, session, category, approved.actionRef);
-    return confirmDownload(service, req, res, session, category, approved, parameters);
+    if (operation === "fulltext-file") return fullTextFile(service, req, res, session, category, body.offerRef, approved, parameters);
+    if (!Object.hasOwn(body, "fileRef") && !Object.hasOwn(body, "fileSha256")) {
+      return confirmDownload(service, req, res, session, category, approved, parameters);
+    }
+    const file = reference(service, session, `${category}:file`, body.fileRef);
+    if (typeof body.fileSha256 !== "string" || !/^[a-f0-9]{64}$/.test(body.fileSha256)
+      || file.offerDigest !== digest(body.offerRef) || file.fileDigest !== body.fileSha256) throw invalid();
+    await confirmDownload(service, req, res, session, category, approved, parameters);
+    return { approved: true, fileKey: file.key };
   }
   const parameters = reference(service, session, category, body.actionRef);
   if (operation === "collection") {
@@ -221,7 +289,7 @@ export async function evimedSearchAction(service, req, res, category, operation,
   }
   if (operation === "fulltext-request") {
     const current = await fullTextStatus(service, req, session, category, parameters);
-    if (current.status !== 0) { await service.confirmSession(req, res, session); return current; }
+    if (current.status !== 0) { await service.confirmSession(req, res, session); return { ...current, url: null }; }
     await service.confirmSession(req, res, session); connected(req, res);
     await call(service, req, session, EVIMED_ACTION_PATHS.request, fullTextParameters(category, parameters));
   }
@@ -229,9 +297,9 @@ export async function evimedSearchAction(service, req, res, category, operation,
     const offer = await fullTextOffer(service, req, session, category, parameters);
     if (!offer.url) throw unavailable();
     await service.confirmSession(req, res, session);
-    return { ...offer, offerRef: sealEvimedSearchReference(service.config, session, `${category}:download`, { actionRef: body.actionRef, amount: String(offer.amount), fileDigest: digest(offer.url), until: String(Date.now() + 5 * 60_000) }) };
+    return { ...offer, url: null, offerRef: sealEvimedSearchReference(service.config, session, `${category}:download`, { actionRef: body.actionRef, amount: String(offer.amount), fileDigest: digest(offer.url), until: String(Date.now() + 5 * 60_000) }) };
   }
   const status = await fullTextStatus(service, req, session, category, parameters);
   await service.confirmSession(req, res, session);
-  return status;
+  return { ...status, url: null };
 }

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import ts from "typescript";
 
 /**
@@ -13,9 +13,15 @@ export function walk(path: string): string[] {
   return readdirSync(path).flatMap((entry) => walk(join(path, entry)));
 }
 
+/** Source-audit identities use repository separators on every host OS. */
+export function sourceRelative(root: string, path: string): string {
+  return relative(root, path).replaceAll("\\", "/");
+}
+
 /** The shell's own sources under `root`: `.ts` and `.tsx`, no tests, fixtures or the test helpers. */
 export function shellSources(root: string): string[] {
-  return walk(root).filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path) && !/__fixtures__|\.fixtures\.ts$|\/test\//.test(path));
+  return walk(root).filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path)
+    && !/__fixtures__|\.fixtures\.ts$|\/test\//.test(path.replaceAll("\\", "/")));
 }
 
 export function sourceStrings(path: string): { line: number; text: string }[] {

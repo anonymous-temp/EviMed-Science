@@ -13,6 +13,7 @@ import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/Button";
 import { FilterChip } from "@/components/ui/FilterChips";
 import { Note } from "@/components/ui/Note";
+import { FrontierEditorialImage } from "./FrontierEditorialImage";
 import { rememberTagName, useHotTags } from "./useFrontierTags";
 
 type Step = "role" | "specialties" | "interests";
@@ -31,6 +32,15 @@ const TAGS_OFFERED = 12;
  *
  * The card is a form: its one primary button is the form's submit — 下一步, then 完成 — and the action of the questions above it, not
  * the page's (the page's own primary action stands in its header).
+ * Anatomy: Labelled theme image and a three-step preference form with a persistent exit.
+ * Variants: First-use onboarding includes photography; editing uses the compact form.
+ * States: Current step, selected options, saving and errors preserve the existing behavior.
+ * Hit area: Shared filter chips and buttons retain their minimum control sizes.
+ * Keyboard: Native form controls preserve focus, selection and submission.
+ * Long content: Roles and specialties wrap inside their option groups.
+ * Theme: Rounded semantic surface with neutral photography, never a claim about the reader.
+ * Responsive: Inline options wrap; the header image fits the available width.
+ * Verification: FrontierOnboarding tests cover selection limits, skipping and saved preferences.
  */
 export function FrontierOnboarding({ initial = null, mode = "first", onClose }: {
   /** The answer so far (editing it). */
@@ -87,7 +97,8 @@ export function FrontierOnboarding({ initial = null, mode = "first", onClose }: 
     } else if (canFinish) void save(true);
   };
   return (
-    <form aria-labelledby="frontier-onboarding-title" data-frontier-onboarding="" onSubmit={submit} className="rounded-card border border-border bg-surface p-4">
+    <form aria-labelledby="frontier-onboarding-title" data-frontier-onboarding="" onSubmit={submit} className="rounded-panel bg-surface p-5 sm:p-6">
+      {mode === "first" && <FrontierEditorialImage identity="onboarding" lane="guideline" className="mb-5 aspect-[4/1]" />}
       <header className="flex items-center gap-2">
         <h2 id="frontier-onboarding-title" className="min-w-0 flex-1 text-body font-semibold leading-6 text-text">{QUESTIONS[step]}</h2>
         <span className="shrink-0 text-caption tabular-nums text-text-3" aria-label={`第 ${index + 1} 步，共 ${STEPS.length} 步`}>{index + 1}/{STEPS.length}</span>

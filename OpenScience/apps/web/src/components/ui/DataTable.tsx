@@ -1,4 +1,5 @@
 import { InlineAlert } from "./InlineAlert";
+import "./dataTable.css";
 import { Freshness } from "./Freshness";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -160,7 +161,7 @@ export function DataTable<T>({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <tbody className="data-table-rows">
             {rows.map((row) => {
               const ours = highlight?.(row) ?? false;
               return (
@@ -171,7 +172,7 @@ export function DataTable<T>({
                   {...(rowAttrs?.(row) ?? {})}
                   data-row-ours={ours ? "" : undefined}
                   data-row-open={onRowOpen ? "" : undefined}
-                  className={cn(ours && "bg-accent-soft", onRowOpen && !ours && "cursor-pointer hover:bg-surface-1", onRowOpen && ours && "cursor-pointer")}
+                  className={onRowOpen ? "cursor-pointer" : undefined}
                   onClick={onRowOpen
                     ? (event) => {
                       // A control inside the row (a link, the id's button, a menu) does its own work.
@@ -185,6 +186,7 @@ export function DataTable<T>({
                     const shared = cn(
                       "border-b border-border px-2 py-2.5 align-middle text-ui text-text",
                       column.align === "right" ? "text-right tabular-nums" : "text-left",
+                      (ours || onRowOpen) && !frozenAt(column, index) && "relative",
                     );
                     return column.rowHeader
                       ? (
@@ -194,8 +196,8 @@ export function DataTable<T>({
                           className={cn(
                             shared,
                             "font-normal",
-                            // Frozen: opaque, in the row's own ground.
-                            frozenAt(column, index) && cn("sticky left-0 z-page", ours ? "bg-accent-soft" : groundClass),
+                            // Keep the frozen cell opaque even outside the rounded fill.
+                            frozenAt(column, index) && cn("sticky left-0 z-page", groundClass),
                           )}
                         >
                           {body}

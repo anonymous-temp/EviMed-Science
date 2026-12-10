@@ -1,5 +1,5 @@
 import { optionalOpaqueRuntimeUiIntent } from "@/test/runtimeUiIntentAssertions";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,9 +14,9 @@ vi.mock("@/lib/frontierClient", async (importOriginal) => ({
   ...client,
 }));
 
-// Whether the directory has said this reader may make a zone: nothing has said no here, so the entry stands.
+// Creation uses a confirmed publisher permission; native feature gating stays in the real entry hook.
 const zoneCreate = vi.hoisted(() => ({ allowed: true }));
-vi.mock("./zone/useZoneCreate", () => ({ useZoneCreate: () => zoneCreate.allowed }));
+vi.mock("@/components/evidence-zone/useEvidenceZoneCreatePermission", () => ({ useEvidenceZoneCreatePermission: () => ({ allowed: zoneCreate.allowed }) }));
 beforeEach(() => { zoneCreate.allowed = true; });
 
 function Probe() {
@@ -70,6 +70,16 @@ describe("a card of the platform's own content", () => {
 });
 
 describe("a card", () => {
+  it.each([
+    ["nmpa-gd-mirror", "广东省药监局"],
+    ["j-0366-6999", "中华医学杂志英文版 CMJ"],
+  ])("shows just the source name in the digest byline for %s without an icon", (id, name) => {
+    renderCard(frontierItem({ source: { id, name } }), { layout: "digest" });
+    const article = screen.getByRole("article");
+    expect(within(article).getByText(name)).toBeVisible();
+    expect(article.querySelector("[data-source-avatar]")).toBeNull();
+  });
+
   const tagged = (overrides: Record<string, unknown> = {}) => scored({
     tags: [{ slug: "hypercholesterolemia", name: "高胆固醇血症" }, { slug: "pcsk9", name: "PCSK9 抑制剂" }, { slug: "mace", name: "心血管事件" }, { slug: "fourth", name: "第四个" }],
     ...overrides,
@@ -113,7 +123,7 @@ describe("a card", () => {
     const pill = within(screen.getByRole("article")).getByRole("button", { name: "AI 评分 86，查看构成" });
     expect(pill).toHaveTextContent(/^AI 评分\s*86$/);
     expect(pill).toHaveAttribute("data-score", "high");
-    expect(pill).toHaveClass("bg-accent-soft", "text-accent");
+    expect(pill).toHaveClass("bg-ai-soft", "text-ai");
     expect(pill).not.toHaveClass("bg-accent", "text-accent-fg"); // never a primary action's look
     // ☆ and ⋯ follow it on the same row; a card with no tags and no other reports has no footer line for them.
     const row = pill.closest("div.ml-auto");
@@ -150,8 +160,8 @@ describe("a card", () => {
   });
 
   it.each([
-    ["medium", 74, "text-accent"],
-    ["low", 52, "text-text-3"],
+    ["medium", 74, "text-ai"],
+    ["low", 52, "text-ai"],
   ])("draws a %s score in its own ground", (band, value, ground) => {
     renderCard(scored({ score: value, scoreBand: band, scoreParts: { authority: 20, impact: 20, novelty: (value - 40) / 2, relevance: (value - 40) / 2 } }));
     expect(screen.getByRole("button", { name: `AI 评分 ${value}，查看构成` })).toHaveClass(ground);
@@ -232,24 +242,21 @@ describe("a card", () => {
     expect(within(screen.getByRole("listitem").querySelector(".w-14") as HTMLElement).getByText("00:30")).toBeInTheDocument();
   });
 
-  it("in a day group, an item whose source gave only the day says 「当天」 in the column and on a phone, never a clock, and keeps its dot (owner, 2026-10-27)", async () => {
-    renderCard(frontierItem({ datePrecision: "day", timelineAt: "2026-09-22T01:05:00.000Z", selected: true }), { markSelected: true, grouped: true });
+  it("in a day group, a date-only source keeps its stated day accessible without repeating a day label or inventing a clock", () => {
+    renderCard(frontierItem({ datePrecision: "day", publishedAt: "2026-09-22T00:00:00.000Z", timelineAt: "2026-09-23T01:05:00.000Z", selected: true }), { markSelected: true, grouped: true });
     const item = screen.getByRole("listitem");
     const column = item.querySelector(".w-14") as HTMLElement;
     expect(column).not.toBeNull();
     expect(column.querySelector("time")).toBeNull();
-    const said = within(column).getByText("当天");
-    expect(said).toHaveClass("text-caption", "text-text-3");
-    // Why there is no hour is the tooltip's, not a native title (the shell has none): it stays in the document for a screen reader.
-    expect(said).not.toHaveAttribute("title");
-    await userEvent.hover(said);
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("来源只给出了日期");
+    expect(item).not.toHaveTextContent("当天");
     expect(column.querySelector(".bg-accent")).not.toBeNull();
     expect(item).not.toHaveTextContent("09:05");
     expect(item.querySelector(".sm\\:hidden .tabular-nums")).toBeNull();
-    // On a phone the column is not drawn: the source line carries it.
-    const line = within(within(item).getByRole("article")).getByText("当天");
-    expect(line.closest(".sm\\:hidden")).not.toBeNull();
+    // Source publication day survives independently of the later feed-arrival day, with no manufactured hour.
+    const sourceDate = within(within(item).getByRole("article")).getByText("2026-09-22，来源只给出了日期");
+    expect(sourceDate.tagName).toBe("TIME");
+    expect(sourceDate).toHaveAttribute("datetime", "2026-09-22");
+    expect(sourceDate).toHaveClass("sr-only");
   });
 
   it("in a day group, an item with an hour says no 「当天」", () => {
@@ -310,7 +317,7 @@ describe("its actions", () => {
     expect(original).not.toHaveAttribute("target");
     // The link's box covers the card (`after:inset-0` in the card's `relative` box); what sits above it presses on its own.
     expect(original).toHaveClass("after:absolute", "after:inset-0");
-    expect(screen.getByRole("article")).toHaveClass("relative", "hover:bg-surface-2");
+    expect(screen.getByRole("article")).toHaveClass("relative", "hover:bg-surface-1");
     expect(screen.getByRole("button", { name: "收藏" }).closest(".z-sticky")).not.toBeNull();
     await userEvent.click(original);
     expect(handlers.onOpened).toHaveBeenCalledWith(item);
@@ -422,7 +429,7 @@ it("offers 「以此新建专区」 in ⋯, which opens the directory with the e
   await waitFor(() => expect(screen.getByTestId("here")).toHaveTextContent("/app/frontier?view=zones&new=1&fromItem=source%2Fitem"));
 });
 
-it("leaves 「以此新建专区」 out of ⋯ once the directory has said this reader may not make a zone, and keeps the rest", async () => {
+it("leaves 「以此新建专区」 out of ⋯ without confirmed publisher permission, and keeps the rest", async () => {
   zoneCreate.allowed = false;
   renderCard(frontierItem({ id: "source/item" }));
   await userEvent.click(screen.getByRole("button", { name: "更多操作" }));
@@ -464,6 +471,66 @@ describe("a social post's card", () => {
   });
 });
 
+describe("a discovery card", () => {
+  it("keeps one addressed title and independent collection, tag and overflow actions", async () => {
+    const item = scored({ tags: [{ slug: "cardiology", name: "心血管" }] });
+    const handlers = renderCard(item, { layout: "discovery", grouped: true });
+    const card = screen.getByRole("article", { name: item.title });
+    expect(within(card).getAllByRole("link", { name: item.title })).toHaveLength(1);
+    expect(within(card).getByRole("heading", { level: 3 })).toHaveTextContent(item.title);
+    expect(card.querySelector("[data-timeline-node]")).toBeNull();
+    await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
+    expect(handlers.onStar).toHaveBeenCalledWith(item);
+    await userEvent.click(within(card).getByRole("button", { name: "#心血管" }));
+    expect(handlers.onTag).toHaveBeenCalledWith(item.tags[0]);
+    expect(handlers.onOpened).not.toHaveBeenCalled();
+    await userEvent.click(within(card).getByRole("button", { name: "更多操作" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "不感兴趣" }));
+    expect(handlers.onHide).toHaveBeenCalledWith(item);
+    await userEvent.click(within(card).getByRole("link", { name: item.title }));
+    expect(handlers.onOpened).toHaveBeenCalledWith(item);
+    expect(await screen.findByTestId("probe")).toHaveTextContent(`/app/frontier/items/${item.id}`);
+  });
+
+  it("keeps an item without an API picture compact and readable without a theme cover", () => {
+    const item = scored({ lane: "guideline", title: "Guideline update", summary: "A useful summary." });
+    renderCard(item, { layout: "discovery" });
+    const card = screen.getByRole("article", { name: item.title });
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector(".frontier-discovery-cover")).toBeNull();
+    expect(card).toHaveClass("border", "border-border");
+    expect(within(card).getByText("A useful summary.")).toHaveClass("line-clamp-5");
+    expect(within(card).getAllByText(item.title)).toHaveLength(1);
+    expect(within(card).getByRole("button", { name: "收藏" })).toBeInTheDocument();
+  });
+
+  it.each(["discovery", "recommendation"] as const)("shows the API picture and retains readable safety and date metadata when it fails in %s", (layout) => {
+    const item = scored({
+      thumb: { id: "d".repeat(64), width: 400, height: 100, alt: "图" },
+      safetyAlert: true, flags: [{ key: "retracted", label: "已撤稿" }],
+      datePrecision: "day", publishedAt: "2026-09-22", timelineAt: "2026-09-22T06:30:00.000Z",
+    });
+    renderCard(item, { layout, grouped: layout === "discovery" });
+    const card = screen.getByRole("article", { name: item.title });
+    const picture = card.querySelector("img")!;
+    expect(picture).toHaveAttribute("src", `/api/frontier/media/${"d".repeat(64)}`);
+    expect(picture.style.aspectRatio).toBe("4");
+    expect(card).not.toHaveTextContent("主题配图");
+    expect(card.querySelector(".frontier-discovery-cover")).not.toHaveTextContent(item.title);
+    fireEvent.error(picture);
+    expect(screen.getByRole("article", { name: item.title })).toBe(card);
+    if (layout === "recommendation") expect(card).toHaveClass("border-faint");
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector(".frontier-discovery-cover")).toBeNull();
+    expect(within(card).getAllByText(item.title)).toHaveLength(1);
+    expect(card).toHaveTextContent("安全警示");
+    expect(card).toHaveTextContent("已撤稿");
+    expect(card).toHaveTextContent("来源只给出了日期");
+    expect(card.querySelector("time.sr-only")).toHaveAttribute("datetime", "2026-09-22");
+  });
+
+});
+
 describe("a card of a stream source shown by its journal", () => {
   it("offers no 关注 or 屏蔽 of the source, which would act on the whole stream", async () => {
     const item = frontierItem({ source: { id: "pubmed-cardiology", name: "The Lancet Oncology", homepage: null, platformProduced: false, followable: false } });
@@ -473,5 +540,20 @@ describe("a card of a stream source shown by its journal", () => {
     expect(entries).toContain("不感兴趣");
     expect(entries).not.toContain("关注 The Lancet Oncology");
     expect(entries).not.toContain("屏蔽 The Lancet Oncology");
+  });
+});
+
+describe("the featured editorial lead card", () => {
+  it("uses the unified chevron icon for its reading CTA and centers its timeline node on the shared axis", () => {
+    renderCard(scored({ timelineAt: "2026-12-02T04:08:00.000Z" }), { grouped: true, featured: true });
+    const row = screen.getByRole("listitem");
+    const cta = row.querySelector("[data-lead-cta]") as HTMLElement;
+    expect(cta).not.toBeNull();
+    expect(cta).toHaveTextContent("进入速读与 AI 溯源");
+    expect(cta.textContent).not.toContain("→");
+    expect(cta.querySelector("svg")).not.toBeNull();
+    const column = row.querySelector(".w-14") as HTMLElement;
+    expect(column.querySelector("[data-timeline-node]")).not.toBeNull();
+    expect(column.querySelector("[data-timeline-clock]")).toHaveTextContent("12:08");
   });
 });

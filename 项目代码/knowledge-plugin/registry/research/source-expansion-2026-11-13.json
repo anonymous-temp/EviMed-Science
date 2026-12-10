@@ -1,0 +1,20 @@
+{
+  "at": "2026-11-13",
+  "vantage": "Beijing test host; a read-only source acceptance, not a production deployment",
+  "transport": "The plugin's own ProtectedFetcher and RSS adapter, with normal robots policy, DNS pinning and host pacing; no provider credentials",
+  "rows": [
+    {
+      "id": "aihot-news",
+      "decision": "enabled",
+      "checkedAt": "2026-11-13T11:32:01.505798+00:00",
+      "url": "https://aihot.news/feed.xml",
+      "status": 200,
+      "entries": 50,
+      "dated": 50,
+      "newest": "2026-11-13T09:04:13+00:00",
+      "bodySha256": "85aa1cf4be9a2a9920738c4e4f79ef4ba6a1bcc34e1ae3d20742a6d4eaf0ac9b",
+      "bytes": 49417,
+      "protectedFetchSucceeded": true
+    }
+  ]
+}

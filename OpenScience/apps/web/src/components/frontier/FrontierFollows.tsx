@@ -7,6 +7,7 @@ import { Select } from "@/components/ui/Input";
 import { DataTable } from "@/components/ui/DataTable";
 import { Tag } from "@/components/ui/Tag";
 import { FrontierPrefsRow } from "./FrontierOnboarding";
+import { FrontierSourceAvatar } from "./FrontierSourceAvatar";
 
 /** The kinds a follow can be, in the reader's words; the card's menu makes the source and event ones, the feed's tag chip the tag ones. */
 const KIND_WORDS: Record<FrontierFollow["kind"], string> = { topic: "主题", drug: "药物", specialty: "专科", source: "来源", event: "事件", tag: "标签", query: "关注词" };
@@ -19,6 +20,17 @@ export function followReadingText(follow: FrontierFollow): string | null {
   return follow.query.concepts.map((names) => names.join("、")).join(" ＋ ");
 }
 
+/**
+ * Anatomy: preferences, optional zone creation, specialty form, compact follow table and directory links.
+ * Variants: creation is available only when the parent supplies its action.
+ * States: loading, read failure/retry, empty and content; mutation failures and duplicates remain visible.
+ * Hit area: shared Buttons and Select own actions; each zone destination is a native link.
+ * Keyboard: native form, shared table controls and links retain keyboard activation.
+ * Long content: labels wrap within their table cells; directory links may wrap.
+ * Theme: shared primitives and semantic text tokens.
+ * Responsive: details share one table cell and actions stack on phones, keeping management in view.
+ * Verification: FrontierFollows.test.tsx covers reads, mutations, selection races and directory destinations.
+ */
 export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }: {
   selected: string | null; onSelect: (id: string | null) => void; onChanged: () => void;
   /** 「新建专区」, where a typed follow used to be added (2026-10-29): what a reader wants to keep reading is a zone of their own. */
@@ -76,7 +88,7 @@ export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }:
     <FrontierPrefsRow />
     {/* What a reader wants to hear about, in their own words, is a zone of their own now (2026-10-29); the typed follows already made stay below. */}
     {onCreateZone && <Button variant="secondary" onClick={onCreateZone}>新建专区</Button>}
-    <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); submitSpecialty(); }}>
+    <form className="flex flex-wrap items-end gap-3 rounded-panel bg-surface-1 p-4" onSubmit={(event) => { event.preventDefault(); submitSpecialty(); }}>
       <Select label="按专科关注" value={specialty} onChange={(event) => { setSpecialty(event.target.value); setDuplicate(null); }}>
         {FRONTIER_SPECIALTIES.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
       </Select>
@@ -84,18 +96,23 @@ export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }:
     </form>
     {duplicate && <p role="status" className="text-ui text-text-2">{duplicate}</p>}
     {actionError && <p role="alert" className="text-caption text-error">{actionError}</p>}
-    <DataTable label="我的关注" rows={rows} rowKey={(row) => row.id} state={loading ? "loading" : error ? "error" : "content"}
+    <DataTable label="我的关注" minWidth="min-w-0" rows={rows} rowKey={(row) => row.id} state={loading ? "loading" : error ? "error" : "content"}
       errorMessage={error ?? undefined} onRetry={() => void load()} emptyText="还没有关注。" columns={[
         { key: "label", header: "关注内容", rowHeader: true, cell: (row) => <div className="min-w-0 max-w-40 sm:max-w-xs">
-          <Button size="sm" variant="text" aria-pressed={selected === row.id} disabled={row.muted} onClick={() => onSelect(row.id)}>{row.label}</Button>
+          <div className="relative inline-flex max-w-full items-center gap-1.5">
+            {row.kind === "source" && <FrontierSourceAvatar source={{ name: row.label }} />}
+            <Button size="sm" variant="text" className="static h-auto min-w-0 shrink whitespace-normal text-left after:absolute after:inset-0 after:content-['']" aria-pressed={selected === row.id} disabled={row.muted} onClick={() => onSelect(row.id)}>{row.label}</Button>
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <Tag>{row.query ? `${KIND_WORDS[row.kind]} · ${READING_WORDS[row.query.kind]}` : KIND_WORDS[row.kind]}</Tag>
+            <span className="text-caption text-text-3">{row.muted ? "已屏蔽" : "关注中"}</span>
+          </div>
           {row.newItems ? <p className="text-caption tabular-nums text-text-3">{row.newItems >= 99 ? "99+" : row.newItems} 条新动态</p> : null}
           {followReadingText(row) && <p className="text-caption text-text-3">匹配：{followReadingText(row)}</p>}
         </div> },
-        { key: "kind", header: "类型", cell: (row) => <Tag>{row.query ? `${KIND_WORDS[row.kind]} · ${READING_WORDS[row.query.kind]}` : KIND_WORDS[row.kind]}</Tag> },
-        { key: "state", header: "状态", cell: (row) => <span className="whitespace-nowrap">{row.muted ? "已屏蔽" : "关注中"}</span> },
         { key: "actions", header: "管理", cell: (row) => {
           const { kind } = row;
-          return <div className="flex gap-2">
+          return <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
             {kind !== "query" && <Button size="sm" variant="text" disabled={pending} aria-label={`${row.muted ? "取消屏蔽" : "屏蔽"} ${row.label}`}
               onClick={() => void act(() => addFrontierFollow({ kind, key: row.key, label: row.label, muted: !row.muted }), !row.muted ? row.id : undefined)}>{row.muted ? "取消屏蔽" : "屏蔽"}</Button>}
             <Button size="sm" variant="text" disabled={pending} aria-label={`移除 ${row.label}`}
@@ -103,6 +120,9 @@ export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }:
           </div>;
         } },
       ]} />
-    <p><Link to="/app/frontier?view=zones&scope=mine" className="text-caption text-text-3 hover:text-accent">我的专区和关注的专区在“证据专区”里管理 ›</Link></p>
+    <p className="flex flex-wrap items-center gap-3 text-caption text-text-3">
+      <Link to="/app/frontier?view=zones&scope=recommended" className="rounded text-accent hover:underline hover:underline-offset-4">证据专区</Link>
+      <Link to="/app/frontier?view=zones&scope=mine" className="rounded text-accent hover:underline hover:underline-offset-4">我的关注</Link>
+    </p>
   </div>;
 }

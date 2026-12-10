@@ -64,7 +64,7 @@ export function ConfirmDialog({
   return <ResultModalSurface scoped={modal.scoped} suspended={modal.suspended}>
     {/* Escape and clicking the backdrop are equivalent. */}
     <div
-      className="fixed inset-0 z-modal flex items-center justify-center bg-scrim p-4"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-scrim p-4 backdrop-blur-sm"
       onClick={(e) => {
         if (e.target === e.currentTarget && !working) onCancel();
       }}

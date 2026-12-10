@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { sessionOwner } from "@/lib/sessionLifecycle";
 import { prepareRuntimeUiIntent } from "@/lib/runtimeUiNavigation";
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -97,7 +98,7 @@ it('reuses a diagnosis request key across network retry and remount, without sil
   await userEvent.click(screen.getByRole('button', { name: '开始第 3 版诊断' }));
   await screen.findByText(/总任务 102/);
   expect(client.startGeoDiagnosis.mock.calls[1]).toEqual(['g1', 3, first]);
-  expect(screen.getByRole('status')).toHaveTextContent('diagnosisRound=r1');
+  expect(queryContentStatus()).toHaveTextContent('diagnosisRound=r1');
 });
 it('uses global counts, pages progress and only restores explicitly selected unknown failures with acknowledgement', async () => {
   show('/questions?diagnosisRound=r1');
@@ -110,7 +111,7 @@ it('uses global counts, pages progress and only restores explicitly selected unk
   await userEvent.click(screen.getByRole('checkbox', { name: /我确认/ }));
   await userEvent.click(screen.getByRole('button', { name: '开始恢复所选 1 项' }));
   await waitFor(() => expect(client.recoverGeoDiagnosis).toHaveBeenCalledWith('g1', 'r1', expect.objectContaining({ jobIds: ['unknown'], acknowledgeUnknown: true })));
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('diagnosisRound=r2'));
+  await waitFor(() => expect(queryContentStatus()).toHaveTextContent('diagnosisRound=r2'));
 });
 it('keeps diagnosis on refresh and hides writes for viewers', async () => {
   sessionStorage.setItem('geo-question-import:t1:u1:prj_geo_1:g1:diagnosis', 'r1'); show('/questions', true);
@@ -157,7 +158,7 @@ it('retries an ambiguous selected recovery after remount using the identical req
   show('/questions?diagnosisRound=r1&conversation=open&session=s1', false, state); await screen.findByText(/总任务 102/);
   await userEvent.click(screen.getByRole('button', { name: '开始恢复所选 1 项' }));
   await waitFor(() => expect(client.recoverGeoDiagnosis.mock.calls[1][2]).toEqual(request));
-  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('diagnosisRound=r2'));
+  await waitFor(() => expect(queryContentStatus()).toHaveTextContent('diagnosisRound=r2'));
   expect(JSON.parse(screen.getByTestId('diagnosis-navigation-state').textContent ?? '{}')).toEqual(state);
 });
 

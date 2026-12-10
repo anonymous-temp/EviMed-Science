@@ -75,7 +75,10 @@ export function prepareRuntimeUiIntent(intent: RuntimeUiIntent): RuntimeUiIntent
       if (oldest !== undefined) prepared.delete(oldest);
     }
     // Do not let a caller mutate the reference or draft after creating the history marker.
-    prepared.set(requestId, structuredClone(checked));
+    // This validated intent contains only plain JSON data; structuredClone is
+    // absent on some non-secure HTTP LAN contexts even when the browser can
+    // otherwise open the application.
+    prepared.set(requestId, JSON.parse(JSON.stringify(checked)) as RuntimeUiIntent);
   }
   return marker;
 }

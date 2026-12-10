@@ -54,7 +54,13 @@ import {
 import { frontierSelectThreshold } from "./frontierPipeline.mjs";
 import { frontierTrackFactsView } from "./frontierTrackFacts.mjs";
 import { tsqueryLiteral } from "./kbChunker.mjs";
+import { tagKey } from "./frontierTags.mjs";
 import { HttpError } from "./security.mjs";
+import { EVIDENCE_ZONE_CARDS_MAX } from "./evidenceZoneCards.mjs";
+import { fetchValidatedEvidenceZoneLogo, normalizeEvidenceZoneLogoUrl } from "./evimedEvidenceZoneMedia.mjs";
+import { completeEvidenceZoneProducts, evidenceZoneProductLookup, NMPA_APPROVAL_URL, projectEvidenceZoneProducts, projectFallbackZoneProducts, selectedEvidenceZoneProduct, supplementFallbackApprovals, uniqueProductFacts } from "./evidenceZoneProducts.mjs";
+import { createEvidenceZoneProductSources } from "./evidenceZoneProductSources.mjs";
+import { containsZoneTerm } from "./evidenceZoneCatalogScope.mjs";
 
 const DAY_MS = 86_400_000;
 const PAGE = 30;
@@ -64,6 +70,13 @@ const RELATED_CANDIDATES = 60;
 /** The rows an overview reads at most: the newest of the zone, 365 days back (the approved drugs' window). */
 const OVERVIEW_ROWS_MAX = 3000;
 const OVERVIEW_ROWS_DAYS = 365;
+/** Bound external card lookups inside overview() so a slow upstream never stalls the entire overview. */
+const OVERVIEW_CARDS_TIMEOUT_MS = 800;
+const PRODUCT_FACT_LIMIT = 500;
+const PRODUCT_SUPPLEMENT_LIMIT = 1000;
+const PRODUCT_ITEM_COLUMNS = `i.public_id, i.primary_source_id, i.title_zh, i.title_raw, i.entities, i.track_facts,
+  i.canonical_url, i.published_at, i.date_precision, s.name AS source_name, s.owner_entity AS source_owner,
+  s.access AS source_access, t.journal AS item_journal`;
 const ENTITY_TOP = 5;
 const ENTITY_DAYS = 30;
 const WEEKS = 12;
@@ -103,7 +116,7 @@ const PUBLISHED_AT = "coalesce(i.timeline_at, i.visible_at)";
 const EVENT_KEY = "coalesce(i.event_id, -i.id)";
 const KEYWORDS_SQL = (/** @type {string} */ alias) => `(CASE WHEN jsonb_typeof(${alias}.definition->'keywords') = 'array' THEN ${alias}.definition->'keywords' ELSE '[]'::jsonb END)`;
 const ZONE_COLUMNS = `z.id, z.slug, z.title, z.zone_type, z.specialties, z.group_label, z.scope_zh, z.kind, z.state, z.user_id, z.revision, z.lifecycle,
-  z.definition, z.stats, z.stats_at, z.overview, z.overview_at, z.updated_at, u.name AS creator,
+  z.definition, z.stats, z.stats_at, z.overview, z.overview_at, z.updated_at, z.logo_url, u.name AS creator,
   EXISTS (SELECT 1 FROM evimed_frontier.evidence_zone_follows f WHERE f.zone_id = z.id AND f.user_id = $1) AS following,
   (SELECT count(*)::integer FROM evimed_frontier.evidence_zone_follows f WHERE f.zone_id = z.id) AS followers`;
 const ZONE_FROM = `evimed_frontier.evidence_zones z JOIN evimed_control.users u ON u.id = z.user_id`;
@@ -116,14 +129,17 @@ const ZONE_FROM = `evimed_frontier.evidence_zones z JOIN evimed_control.users u 
  *   service: { hydrate: (user: { id: string }, ids: { publicIds?: string[], rowIds?: string[] }) => Promise<Map<string, any>> },
  *   zones?: unknown,
  *   membership?: unknown,
- *   cards: { provider: string, list: (zone: any, options: { limit: number }) => Promise<any[]> } | null,
+ *   tags?: Pick<import("./frontierTags.mjs").FrontierTagStore, "vocabulary"> | null,
+ *   cards: { provider: string, list: (zone: any, options: { limit: number }) => Promise<any[]>, detail?: (zone: any, id: string) => Promise<any> } | null,
  *   config: Record<string, any>,
  *   now?: () => Date,
+ *   productSources?: ReturnType<typeof createEvidenceZoneProductSources>,
  * }} EvidenceZoneReadsOptions
  */
 
 /** @param {EvidenceZoneReadsOptions} options */
-export function createEvidenceZoneReads({ database, service, cards = null, config, now = () => new Date() }) {
+export function createEvidenceZoneReads({ database, service, cards = null, tags = null, config, now = () => new Date(),
+  productSources = createEvidenceZoneProductSources() }) {
   const timeZone = String(config?.frontierTimeZone || "Asia/Shanghai");
   const userZonesMax = Number(config?.evidenceUserZonesMax) > 0 ? Number(config.evidenceUserZonesMax) : 30;
   const operators = new Set(list(config?.operatorUsers).map(String));
@@ -161,12 +177,14 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     const latest = record(stats.keyLatest ?? stats.latest);
     const specialties = list(row.specialties).filter((key) => Object.hasOwn(FRONTIER_SPECIALTY_LABELS_ZH, key))
       .map((key) => ({ key: String(key), label: FRONTIER_SPECIALTY_LABELS_ZH[key] }));
+    const logoUrl = normalizeEvidenceZoneLogoUrl(row.logo_url);
     return {
       id: String(row.id),
       slug: row.slug ?? null,
       revision: count(row.revision),
       owned: row.kind === "user" && row.user_id === user.id,
       title: String(row.title),
+      ...(logoUrl ? { logo: `/api/frontier/zones/${encodeURIComponent(String(row.id))}/logo` } : {}),
       type: row.zone_type ?? null,
       keywords: list(definition.keywords).map((keyword) => String(record(keyword).label ?? "")).filter(Boolean),
       scope: String(row.scope_zh ?? ""),
@@ -365,11 +383,16 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     if (!row) return null;
     const owner = row.user_id === user.id;
     const base = summary(row, user);
-    const [successors, lastItemAt] = await Promise.all([successorsOf(user, row), lastItemAtOf(row.id)]);
-    const feedback = owner
-      ? await plain(`SELECT f.id, f.text, f.created_at AS "createdAt", u.name AS author FROM evimed_frontier.evidence_zone_feedback f
-          JOIN evimed_control.users u ON u.id = f.user_id WHERE f.zone_id = $1 ORDER BY f.created_at DESC, f.id`, [row.id])
-      : [];
+    const [successors, lastItemAt, related, progress, feedback] = await Promise.all([
+      successorsOf(user, row),
+      lastItemAtOf(row.id),
+      relatedZones(user, row),
+      progressModule(row),
+      owner
+        ? plain(`SELECT f.id, f.text, f.created_at AS "createdAt", u.name AS author FROM evimed_frontier.evidence_zone_feedback f
+            JOIN evimed_control.users u ON u.id = f.user_id WHERE f.zone_id = $1 ORDER BY f.created_at DESC, f.id`, [row.id])
+        : [],
+    ]);
     return {
       zone: {
         ...base,
@@ -378,9 +401,10 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
         canDelete: owner && row.kind === "user",
         band: evidenceZoneBand(base.perWeek),
         overviewAt: iso(row.overview_at),
+        progress: progress?.progress ?? null,
         successors,
         lastItemAt,
-        related: await relatedZones(user, row),
+        related,
       },
       feedback,
     };
@@ -597,19 +621,33 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     const at = now();
     const nowMs = at.getTime();
     const specialties = list(row.specialties).map(String);
-    const [rows, progress, multi, cardList, weeks, side, related] = await Promise.all([
+    const rule = EVIDENCE_ZONE_MODULE_RULES;
+    const boundedCards = async () => {
+      if (!cards) return [];
+      /** @type {ReturnType<typeof setTimeout> | undefined} */
+      let timer;
+      try {
+        return await Promise.race([
+          cards.list({ id: row.id, slug: row.slug ?? null, title: row.title, definition: row.definition }, { limit: EVIDENCE_ZONE_CARDS_MAX }).catch(() => []),
+          new Promise((resolve) => { timer = setTimeout(() => resolve([]), OVERVIEW_CARDS_TIMEOUT_MS); }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+    const [rows, progress, multi, cardList, weeks, side, related, latestRows] = await Promise.all([
       overviewRows(user, row.id, at),
       progressModule(row),
       multiSource(user, row.id, at),
-      cards ? cards.list({ id: row.id, slug: row.slug ?? null, title: row.title, definition: row.definition }, { limit: EVIDENCE_ZONE_MODULE_RULES.cards.limit }).catch(() => []) : [],
+      boundedCards(),
       weekly(user, row.id, at),
       sideLists(row, at).catch(() => ({ topics: [], congresses: [] })),
       relatedZones(user, row),
+      listing(user, row.id, {}, { limit: rule.latest.limit }),
     ]);
     const core = rows.filter((entry) => entry.core);
     /** @param {number | null} days @param {(entry: any) => boolean} [accept] */
     const within = (days, accept = () => true) => core.filter((entry) => (days === null || nowMs - entry.visibleMs <= days * DAY_MS) && accept(entry));
-    const rule = EVIDENCE_ZONE_MODULE_RULES;
     /**
      * A module that lists items: the first rows of its candidates, and where the 「动态」 tab continues the same list.
      * @param {EvidenceZoneItemModule} key @param {Array<any>} candidates @param {string | null} role
@@ -620,10 +658,10 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     const ofRole = (role) => (/** @type {any} */ entry) => entry.role === role;
     const strong = (/** @type {any} */ entry) => (entry.evidence_type === "rct" || entry.evidence_type === "systematic-review" ? 1 : 0);
     // The newest of the zone's items, a row per event, whatever their age (a quiet zone's last news may be older than the rows read).
-    const newest = (await listing(user, row.id, {}, { limit: rule.latest.limit })).slice(0, rule.latest.limit).map((entry) => String(entry.id));
+    const newest = latestRows.slice(0, rule.latest.limit).map((entry) => String(entry.id));
     const composed = {
       progress,
-      cards: cardList.length ? { key: "cards", cards: cardList, total: cardList.length } : null,
+      cards: cardList.length ? { key: "cards", cards: cardList.slice(0, rule.cards.limit), total: cardList.length } : null,
       "key-updates": itemsModule("key-updates", within(rule["key-updates"].windowDays, (entry) => evidenceZoneIsKeyUpdate({ genre: entry.genre,
         practiceChanging: entry.practice_changing === true, safetyAlert: entry.safety_alert === true, flags: entry.flagList })), null),
       "approved-drugs": approvedDrugs(core, nowMs),
@@ -765,8 +803,23 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
   async function cardsOf(user, ref) {
     const row = await zoneRow(user, ref);
     if (!row) throw missing();
-    const found = cards ? await cards.list({ id: row.id, slug: row.slug ?? null, title: row.title, definition: row.definition }, { limit: 50 }).catch(() => []) : [];
+    const found = cards ? await cards.list({ id: row.id, slug: row.slug ?? null, title: row.title, definition: row.definition }, { limit: EVIDENCE_ZONE_CARDS_MAX }).catch(() => []) : [];
     return { cards: found, provider: cards?.provider ?? "none" };
+  }
+
+  /** Read supplier content only after the account may read this zone. @param {{ id: string }} user @param {string} ref @param {string} cardId */
+  async function sourceCard(user, ref, cardId) {
+    const row = await zoneRow(user, ref);
+    if (!row || !cards?.detail) throw missing();
+    const zone = { id: String(row.id), slug: row.slug ?? null, title: String(row.title) };
+    let found;
+    try {
+      found = await cards.detail({ ...zone, definition: row.definition }, cardId);
+    } catch {
+      throw error(503, "card_source_unavailable", "The evidence card source is temporarily unavailable.");
+    }
+    if (!found) throw missing();
+    return { ...found, zone };
   }
 
   // ───────────────────────── addresses ─────────────────────────
@@ -792,6 +845,99 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     return row ? { id: String(row.id), slug: row.slug ?? null, title: String(row.title) } : null;
   }
 
+  /** Use the zone's stored terms and exact glossary equivalents for workspace discovery.
+   * @param {{ id: string }} user @param {string} ref */
+  async function workspaceKeywordGroups(user, ref) {
+    const zone = await zoneRow(user, ref);
+    if (!zone) throw missing();
+    const title = String(zone.title);
+    const keywords = list(record(zone.definition).keywords);
+    const vocabulary = keywords.length && tags ? await tags.vocabulary().catch(() => null) : null;
+    const target = title.match(/\b(HER2|EGFR)\s*[- ]?\s*(?:ADC|TKI)\b/iu)?.[1]?.toUpperCase();
+    /** @param {string} name */
+    const translation = (name) => {
+      const tag = vocabulary?.byName(name);
+      return tag?.nameEn && (tag.state === "active" || tag.state === "candidate")
+        && tagKey(tag.name) === tagKey(name) ? [tag.nameEn] : [];
+    };
+    const groups = keywords.flatMap((entry) => {
+      const [label, ...names] = [entry.label, ...list(entry.terms)].filter((name) => typeof name === "string" && name.trim());
+      if (!label) return [];
+      const aliases = names.filter(name => !target || containsZoneTerm(label, target) || !/^[a-z0-9-]+$/iu.test(name)
+        || !name.toUpperCase().startsWith(target));
+      const anchors = [label, ...aliases].filter(name => containsZoneTerm(title, name));
+      if (!anchors.length) return [];
+      return [[...new Set([label, ...anchors, ...translation(label), ...aliases, ...aliases.flatMap(translation)])]];
+    });
+    // Qualified therapy classes retain the molecular target as a required concept,
+    // even when the zone's definition also supplies unqualified class synonyms.
+    if (target === "HER2") groups.push(["HER2", "ERBB2"]);
+    if (target === "EGFR") groups.push(["EGFR"]);
+    return groups.length ? groups : [[title]];
+  }
+
+  /**
+   * The visible core corpus defines the profiles. The same quoted-fact projection can then use
+   * public tracker records for those exact profiles, plus checked primary-source records.
+   * @param {{ id: string }} user @param {string} ref @param {{ product: string, indication: string }} [selection]
+   */
+  async function products(user, ref, selection) {
+    const zone = await zoneRow(user, ref);
+    if (!zone) throw missing();
+    const rows = await query(user, `SELECT ${PRODUCT_ITEM_COLUMNS}, zi.role
+      FROM ${ITEM_FROM}
+      JOIN evimed_frontier.evidence_zones z ON z.id = zi.zone_id AND (z.state = 'published' OR z.user_id = $1) AND z.lifecycle <> 'none'
+      LEFT JOIN evimed_frontier.item_texts t ON t.item_id = i.id
+      WHERE zi.zone_id = $2 AND zi.state IN ('in', 'pinned') AND (zi.state = 'pinned' OR zi.relevance = 'core' OR zi.role = 'approval')
+        AND zi.role IN ('research', 'approval', 'guideline') AND NOT i.safety_alert AND ${notHidden("$1")}
+      ORDER BY i.timeline_at DESC, i.id DESC LIMIT ${PRODUCT_FACT_LIMIT + 1}`, [zone.id]);
+    const vocabulary = (rows.length || selection) && tags ? await tags.vocabulary() : null;
+    const scopedRows = rows.slice(0, PRODUCT_FACT_LIMIT);
+    const strictProjected = projectEvidenceZoneProducts(scopedRows, {
+      vocabulary, timeZone, truncated: rows.length > PRODUCT_FACT_LIMIT,
+    });
+    const projected = strictProjected.profiles.length > 0
+      ? strictProjected
+      : projectFallbackZoneProducts(scopedRows, { vocabulary, timeZone, truncated: rows.length > PRODUCT_FACT_LIMIT });
+    const selected = selection ? selectedEvidenceZoneProduct(selection, vocabulary) : null;
+    if (selection && !selected) throw error(400, "query_invalid", "A specific drug and indication are required.");
+    // An explicit pair can select a confirmed dossier but cannot start an unrelated source lookup.
+    const profiles = selected ? projected.profiles.filter((profile) => profile.id === selected.profile.id) : projected.profiles;
+    if (!profiles.length) return { ...projected, profiles };
+    const { products: productKeys, indications: indicationKeys } = evidenceZoneProductLookup(profiles, vocabulary);
+    // The SQL prefilter has the same normalization as tagKey; the projection checks both exact identities again.
+    const factKey = (/** @type {"drug" | "scope"} */ name) =>
+      `translate(regexp_replace(lower(normalize(i.track_facts->'${name}'->>'text', NFKC)), '[[:space:]·・]+', '', 'g'), '‐‑‒–—―−', '-------')`;
+    const related = await query(user, `SELECT ${PRODUCT_ITEM_COLUMNS}, i.genre AS role
+      FROM evimed_frontier.items i
+      JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
+      LEFT JOIN evimed_frontier.item_texts t ON t.item_id = i.id
+      WHERE i.state = 'published' AND NOT i.safety_alert AND ${notHidden("$1")}
+        AND i.genre IN ('approval', 'guideline') AND i.track_facts->>'kind' = i.genre AND NOT (i.track_facts ? 'none')
+        AND ((i.genre = 'approval' AND i.track_facts->'agency'->>'key' = 'nmpa' AND i.canonical_url ~* $6 AND ${factKey("drug")} = ANY($3::text[]))
+          OR (i.genre = 'guideline' AND ${factKey("scope")} = ANY($4::text[])))
+        AND NOT EXISTS (SELECT 1 FROM evimed_frontier.zone_items zi WHERE zi.zone_id = $2 AND zi.item_id = i.id
+          AND zi.state NOT IN ('in', 'pinned'))
+        AND i.public_id <> ALL($5::text[])
+      ORDER BY i.timeline_at DESC, i.id DESC LIMIT ${PRODUCT_SUPPLEMENT_LIMIT + 1}`,
+    [zone.id, productKeys, indicationKeys, profiles.flatMap((profile) => [...profile.approvals, ...profile.guidelines].map((fact) => fact.id)), NMPA_APPROVAL_URL.source]);
+    const at = now();
+    const completed = supplementFallbackApprovals(
+      completeEvidenceZoneProducts(profiles, related.slice(0, PRODUCT_SUPPLEMENT_LIMIT), { vocabulary, timeZone, now: at }),
+      [...scopedRows, ...related.slice(0, PRODUCT_SUPPLEMENT_LIMIT)],
+      { vocabulary, timeZone },
+    );
+    const coverage = { ...projected.coverage, supplementalTruncated: related.length > PRODUCT_SUPPLEMENT_LIMIT };
+    if (!selected) return { profiles: completed, coverage };
+
+    const live = await productSources(selected.sourceQuery, at);
+    const profile = completed[0];
+    return { profiles: [{ ...profile,
+      guidelines: uniqueProductFacts([...profile.guidelines, ...live.guidelines.facts]),
+      reimbursement: uniqueProductFacts([...profile.reimbursement, ...live.reimbursement.facts]),
+    }], coverage, sources: { approvals: "available", guidelines: live.guidelines.status, reimbursement: live.reimbursement.status } };
+  }
+
   /**
    * The summaries of the topic zones among these ids that the reader may see, in the order asked (a draft's 「相近的专区」).
    * @param {{ id: string }} user @param {string[]} ids
@@ -805,7 +951,17 @@ export function createEvidenceZoneReads({ database, service, cards = null, confi
     return wanted.flatMap((id) => (found.has(id) ? [found.get(id)] : []));
   }
 
-  return { directory, detail, overview, items, cards: cardsOf, summaries, resolveId, resolveZone };
+  /**
+   * Serve a zone's synced OSS logo image through a same-origin proxy (enforcing zone visibility & strict URL whitelist).
+   * @param {{ id: string }} user @param {unknown} ref
+   */
+  async function logo(user, ref) {
+    const row = await zoneRow(user, ref);
+    if (!row || !normalizeEvidenceZoneLogoUrl(row.logo_url)) throw missing();
+    return fetchValidatedEvidenceZoneLogo(row.logo_url);
+  }
+
+  return { directory, detail, overview, items, products, cards: cardsOf, sourceCard, summaries, logo, resolveId, resolveZone, workspaceKeywordGroups };
 }
 
 /** @typedef {"key-updates" | "guidelines" | "key-studies" | "safety" | "trials" | "policy" | "industry" | "congress" | "latest"} EvidenceZoneItemModule */

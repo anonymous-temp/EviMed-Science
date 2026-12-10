@@ -79,6 +79,7 @@ function phrase(verb, subject = [], subjectKind = 'text') {
 const PHRASES = Object.freeze({
   // retrieval
   literature_search: phrase('检索文献', ['query']),
+  evidence_answer: phrase('查询循证资料', ['question']),
   reference_list: phrase('查参考文献', ['identifier', 'doi', 'pmid', 'query']),
   identifier_resolve: phrase('关联文献编号', ['identifiers']),
   clinical_trial_snapshot: phrase('存档试验登记记录', ['nctId']),

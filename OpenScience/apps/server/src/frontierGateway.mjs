@@ -222,6 +222,7 @@ async function search(service, user, request, zone = null) {
   if (request.lane) params.set("lane", request.lane);
   if (request.specialty) params.set("specialty", request.specialty);
   if (request.q) params.set("q", request.q);
+  else params.set("sort", "time");
   /** @type {ReturnType<typeof projectedItem>[]} */
   const items = [];
   let unselected = 0;

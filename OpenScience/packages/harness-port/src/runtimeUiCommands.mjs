@@ -267,6 +267,9 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   if (!kit || !kit.ours || !kit.h) return;
   const h = kit.h;
   const React = kit.react;
+  // Portal floating menus onto `document.body` so scroll containers and the
+  // composer card's `backdrop-filter` never clip or suppress frosted glass.
+  const createPortal = typeof kit.portal === 'function' ? kit.portal : null;
   const { text: textStyle, textButton } = frameStyles();
   const catalogue = kit.frame.capabilities.filter((/** @type {any} */ entry) => !entry.internal);
   /** @type {{ label: string, draft: string }[]} */
@@ -286,12 +289,12 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   /** @param {string | null} id */
   const modelOf = (id) => (id ? toolPageModel(catalogue, id, [geo, vcr]) : null);
 
-  // Which tool this conversation runs. The control plane owns the answer — it
-  // binds the session and tells the frame — and this holds the optimistic one
-  // between the pick and that confirmation, so the page never reads as if the
-  // click did nothing.
+  // Which tool this conversation runs. Only the control plane's confirmation
+  // may change it: a pending selection must never look like a bound tool.
   /** @type {{ id: string | null }} */
   const tool = { id: null };
+  /** @type {{ id: string | null }} */
+  const pendingTool = { id: null };
   /** @type {Set<() => void>} */
   const toolListeners = new Set();
   /** @param {string | null} id */
@@ -303,6 +306,43 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   const useTool = () => React.useSyncExternalStore(
     (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
     () => tool.id, () => tool.id,
+  );
+  // The native prompt route does not wait for a separate control-plane binding.
+  // Guard the composer's actual submit gestures until the shell answers. The
+  // listener survives a replaced card and never changes another owner's inert state.
+  /** @param {any} event */
+  const guardPendingSend = (event) => {
+    const node = event.target;
+    if (!pendingTool.id || !node?.closest?.('[data-composer-card]')) return;
+    if (event.type === 'click') {
+      // The pinned InputBar marks the send/queue/steer action aria-busy. Its
+      // stop variant (which shares the primary class) draws a square instead.
+      const primary = node.closest('button[class$="_primary"][aria-busy]');
+      if (!primary || primary.querySelector('svg rect')) return;
+    } else {
+      const editor = node.closest('[data-input-scroll] [contenteditable="true"], [data-input-scroll] textarea');
+      if (!editor || event.key !== 'Enter' || event.shiftKey || event.altKey || event.getModifierState?.('AltGraph')
+        || (event.ctrlKey && event.metaKey) || event.repeat || event.isComposing || event.keyCode === 229
+        || editor.hasAttribute('data-composer-composing')) return;
+    }
+    event.preventDefault(); event.stopImmediatePropagation();
+  };
+  const guardEvents = ['click', 'keydown'];
+  const setSendGuard = (/** @type {boolean} */ enabled) => {
+    for (const name of guardEvents) {
+      if (enabled) target.document?.addEventListener?.(name, guardPendingSend, true);
+      else target.document?.removeEventListener?.(name, guardPendingSend, true);
+    }
+  };
+  const setPendingTool = (/** @type {string | null} */ id) => {
+    if (pendingTool.id === id) return;
+    pendingTool.id = id;
+    setSendGuard(Boolean(id));
+    for (const listener of [...toolListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
+  };
+  const usePendingTool = () => React.useSyncExternalStore(
+    (/** @type {() => void} */ listener) => { toolListeners.add(listener); return () => { toolListeners.delete(listener); }; },
+    () => pendingTool.id, () => pendingTool.id,
   );
 
   const currentSession = () => {
@@ -325,7 +365,7 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
    * @param {string | null} id
    */
   const bind = (id) => {
-    setTool(id);
+    setPendingTool(id ?? '__clear__');
     const sessionId = currentSession();
     kit.hub.send('bind-capability', { capabilityId: id, sessionId, draft: draftOf(sessionId) });
   };
@@ -334,9 +374,11 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
   // conversation, so moving to another one drops it until the shell says what
   // that one runs.
   ctx.effect(() => kit.hub.on('capability', (/** @type {any} */ data) => {
+    setPendingTool(null);
     setTool(data && typeof data.capabilityId === 'string' ? data.capabilityId : null);
   }), 'evimed-commands: bound capability');
-  ctx.effect(() => kit.hub.on('session', () => { setTool(null); setGeoOptions(null); setVcrOptions(null); }), 'evimed-commands: capability follows the conversation');
+  ctx.effect(() => kit.hub.on('session', () => { setPendingTool(null); setTool(null); setGeoOptions(null); setVcrOptions(null); }), 'evimed-commands: capability follows the conversation');
+  ctx.effect(() => () => setSendGuard(false), 'evimed-commands: release pending composer');
 
   // 循证 GEO's two options for the project this conversation belongs to —
   // 覆盖周期 and AI 引擎 — and its single-step starters, as the shell reads them
@@ -652,12 +694,206 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
       for (const listener of [...toolbarListeners]) { try { listener(); } catch { /* a listener must not stop the others */ } }
     };
 
+    // The toolbar seats: after the kernel's `+` and our paperclip.
+    // Unbound ordinary conversations show the workflow picker here; choosing one
+    // swaps this spot cleanly for `ToolChip` inside `BarChip`.
+    const WorkflowPicker = () => {
+      const selectedTool = useTool();
+      const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
+      const pending = usePendingTool();
+      const [open, setOpen] = React.useState(false);
+      const [slide, setSlide] = React.useState(0);
+      const slideRef = React.useRef(0);
+      const [placement, setPlacement] = React.useState(/** @type {'below' | 'above'} */ ('below'));
+      const [portalPos, setPortalPos] = React.useState(
+        /** @type {{ top?: number, bottom?: number, left: number, maxHeight: number, placement: 'below' | 'above' } | null} */ (null),
+      );
+      const wrap = React.useRef(/** @type {any} */ (null));
+      const trigger = React.useRef(/** @type {any} */ (null));
+      const menuRef = React.useRef(/** @type {any} */ (null));
+      const menuId = React.useId();
+      const visible = !selectedTool && !geoState && !vcrState && !target.__EVIMED_FRAME__?.access;
+      const menuOpen = visible && open;
+      const usePortal = Boolean(createPortal && target.document?.body);
+      React.useEffect(() => { if (!visible) setOpen(false); }, [visible]);
+      React.useEffect(() => kit.hub.on('session', () => setOpen(false)), []);
+      const positionMenu = React.useCallback(() => {
+        const menu = menuRef.current;
+        if (!menuOpen || !menu) { slideRef.current = 0; setSlide(0); setPortalPos(null); return; }
+        const anchorNode = trigger.current || wrap.current;
+        const anchor = anchorNode && typeof anchorNode.getBoundingClientRect === 'function' ? anchorNode.getBoundingClientRect() : null;
+        const rect = typeof menu.getBoundingClientRect === 'function' ? menu.getBoundingClientRect() : null;
+        const viewW = Number(target.innerWidth) || 0;
+        const viewH = Number(target.innerHeight) || 0;
+        const margin = 12;
+        const gap = 8;
+        if (usePortal) {
+          if (!anchor || (!viewW && !viewH)) {
+            setPortalPos({ top: 0, left: margin, maxHeight: 420, placement: 'below' });
+            return;
+          }
+          const spaceBelow = Math.max(0, viewH - anchor.bottom - gap - margin);
+          const spaceAbove = Math.max(0, anchor.top - gap - margin);
+          const naturalH = Math.ceil(Math.max((Number(menu.scrollHeight) || 0) + 2, Number(rect?.height) || 0)) || 260;
+          const menuW = (rect && rect.width > 0 ? rect.width : 0) || Math.min(680, Math.max(220, viewW - margin * 2));
+          const left = viewW ? Math.round(Math.max(margin, Math.min(anchor.left, viewW - margin - menuW))) : Math.round(anchor.left);
+          if (viewH && spaceBelow >= naturalH) {
+            setPortalPos({ top: Math.round(anchor.bottom + gap), left, maxHeight: Math.floor(spaceBelow), placement: 'below' });
+          } else if (viewH && spaceAbove >= naturalH) {
+            setPortalPos({ bottom: Math.round(viewH - anchor.top + gap), left, maxHeight: Math.floor(spaceAbove), placement: 'above' });
+          } else if (viewH) {
+            // Neither side alone fits the whole panel (e.g. a very short pane):
+            // keep the panel strictly inside `[margin, viewH - margin]` so no edge is clipped.
+            const maxHeight = Math.max(120, Math.floor(viewH - margin * 2));
+            const height = Math.min(naturalH, maxHeight);
+            const preferredTop = spaceBelow >= spaceAbove ? anchor.bottom + gap : anchor.top - gap - height;
+            const top = Math.round(Math.max(margin, Math.min(preferredTop, viewH - margin - height)));
+            setPortalPos({ top, left, maxHeight, placement: spaceBelow >= spaceAbove ? 'below' : 'above' });
+          } else {
+            setPortalPos({ top: Math.round(anchor.bottom + gap), left, maxHeight: 420, placement: 'below' });
+          }
+          return;
+        }
+        if (!rect) { slideRef.current = 0; setSlide(0); return; }
+        if (viewH && anchor) {
+          const spaceBelow = viewH - anchor.bottom;
+          const spaceAbove = anchor.top;
+          setPlacement(spaceBelow < rect.height + 20 && spaceAbove > spaceBelow ? 'above' : 'below');
+        }
+        if (!viewW) return;
+        let by = 0;
+        if (rect.right - slideRef.current > viewW - margin) by = (viewW - margin) - (rect.right - slideRef.current);
+        if (rect.left - slideRef.current + by < margin) by = margin - (rect.left - slideRef.current);
+        slideRef.current = Math.round(by);
+        setSlide(slideRef.current);
+      }, [menuOpen, usePortal]);
+      React.useLayoutEffect(() => { positionMenu(); }, [positionMenu]);
+      React.useEffect(() => {
+        if (!menuOpen || !usePortal) return undefined;
+        const onUpdate = () => positionMenu();
+        target.addEventListener?.('resize', onUpdate);
+        target.document?.addEventListener?.('scroll', onUpdate, true);
+        return () => {
+          target.removeEventListener?.('resize', onUpdate);
+          target.document?.removeEventListener?.('scroll', onUpdate, true);
+        };
+      }, [menuOpen, usePortal, positionMenu]);
+      React.useEffect(() => {
+        if (!menuOpen) return undefined;
+        const doc = target.document;
+        if (!doc || typeof doc.addEventListener !== 'function') return undefined;
+        /** @param {any} event */
+        const outside = (event) => {
+          if (wrap.current?.contains?.(event.target)) return;
+          if (menuRef.current?.contains?.(event.target)) return;
+          setOpen(false);
+        };
+        /** @param {any} event */
+        const escape = (event) => {
+          if (event.key !== 'Escape') return;
+          event.stopPropagation();
+          setOpen(false);
+          if (trigger.current && typeof trigger.current.focus === 'function') trigger.current.focus();
+        };
+        doc.addEventListener('pointerdown', outside, true);
+        doc.addEventListener('keydown', escape, true);
+        return () => { doc.removeEventListener('pointerdown', outside, true); doc.removeEventListener('keydown', escape, true); };
+      }, [menuOpen]);
+      if (!visible) return null;
+      const workflows = capabilityOptions(catalogue, geoIds);
+      const entryById = new Map(catalogue.map((/** @type {any} */ entry) => [String(entry.id), entry]));
+      // Pair the two 2-item categories on row 1 and the two 4-item categories on row 2
+      // so the desktop 2×2 quadrant popover stays compact (~230 px tall) with zero wasted space.
+      const groupOrder = ['临床证据', '写作与传播', '药学评价', '研究设计与数据'];
+      const toneByCategory = /** @type {Record<string, string>} */ ({
+        '临床证据': 'clinical', '药学评价': 'pharma', '研究设计与数据': 'design', '写作与传播': 'writing',
+      });
+      /** @type {Map<string, { option: { id: string, label: string, detail: string }, summary: string }[]>} */
+      const grouped = new Map();
+      for (const option of workflows) {
+        const entry = entryById.get(option.id);
+        const category = typeof entry?.category === 'string' ? entry.category.trim() : '';
+        const summary = typeof entry?.summary === 'string' ? entry.summary.trim() : '';
+        const list = grouped.get(category) ?? [];
+        list.push({ option, summary });
+        grouped.set(category, list);
+      }
+      const categories = [...grouped.keys()].sort((a, b) => {
+        const ia = groupOrder.indexOf(a);
+        const ib = groupOrder.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return 0;
+      });
+      const menuPlacement = usePortal ? (portalPos?.placement ?? 'below') : placement;
+      const workflowMenuStyle = usePortal
+        ? (portalPos
+          ? {
+            position: 'fixed', left: `${portalPos.left}px`, maxHeight: `${portalPos.maxHeight}px`,
+            ...(portalPos.top !== undefined ? { top: `${portalPos.top}px`, bottom: 'auto' } : { bottom: `${portalPos.bottom}px`, top: 'auto' }),
+          }
+          : { position: 'fixed', left: '-9999px', top: '-9999px', visibility: 'hidden' })
+        : { left: `${slide}px` };
+      const menuNode = menuOpen ? h('div', {
+        ref: menuRef, id: menuId, role: 'dialog', 'aria-label': '可选科研工作流',
+        'data-evimed-home-workflows': '', 'data-placement': menuPlacement,
+        ...(usePortal ? { 'data-portal': '' } : {}),
+        style: workflowMenuStyle,
+      },
+      workflows.length ? h(React.Fragment, null,
+        h('div', { 'data-evimed-workflow-groups': '' }, categories.map((category) => {
+          const items = grouped.get(category) ?? [];
+          const tone = toneByCategory[category] ?? 'default';
+          return h('section', { key: category || '__default__', 'data-evimed-workflow-group': tone },
+            category ? h('div', { 'data-evimed-workflow-group-label': '' },
+              h('span', { 'data-evimed-workflow-dot': tone, 'aria-hidden': true }),
+              h('span', null, category)) : null,
+            h('div', { 'data-evimed-workflow-grid': '' }, items.map(({ option, summary }) => h('button', {
+              key: option.id, type: 'button', disabled: Boolean(pending), title: option.detail,
+              onClick: () => { setOpen(false); bind(option.id); },
+            },
+            h('span', { 'data-evimed-workflow-title': '' }, option.label),
+            summary ? h('span', { 'data-evimed-workflow-desc': '', 'aria-hidden': true }, summary) : null))));
+        })),
+        h('div', { 'data-evimed-workflow-footer': '' }, '直接输入问题也会自动匹配对应工作流'))
+        : h('p', { role: 'status', style: { ...textStyle, padding: '12px 10px', margin: 0 } }, '暂无可选择的科研工作流')) : null;
+      return h('span', { ref: wrap, 'data-evimed-workflow-picker': '' },
+        h('button', {
+          ref: trigger, type: 'button', disabled: Boolean(pending),
+          'data-evimed-workflow-trigger': '', 'data-open': menuOpen ? '' : undefined,
+          'aria-haspopup': 'dialog', 'aria-expanded': menuOpen, 'aria-controls': menuOpen ? menuId : undefined,
+          onMouseDown: (/** @type {any} */ event) => event.preventDefault(),
+          onClick: () => setOpen((/** @type {boolean} */ shown) => !shown),
+        },
+        h('svg', { 'aria-hidden': true, width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round' },
+        h('path', { d: 'M8 2.2 13.5 5.4 8 8.6 2.5 5.4 8 2.2Z M2.5 8.4 8 11.6 13.5 8.4 M2.5 11.4 8 14.6 13.5 11.4' })),
+        h('span', null, '科研工作流'),
+        h('svg', { 'aria-hidden': true, width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor',
+          strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', style: { transform: menuOpen ? 'rotate(180deg)' : undefined } },
+        h('path', { d: 'm4 6 4 4 4-4' }))),
+        menuNode ? (usePortal ? createPortal(menuNode, target.document.body) : menuNode) : null);
+    };
+    kit.guarded('workflow picker', () => kit.occupy({ slot: 'conversation.input.left', id: 'evimed-workflows', order: 5 }, WorkflowPicker));
+
     // The toolbar seat: after the kernel's `+` and the paperclip.
     const BarChip = () => {
       React.useLayoutEffect(() => { toolbarSeats(1); return () => { toolbarSeats(-1); }; }, []);
       return h(SourceScopeChip);
     };
     kit.guarded('tool chip', () => kit.occupy({ slot: 'conversation.input.left', id: 'evimed-tool', order: 10 }, BarChip));
+    const PendingToolNotice = () => {
+      const pending = usePendingTool();
+      if (!pending) return null;
+      return h('div', { role: 'status', 'data-evimed-pending-tool': '', style: { ...textStyle, margin: '0 auto 8px' } }, '正在选择科研工具…',
+        h('button', { type: 'button', style: { ...textButton, marginLeft: 8 }, onClick: () => {
+          const draft = draftOf(currentSession());
+          target.__EVIMED_SHELL__?.navigate?.('new-task', draft || undefined);
+        } }, '取消并新建对话'));
+    };
+    kit.guarded('pending tool notice', () => kit.occupy({ slot: 'conversation.input.dock', id: 'evimed-pending-tool', order: 5 }, PendingToolNotice));
 
     const SourceScopeChip = () => {
       const selectedTool = useTool();
@@ -737,17 +973,32 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
 
     /**
      * What a blank conversation with no tool chosen offers: a few things to
-     * start from, general ones first, as pills under the headline. A short name
+     * start from, as three action rows on ordinary homes or the existing scoped/module project pills. A short name
      * on each, the whole sentence into the composer — never sent — so the
      * reader changes it before it goes. They are not a description of the
      * system: they say what can be asked, and they go the moment something is.
      */
-    const BlankExamples = () => h('div', {
-      'data-evimed-blank-examples': '',
-      style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },
-    }, blankExamples.map((example) => h('button', {
-      key: example.label, type: 'button', title: example.draft, style: starterStyle, onClick: () => fill(example.draft),
-    }, h('span', { style: starterText }, example.label))));
+    const BlankExamples = () => {
+      const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
+      const home = !target.__EVIMED_FRAME__?.access && !geoState && !vcrState;
+      if (!home) return h('div', {
+        'data-evimed-blank-examples': '',
+        style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },
+      }, blankExamples.map((example) => h('button', {
+        key: example.label, type: 'button', title: example.draft, style: starterStyle, onClick: () => fill(example.draft),
+      }, h('span', { style: starterText }, example.label))));
+      const icons = [
+        { stroke: 'var(--dsw-specific-brand-ink)', d: 'M5 2h6l3 3v10H5z M10 2v4h4 M7 9h5 M7 12h4' },
+        { stroke: 'var(--dsw-alias-state-success-primary)', d: 'M2 3h12v11H2z M2 7h12 M6 7v7 M2 10h12' },
+        { stroke: 'var(--dsw-alias-state-warn-label)', d: 'M2 3h12v8H2z M8 11v4 M5 15l3-2 3 2' },
+      ];
+      return h('div', { 'data-evimed-blank-examples': '', 'data-evimed-general-home': '' },
+        blankExamples.slice(0, 3).map((example, index) => h('button', {
+          key: example.label, type: 'button', title: example.draft, onClick: () => fill(example.draft),
+        }, h('svg', { 'aria-hidden': true, width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: icons[index].stroke,
+          strokeWidth: 1.5, strokeLinejoin: 'round', strokeLinecap: 'round' }, h('path', { d: icons[index].d })), h('span', null, example.label))));
+    };
 
     /**
      * The starters on the blank conversation, and the chip when the composer
@@ -763,11 +1014,23 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     const HeroTools = () => {
       const id = useTool();
       const geoState = useGeoOptions();
+      const vcrState = useVcrOptions();
       const hasToolbar = useToolbar();
       const model = modelOf(id);
+      const isModule = Boolean((model && (model.geo || model.vcr)) || geoState || vcrState);
+      const isGeneralHome = !target.__EVIMED_FRAME__?.access && !isModule
+        && (Boolean(model) || blankExamples.length > 0);
+      React.useEffect(() => {
+        if (!isGeneralHome) return undefined;
+        kit.hub.send('home-visibility', { visible: true });
+        return () => kit.hub.send('home-visibility', { visible: false });
+      }, [isGeneralHome]);
       if (!model && !geoState?.starters?.length && !geoState?.unavailable) return blankExamples.length ? h(BlankExamples) : null;
       return h('div', {
         'data-evimed-hero-tools': model?.id ?? 'geo',
+        // Selecting an ordinary research workflow keeps the same unified home
+        // surface; only module workbenches (GEO / VCR) switch to module hero.
+        ...(isGeneralHome ? { 'data-evimed-general-home': '' } : {}),
         // A module's page says where the work stands and what it lacks, beside this frame: its blank conversation has no greeting of its own (`runtimeUiShell`).
         ...(!model || model.geo || model.vcr ? { 'data-evimed-module-hero': '' } : {}),
         style: { width: '100%', maxWidth: 'var(--dsh-composer-card-max-width, 952px)', margin: '8px auto 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: '8px', minWidth: 0 },

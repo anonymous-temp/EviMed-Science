@@ -23,7 +23,7 @@ const CATALOGUE = [
   { id: 'source-understanding', title: '来源理解', category: '内部', brief: 'b', visibility: 'internal' },
 ];
 
-function frame({ commandUi = true, inputTriggers = true } = {}) {
+function frame({ commandUi = true, inputTriggers = true, projectId = 'project-a', scoped = false, document = null, MutationObserver = null } = {}) {
   let sessionId = 'session-a';
   /** @type {any[]} */
   const sent = [];
@@ -46,7 +46,9 @@ function frame({ commandUi = true, inputTriggers = true } = {}) {
     ...(commandUi ? { commandUi: { register(/** @type {any} */ contribution) { commands.push(contribution); return () => {}; } } } : {}),
     ...(inputTriggers ? { inputTriggers: { registerSource(/** @type {any} */ source) { sources.push(source); return () => {}; } } } : {}),
   });
-  const target = fakeTarget({ frame: { capabilities: CATALOGUE } });
+  const target = fakeTarget({ frame: { capabilities: CATALOGUE, projectId, ...(scoped ? { access: { role: 'viewer' } } : {}) } });
+  if (document) target.document = document;
+  if (MutationObserver) target.MutationObserver = MutationObserver;
   const kit = kitFor(ctx, target);
   kit.hub.attach((/** @type {string} */ type, /** @type {any} */ fields) => { sent.push([type, fields]); });
   apply(ctx, {}, target, undefined, kit);
@@ -102,31 +104,73 @@ test('/工具 binds the conversation it was typed in, and writes nothing into th
     [['comprehensive-drug-evaluation', 'session-a', '老年房颤该不该抗凝？']],
     'the typed question travels with the choice: a binding may cost a fresh conversation');
   assert.deepEqual(f.drafts, [], 'the question stays the researcher\'s own words; the binding carries the tool');
+  const notice = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.dock' && entry.options.id === 'evimed-pending-tool');
+  assert.match(renderStatic(notice.component), /取消并新建对话/, 'an existing session can recover from a pending binding');
+  f.kit.hub.deliver('capability', { capabilityId: 'comprehensive-drug-evaluation', sessionId: 'session-a' });
+  assert.equal(renderStatic(notice.component), '');
   assert.equal(BODY.name, 'commands');
 });
 
-/** The toolbar seat: after the kernel's `+` and the paperclip, inside the composer card. */
+test('a pending tool guards native sends while editing, attachment, cancellation and stop remain usable', async () => {
+  const { JSDOM } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('jsdom');
+  const { window } = new JSDOM(`<div data-composer-card><div data-input-scroll><div contenteditable="true"><span id="draft">draft</span></div></div>
+    <button id="attach">+</button><button id="cancel">Cancel selection</button>
+    <button class="native_primary" aria-busy="false" aria-label="Send"><svg><path id="send"></path></svg></button>
+    <button class="native_primary" aria-busy="false" aria-label="Stop"><svg><rect id="stop"></rect></svg></button>
+    <button class="native_primary" aria-label="Stop"><svg><rect id="second-stop"></rect></svg></button>
+    <form id="other-form"></form></div><textarea id="other"></textarea>`);
+  const f = frame({ document: window.document });
+  const command = f.commands[0];
+  const [option] = await command.ui.options();
+  command.ui.onSelect(option);
+  const dispatch = (/** @type {string} */ id, /** @type {Event} */ event) => window.document.getElementById(id).dispatchEvent(event);
+  const key = (init = {}) => new window.KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'Enter', ...init });
+  const click = () => new window.MouseEvent('click', { bubbles: true, cancelable: true });
+  assert.equal(dispatch('send', click()), false);
+  for (const init of [{}, { ctrlKey: true }, { metaKey: true }]) assert.equal(dispatch('draft', key(init)), false);
+  for (const init of [{ shiftKey: true }, { isComposing: true }, { keyCode: 229 }, { altKey: true }, { ctrlKey: true, metaKey: true }, { repeat: true }]) {
+    assert.equal(dispatch('draft', key(init)), true);
+  }
+  for (const id of ['attach', 'cancel', 'draft', 'stop', 'second-stop']) assert.equal(dispatch(id, click()), true, id);
+  assert.equal(dispatch('attach', key()), true);
+  assert.equal(dispatch('other', key()), true);
+  assert.equal(dispatch('other-form', new window.Event('submit', { bubbles: true, cancelable: true })), true);
+  f.kit.hub.deliver('capability', { capabilityId: option.id, sessionId: 'session-a' });
+  assert.equal(dispatch('send', click()), true);
+  assert.equal(dispatch('draft', key()), true);
+  window.close();
+});
+
+/** The toolbar seats: after the kernel's `+` and the paperclip, inside the composer card. */
+const toolbarWorkflows = (/** @type {any} */ f) => f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.left' && entry.options.id === 'evimed-workflows');
 const toolbarChip = (/** @type {any} */ f) => f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.left' && entry.options.id === 'evimed-tool');
 
-test('the blank conversation is the headline and the composer; a chosen tool is a chip in the toolbar, with its starters on the hero', () => {
-  const f = frame();
+test('the blank conversation is the headline and the composer; a chosen tool is a chip in the toolbar, with its starters on the unified hero', () => {
+  const f = frame({ projectId: 'default' });
   // Nothing between the headline and the composer until a tool is chosen,
   // and no page of the tool then either (2026-09-22: it stretched the
   // composer to the frame's edge): the hero seat carries the starters, held
   // to the composer's width.
   const hero = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.hero.agentPreset');
   assert.equal(hero.options.priority, -1);
-  // With no tool chosen the hero offers a few things to start from — general ones first — and nothing else:
-  // no card, no description of the system.
+  // With no tool chosen the hero offers general starters and the workflow picker lives in the composer toolbar.
   const blankPills = renderStatic(hero.component);
-  assert.deepEqual([...blankPills.matchAll(/<button type="button" title="[^"]+"[^>]*><span[^>]*>([^<]+)<\/span><\/button>/g)].map((match) => match[1]),
-    BLANK_EXAMPLES.map((example) => example.label));
+  const { JSDOM } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('jsdom');
+  const choices = [...new JSDOM(blankPills).window.document.querySelectorAll('[data-evimed-blank-examples] > button')];
+  assert.deepEqual(choices.map(button => [button.textContent, button.title]), [
+    ...BLANK_EXAMPLES.slice(0, 3).map(example => [example.label, example.draft]),
+  ]);
+  const workflowsSeat = toolbarWorkflows(f);
+  assert.ok(workflowsSeat, 'workflow picker sits in the composer toolbar after the paperclip');
+  assert.equal(workflowsSeat.options.order, 5);
+  assert.equal(new JSDOM(renderStatic(workflowsSeat.component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工作流');
   assert.match(blankPills, /data-evimed-blank-examples/);
-  assert.doesNotMatch(blankPills, /aria-label|移除/, 'no chip before a tool is chosen');
+  assert.doesNotMatch(blankPills, /data-evimed-tool-chip|移除/, 'no chip before a tool is chosen');
   const labels = BLANK_EXAMPLES.map((example) => example.label);
   assert.deepEqual(labels.slice(0, 4).filter((label) => /临床|药/.test(label)), [], 'the first four are not medical');
   assert.deepEqual(labels.slice(4).filter((label) => /临床|药/.test(label)), labels.slice(4), 'the last two are');
-  assert.equal(f.ctx.slots.registrations.some((/** @type {any} */ entry) => entry.name === 'conversation.input.dock'), false);
+  const pendingNotice = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.dock' && entry.options.id === 'evimed-pending-tool');
+  assert.equal(renderStatic(pendingNotice.component), '', 'the pending notice does not reserve space');
   // E-17: nothing of ours is in the row under the composer card.
   assert.equal(f.ctx.slots.registrations.some((/** @type {any} */ entry) => entry.name === 'conversation.composer.dock'), false,
     'the row under the card is the kernel\'s: statistics and the context ring');
@@ -136,6 +180,7 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   assert.equal(renderStatic(chip.component), '', 'no tool, no chip');
   // The shell reports what the control plane bound this conversation to.
   f.kit.hub.deliver('capability', { capabilityId: 'clinical-evidence-synthesis', sessionId: 'session-a' });
+  assert.equal(renderStatic(workflowsSeat.component), '', 'once a workflow is chosen, its chip replaces the picker in the toolbar');
   const drawn = renderStatic(chip.component);
   assert.match(drawn, /临床证据深度分析/);
   // The tool's name alone: its duration and summary were said on 科研工具.
@@ -151,9 +196,10 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   assert.match(drawn, /data-evimed-chip-placement="bar"/);
   assert.match(drawn, /max-width:max\(56px, ?calc\(100cqw - 194px\)\)/);
   assert.match(drawn, /flex:0 1 auto/);
-  // The hero seat draws the chip (there is no toolbar yet in a static render) and
-  // the starters within the composer's width.
+  // The hero seat keeps the unified general-home surface marker for ordinary
+  // research workflows so choosing one never jumps to a different home design.
   const heroDrawn = renderStatic(hero.component);
+  assert.match(heroDrawn, /data-evimed-general-home/);
   assert.match(heroDrawn, /max-width:var\(--dsh-composer-card-max-width, ?952px\)/);
   assert.match(heroDrawn, /临床证据深度分析/);
   assert.match(heroDrawn, /data-evimed-chip-placement="hero"/);
@@ -166,6 +212,7 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   // Moving to another conversation drops it until the shell says otherwise.
   f.kit.hub.deliver('session', { sessionId: 'session-b' });
   assert.equal(renderStatic(chip.component), '');
+  assert.match(renderStatic(workflowsSeat.component), /科研工作流/);
 });
 
 test('the @ menu saves the selected scope before sending readable source titles', async () => {
@@ -255,6 +302,30 @@ const GEO_OPTIONS = {
   ],
 };
 
+test('ordinary projects show the same blank home as the default project', () => {
+  for (const options of [{ projectId: 'default' }, { projectId: 'project-a' }]) {
+    const f = frame(options);
+    const hero = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.hero.agentPreset');
+    const markup = renderStatic(hero.component);
+    const { JSDOM } = createRequire(new URL('../../../apps/web/package.json', import.meta.url))('jsdom');
+    const document = new JSDOM(markup).window.document;
+    assert.ok(document.querySelector('[data-evimed-general-home]'));
+    assert.deepEqual([...document.querySelectorAll('[data-evimed-blank-examples] > button')].map(button => button.textContent), BLANK_EXAMPLES.slice(0, 3).map(example => example.label));
+    assert.equal(new JSDOM(renderStatic(toolbarWorkflows(f).component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工作流');
+  }
+});
+
+test('scoped conversations retain all six project starters and hide the workflow picker', () => {
+  for (const projectId of ['default', 'project-a']) {
+    const f = frame({ projectId, scoped: true });
+    const hero = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.hero.agentPreset');
+    const markup = renderStatic(hero.component);
+    assert.doesNotMatch(markup, /data-evimed-general-home/);
+    for (const example of BLANK_EXAMPLES) assert.ok(markup.includes(example.label));
+    assert.equal(renderStatic(toolbarWorkflows(f).component), '');
+  }
+});
+
 test('an ordinary GEO primary shows six scoped starters that only fill its native draft, without a specialist chip', async () => {
   const webRequire = createRequire(new URL('../../../apps/web/package.json', import.meta.url));
   const { JSDOM } = webRequire('jsdom');
@@ -266,10 +337,18 @@ test('an ordinary GEO primary shows six scoped starters that only fill its nativ
   const { createRoot } = webRequire('react-dom/client');
   const root = createRoot(dom.window.document.getElementById('root'));
   try {
-    const f = frame();
+    const f = frame({ projectId: 'default' });
     const hero = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.hero.agentPreset');
     f.kit.hub.deliver('capability', { capabilityId: null, sessionId: 'session-a' });
-    f.kit.hub.deliver('geo', GEO_OPTIONS);
+    await React.act(async () => { root.render(React.createElement(hero.component)); });
+    assert.ok(dom.window.document.querySelector('[data-evimed-general-home]'));
+    const starter = dom.window.document.querySelector('[data-evimed-general-home] > button');
+    await React.act(async () => { starter.click(); });
+    assert.deepEqual(f.drafts.splice(0), [['session-a', BLANK_EXAMPLES[0].draft]]);
+    await React.act(async () => { f.kit.hub.deliver('geo', GEO_OPTIONS); });
+    assert.deepEqual(f.sent.filter(([type]) => type === 'home-visibility'), [
+      ['home-visibility', { visible: true }], ['home-visibility', { visible: false }],
+    ]);
     await React.act(async () => { root.render(React.createElement(hero.component)); });
     const buttons = [...dom.window.document.querySelectorAll('button')];
     assert.deepEqual(buttons.map(button => button.textContent), GEO_OPTIONS.starters.map(starter => starter.label));
@@ -389,6 +468,17 @@ const VCR_OPTIONS = {
     { label: '虚拟试验', draft: '帮我比较试验设计：', requirement: '可先用文献参数' },
   ],
 };
+
+test('a module context does not acquire the ordinary-project blank home', () => {
+  for (const [kind, options] of /** @type {const} */ ([['geo', GEO_OPTIONS], ['vcr', VCR_OPTIONS]])) {
+    const f = frame({ projectId: 'project-a' });
+    const hero = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.hero.agentPreset');
+    f.kit.hub.deliver(kind, { ...options, starters: [] });
+    const markup = renderStatic(hero.component);
+    assert.doesNotMatch(markup, /data-evimed-general-home/);
+    for (const example of BLANK_EXAMPLES) assert.ok(markup.includes(example.label));
+  }
+});
 
 test('a 虚拟临床研究 conversation reads 「虚拟临床研究」 whichever of its capabilities it is bound to', () => {
   const vcr = FRAME_VOCABULARY.vcr;

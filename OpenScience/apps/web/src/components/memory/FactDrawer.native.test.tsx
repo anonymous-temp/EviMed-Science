@@ -98,7 +98,7 @@ describe("a memory kept as a file, opened from its row", () => {
     client.archiveMemoryRecord.mockResolvedValue({ ...file, status: "archived", version: 99 });
     client.undoMemoryRecord.mockResolvedValue({ undone: "restored", record: file, restored: [] });
     const { onClose } = show(file);
-    expect(screen.getByRole("button", { name: "忘记" })).toHaveClass("bg-surface-2");
+    expect(screen.getByRole("button", { name: "忘记" })).toHaveAttribute("data-variant", "secondary");
     await userEvent.click(screen.getByRole("button", { name: "忘记" }));
     await waitFor(() => expect(client.archiveMemoryRecord).toHaveBeenCalledWith(file.id, file.version));
     expect(onClose).toHaveBeenCalled();

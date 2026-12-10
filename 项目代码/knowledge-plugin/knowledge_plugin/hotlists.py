@@ -245,13 +245,11 @@ class HotListReader:
         now = self._clock()
         read: dict[str, int] = {}
         failed: dict[str, str] = {}
-        snapshots = []
         for name in configured_boards(self._settings):
             board = BOARDS[name]
+            entries = None
             try:
-                snapshots.append((name, await self.read_board(board, now)))
-                read[name] = len(snapshots[-1][1])
-                self._count(f"read:{name}")
+                entries = await self.read_board(board, now)
             except FetchError as error:
                 failed[name] = f"{error.outcome}:{error.detail}"[:ERROR_MAX]
             except (ValueError, ElementTree.ParseError, UnicodeDecodeError, AttributeError, TypeError) as error:
@@ -259,18 +257,13 @@ class HotListReader:
             except Exception as error:      # one board never ends the round
                 log.exception("hot list %s failed", name)
                 failed[name] = f"internal:{type(error).__name__}"[:ERROR_MAX]
-            if name in failed:
-                self._count(f"failed:{name}")
-                log.warning("hot list %s: %s", name, failed[name])
-        async with self._pool.connection() as conn:
-            async with conn.transaction():
-                await conn.execute("DELETE FROM evimed_knowledge.hot_lists WHERE fetched_at < %s", (now - RETENTION,))
-                for name, entries in snapshots:
-                    await conn.execute(
-                        """INSERT INTO evimed_knowledge.hot_lists (board, fetched_at, entries) VALUES (%s, %s, %s)
-                           ON CONFLICT (board, fetched_at) DO NOTHING""", (name, now, Jsonb(entries)))
-                for name in configured_boards(self._settings):
-                    error = failed.get(name)
+            error = failed.get(name)
+            async with self._pool.connection() as conn:
+                async with conn.transaction():
+                    if entries is not None:
+                        await conn.execute(
+                            """INSERT INTO evimed_knowledge.hot_lists (board, fetched_at, entries) VALUES (%s, %s, %s)
+                               ON CONFLICT (board, fetched_at) DO NOTHING""", (name, now, Jsonb(entries)))
                     await conn.execute(
                         """INSERT INTO evimed_knowledge.hot_list_boards (board, last_attempt_at, last_ok_at, last_error)
                                 VALUES (%s, %s, %s, %s)
@@ -278,6 +271,16 @@ class HotListReader:
                                 last_ok_at = coalesce(EXCLUDED.last_ok_at, evimed_knowledge.hot_list_boards.last_ok_at),
                                 last_error = EXCLUDED.last_error""",
                         (name, now, None if error else now, error))
+            if entries is not None:
+                read[name] = len(entries)
+                self._count(f"read:{name}")
+                log.info("hot list %s: ok entries=%d", name, read[name])
+            else:
+                self._count(f"failed:{name}")
+                log.warning("hot list %s: %s", name, error)
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                await conn.execute("DELETE FROM evimed_knowledge.hot_lists WHERE fetched_at < %s", (now - RETENTION,))
         return {"read": read, "failed": failed}
 
 

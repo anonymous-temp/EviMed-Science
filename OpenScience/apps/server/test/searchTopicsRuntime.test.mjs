@@ -17,14 +17,17 @@ import { HttpError } from '../src/security.mjs';
 const feed = () => ({ schemaVersion: 1, updatedAt: null, source: { kind: 'curated', label: 'Example topics', isExample: true },
   categories: { literature: [{ id: 'example', query: 'Hypertension', description: 'Example research topic' }], guidelines: [], drugs: [], trials: [] } });
 
-async function fixture(t) {
+async function fixture(t, { published = true } = {}) {
   const root = await realpath(await mkdtemp('/tmp/evt-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const directory = path.join(root, '.openscience', 'search-topics'), file = path.join(directory, 'topics.json');
   const projectRoot = path.join(root, 'users', 'alice', 'projects', 'paper');
   const project = { id: 'paper', userId: 'alice', rootDir: projectRoot, workspaceDir: path.join(projectRoot, 'workspace'), runtimeDir: path.join(projectRoot, 'runtime') };
-  await mkdir(directory, { recursive: true }); await mkdir(project.workspaceDir, { recursive: true });
-  await writeFile(file, JSON.stringify(feed()));
+  await mkdir(project.workspaceDir, { recursive: true });
+  if (published) {
+    await mkdir(directory, { recursive: true });
+    await writeFile(file, JSON.stringify(feed()));
+  }
   const config = { dataDir: root, searchTopicsEnabled: true, runtimeSandboxMode: 'docker', runtimeContainerBin: '/usr/bin/false',
     runtimeContainerImage: 'example:topics', runtimeTransport: 'unix', runtimeNetworkMode: 'none', runtimeCpuLimit: '1', runtimeMemoryLimit: '1g',
     runtimePidsLimit: 64, production: false, deepseekModel: 'deepseek-flash', deepseekProviderEnabled: false,
@@ -44,9 +47,11 @@ test('search topics default off and require an operator-owned regular source at 
   const f = await fixture(t);
   assert.deepEqual(searchTopicsSource(f.config), { directory: f.directory, file: f.file });
   assert.equal(searchTopicsSource({ ...f.config, searchTopicsEnabled: false }), null);
-  assert.equal(searchTopicsSource({ ...f.config, runtimeSandboxMode: 'agentbay' }), null);
+  assert.equal(searchTopicsSource({ ...f.config, runtimeSandboxMode: 'host' }), null);
+  assert.equal(searchTopicsSource({ ...f.config, runtimeProvider: 'agentbay' }), null);
   await rename(f.file, `${f.file}.saved`); await symlink(`${f.file}.saved`, f.file);
   assert.equal(searchTopicsSource(f.config), null, 'a replaced source cannot follow a symbolic link');
+  assert.equal(searchTopicsSource(f.config, { prepareMount: true }), null);
 });
 
 test('a supported image mounts the source directory read-only and carries only paths, while an old image stays disabled', async t => {
@@ -89,24 +94,36 @@ test('bootstrap mints a separate private credential for each runtime launch with
   assert.notEqual((await readFile(tokenFile, 'utf8')).trim(), token);
 });
 
-test('inventory checks never start a runtime and do not mistake a live old image for an active installation', async t => {
-  const f = await fixture(t), manager = Object.create(RuntimeManager.prototype);
+test('inventory verifies installation before publication without starting a runtime', async t => {
+  const f = await fixture(t, { published: false }), manager = Object.create(RuntimeManager.prototype);
   manager.config = f.config; manager.runtimes = new Map();
-  manager.inspectRuntimeImage = async () => ({ searchTopicsVersion: '0.2.0' });
+  let inspections = 0;
+  manager.runtimeController = { inspectRuntimeImage: async () => { inspections++; return { searchTopicsVersion: '0.2.0' }; } };
   manager.start = async () => { throw new Error('inventory must not start'); };
-  assert.equal(await manager.searchTopicsAvailable(f.project), true);
+  const installed = () => manager.searchTopicsInstalled(f.project, f.file);
+  assert.equal(await manager.searchTopicsInstalled(f.project, null), false, 'the publisher must be configured');
+  manager.config = { ...f.config, runtimeProvider: 'agentbay' };
+  assert.equal(await installed(), false);
+  manager.config = { ...f.config, searchTopicsEnabled: false };
+  assert.equal(await installed(), false);
+  assert.equal(inspections, 0);
+  manager.config = f.config;
+  assert.equal(await installed(), true);
+  await assert.rejects(stat(f.directory), { code: 'ENOENT' });
   manager.runtimes.set(manager.key(f.project), { searchTopics: null });
-  assert.equal(await manager.searchTopicsAvailable(f.project), false);
+  assert.equal(await installed(), false);
   manager.runtimes.set(manager.key(f.project), { searchTopics: { version: '0.2.0', file: f.file } });
-  assert.equal(await manager.searchTopicsAvailable(f.project), true);
+  assert.equal(await installed(), true);
+  assert.equal(await manager.searchTopicsInstalled(f.project, `${f.file}.other`), false);
   manager.runtimes.set(manager.key(f.project), { searchTopics: { version: '0.1.0', file: f.file } });
-  assert.equal(await manager.searchTopicsAvailable(f.project), false, 'a live old image is not ready for recommendations');
-  manager.runtimes.clear(); manager.inspectRuntimeImage = async () => ({ imageId: 'old' });
-  assert.equal(await manager.searchTopicsAvailable(f.project), false);
-  manager.inspectRuntimeImage = async () => ({ searchTopicsVersion: '0.1.0' });
-  assert.equal(await manager.searchTopicsAvailable(f.project), false);
-  manager.inspectRuntimeImage = async () => { throw new Error('private implementation diagnostic'); };
-  assert.equal(await manager.searchTopicsAvailable(f.project), false);
+  assert.equal(await installed(), false, 'a live old image is not ready for recommendations');
+  assert.equal(inspections, 1, 'a running project uses its mount record');
+  manager.runtimes.clear(); manager.runtimeController.inspectRuntimeImage = async () => ({ imageId: 'old' });
+  assert.equal(await installed(), false);
+  manager.runtimeController.inspectRuntimeImage = async () => ({ searchTopicsVersion: '0.1.0' });
+  assert.equal(await installed(), false);
+  manager.runtimeController.inspectRuntimeImage = async () => { throw new Error('private implementation diagnostic'); };
+  assert.equal(await installed(), false);
 });
 
 test('the isolated controller reports the optional installed bundle label without assuming it on old images', async t => {
@@ -130,8 +147,12 @@ process.stdout.write(format.split('|').map(field => field === '{{.Id}}' ? 'sha25
 });
 
 test('the control plane calls the real plugin with its separate credential and observes atomic feed replacements', async t => {
-  const f = await fixture(t), manager = Object.create(RuntimeManager.prototype);
+  const f = await fixture(t, { published: false }), manager = Object.create(RuntimeManager.prototype);
+  assert.equal(searchTopicsSource(f.config), null);
+  assert.equal(buildRuntimeLaunchPlan(f.config, f.project, 12345, { installedSearchTopicsVersion: '0.1.0' }).searchTopics, null);
+  await assert.rejects(stat(f.directory), { code: 'ENOENT' });
   const plan = buildRuntimeLaunchPlan(f.config, f.project, 12345, { installedSearchTopicsVersion: '0.2.0' });
+  assert.ok(plan.args.includes(`type=bind,src=${f.directory},dst=/opt/evimed/search-topics-data,readonly`));
   await syncRuntimeDshProfile(f.config, f.project, plan);
   const tokenFile = path.join(plan.dshHomeDir, SEARCH_TOPICS_TOKEN_FILE);
   const handler = createTopicsHandler({ topicsFile: f.file, tokenFile });
@@ -144,6 +165,10 @@ test('the control plane calls the real plugin with its separate credential and o
   manager.config = f.config; manager.runtimes = new Map([[manager.key(f.project), runtime]]);
   manager.start = async actual => { assert.equal(actual, f.project); return runtime; };
   let active = 0; manager.beginProxy = () => active++; manager.endProxy = () => active--;
+  assert.equal(await manager.searchTopicsInstalled(f.project, f.file), true);
+  await assert.rejects(manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 }), { stage: 'topics_runtime_not_ready' });
+  assert.equal(seen.length, 0);
+  await writeFile(`${f.file}.next`, JSON.stringify(feed())); await rename(`${f.file}.next`, f.file);
   const result = await manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 });
   assert.equal(result.topics[0].query, 'Hypertension'); assert.equal(active, 0);
   assert.equal(seen[0].authorization, `Bearer ${(await readFile(tokenFile, 'utf8')).trim()}`);
@@ -154,7 +179,7 @@ test('the control plane calls the real plugin with its separate credential and o
   assert.equal((await manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 })).topics[0].query, 'Updated topic');
   updated.categories.literature[0].description = (await readFile(tokenFile, 'utf8')).trim();
   await writeFile(f.file, JSON.stringify(updated));
-  await assert.rejects(manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 }), { code: 'evimed_search_topics_unavailable' });
+  await assert.rejects(manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 }), { code: 'evimed_search_topics_unavailable', stage: 'topics_native_read_failed' });
   await writeFile(f.file, 'invalid');
   await assert.rejects(manager.searchTopicsFor(f.project, { category: 'literature', limit: 3 }), error => error.code === 'evimed_search_topics_unavailable' && !error.message.includes(f.file));
   assert.equal(active, 0);

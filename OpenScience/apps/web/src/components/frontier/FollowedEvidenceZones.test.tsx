@@ -8,14 +8,15 @@ import { FollowedEvidenceZones } from "./FollowedEvidenceZones";
 const zone = (index: number) => topicZone({ id: `zone${index}`, title: `专区 ${index}`, counts: { week: index, month: index * 4, all: index * 9 } });
 const card = (index: number) => ({ id: `card${index}`, zoneId: "zone0", title: `证据 ${index}` }) as unknown as EvidenceCard;
 
-it("keeps the preview to five zones and three latest cards, with the way to all of them", () => {
+it("keeps the preview to five zones and three latest cards, with separate owned and followed destinations", () => {
   render(<MemoryRouter><FollowedEvidenceZones zones={Array.from({ length: 20 }, (_, index) => zone(index))} cards={Array.from({ length: 20 }, (_, index) => card(index))} /></MemoryRouter>);
   expect(screen.getByRole("region", { name: "我的专区与关注的专区" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "我的专区与关注的专区" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "最近证据更新" })).toBeInTheDocument();
   expect(screen.getAllByRole("link", { name: /^专区 / })).toHaveLength(5);
   expect(screen.getAllByRole("link", { name: /^证据 / })).toHaveLength(3);
-  expect(screen.getByRole("link", { name: "查看全部专区" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=mine");
+  expect(screen.getByRole("link", { name: "证据专区" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=recommended");
+  expect(screen.getByRole("link", { name: "我的关注" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=mine");
 });
 
 it("says each zone's week count, opens a zone by its slug where it has one, and has no heading for cards that are not there", () => {

@@ -2,11 +2,14 @@ import { HeaderActions, type PageActionPlan } from "./HeaderActions";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { cn } from "@/lib/cn";
+import { ToolbarSearchField, type ToolbarSearch } from "@/components/ui/Toolbar";
+
+export type PageTitleVariant = "page" | "document" | "compact";
 
 /**
  * Component: PageHeader; owner: H; rules: DS22/AT52–AT54.
  * Anatomy: Title, optional metadata/scope and explicit action plan.
- * Variants: Page or serif document title; legacy actions are migration-only.
+ * Variants: Standard, compact workbench or serif document title; legacy actions are migration-only.
  * States: Action owner supplies loading, disabled and preference state.
  * Hit area: Shared HeaderActions controls own targets.
  * Keyboard: Native headings, buttons, links and menu behavior.
@@ -20,6 +23,8 @@ export function PageHeader({
   meta,
   actions,
   actionPlan,
+  search,
+  navigationControl,
   scope,
   titleVariant = "page",
   documentTitle,
@@ -34,9 +39,13 @@ export function PageHeader({
   /** @deprecated Migrate to actionPlan; retained only during DS22 caller adoption. */
   actions?: ReactNode;
   actionPlan?: PageActionPlan;
+  /** Search beside the title for pages whose navigation and filters live in the workbench sidebar. */
+  search?: ToolbarSearch;
+  /** Compact entry to module navigation when the embedding host has no workbench sidebar. */
+  navigationControl?: ReactNode;
   /** The page's scope after the title: a `ScopeMenu` (whose things the page shows). */
   scope?: ReactNode;
-  titleVariant?: "page" | "document";
+  titleVariant?: PageTitleVariant;
   /**
    * The browser tab's name, when it should differ from the heading; `false` when the page names its tab elsewhere (a split view, whose
    * list column and open record each draw a header, names its tab once, from the record that is open).
@@ -78,14 +87,16 @@ export function PageHeader({
     return () => { live = false; observer?.disconnect(); element.removeEventListener('focusout', afterFocus); document.fonts?.removeEventListener('loadingdone', measure); if (!observer) window.removeEventListener('resize', measure); };
   }, [actionPlan, compact]);
   return (
-    <header ref={header} data-page-header="" data-header-layout={actionPlan ? stacked ? "stacked" : "inline" : undefined} className={cn("flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2", className)}>
+    <header ref={header} data-page-header="" data-header-layout={actionPlan ? stacked ? "stacked" : "inline" : undefined} className={cn("flex min-h-control flex-wrap items-center gap-x-3 gap-y-2", className)}>
       {documentTitle !== false && <PageTitle page={documentTitle ?? title} />}
       {/* `flex-wrap`: a count or a scope that does not fit beside the title goes under it; the title is never squeezed into two lines to make room. */}
-      <div className={cn("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1", actionPlan ? "basis-auto" : "basis-48")}>
-        <h1 className={cn(titleVariant === "document" ? DOCUMENT_TITLE_CLASS : PAGE_TITLE_CLASS, "min-w-0", actionPlan ? "break-words" : "line-clamp-2")}>{title}</h1>
+      <div className={cn("flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1", actionPlan || search ? "basis-auto" : "basis-48")}>
+        <h1 className={cn(TITLE_CLASSES[titleVariant], "min-w-0", actionPlan || titleVariant === "compact" ? "break-words" : "line-clamp-2")}>{title}</h1>
         {meta && <span className="shrink-0 text-caption tabular-nums text-text-3">{meta}</span>}
         {scope && <div className="shrink-0 self-center">{scope}</div>}
       </div>
+      {search && <ToolbarSearchField search={search} shortcut className="w-32 min-w-0 shrink-0 sm:w-56" />}
+      {navigationControl}
       {actionPlan ? <div className="min-w-0 max-w-full"><HeaderActions plan={actionPlan} density={compact ? "compact" : "full"} /></div> : actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
@@ -96,3 +107,9 @@ export const PAGE_TITLE_CLASS = "text-title font-semibold text-text";
 
 /** The serif title of a document: an evidence card, an event, a report. */
 export const DOCUMENT_TITLE_CLASS = "text-doc-title font-semibold text-text";
+
+const TITLE_CLASSES: Record<PageTitleVariant, string> = {
+  page: PAGE_TITLE_CLASS,
+  document: DOCUMENT_TITLE_CLASS,
+  compact: "text-heading font-semibold text-text",
+};

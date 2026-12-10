@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer, request as requestHttp } from "node:http";
 import { connect as connectSocket } from "node:net";
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, stat } from "node:fs/promises";
@@ -43,7 +43,7 @@ async function eventually(predicate) {
   assert.ok(predicate(), "condition did not become true within 500ms");
 }
 
-async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, agentRuns = null, audit = undefined, managedBrowser = null, balanceGate = null, recordUploadAttempt = null, recordUploadSuccess = null, noteFileRead = null, beforeDataCleanup = null, shared = null, sourceDeletion = null } = {}) {
+async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, agentRuns = null, audit = undefined, managedBrowser = null, balanceGate = null, recordUploadAttempt = null, recordUploadSuccess = null, recordUploadOwnership = null, noteFileRead = null, beforeDataCleanup = null, shared = null, sourceDeletion = null } = {}) {
   const dataDir = await mkdtemp(path.join(os.tmpdir(), "evimed-ui-policy-"));
   const peers = new Set(), clients = new Set();
   let upstream, wss, ui;
@@ -98,7 +98,8 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
       else if (frame.type === "cancel") peer.send(JSON.stringify({ type: "end", streamId: frame.streamId }));
     });
   });
-  const socketPath = path.join(dataDir, "mux.sock");
+  const socketPath = process.platform === "win32"
+    ? `\\\\.\\pipe\\${path.basename(dataDir)}-mux` : path.join(dataDir, "mux.sock");
   await new Promise((resolve) => upstream.listen(socketPath, resolve));
   const manager = new RuntimeManager(config);
   const proxyUpgrade = manager.proxyUpgrade.bind(manager);
@@ -119,7 +120,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
     return { project, principal };
   } : null;
   if (shared) { manager.subagentCatalogue = async () => shared.children ?? []; manager.runtimeGeneration = () => 'generation'; }
-  ui = createRuntimeUiServer({ config, store, runtimeManager: manager, sourceDeletion, authorizePrompt, preparePrompt, recordPromptActor, recordPromptAttendance, agentRuns, audit, managedBrowser, balanceGate, recordUploadAttempt, recordUploadSuccess, noteFileRead,
+  ui = createRuntimeUiServer({ config, store, runtimeManager: manager, sourceDeletion, authorizePrompt, preparePrompt, recordPromptActor, recordPromptAttendance, agentRuns, audit, managedBrowser, balanceGate, recordUploadAttempt, recordUploadSuccess, recordUploadOwnership, noteFileRead,
     resolveDelegatedFrame,
     createDelegatedPolicy: shared ? async identity => new GeoNativeFramePolicy({ ...identity, config, runtimeManager: manager,
       authority: { withFrame: async (actor, claims, operation) => {
@@ -163,7 +164,7 @@ async function fixture(t, overrides = {}, muxOptions = {}, { authorizePrompt = n
       send: (frame) => ws.send(JSON.stringify(frame)),
     };
   }
-  return { config, store, user, owner, project, session, cookie, loginCookie, frame, origin, received, peers, handshakes, connect, base, dataDir, started, ui, manager, upstream };
+  return { config, store, user, owner, project, session, cookie, loginCookie, frame, origin, received, peers, handshakes, connect, base, dataDir, started, ui, manager, upstream, socketPath };
 }
 
 const open = (streamId, endpoint, args = {}) => ({ type: "open", streamId, endpoint, payload: { args } });
@@ -562,6 +563,31 @@ test("LoopX GoalBar: a pause may take longer than a prompt's admission, because 
   assert.notEqual(late.status, 200);
 });
 
+test("a disconnected GoalBar watch releases its slot even while startup is pending", async t => {
+  const f = await fixture(t);
+  const started = Promise.withResolvers();
+  const startup = Promise.withResolvers();
+  f.manager.start = () => { started.resolve(); return startup.promise; };
+  const req = Object.assign(new EventEmitter(), { method: "POST", headers: {}, __openScienceProxyBody: Buffer.from("{}") });
+  const res = Object.assign(new EventEmitter(), { destroyed: false });
+  const watch = () => RuntimeManager.prototype.proxy.call(f.manager, req, res, f.project, "/api/loopx.goalbar",
+    { surface: "ui", goalBarRead: "watch" });
+  const pending = watch();
+  await started.promise;
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 1);
+  res.destroyed = true;
+  res.emit("close");
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 0);
+  // A replacement connection owns the slot now. Late cleanup must not release it again.
+  f.manager.beginProxy(f.project);
+  try {
+    startup.resolve(null);
+    await pending;
+    await watch(); // The browser closed before the authorized handler reached the proxy.
+    assert.equal(f.manager.activeProxyCountForProject(f.project), 1);
+  } finally { f.manager.endProxy(f.project); }
+});
+
 test("LoopX GoalBar: the first read on a cold kernel is asked again while the kernel takes the session up, and only that read", async t => {
   const f = await fixture(t);
   const envelope = (result) => ({ v: "loopx_goalbar_response_v2", op: "read", sessionId: "public-session", result });
@@ -584,6 +610,16 @@ test("LoopX GoalBar: the first read on a cold kernel is asked again while the ke
   assert.equal(settled.rpcId, "rpc-read", "the client's own call");
   assert.equal(settled.result.value.result.kind, "present");
   assert.deepEqual(asked, ["read", "read"]);
+
+  // The wait budget includes the retry RPC itself (its ordinary kernel timeout is much longer).
+  let retrySignal;
+  f.config.runtimeGoalBarReadWaitMs = 1500;
+  f.manager.goalBar = (_project, _payload, signal) => {
+    retrySignal = signal;
+    return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+  };
+  assert.equal((await read()).result.value.result.code, "session_unavailable");
+  assert.equal(retrySignal?.aborted, true);
 
   // An answer that says anything else is the client's at once.
   asked.length = 0; first = envelope({ kind: "hidden", reason: "no_goal" });
@@ -766,7 +802,7 @@ test("real HTTP and mux startup cannot replace a bounded source workspace and hi
   const sourceProject = { ...project, workspaceDir: path.join(project.baseDir, "knowledge-base/.evimed-derived/source-job") };
   await mkdir(sourceProject.workspaceDir, { recursive: true });
   const calls = { stop: 0, spawn: 0, close: 0, http: 0 };
-  const bounded = { kind: "mock", url: "http://kernel.local", socketPath: path.join(f.dataDir, "mux.sock"), cookie: "kernel_auth=fixture",
+  const bounded = { kind: "mock", url: "http://kernel.local", socketPath: f.socketPath, cookie: "kernel_auth=fixture",
     project: sourceProject, workspaceDir: sourceProject.workspaceDir, startedAt: new Date().toISOString(), pid: null, exitedAt: null,
     modelGatewayScope: { runId: "source_reserved", dailyLimit: 20, weeklyLimit: 80, runLimit: 8 },
     close: async () => { calls.close++; } };
@@ -991,6 +1027,32 @@ test("a revoked session terminates both mux peers before another operation", { t
   assert.equal((await closed)[0], 1008);
   assert.deepEqual(f.received, []);
 });
+
+for (const operation of ["selected", "other-sessions"]) {
+  test(`account ${operation} revocation stops an already-open native socket and new frame requests`, { timeout: 5000 }, async t => {
+    const f = await fixture(t);
+    const c = f.connect();
+    assert.equal(await c.opened, 101);
+    let otherCookie;
+    await f.store.createSession(f.user, { headers: {}, socket: {} }, {
+      getHeader() {}, setHeader(_name, value) { otherCookie = String(value).split(";")[0]; },
+    });
+    const otherRequest = { headers: { cookie: otherCookie } };
+    const page = await f.store.listAuthSessions(f.user.id, { headers: { cookie: f.loginCookie } }, { limit: 25, before: null });
+    if (operation === "selected") await f.store.revokeAuthSession(f.user.id, otherRequest, page.items.find(row => row.current).id);
+    else assert.equal((await f.store.revokeOtherAuthSessions(f.user.id, otherRequest)).revoked, 1);
+    const closed = once(c.ws, "close");
+    c.send(open("revoked-by-account", "session/page"));
+    assert.equal((await c.next()).error?.code, "unauthorized");
+    assert.equal((await closed)[0], 1008);
+    assert.deepEqual(f.received, []);
+    const frameRequest = await fetch(`${f.base}/api/session/list`, {
+      method: "POST", headers: { Cookie: f.cookie, Origin: UI_ORIGIN }, body: "{}",
+    });
+    assert.equal(frameRequest.status, 401);
+    assert.equal((await f.store.ensureSessionUser(otherRequest, {}, { allowDevAuth: false })).user.id, f.user.id);
+  });
+}
 
 test("oversized mux messages terminate without reaching the kernel", { timeout: 5000 }, async (t) => {
   const f = await fixture(t, { maxJsonBytes: 1024 });
@@ -1367,17 +1429,20 @@ test("a workspace-file read is held to the workspace on both transports, and the
   assert.equal(await c.opened, 101);
   const arrived = [];
   f.manager.proxy = async (req, res) => { arrived.push([new URL(req.url, "http://ui.local").pathname, req.__openScienceProxyBody?.toString("utf8") ?? null]); res.writeHead(200); res.end("{}"); };
-  const root = f.manager.runtimeWorkspaceRoot(await f.store.requireProject(f.user, "default"));
+  const project = await f.store.requireProject(f.user, "default");
+  // Kernel paths are POSIX even when the control-plane fixture runs on Windows.
+  const root = "/workspace";
+  f.manager.runtimeWorkspaceRoot = () => root;
   assert.ok(root.startsWith("/"), "the fixture's workspace root is absolute");
   for (const file of ["deliverables/report.md", "a.html", "img/b.png", "reports/report.html", "images/chart.png", "reports/chart.png"]) {
-    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
-    await writeFile(path.join(root, file), "workspace content");
+    await mkdir(path.dirname(path.join(project.workspaceDir, file)), { recursive: true });
+    await writeFile(path.join(project.workspaceDir, file), "workspace content");
   }
   const escaped = path.join(f.dataDir, "private-files");
   await mkdir(escaped);
   await writeFile(path.join(escaped, "image.png"), "private bytes");
   await writeFile(path.join(escaped, "report.html"), "private document");
-  await symlink(escaped, path.join(root, "linked"));
+  await symlink(escaped, path.join(project.workspaceDir, "linked"), process.platform === "win32" ? "junction" : "dir");
   const call = (endpoint, args) => fetch(`${f.base}/api/${endpoint}`, {
     method: "POST", headers: { Cookie: f.cookie, Origin: UI_ORIGIN, "Content-Type": "application/json" },
     body: JSON.stringify({ type: "client-request", rpcId: "r1", method: endpoint, payload: { args } }),
@@ -1563,11 +1628,15 @@ test("native Markdown media uses authenticated bounded workspace reads with iner
   const outside = path.join(f.dataDir, "outside");
   await mkdir(outside);
   await writeFile(path.join(outside, "private.png"), "private");
-  await symlink(outside, path.join(project.workspaceDir, "linked"));
-  await symlink(path.join(outside, "private.png"), path.join(project.workspaceDir, "final.png"));
+  await symlink(outside, path.join(project.workspaceDir, "linked"), process.platform === "win32" ? "junction" : "dir");
+  // Windows can make directory junctions without file-symlink privilege: an
+  // intermediate junction is refused, and a final directory is not a file.
+  // Unix additionally exercises O_NOFOLLOW on a final file symlink.
+  await symlink(process.platform === "win32" ? outside : path.join(outside, "private.png"),
+    path.join(project.workspaceDir, "final.png"), process.platform === "win32" ? "junction" : "file");
   for (const file of ["/workspace/linked/private.png", "/workspace/final.png"]) {
     const rejected = await media(file);
-    assert.equal(rejected.status, 403);
+    assert.equal(rejected.status, process.platform === "win32" && file === "/workspace/final.png" ? 400 : 403);
     assert.doesNotMatch(await rejected.text(), /private<|>private/);
   }
 });
@@ -1988,6 +2057,90 @@ test("browser heartbeat preserves a healthy mux through repeated pong deadlines"
   c.ws.close();
   await closed;
   await eventually(() => f.peers.size === 0 && f.manager.activeProxyCount() === 0);
+});
+
+test("browser heartbeat stays readable while consecutive native requests wait for authorization", { timeout: 5000 }, async t => {
+  let entered;
+  const authorizing = new Promise(resolve => { entered = resolve; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = await fixture(t, {}, { heartbeat: { intervalMs: 35, timeoutMs: 70 }, authorize: async () => { entered(); await gate; } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  let pings = 0;
+  c.ws.on("ping", () => { pings++; });
+  c.send(open("first", "session/page"));
+  c.send(open("second", "session/page"));
+  try {
+    await authorizing;
+    let closure = null;
+    c.ws.once("close", (code, reason) => { closure = [code, String(reason)]; });
+    await within(1600, () => pings >= 4 || closure, "heartbeat stalled");
+    assert.equal(closure, null, "a healthy browser answered the heartbeat during slow admission");
+    assert.equal(f.received.length, 0);
+  } finally { release(); }
+  assert.equal((await c.next()).streamId, "first");
+  assert.equal((await c.next()).streamId, "second");
+});
+
+test("browser heartbeat still reclaims an unresponsive peer during stalled authorization", { timeout: 5000 }, async t => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const f = await fixture(t, {}, { heartbeat: { intervalMs: 35, timeoutMs: 70 }, authorize: () => gate });
+  const c = f.connect({}, "/api/remote.mux", { autoPong: false });
+  assert.equal(await c.opened, 101);
+  const closed = once(c.ws, "close");
+  c.send(open("slow", "session/page"));
+  try {
+    const [code, reason] = await closed;
+    assert.equal(code, 1001);
+    assert.equal(String(reason), "runtime_ui_heartbeat_timeout");
+  } finally { release(); }
+});
+
+test("kernel heartbeat stays readable throughout a stalled response projection", { timeout: 8000 }, async t => {
+  const entered = Promise.withResolvers();
+  const projection = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    entered.resolve(); await projection.promise; return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("read", "session/page"));
+  await entered.promise;
+  const kernel = [...f.peers][0];
+  const pongs = [];
+  kernel.on("pong", data => pongs.push(String(data)));
+  try {
+    for (let index = 0; index < 140; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    for (const challenge of ["one", "two"]) {
+      kernel.ping(challenge);
+      await within(1600, () => pongs.includes(challenge), "kernel heartbeat was starved by response projection");
+    }
+    assert.equal(c.ws.readyState, WebSocket.OPEN);
+  } finally { projection.resolve(); }
+  assert.equal((await c.next()).value.reached, "session/page");
+  for (let index = 0; index < 140; index++) assert.equal((await c.next()).value, index);
+});
+
+test("a stalled response projection still enforces the queued frame limit", { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const projection = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    entered.resolve(); await projection.promise; return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("read", "session/page"));
+  await entered.promise;
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, "close");
+  try {
+    for (let index = 0; index < 260; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    const [code, reason] = await closed;
+    assert.equal(code, 1009);
+    assert.equal(String(reason), "runtime_ui_queue_limit");
+  } finally { projection.resolve(); }
 });
 
 test("slow browser delivery resumes without losing or reordering native frames", { timeout: 5000 }, async (t) => {
@@ -2777,4 +2930,48 @@ test('HTTP and mux stops bypass saturated prompt permits and forward despite rec
     assert.equal(intents, 3, 'admission failure still records the stop and forwards it once');
     assert.equal(plugins.admissionClientWaiters.length, 0);
   } finally { while (plugins.admissionClients) plugins.releaseAdmissionClient(); }
+});
+
+
+test('native attachments bind only after a validated upstream response; ledger failure leaves upload usable', { timeout: 5000 }, async t => {
+  const entries = [], audits = [];
+  let reject = false, status = 200;
+  const f = await fixture(t, {}, {}, {
+    recordUploadOwnership: async (project, upload) => {
+      if (reject) throw Object.assign(new Error('ledger down'), { code: 'ledger_down' });
+      entries.push({ owner: project.userId, project: project.id, ...upload });
+    },
+    audit: async (event, fields) => audits.push({ event, ...fields }),
+  });
+  const bytes = Buffer.from('content');
+  f.manager.proxy = async (req, res, _project, _suffix, options) => {
+    const body = Buffer.from(JSON.stringify({ ok: true, value: { receiptId: 'receipt', file: { attachmentId: 'upstream-id', name: 'a.txt', bytes: bytes.length } } }));
+    await options.observeResponse?.({ status, body, contentType: 'application/json' });
+    res.writeHead(status, { 'content-type': 'application/json' }); res.end(body);
+  };
+  const upload = () => fetch(`${f.base}/api/session/uploadFileBinary?sessionId=s1&name=a.txt`, {
+    method: 'POST', headers: { Cookie: f.cookie, Origin: UI_ORIGIN, 'content-type': 'application/octet-stream' }, body: bytes,
+  });
+  assert.equal((await upload()).status, 200);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].project, 'default'); assert.ok(entries[0].owner);
+  assert.equal(entries[0].fileId, 'upstream-id'); assert.equal(entries[0].sessionId, 's1');
+  status = 422; assert.equal((await upload()).status, 422); assert.equal(entries.length, 1);
+  status = 200; reject = true; assert.equal((await upload()).status, 200);
+  assert.equal(audits.find(row => row.event === 'file.upload_ownership')?.code, 'ledger_down');
+});
+
+test('native websocket upload binds upstream attachment to authenticated project', { timeout: 5000 }, async t => {
+  const entries = [];
+  const f = await fixture(t, {}, {}, { recordUploadOwnership: async (project, upload) => entries.push({ project: project.id, owner: project.userId, ...upload }) });
+  const c = f.connect({ Origin: SHELL_ORIGIN }); assert.equal(await c.opened, 101);
+  const bytes = Buffer.from('content');
+  c.send(open('owned-upload', 'fileUploads/upload', { agentId: 's1', request: { name: 'x.txt', data: bytes.toString('base64') } }));
+  await c.next(); assert.equal(entries.length, 0);
+  const request = f.received.find(frame => frame.streamId === 'owned-upload');
+  for (const peer of f.peers) peer.send(JSON.stringify({ type: 'item', streamId: request.streamId,
+    value: { receiptId: 'receipt', file: { attachmentId: 'trusted-id', name: 'x.txt', bytes: bytes.length } } }));
+  await c.next(); assert.equal(entries.length, 1);
+  assert.equal(entries[0].fileId, 'trusted-id'); assert.equal(entries[0].sessionId, 's1');
+  assert.equal(entries[0].project, 'default'); assert.ok(entries[0].owner);
 });

@@ -367,7 +367,11 @@ export function createFrameKit(ctx, target, require, vocabulary) {
   // Only on a page the control plane served: outside one no body runs, and the
   // loader is not asked for anything.
   try { react = frame && typeof require === 'function' ? require('react') : null; } catch { react = null; }
+  /** @type {any} */
+  let reactDom = null;
+  try { reactDom = frame && typeof require === 'function' ? require('react-dom') : null; } catch { reactDom = null; }
   const h = react && typeof react.createElement === 'function' ? react.createElement : null;
+  const portal = reactDom && typeof reactDom.createPortal === 'function' ? reactDom.createPortal : null;
   const hub = createHub(target);
   const slots = vocabulary && vocabulary.slots && typeof vocabulary.slots === 'object' ? vocabulary.slots : {};
   const warn = (/** @type {string} */ message, /** @type {unknown} */ error) => target?.console?.warn?.(`[evimed-frame] ${message}`, error);
@@ -586,6 +590,7 @@ export function createFrameKit(ctx, target, require, vocabulary) {
     isOff(name) { return Boolean(frame && frame.off.includes(name)); },
     react,
     h,
+    portal,
     vocabulary: vocabulary ?? {},
     hub,
     occupy,

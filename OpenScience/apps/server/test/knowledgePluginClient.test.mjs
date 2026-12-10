@@ -8,7 +8,7 @@ import { after, before, test } from "node:test";
 import YAML from "yaml";
 import { FRONTIER_ENRICHMENT_KEYS } from "@evimed/domain";
 import {
-  KNOWLEDGE_PLUGIN_ERROR_CODES, KnowledgePluginClient, contractCompatible, readKnowledgePluginToken, validateEnrichment, validateEntry,
+  KNOWLEDGE_PLUGIN_ERROR_CODES, KnowledgePluginClient, contractCompatible, readKnowledgePluginToken, validateEnrichment, validateEntry, validateSource,
 } from "../src/knowledgePluginClient.mjs";
 
 let dir;
@@ -21,6 +21,17 @@ before(async () => {
 after(async () => { await rm(dir, { recursive: true, force: true }); });
 
 const HASH = "a".repeat(64);
+
+test("source province belongs only to an explicitly located Chinese publisher, without rejecting older or unknown rows", () => {
+  const source = { id: "cn-js-nhc-news", name: "Province publisher", region: "CN", province: "JS" };
+  assert.equal(validateSource(source).source.province, "JS");
+  for (const extra of [{ province: undefined }, { province: null }, { province: "ZZ" }, { province: "js" }, { region: "US" }, { region: undefined }]) {
+    const checked = validateSource({ ...source, ...extra });
+    assert.equal(checked.ok, true);
+    assert.equal(checked.source.province, null);
+  }
+  assert.equal(validateSource({ ...source, province: undefined, name: "江苏省新闻" }).source.province, null, "publisher names never supply geography");
+});
 
 /** A contract-shaped entry. @param {Record<string, any>} [overrides] */
 function entry(overrides = {}) {
@@ -235,9 +246,34 @@ test("the registry is followed page by page to its end", async () => {
   assert.deepEqual(listing.skipped, [{ reason: "source_id_invalid" }]);
   assert.match(calls[0].url, /include_retired=true/);
   assert.match(calls[1].url, /cursor=page-2/);
+  assert.ok(calls.every(({ url }) => !new URL(url).searchParams.has("province")));
 
   const looping = client([{ body: { sources: [], next_cursor: "same" } }, { body: { sources: [], next_cursor: "same" } }]);
   await assert.rejects(looping.plugin.sources(), { code: "knowledge_plugin_response_invalid" });
+});
+
+test("province source lookups keep their scope across pages even if the plugin ignores the filter", async () => {
+  const { plugin, calls } = client([
+    { body: { sources: [
+      { id: "zj", name: "Zhejiang publisher", region: "CN", province: "ZJ" },
+      { id: "national", name: "National publisher", region: "CN" },
+    ], next_cursor: "page-2" } },
+    { body: { sources: [
+      { id: "js", name: "Jiangsu publisher", region: "CN", province: "JS" },
+      { id: "invalid", name: "Non-Chinese publisher", region: "US", province: "JS" },
+    ], next_cursor: null } },
+  ]);
+  for (const province of ["ZZ", "js", "", "JS,ZJ"]) {
+    await assert.rejects(plugin.sources({ province }), { name: "TypeError", message: "The source province is invalid." });
+  }
+  assert.equal(calls.length, 0, "invalid scopes never reach the plugin");
+  const listing = await plugin.sources({ province: "JS", limit: 2, includeRetired: false });
+  assert.deepEqual(listing.sources.map(({ id, province }) => [id, province]), [["js", "JS"]]);
+  assert.deepEqual(listing.skipped, []);
+  assert.deepEqual(calls.map(({ url }) => Object.fromEntries(new URL(url).searchParams)), [
+    { province: "JS", limit: "2", include_retired: "false" },
+    { province: "JS", limit: "2", include_retired: "false", cursor: "page-2" },
+  ]);
 });
 
 test("an answer past the size limit is refused whether it declares its length or streams it", async () => {

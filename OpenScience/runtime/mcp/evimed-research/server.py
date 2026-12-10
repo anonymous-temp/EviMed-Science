@@ -22,6 +22,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import public_sources
+import evidence_answer
 import trial_linkage
 import source_outcome
 import science_connectors
@@ -430,15 +431,17 @@ TOOL_DEFINITIONS = [
             "the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, "
             "checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps "
             "the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. "
-            "Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles."
+            "Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles. "
+            "To read two independent papers together use identifiers instead of identifier; results are in data.articles "
+            "in input order. Intake and supplements are available only with one identifier."
         ),
         "inputSchema": object_schema(
             {
                 "identifier": {"type": "string", "minLength": 1, "maxLength": 512},
+                "identifiers": {"type": "array", "items": STRING, "minItems": 2, "maxItems": 2, "uniqueItems": True},
                 "supplements": {"type": "boolean", "description": "Default false. Fetch and preserve the supplementary files."},
                 "intake": {"type": "boolean", "description": "Default false. Offer the preserved text and supplements to the knowledge base."},
             },
-            ("identifier",),
         ),
     },
     {
@@ -985,6 +988,7 @@ TOOL_DEFINITIONS = [
 # `public_sources._open_remote` sends every URL through the server gateway when
 # one is configured, and all eight hosts are on its allowlist.
 TOOL_DEFINITIONS.extend(science_connectors.tool_definitions())
+TOOL_DEFINITIONS.append(evidence_answer.TOOL)
 TOOL_DEFINITIONS.extend(kb_search.tool_definitions())
 # The same knowledge base as a tree (2026-10-13): the documents, the wiki compiled from them and the
 # knowledge graph, through the server's browse gateway (EVIMED_KB_BROWSE_GATEWAY_URL).
@@ -1101,7 +1105,7 @@ def disabled_tools():
 # research question is answered without them (2026-09-28).
 # clinical_score: a local calculator with no dependency, so nothing here withholds it; an operator may still switch it off
 # with EVIMED_DISABLED_TOOLS, and every question is answered without it, as it was before it existed (2026-11-02).
-OPTIONAL_TOOLS = frozenset({"patent_search", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
+OPTIONAL_TOOLS = frozenset({"patent_search", "evidence_answer", "web_read", "frontier_search", "geo_read", "geo_write", "social_posts_search", "geo_visibility_probe",
                             "vcr_read", "vcr_write", "vcr_simulate", "trial_registry_record", "curve_digitize", "evidence_pool", "research_calculate",
                             "clinical_score"})
 
@@ -2103,13 +2107,15 @@ def _dispatch(name, arguments, execution_context=None):
     if arguments is None:
         arguments = {}
     try:
+        if name == "evidence_answer":
+            arguments = evidence_answer.normalize_arguments(arguments)
         _validate(arguments, definition["inputSchema"], "arguments")
     except ValueError as error:
         return failure(
             "invalid_input",
             "Invalid input for %s: %s" % (name, error),
             False,
-            "Stop until the tool input matches its published JSON schema.",
+            "invalid_input" if name == "evidence_answer" else "Stop until the tool input matches its published JSON schema.",
             ["Correct the named field and retry with only declared inputs."],
         )
 
@@ -2296,6 +2302,14 @@ def _dispatch(name, arguments, execution_context=None):
             return failure(error.code, str(error), error.retryable, stop_reason, [next_action])
         result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
+    if name == "evidence_answer":
+        try:
+            answer = evidence_answer.ask(arguments["question"])
+        except public_sources.PublicSourceError as error:
+            stop_reason = "invalid_input" if error.code in {"invalid_input", "ai_react_invalid_input", "ai_react_question_invalid"} else "unsupported"
+            return failure(error.code, str(error), False, stop_reason,
+                           ["Use literature_search or guideline_search to locate and verify original evidence."])
+        return success("EviMed AI-ReAct synthesis with candidate references. Verify each source before citing it.", data=answer)
     if name == "frontier_search":
         try:
             result = frontier_search.search(arguments)
@@ -2439,8 +2453,19 @@ def _dispatch(name, arguments, execution_context=None):
         result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
     if name == "open_access_full_text":
-        result = open_access_fulltext.fetch(arguments)
-        if result["status"] == "success":
+        if ("identifier" in arguments) == ("identifiers" in arguments) or (
+            "identifiers" in arguments and (arguments.get("supplements") or arguments.get("intake"))
+        ):
+            return failure("invalid_input", "Supply identifier, or two identifiers without intake or supplements.", False,
+                           "Correct the arguments before fetching articles.", ["Use single-article reads for intake or supplements."])
+        if "identifiers" in arguments:
+            try:
+                result = open_access_fulltext.fetch_pair(arguments["identifiers"])
+            except ValueError as error:
+                return failure("invalid_input", str(error), False, "Correct the two article identifiers.", [])
+        else:
+            result = open_access_fulltext.fetch(arguments)
+        if result["status"] == "success" or ("identifiers" in arguments and result["status"] == "warning"):
             result["data"] = _data_with_provenance(result["data"], name, arguments, _scope())
         return result
     if name == "web_read":

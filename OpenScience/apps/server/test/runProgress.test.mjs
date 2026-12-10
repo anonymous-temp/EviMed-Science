@@ -274,6 +274,41 @@ async function f4Store(t, { readChildSessionActivity, stallPolls = 3, maxPolls =
   return { root, project, store, run, progressFrames };
 }
 
+test("progress retains only the first live root text timestamp in the run ledger", async t => {
+  const { project, store, run, progressFrames } = await f4Store(t);
+  await store.recordProgress(project, run);
+  const frameCount = progressFrames.length;
+  const send = (kind, text, child = false, replay = false) => store.noteRunEvent(project, run.id, {
+    sessionId: child ? "child" : run.sessionId, child, replay,
+    event: { type: "assistant/delta", seq: 14, kind, text },
+  });
+  send("text", "child-only", true);
+  send("text", "replayed", false, true);
+  send("reasoning", "reasoning-only");
+  send("text", undefined);
+  send("text", " \n\t");
+  assert.equal(progressFrames.length, frameCount);
+  const first = new Date(Date.parse(run.startedAt) + 3000).toISOString();
+  store.now = () => new Date(first);
+  send("text", "unique-private-diagnostic-fixture");
+  assert.equal(progressFrames.at(-1).firstServerTextAt, first);
+  store.now = () => new Date(Date.parse(first) + 5000);
+  for (let i = 0; i < 20; i++) send("text", "later");
+  assert.equal(progressFrames.length, frameCount + 1, "later tokens do not publish another aggregate");
+  assert.doesNotMatch(JSON.stringify(progressFrames), /unique-private-diagnostic-fixture/);
+  await store.recordProgress(project, run);
+  const [stored] = await store.list(project);
+  assert.equal(stored.progress.firstServerTextAt, first);
+  assert.doesNotMatch(await readFile(path.join(project.metaDir, "runs.jsonl"), "utf8"), /unique-private-diagnostic-fixture/);
+
+  const restarted = new AgentRunStore({ get: async () => null }, { model: store.model, now: store.now });
+  t.after(() => restarted.closeAll());
+  restarted.noteRunEvent(project, run.id, { sessionId: run.sessionId, child: false, replay: false,
+    event: { type: "assistant/delta", seq: 15, kind: "text", text: "after restart" } });
+  assert.equal((await restarted.finalRunFacts(project, run.id, { status: "succeeded", artifacts: [], unverifiedArtifacts: [] }))
+    .snapshot.firstServerTextAt, first, "an observation after restart cannot move the persisted first timestamp");
+});
+
 test("F4 on the monitor: the plan is published as rejected at attempt 2, and a child that keeps working is not a stall", async (t) => {
   let head = 100;
   const asked = [];

@@ -7,7 +7,7 @@
  *
  * - **A zone is live when made.** There is no review, no approval and no gate anywhere here (owner 2026-10-29): creating a zone
  *   saves its definition and tells the membership module (`afterSave`), which collects the last ninety days and keeps collecting;
- *   publishing is one flip of `state` that puts the zone in the directory's 「大家建的」 for the platform's signed-in readers and never
+ *   publishing is one flip of `state` that puts the zone in the directory's 「用户专区」 for the platform's signed-in readers and never
  *   on the open internet (a user zone's `visibility` stays `platform`). The width of a zone, the number of its keywords and its
  *   words are never refused — the only refusals are the reader's own bounds: thirty zones, ownership, a stale revision, a body that
  *   is not a zone.

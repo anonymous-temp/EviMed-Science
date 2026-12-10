@@ -190,14 +190,14 @@ export function statedDayKey(value: string | number | Date | null | undefined): 
   return Number.isNaN(at.getTime()) ? null : at.toISOString().slice(0, 10);
 }
 
-/** 「9月22日 周二」, from a `YYYY-MM-DD` key; the weekday is the key's own, whatever the browser's zone is. */
-export function shortDate(key: string): string {
+/** A calendar date and its weekday, with the year when browsing dated issues. */
+export function shortDate(key: string, { year: includeYear = false } = {}): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
   if (!match) return key;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const date = new Date(Date.UTC(year, month - 1, day));
   if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return key;
-  return `${month}月${day}日 ${WEEKDAYS[date.getUTCDay()]}`;
+  return `${includeYear ? `${year}年` : ""}${month}月${day}日 ${WEEKDAYS[date.getUTCDay()]}`;
 }
 
 /**
@@ -325,7 +325,10 @@ export function metaTime(item: Pick<FrontierItem, "timelineAt"> & Partial<Pick<F
 
 /** A day group's heading: 「今天 · 10月23日 周四 · 11 条」, 「10月22日 周三 · 40 条」 — the count once the whole day is on screen. */
 export function dayHeading(day: Pick<ItemDay<unknown>, "key" | "label" | "items">, whole: boolean, now = Date.now()): string {
-  return [day.key === feedDayKey(now) ? "今天" : null, day.label, whole ? `${day.items.length} 条` : null].filter(Boolean).join(" · ");
+  const today = feedDayKey(now);
+  const year = day.key.slice(0, 4);
+  const label = day.key !== "unknown" && today && year !== today.slice(0, 4) ? `${year}年${day.label}` : day.label;
+  return [day.key === today ? "今天" : null, label, whole ? `${day.items.length} 条` : null].filter(Boolean).join(" · ");
 }
 
 /* ---------------------------------------------------------------------- links */
@@ -512,8 +515,8 @@ export function hotBoardStamp(window: FrontierHotWindow, takenAt: string | null)
 /**
  * A trend as an SVG polyline in a `width` × `height` box: the points with a
  * reading, oldest first, scaled between their own lowest and highest (a flat
- * line sits in the middle), and the last point, which the chart marks. Null
- * with fewer than two readings — nothing to draw a line through.
+ * line sits in the middle), spaced by their actual timestamps, and the last
+ * point, which the chart marks. Null with fewer than two readings or no time span.
  *
  * A reading that is missing keeps its place on the time axis and breaks the
  * line: each run of consecutive readings is its own `M … L …` segment, and no
@@ -524,10 +527,12 @@ export function hotBoardStamp(window: FrontierHotWindow, takenAt: string | null)
 export function sparkline(points: readonly FrontierTrendPoint[], width: number, height: number, inset = 2): { path: string; last: { x: number; y: number }; dots: { x: number; y: number }[] } | null {
   const read = points.flatMap((point, index) => (point.heat === null ? [] : [{ index, heat: point.heat }]));
   if (read.length < 2) return null;
-  const span = Math.max(1, points.length - 1);
+  const start = Date.parse(points[0].at);
+  const span = Date.parse(points[points.length - 1].at) - start;
+  if (!Number.isFinite(span) || span <= 0) return null;
   const low = Math.min(...read.map((point) => point.heat));
   const high = Math.max(...read.map((point) => point.heat));
-  const x = (index: number) => inset + (index / span) * (width - inset * 2);
+  const x = (index: number) => inset + ((Date.parse(points[index].at) - start) / span) * (width - inset * 2);
   const y = (heat: number) => (high === low ? height / 2 : inset + (1 - (heat - low) / (high - low)) * (height - inset * 2));
   const round = (value: number) => Math.round(value * 10) / 10;
   const runs: { x: number; y: number }[][] = [];

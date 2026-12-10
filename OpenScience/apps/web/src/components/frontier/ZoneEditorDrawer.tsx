@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { EVIDENCE_ZONE_LIMITS } from "@evimed/domain";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { EVIDENCE_ZONE_LIMITS, EVIDENCE_ZONE_TYPE_LABELS_ZH } from "@evimed/domain";
 import { Plus, X } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { IconButton } from "@/components/ui/IconButton";
-import { Input, Textarea } from "@/components/ui/Input";
+import { Input, Select, Textarea } from "@/components/ui/Input";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { Note } from "@/components/ui/Note";
 import { PendingFeedback } from "@/components/ui/PendingFeedback";
@@ -25,6 +25,8 @@ import {
   type ZoneDraft,
   type ZoneDraftResult,
   type ZonePreview,
+  type ZoneCreateInput,
+  type ZoneType,
 } from "@/lib/evidenceTopicClient";
 import type { FrontierItem } from "@/lib/frontierClient";
 import { metaTime } from "./frontierText";
@@ -66,6 +68,13 @@ export interface ZoneEditorDrawerProps {
   seed?: ZoneEditorSeed;
   onClose: () => void;
   onSaved: (zone: ZoneDetail) => void;
+  /** The unified directory adds publication fields without replacing the topic editor. */
+  creation?: {
+    submit: (input: ZoneCreateInput) => Promise<ZoneDetail | null>;
+    options: (draft: ZoneDraft | null, saving: boolean) => ReactNode;
+    busy?: boolean;
+    public?: boolean;
+  };
 }
 
 const EXAMPLES = ["GLP-1 减重药的心血管结局", "ADC 治疗 HER2 低表达乳腺癌", "国产 PD-1 出海"];
@@ -84,7 +93,7 @@ function failure(reason: unknown): string {
 
 const itemMeta = (item: FrontierItem) => [item.source.name, metaTime(item)].filter(Boolean).join(" · ");
 
-export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEditorDrawerProps) {
+export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved, creation }: ZoneEditorDrawerProps) {
   const editing = mode === "edit" && zone !== undefined;
   const original = editing ? zone : undefined;
   const [sentence, setSentence] = useState(seed?.text ?? "");
@@ -141,7 +150,7 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
   const latest = useRef(definition);
   latest.current = definition;
   useEffect(() => {
-    if (!latest.current || key === null || previewed.current === key) return;
+    if (!latest.current || !latest.current.keywords.length || !latest.current.scope.trim() || key === null || previewed.current === key) return;
     const first = previewed.current === null;
     let active = true;
     const timer = setTimeout(() => {
@@ -176,14 +185,14 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
   };
 
   const borderline = useMemo(() => preview?.borderline ?? [], [preview]);
-  const canSave = Boolean(work && work.title.trim() && work.definition.scope.trim() && work.definition.keywords.length > 0) && !drafting && !saving;
+  const canSave = Boolean(work && work.title.trim() && work.definition.scope.trim() && work.definition.keywords.length > 0) && !drafting && !saving && !creation?.busy;
 
   const save = async () => {
     if (!work || !canSave) return;
     setSaving(true);
     setError(null);
     try {
-      let saved: ZoneDetail;
+      let saved: ZoneDetail | null;
       if (original) {
         saved = await updateZone(original, {
           ...(work.title !== original.title ? { title: work.title.trim() } : {}),
@@ -197,9 +206,11 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
           negative: Object.entries(marks).filter(([id, mark]) => mark === "out" && shown.has(id)).map(([id]) => id),
         };
         const title = work.title.trim();
-        saved = await createZone({ title, definition: work.definition, seeds, published, requestId: requestFor(JSON.stringify([title, work.definition, seeds, published])) });
+        const isPublic = published || creation?.public === true;
+        const input = { title, definition: work.definition, seeds, published: isPublic, requestId: requestFor(JSON.stringify([title, work.definition, seeds, isPublic])) };
+        saved = await (creation?.submit ?? createZone)(input);
       }
-      if (alive.current) onSaved(saved);
+      if (alive.current && saved) onSaved(saved);
     } catch (reason) {
       if (alive.current) setError(failure(reason));
     } finally {
@@ -221,16 +232,18 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
       title={editing ? "编辑专区" : "新建专区"}
       onClose={onClose}
       widthClassName="max-w-2xl"
-      busy={saving}
+      busy={saving || creation?.busy}
+      dirty={Boolean(sentence.trim() || work) && !saving}
       footer={work ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {/* The switch first, then what it does: reversed on the screen, the sentence still comes first for a screen reader. */}
-          <Note className="flex-row-reverse justify-end" action={<Switch checked={published} onChange={setPublished} label="公开到平台" showLabel />}>公开后，平台里的其他人也能看到和关注</Note>
+          <Note className="flex-row-reverse justify-end" action={<Switch checked={published || creation?.public === true} onChange={setPublished} disabled={creation?.public || saving} label="公开到平台" showLabel />}>公开后，平台里的其他人也能看到和关注</Note>
           <Button variant="primary" actionKind="set" loading={saving} disabled={!canSave} onClick={() => void save()}>{editing ? "保存" : "建立"}</Button>
         </div>
       ) : undefined}
     >
       <div className="space-y-6">
+        <fieldset className="min-w-0 space-y-6" disabled={saving || creation?.busy}>
         <div className="space-y-3">
           <Textarea
             label={sentenceLabel}
@@ -248,6 +261,9 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
             {/* A structured settings form, not a draft for the composer (audit D15): 生成 asks the model for a zone definition now and shows it
                 to be edited, so it is a start, and 建立 below saves what the reader accepted. */}
             <Button variant={work ? "secondary" : "primary"} actionKind="start" className="ml-auto" loading={drafting} disabled={!sentence.trim()} onClick={() => void draft(sentence.trim())}>生成</Button>
+            {!editing && !work && <Button variant="text" disabled={drafting} onClick={() => replace({ title: sentence.trim().slice(0, EVIDENCE_ZONE_LIMITS.titleChars), definition: {
+              type: "disease-strategy", keywords: [], perspective: null, scope: sentence.trim().slice(0, EVIDENCE_ZONE_LIMITS.scopeChars), include: "", exclude: "", excludeTerms: [], specialties: [], group: "",
+            } })}>手动填写</Button>}
           </div>
         </div>
 
@@ -272,6 +288,9 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
 
         {!drafting && work && (
           <>
+            <Select label="主题类型" value={work.definition.type} onChange={event => change({ type: event.target.value as ZoneType })}>
+              {Object.entries(EVIDENCE_ZONE_TYPE_LABELS_ZH).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
             <Input
               label="名称"
               value={work.title}
@@ -380,7 +399,9 @@ export function ZoneEditorDrawer({ mode, zone, seed, onClose, onSaved }: ZoneEdi
           </>
         )}
 
-        {error && <p role="alert" className="text-ui text-error">{error}</p>}
+        </fieldset>
+        {!editing && creation?.options(work, saving)}
+        <div className="min-h-5">{error && <p role="alert" className="text-ui text-error">{error}</p>}</div>
       </div>
     </Drawer>
   );

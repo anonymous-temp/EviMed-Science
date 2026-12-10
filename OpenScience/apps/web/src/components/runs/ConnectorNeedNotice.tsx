@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { X } from "lucide-react";
+import { CheckCircle2, KeyRound, X } from "lucide-react";
 import { dispatchWebAgentRun, webErrorMessage, type WebAgentRun, type WebConnectorCheck } from "@/lib/apiClient";
 import { announceConnectorsChanged, useConnectors } from "@/lib/connectorAttention";
 import { continuationText, runCredentialNeeds, runCredentialSentence } from "@/lib/runCredential";
@@ -93,15 +93,23 @@ export function ConnectorNeedNotice({ run }: { run: WebAgentRun | null }) {
   };
 
   return (
-    <div role="status" aria-live="polite" data-connector-need="" className="flex shrink-0 items-start gap-3 border-b border-border bg-surface-2 px-4 py-2 text-ui text-text">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+    <div role="status" aria-live="polite" data-connector-need="" className="flex shrink-0 items-start gap-3 border-b border-border bg-surface px-5 py-2.5 text-ui text-text">
+      <span
+        aria-hidden="true"
+        className={ready.length === needs.length
+          ? "grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"
+          : "grid h-7 w-7 shrink-0 place-items-center rounded-full bg-warn-soft text-warn"}
+      >
+        {ready.length === needs.length ? <CheckCircle2 size={16} /> : <KeyRound size={16} />}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-2.5">
         {needs.map((need) => {
           const connector = connectors?.find((candidate) => candidate.id === need.connectorId) ?? null;
           const refused = checks[need.connectorId] === "rejected";
           return (
             <div key={need.connectorId} className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <p className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <p className="min-w-0 text-ui text-text">
                   {refused ? `${need.title} 已保存，但数据源拒绝了这个凭据，请核对。` : runCredentialSentence(need)}
                 </p>
                 {need.state === "missing" && editing !== need.connectorId && (connector ? (
@@ -111,22 +119,24 @@ export function ConnectorNeedNotice({ run }: { run: WebAgentRun | null }) {
                 ))}
               </div>
               {connector && editing === need.connectorId && (
-                <ConnectorCredentialForm
-                  connector={connector}
-                  onCancel={() => setEditing(null)}
-                  onSaved={(saved) => {
-                    setEditing(null);
-                    setChecks((previous) => ({ ...previous, [need.connectorId]: saved.check }));
-                    // The list the strip reads is the settings page's: tell it, so this need becomes 已配置.
-                    announceConnectorsChanged();
-                  }}
-                />
+                <div className="rounded-card border border-border bg-surface p-3.5">
+                  <ConnectorCredentialForm
+                    connector={connector}
+                    onCancel={() => setEditing(null)}
+                    onSaved={(saved) => {
+                      setEditing(null);
+                      setChecks((previous) => ({ ...previous, [need.connectorId]: saved.check }));
+                      // The list the strip reads is the settings page's: tell it, so this need becomes 已配置.
+                      announceConnectorsChanged();
+                    }}
+                  />
+                </div>
               )}
             </div>
           );
         })}
         {ready.length > 0 && run.availableActions?.some(action => action.kind === "continue" && action.scope === "session") && (
-          <div>
+          <div className="pt-0.5">
             <Button size="sm" loading={sending} onClick={() => void continueRun()}>继续</Button>
           </div>
         )}

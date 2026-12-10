@@ -1,3 +1,8 @@
 # Frozen acceptance inputs are hashed as bytes, including their line endings.
 OpenScience/evals/statistical-analysis/live/fixtures/* -text
 OpenScience/evals/statistical-analysis/live/fixtures/*.csv whitespace=cr-at-eol
+# Registry provenance and recorded responses are hashed as their committed bytes.
+项目代码/knowledge-plugin/registry/probe-sources.json -text
+项目代码/knowledge-plugin/tests/fixtures/** -text
+# Manifest URLs include a hash of the exact file bytes; keep it stable across hosts.
+OpenScience/apps/web/public/manifest.json text eol=lf

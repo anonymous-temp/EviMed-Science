@@ -3127,6 +3127,15 @@
     },
     {
       "schemaVersion": 1,
+      "id": "core/geo-card-factory",
+      "name": "geo-card-factory",
+      "origin": "core",
+      "source": {"kind":"release"},
+      "digest": "sha256:36d8ae36fbc9ead7c6a4f85668cf1674a3089952cef25ff143d0d576aa8f59ca",
+      "digestAlgorithm": "release-directory-v1"
+    },
+    {
+      "schemaVersion": 1,
       "id": "core/hpc-slurm",
       "name": "hpc-slurm",
       "origin": "core",

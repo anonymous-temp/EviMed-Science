@@ -1,3 +1,4 @@
+import { contentStatuses } from "@/test/contentStatus";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -39,7 +40,8 @@ describe("这个结论的前提", () => {
     expect(within(details).getByText("其余 1 条前提")).toBeInTheDocument();
     expect(details.querySelector("[data-vcr-premise='method']")).not.toBeNull();
     // No banner, no general caveat: the block is the heading and the rows.
-    expect(container.querySelector("[role='alert'], [role='status']")).toBeNull();
+    expect(container.querySelector("[role='alert']")).toBeNull();
+    expect(contentStatuses(container)).toHaveLength(0);
   });
 
   it("says where a figure comes from and how far it goes, in the folded detail of the premise that has one", async () => {

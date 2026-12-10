@@ -68,7 +68,6 @@ def _make_ts() -> list:
 
 async def _get_java_token() -> str:
     """从 Java token 接口获取 Python Agent token（轮询直到成功）"""
-    import aiohttp
     attempt = 0
     while True:
         attempt += 1
@@ -512,7 +511,13 @@ def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Que
         _st = re.sub(r'\b(AND|OR|NOT)\b', ' ', topic, flags=re.IGNORECASE)
         _st = re.sub(r'[\\/:*?"<>|]', '', _st)
         safe_topic = re.sub(r'\s+', '_', _st.strip()).strip('_')[:50]
-        topic_output = output_dir / safe_topic
+        # A topic made only of dots or operators used to name "..", "." or ""
+        # here, so the report landed in output/ or the service root and the
+        # post-delivery rmtree(report_path.parent) removed that whole tree.
+        # Two sessions on one topic also shared (and deleted) one directory.
+        # Keep the readable prefix, never a dot-only name, and add a run id.
+        safe_topic = safe_topic.strip('.') or 'topic'
+        topic_output = output_dir / f"{safe_topic}_{uuid.uuid4().hex[:12]}"
         topic_output.mkdir(parents=True, exist_ok=True)
 
         cfg = load_config(output_dir=str(topic_output))
@@ -775,8 +780,13 @@ async def _run_pipeline(topic: str, send_msg, session_id: str, message_id: str, 
                     if cleanup_local:
                         try:
                             import shutil
-                            shutil.rmtree(report_path.parent)  # 删除整个output目录
-                            logger.info(f"Cleaned up local report: {report_path.parent}")
+                            run_dir = report_path.parent.resolve()
+                            # Only a per-run directory directly under output/ is removed.
+                            if run_dir.parent == (BIBLIOMETRIC_ROOT / "output").resolve():
+                                shutil.rmtree(run_dir)  # 删除本次运行的输出目录
+                                logger.info(f"Cleaned up local report: {run_dir}")
+                            else:
+                                logger.warning(f"Skipped cleanup outside the output directory: {run_dir}")
                         except Exception as e:
                             logger.warning(f"Failed to cleanup local report: {e}")
                 break
@@ -1160,7 +1170,10 @@ app = FastAPI(title="文献计量分析服务", version="2.0.0", lifespan=lifesp
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    # A wildcard origin must not be combined with credentials: Starlette then
+    # echoes any Origin back with Allow-Credentials, letting every site read
+    # authenticated responses. This API uses no cookies, so none are allowed.
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )

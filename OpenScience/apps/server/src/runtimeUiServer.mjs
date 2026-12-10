@@ -1,4 +1,6 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import {withSessionPromptAdmission} from './runtimePromptAdmission.mjs';
+import { reportUploadOwnershipFailure } from './uploadOwnership.mjs';
 import { handleManagedBrowserRequest } from './managedBrowserRoutes.mjs';
 import { EVIMED_PRESET } from "./dshProfilePatch.mjs";
 import { MODEL_REASONING_EFFORTS } from "./modelReasoningPolicy.mjs";
@@ -278,7 +280,7 @@ function assertNativeModelSelection(config, payload) {
  * `agentRuns` is the run ledger a message steered into a running turn is
  * counted on (`recordSteer`); `audit` reports a count that could not be written.
  * @param {{ config: Record<string, any>, pasteRangeIndex?: any, store: any, runtimeManager: any, onGoalBarAction?: ((project: any, sessionId: string, op: "pause" | "start") => Promise<void>) | null, agentRegistry?: any, usageLedger?: any, balanceGate?:((project:any,payload:any)=>Promise<void>)|null, authorizePrompt?:(project:any,sessionId:string)=>Promise<void>, preparePrompt?:((project:any,request:any)=>Promise<any>)|null, recordPromptActor?:((user:any,project:any,request:any)=>Promise<any>)|null, recordPromptAttendance?:((user:any,project:any,request:any)=>Promise<any>)|null, bindResultRevision?:((user:any,project:any,request:any)=>Promise<any>)|null, bindVcrReference?:((user:any,project:any,request:any)=>Promise<any>)|null, bindGeoPlan?:((user:any,project:any,request:any)=>Promise<any>)|null, prepareGeoPlan?:((user:any,project:any,request:any)=>Promise<any>)|null, prepareSelections?:((user:any,project:any,request:any,pasted?:{text:string,spans:any[]})=>Promise<any>)|null, authorizeMutation?:((operation:()=>Promise<any>)=>Promise<any>)|null,
- *   recordUploadSuccess?: ((project:any,upload:any)=>Promise<any>)|null,
+ *   recordUploadSuccess?: ((project:any,upload:any)=>Promise<any>)|null, recordUploadOwnership?: ((project:any,upload:any)=>Promise<any>)|null,
  *   recordUploadAttempt?: ((project: any) => Promise<void>) | null, managedBrowser?: any, sourceDeletion?: any, authorizeOpenSession?:((user:any,project:any,sessionId:string)=>Promise<void>)|null,
  *   resolveDelegatedFrame?:((user:any,delegation:any,options?:{recheck?:any})=>Promise<{project:any,principal:any}>)|null,
  *   createDelegatedPolicy?:((identity:any)=>Promise<any>)|null,
@@ -288,7 +290,7 @@ function assertNativeModelSelection(config, payload) {
  * @returns {{ server: import('node:http').Server, releaseFrame: (frameId: string, userId: string) => Promise<number>, refreshFrameBinding: (renewed: any) => number, listen: (port?: number, host?: string) => Promise<any>, address: () => any, close: () => Promise<void> }}
  */
 export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, runtimeManager, onGoalBarAction = null, agentRegistry = null, usageLedger = null, balanceGate = null, authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, bindResultRevision = null, bindVcrReference = null, bindGeoPlan = null, prepareGeoPlan = null, prepareSelections = null, authorizeMutation = null,
-  agentRuns = null, managedBrowser = null, sourceDeletion = null, authorizeOpenSession = null, recordUploadAttempt = null, recordUploadSuccess = null, noteFileRead = null, resolveDelegatedFrame = null, createDelegatedPolicy = null, audit = async () => {} }) {
+  agentRuns = null, managedBrowser = null, sourceDeletion = null, authorizeOpenSession = null, recordUploadAttempt = null, recordUploadSuccess = null, recordUploadOwnership = null, noteFileRead = null, resolveDelegatedFrame = null, createDelegatedPolicy = null, audit = async () => {} }) {
   const capturePasteRanges = config.memorySourceEnvelopeEnabled === true || config.memoryClinicalSegmentsEnabled === true
     || config.memoryAccountPresentationEnabled === true || config.frontierSourcedInterestsEnabled === true;
   // The original bytes of a native upload are kept for the study's data intake beside the kernel's own copy. A failed
@@ -300,6 +302,15 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
     } catch (error) {
       await audit("vcr.upload_original.record", { userId: project.userId, projectId: project.id,
         code: /** @type {any} */ (error)?.code ?? "vcr_upload_original_unavailable" }).catch(() => {});
+    }
+  };
+  /** @param {any} project @param {string} sessionId @param {string} fileId */
+  const recordAttachmentOwner = async (project, sessionId, fileId) => {
+    try { await recordUploadOwnership?.(project, { namespace: 'runtime-attachment', fileId, sessionId }); }
+    catch (error) {
+      // The upstream upload has already succeeded; do not turn it into a client-visible failure.
+      await reportUploadOwnershipFailure(() => audit('file.upload_ownership', { userId: project.userId, projectId: project.id,
+        code: /** @type {any} */ (error)?.code ?? 'upload_ownership_unavailable' }));
     }
   };
   /** The person's signed attendance receipt, written before the prompt is forwarded and never a reason to refuse it (review F5):
@@ -397,15 +408,21 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
    * that one answer is asked again here while the kernel takes the session up, and the client reads whatever comes of it.
    * Delete when the plugin retries its first read.
    * @param {any} project @param {any} payload the bar's `read` request @param {Buffer} body what the kernel answered
+   * @param {AbortSignal} [signal] the downstream request
    */
-  async function goalBarReadOnceSessionOpens(project, payload, body) {
+  async function goalBarReadOnceSessionOpens(project, payload, body, signal) {
     let answer;
     try { answer = JSON.parse(body.toString("utf8")); } catch { return body; }
     if (answer?.result?.value?.result?.code !== "session_unavailable") return body;
-    const deadline = Date.now() + Number(config.runtimeGoalBarReadWaitMs ?? 0);
-    while (Date.now() < deadline) {
-      await new Promise((resolve) => { setTimeout(resolve, Math.min(1000, Math.max(1, deadline - Date.now()))); });
-      const value = await runtimeManager.goalBar(project, payload).catch(() => null);
+    const waitMs = Number(config.runtimeGoalBarReadWaitMs ?? 0);
+    if (!(waitMs > 0)) return body;
+    const budget = AbortSignal.timeout(Math.min(2_147_483_647, Math.ceil(waitMs)));
+    const stop = signal ? AbortSignal.any([signal, budget]) : budget;
+    while (!stop.aborted) {
+      try { await delay(1000, undefined, { signal: stop }); }
+      catch { break; }
+      if (stop.aborted) break;
+      const value = await runtimeManager.goalBar(project, payload, stop).catch(() => null);
       if (value?.v === payload.v.replace("request", "response") && value.result?.code !== "session_unavailable") {
         return Buffer.from(JSON.stringify({ ...answer, result: { ok: true, value } }), "utf8");
       }
@@ -626,9 +643,9 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
       await serveSharedAsset(req, res, target);
       return true;
     }
-    const match = /^\/__evimed\/a\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(assets\/[A-Za-z0-9._-]+)$/.exec(target.split("?")[0]);
+    const match = /^\/__evimed\/a\/([A-Za-z0-9][A-Za-z0-9_-]{0,63})\/(assets\/(?:(?:langs|fonts)\/)?[A-Za-z0-9._-]+)$/.exec(target.split("?")[0]);
     if (!target.startsWith("/__evimed/a/")) return false;
-    if (!match || !["GET", "HEAD"].includes(String(req.method).toUpperCase())) {
+    if (!match || match[2].includes("..") || !["GET", "HEAD"].includes(String(req.method).toUpperCase())) {
       throw new HttpError(404, "runtime_ui_asset_not_found", "No such application file.");
     }
     const { user } = await store.ensureSessionUser(req, res, { allowDevAuth: false });
@@ -654,7 +671,9 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
    * @param {any} req @param {any} res @param {string} suffix what follows the prefix, with its leading `/`
    */
   async function serveSharedAsset(req, res, suffix) {
-    const asset = /^\/assets\/[A-Za-z0-9._-]+$/.test(suffix)
+    // DSH web frontend emits top-level build assets plus hashed syntax-grammar
+    // chunks under `/assets/langs/` and KaTeX/UI fonts under `/assets/fonts/`.
+    const asset = /^\/assets\/(?:(?:langs|fonts)\/)?[A-Za-z0-9._-]+$/.test(suffix)
       || /^\/plugins\/\?\?[A-Za-z0-9@/._,-]{1,8192}&rev=[A-Za-z0-9._-]{6,64}$/.test(suffix)
       // A plugin's lazy chunk, imported by its own client (`client.pdf.js` and `client.excel.js` of the document preview): one
       // file of one package at a revision. Without it the PDF and Office viewers crashed their tab with 「Runtime bundle
@@ -934,6 +953,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
       const source = runtimeUiBootstrapSource({
         ...(capturePasteRanges ? { sourceEnvelope: true } : {}),
         version: 1, frameId: frame.frameId, projectId: project.id, prefix: frame.prefix,
+        ...(!scoped && project.id === "default" && typeof user?.name === "string" ? { displayName: user.name.trim().slice(0, 80) } : {}),
         ...(scoped ? { access: scoped.access() } : { assets: SHARED_UI_ASSET_PREFIX }),
         shellOrigin: runtimeUiOrigins(config).shellOrigin, cwd: runtimeManager.runtimeWorkspaceRoot(project),
         capabilities: await heroCapabilities(),
@@ -995,7 +1015,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
     }
     let nativeInputRequest = null;
     let originalUpload = null;
-    if (method === RUNTIME_UI_UPLOAD_METHOD && req.method === 'POST' && recordUploadSuccess && !scoped) {
+    if (method === RUNTIME_UI_UPLOAD_METHOD && req.method === 'POST' && (recordUploadSuccess || recordUploadOwnership) && !scoped) {
       const params = new URL(req.url, 'http://runtime.invalid').searchParams;
       const name = params.get('name'), sessionId = params.get('sessionId');
       if (sessionId && /^[A-Za-z0-9_-]{1,128}$/.test(sessionId)) {
@@ -1010,6 +1030,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
       return runtimeManager.proxy(req, res, project, frame.suffix, {
       surface: "ui",
       admissionSignal,
+      goalBarRead: ["read", "watch"].includes(loopxBody?.payload.op) ? loopxBody.payload.op : null,
       controlOnly: method === 'session/cancel' || loopxBody?.payload.op === 'pause',
       uiBasePath: frame.prefix,
       revalidate: async () => { await revalidate(); await assertSourceAvailable(); },
@@ -1022,7 +1043,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
       // content is kept by the browser, across sessions and projects.
       uiAssetPrefix: scoped ? null : SHARED_UI_ASSET_PREFIX,
       ...(scoped ? { transformResponse: response => scopedCall ? scoped.httpResponse(scopedCall, response) : Promise.resolve(response.body) }
-        : loopxBody?.payload.op === "read" ? { transformResponse: response => goalBarReadOnceSessionOpens(project, loopxBody.payload, response.body) } : {}),
+        : loopxBody?.payload.op === "read" ? { transformResponse: response => goalBarReadOnceSessionOpens(project, loopxBody.payload, response.body, response.signal) } : {}),
       immutable: isImmutableRuntimeUiAsset(frame.suffix),
       // A composer attachment is a file, not an RPC: held to the deployment's
       // file ceiling rather than the JSON one, and forwarded as bytes.
@@ -1042,6 +1063,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
         if (typeof value?.receiptId !== 'string' || !value.receiptId || typeof value.file?.attachmentId !== 'string'
           || value.file.bytes !== originalUpload.bytes.length || typeof value.file.name !== 'string') return;
         await assertSourceAvailable();
+        await recordAttachmentOwner(project, originalUpload.sessionId, value.file.attachmentId);
         await keepUploadOriginal(project, { ...originalUpload, name: originalUpload.name ?? value.file.name });
       } } : {}),
       ...(sourceUploadSession ? { beforeForward: async () => {
@@ -1050,7 +1072,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
       } } : {}),
       ...(sourceDeletion && sourceCall ? { transformResponse: async response => {
         let body = scoped ? await scoped.httpResponse(sourceCall, response)
-          : loopxBody?.payload.op === 'read' ? await goalBarReadOnceSessionOpens(project, loopxBody.payload, response.body) : response.body;
+          : loopxBody?.payload.op === 'read' ? await goalBarReadOnceSessionOpens(project, loopxBody.payload, response.body, response.signal) : response.body;
         let answer;
         try { answer = JSON.parse(body.toString('utf8')); } catch { throw new HttpError(502, 'runtime_ui_response_invalid', 'The native response is unavailable.'); }
         if (answer?.result?.ok) {
@@ -1235,7 +1257,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
           }
         };
         await runtimeManager.proxyUpgrade(req, socket, head, project, frame.suffix, { revalidate: recheck, authorize, observe, prepare,
-          ...(!initial.scoped && (recordUploadSuccess || sourceDeletion) ? { projectItem: async (endpoint, payload, value) => {
+          ...(!initial.scoped && (recordUploadSuccess || recordUploadOwnership || sourceDeletion) ? { projectItem: async (endpoint, payload, value) => {
             // The upstream file-upload service returns {receiptId,file:{attachmentId,name,bytes}} only after storing the bytes.
             // This Remote fallback carries the original base64 in args.request, under the authenticated agent scope.
             if (endpoint === 'fileUploads/upload' && typeof value?.receiptId === 'string' && value.receiptId
@@ -1246,6 +1268,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
                 const bytes = Buffer.from(request.data, 'base64');
                 if (bytes.length === value.file.bytes && bytes.length <= config.maxFileBytes) {
                   await authorizePromptSession(project, { args: { request: { sessionId } } });
+                  await recordAttachmentOwner(project, sessionId, value.file.attachmentId);
                   await keepUploadOriginal(project, { name: request.name ?? value.file.name, sessionId, bytes });
                 }
               }

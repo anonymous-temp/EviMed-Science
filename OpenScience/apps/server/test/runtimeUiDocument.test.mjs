@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { RUNTIME_UI_MUX_RESPONSE_MAX_BYTES } from "@evimed/domain";
+import { createRequire } from "node:module";
 
 // Unmodified published @deepseek-ai/dsh-web-frontend@0.1.5-rc.2 dist/index.html.
 const publishedHtml = await readFile(new URL("./fixtures/dsh/rc1/index.html", import.meta.url), "utf8");
@@ -75,6 +76,64 @@ test("bootstrap always injects the trusted response ceiling over frame input", a
   runInNewContext(runtimeUiBootstrapSource({ muxResponseMaxBytes: Number.MAX_SAFE_INTEGER }, function () {}), sandbox);
   assert.equal(sandbox.__EVIMED_FRAME__.muxResponseMaxBytes, RUNTIME_UI_MUX_RESPONSE_MAX_BYTES);
   assert.ok(Object.isFrozen(sandbox.__EVIMED_FRAME__));
+});
+
+test("the hosted locale is selected at bootstrap only when the language pack is enabled", async () => {
+  const { runtimeUiBootstrapSource } = await import("../src/runtimeUiDocument.mjs");
+  const sandbox = {};
+  runInNewContext(runtimeUiBootstrapSource({ off: [] }, function () {}), sandbox);
+  const { languages, preference } = await sandbox.__DSH_LOCALE__.read();
+  assert.deepEqual([...languages], ["zh-CN"]);
+  assert.equal(preference, "zh-x-evimed");
+  assert.doesNotThrow(() => sandbox.__DSH_LOCALE__.onChange(preference));
+  const disabled = {};
+  runInNewContext(runtimeUiBootstrapSource({ off: ["locale"] }, function () {}), disabled);
+  assert.equal(disabled.__DSH_LOCALE__, undefined);
+});
+
+test("the host bootstrap installs polyfills and reference presentation after transport, including native content parsed later", async () => {
+  const { runtimeUiBootstrapSource } = await import("../src/runtimeUiDocument.mjs");
+  const require = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { JSDOM } = require("js" + "dom");
+  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: `https://runtime.example${prefix}`, runScripts: "outside-only" });
+  const source = runtimeUiBootstrapSource({ version: 1, frameId: "A".repeat(32), projectId: "default", prefix, off: [] }, function (frame) {
+    if (globalThis.document.querySelector("[data-evimed-reference-links]")) throw new Error("Presentation preceded transport");
+    globalThis.__testTransportFrame = frame;
+  }, function (target) {
+    if (!target.__testTransportFrame) throw new Error("Polyfills preceded transport");
+    if (target.document.querySelector("[data-evimed-reference-links]")) throw new Error("Presentation preceded polyfills");
+    target.__testPolyfillsInstalled = true;
+  });
+  dom.window.eval(source);
+  assert.equal(dom.window.__testTransportFrame, dom.window.__EVIMED_FRAME__);
+  assert.equal(dom.window.__testPolyfillsInstalled, true);
+  assert.ok(Object.isFrozen(dom.window.__EVIMED_FRAME__));
+  assert.equal(dom.window.document.querySelectorAll("[data-evimed-reference-links]").length, 1);
+  // No socket/client bundle or loader is installed in this document: only the server bootstrap delivered the decoration.
+  assert.equal(dom.window.__ModuleLoader__, undefined);
+  const url = "https://journals.example/study?source=reference#findings";
+  dom.window.document.body.innerHTML = `<div data-chat-flow-kind="assistant-step"><h2>参考文献</h2><p><a href="${url}">${url}</a></p></div>`;
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const anchor = dom.window.document.querySelector("a");
+  assert.ok(anchor.classList.contains("evimed-reference-url"));
+  assert.equal(anchor.textContent, url); assert.equal(anchor.getAttribute("href"), url);
+  dom.window.__EVIMED_REFERENCE_LINKS__(); dom.window.close();
+});
+
+test("the host presentation follows shell-off without changing the frozen frame or preventing transport installation", async () => {
+  const { runtimeUiBootstrapSource } = await import("../src/runtimeUiDocument.mjs");
+  const require = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { JSDOM } = require("js" + "dom");
+  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: `https://runtime.example${prefix}`, runScripts: "outside-only" });
+  dom.window.eval(runtimeUiBootstrapSource({ version: 1, frameId: "A".repeat(32), projectId: "default", prefix, off: ["shell"] }, function (frame) {
+    globalThis.__testTransportFrame = frame;
+  }));
+  assert.equal(dom.window.__testTransportFrame, dom.window.__EVIMED_FRAME__);
+  assert.deepEqual(Array.from(dom.window.__EVIMED_FRAME__.off), ["shell"]);
+  assert.ok(Object.isFrozen(dom.window.__EVIMED_FRAME__));
+  assert.equal(dom.window.document.querySelectorAll("[data-evimed-reference-links]").length, 0);
+  assert.equal(dom.window.__EVIMED_REFERENCE_LINKS__, undefined);
+  dom.window.close();
 });
 
 test("bootstrap gives native date rendering the same default display zone as hosted pages", async () => {

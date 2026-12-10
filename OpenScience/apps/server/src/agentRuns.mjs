@@ -1569,6 +1569,32 @@ function storedKernelRequestId(value) {
   return value;
 }
 
+const ORPHANED_NATIVE_TURN_GRACE_MS = 60_000;
+
+/**
+ * Latest observed epoch millisecond of a turn from its transcript messages,
+ * falling back to `run.startedAt`. Distinguishes a fresh native turn from an
+ * orphaned historical turn whose container stopped before writing `turn/end`.
+ * @param {any} run @param {any[]} history @returns {number | null}
+ */
+function lastHistoryActivityMs(run, history) {
+  let latest = Number.NaN;
+  const note = (value) => {
+    const ms = typeof value === "number" ? value : Date.parse(String(value ?? ""));
+    if (Number.isFinite(ms) && ms > 0 && !(ms <= latest)) latest = ms;
+  };
+  note(run?.startedAt);
+  for (const message of history ?? []) {
+    note(message?.info?.time?.created);
+    note(message?.info?.time?.completed);
+    for (const part of message?.parts ?? []) {
+      note(part?.time?.start);
+      note(part?.time?.end);
+    }
+  }
+  return Number.isFinite(latest) ? latest : null;
+}
+
 /** The log, not elapsed time or matching text, assigns messages to a run. */
 export function runHistory(run, history) {
   const turns = new Set(history.filter((message) => workloadInput(message) && (run.kernelRequestIds ?? []).includes(message.info?.sourceRequestId))
@@ -4699,6 +4725,7 @@ export class AgentRunStore {
     this.registerJudgeMaxLines = options.registerJudgeMaxLines;
     this.id = options.id ?? (() => randomId("run_"));
     this.readSessionHistory = options.readSessionHistory ?? (async () => []);
+    this.hasLiveSessionStatus = typeof options.readSessionStatus === "function";
     this.readSessionStatus = options.readSessionStatus ?? (async () => "idle");
     this.readChildSessionActivity = options.readChildSessionActivity ?? (async () => []);
     this.runtimeWorkspaceRoot = options.runtimeWorkspaceRoot ?? (async (project) => project.workspaceDir);
@@ -6889,7 +6916,29 @@ export class AgentRunStore {
     const ownsTurns = Boolean(run.nativeTurn) || history.some((message) => workloadInput(message) && (run.kernelRequestIds ?? []).includes(message.info?.sourceRequestId));
     if (run.dispatchId && ownsTurns && !history.some((message) => workloadInput(message) && message.info?.sourceRequestId === run.kernelRequestIds?.at(-1))) return run;
     const ownEnd = history.at(-1)?.info?.turnEnd;
-    if (ownsTurns && !ownEnd) return run;
+    if (ownsTurns && !ownEnd) {
+      // A native turn whose container died or restarted before writing
+      // `turn/end` can never emit one. Once the live kernel reports the
+      // session idle and the turn has been silent past the grace window,
+      // settle it at its last observed timestamp so a dead historical turn
+      // does not pin the user's runtime slot as a phantom running task.
+      if (run.nativeTurn && this.hasLiveSessionStatus) {
+        const lastActivityMs = lastHistoryActivityMs(run, history);
+        const nowMs = this.now().getTime();
+        if (lastActivityMs != null && nowMs - lastActivityMs >= ORPHANED_NATIVE_TURN_GRACE_MS) {
+          const status = await this.readSessionStatus(project, sessionId, { wake: false }).catch(() => null);
+          if (status === "idle") {
+            return this.finishInternal(project, run.id, {
+              status: "failed",
+              errorCode: "runtime_stopped",
+              artifacts: [],
+              finishedAt: new Date(lastActivityMs).toISOString(),
+            });
+          }
+        }
+      }
+      return run;
+    }
     const excludedDeliverableIds = foreignDeliverableIds(ownEnd?.time ? { ...run, finishedAt: new Date(ownEnd.time).toISOString() } : run, await this.list(project));
     const baselineIndex = ownsTurns && !run.nativeTurn ? -1 : baselineCursor == null
       ? -1
@@ -7703,6 +7752,8 @@ export class AgentRunStore {
         usageAt: 0,
         /** @type {string | null} */
         startedAt: null,
+        /** First live root text delta seen by this control plane; independent of browser rendering. @type {string | null} */
+        firstServerTextAt: null,
         /** @type {import('./runProgress.mjs').RunProgress | null} */
         last: null,
         publishedDigest: "",
@@ -7753,6 +7804,12 @@ export class AgentRunStore {
       tracker.sessions.set(observed.sessionId, calls);
     }
     let changed = foldToolEvent(calls, observed.event, nowMs);
+    if (tracker.firstServerTextAt === null && observed.child === false && observed.replay === false
+      && observed.event.type === "assistant/delta" && observed.event.kind === "text"
+      && typeof observed.event.text === "string" && /\S/u.test(observed.event.text)) {
+      tracker.firstServerTextAt = new Date(nowMs).toISOString();
+      changed = true;
+    }
     if (observed.child && observed.event.type === "turn/end") {
       tracker.childEnds.set(observed.sessionId, String(observed.event.endKind ?? ""));
       changed = true;
@@ -7792,11 +7849,14 @@ export class AgentRunStore {
 
   /**
    * The aggregate from what the tracker holds.
-   * @param {ReturnType<AgentRunStore['progressTracker']>} tracker @param {{ startedAt?: string | null }} run
+   * @param {ReturnType<AgentRunStore['progressTracker']>} tracker @param {{ startedAt?: string | null, progress?: import('./runProgress.mjs').RunProgress }} run
    * @param {import('./runProgress.mjs').RunDeliverable[] | null} [deliverables]
    */
   composeProgress(tracker, run, deliverables = null) {
     const projection = tracker.projection;
+    // A restored monitor can see a later delta before its first ledger read.
+    const recorded = run.progress?.firstServerTextAt;
+    if (recorded && (!tracker.firstServerTextAt || recorded < tracker.firstServerTextAt)) tracker.firstServerTextAt = recorded;
     return assembleRunProgress({
       deliverables: deliverables ?? runDeliverables(projection, null, null),
       calls: [...tracker.sessions.values()].flatMap((calls) => [...calls.values()]),
@@ -7805,6 +7865,7 @@ export class AgentRunStore {
       children: progressChildren({ projection, kernelChildren: tracker.kernelChildren, ended: tracker.childEnds, lastActivity: tracker.activity }),
       usage: tracker.usage,
       startedAt: run.startedAt ?? tracker.startedAt ?? null,
+      firstServerTextAt: tracker.firstServerTextAt,
       now: this.now().toISOString(),
     });
   }

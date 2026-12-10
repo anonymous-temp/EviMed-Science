@@ -48,8 +48,11 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
+from selectolax.parser import HTMLParser
+
 from ..adapters.common import clean_markup, registry_ids
-from ..model import NormalizedEntry
+from ..model import MEDIA_MAX, URL_MAX, NormalizedEntry
+from ..normalize import clean_media
 
 MAX_BODIES_PER_READ = 8
 MISMATCH_PARK = timedelta(days=30)
@@ -209,6 +212,69 @@ def resolution(detail: dict, row: dict, now: datetime) -> dict | None:
 # on production, 2026-10-24, e.g. 「吉利德获得全球权益。\\n\\n值得注意的是」): a run of them is one paragraph break,
 # written the way `clean_markup` writes one.
 LITERAL_BREAKS = re.compile(r"(?:[ \t]*\\n)+[ \t]*")
+PICTURE_HOSTS = frozenset({"mmbiz.qpic.cn", "mmbiz.qlogo.cn"})
+
+
+def _picture_url(value) -> str | None:
+    """A WeChat image CDN address from the provider's markup, never an arbitrary embedded resource."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if value.startswith("//"):
+        value = "https:" + value
+    if len(value) > URL_MAX or re.search(r"[\x00-\x20\\]", value):
+        return None
+    try:
+        parts = urlsplit(value)
+        if (parts.scheme not in ("http", "https") or parts.hostname not in PICTURE_HOSTS
+                or parts.username is not None or parts.password is not None or parts.port not in (None, 80, 443)):
+            return None
+    except ValueError:
+        return None
+    return urlunsplit(("https", parts.hostname, parts.path, parts.query, ""))
+
+
+def pictures_of(detail: dict | None, *, cover_url: str | None = None) -> list[dict]:
+    """The supplied cover, then the article's own images in reading order; at most eight distinct CDN addresses."""
+    detail = detail if isinstance(detail, dict) else {}
+    pictures: list[dict] = []
+    seen: set[str] = set()
+
+    def add(value, alt=None):
+        url = _picture_url(value)
+        if url and url not in seen and len(pictures) < MEDIA_MAX:
+            seen.add(url)
+            pictures.append({"url": url, "alt": alt})
+
+    add(cover_url or detail.get("cover_url"))
+    # Match body_of: the original article's markup wins over the provider's light rendition.
+    html = next((detail[field] for field in ("content_multi_text", "content")
+                 if isinstance(detail.get(field), str) and detail[field].strip()), None)
+    if html:
+        for node in HTMLParser(html).css("img"):
+            add(_picture_url(node.attributes.get("data-src")) or node.attributes.get("src"), node.attributes.get("alt"))
+            if len(pictures) >= MEDIA_MAX:
+                break
+    return pictures
+
+
+async def stored_media(detail: dict | None, media_store, *, cover_url: str | None = None,
+                       existing: list | None = None) -> list[dict]:
+    """Cache the actual article images through the protected media store; keep a held cover first and failures optional."""
+    media = clean_media(existing or [])
+    seen_urls = {_picture_url(item["original_url"]) for item in media}
+    seen_ids = {item["id"] for item in media}
+    for picture in pictures_of(detail, cover_url=cover_url):
+        if len(media) >= MEDIA_MAX:
+            break
+        if picture["url"] in seen_urls:
+            continue
+        seen_urls.add(picture["url"])
+        item = await media_store.ensure(picture["url"], alt=picture["alt"])
+        if item and item["id"] not in seen_ids:
+            media.append(item)
+            seen_ids.add(item["id"])
+    return media
 
 
 def body_of(detail: dict) -> str | None:

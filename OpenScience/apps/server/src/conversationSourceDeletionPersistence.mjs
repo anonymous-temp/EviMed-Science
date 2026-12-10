@@ -99,6 +99,23 @@ export class ConversationSourceDeletionLedger {
       AND project_id=$3 AND project_created_at=$4`, [project.userId, scope.accountCreatedAt, project.id, scope.projectCreatedAt]);
     return [...new Set(rows.rows.flatMap(r => r.session_ids))];
   }
+  /** Check the live owner and project incarnation in the same snapshot as the fences. */
+  async hasProjectFences(project) {
+    const ownerCreated = project.sourceOwnerCreatedAt ?? project.accountCreatedAt;
+    const projectCreated = project.sourceProjectCreatedAt ?? project.projectCreatedAt;
+    if (typeof ownerCreated !== 'string' || typeof projectCreated !== 'string') return null;
+    await this.migrate();
+    const result = await this.database.query(`SELECT EXISTS (
+      SELECT 1 FROM evimed_source_deletion.conversations d
+      WHERE d.user_id=u.id AND d.project_id=p.id
+        AND d.account_created_at=u.created_at AND d.project_created_at=p.created_at
+    ) AS fenced FROM evimed_control.users u
+      JOIN evimed_control.projects p ON p.user_id=u.id WHERE u.id=$1 AND p.id=$2
+        AND u.created_at=$3::timestamptz AND p.created_at=$4::timestamptz`,
+    [project.userId, project.id, ownerCreated, projectCreated]);
+    if (!result.rows.length) throw new HttpError(404, 'project_not_found', 'Project not found.');
+    return result.rows[0].fenced;
+  }
   /** Whole affected files are temporarily excluded until their deleted lines have been physically removed. */
   async hiddenMemoryUris(userId) {
     await this.migrate();

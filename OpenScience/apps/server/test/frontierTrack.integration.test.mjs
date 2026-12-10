@@ -259,11 +259,17 @@ test("a congress's items are those that name it by the calendar's words or by it
     await item({ text: "t3", publishedAt: day(23), title: "Phase 3 data", summaryZh: "在 ESMO Congress 上公布的结果" }),
     await item({ text: "t4", publishedAt: day(25), title: "Late-breaking abstract", tags: ["ESMO大会"] }),
     await item({ text: "t5", publishedAt: day(24), title: "Plain title", leadZh: "欧洲肿瘤内科学会年会上的一项研究" }),
+    await item({ text: "Presented at ESMO Congress 2026 in Madrid.", publishedAt: day(24), title: "Abstract-only reference" }),
+    await item({ text: "t7", publishedAt: day(24), title: "Release with original source text" }),
   ];
+  await database.query("UPDATE evimed_frontier.item_texts SET body_text = $2 WHERE item_id = $1",
+    [named.at(-1).id, "MADRID — The investigators reported the findings at ESMO Congress 2026."]);
   await item({ text: "n1", publishedAt: day(24), title: "Chest pain in the emergency department" });
   await item({ text: "n2", publishedAt: day(24), title: "Pulmonary edema after surgery" });
   await item({ text: "n3", publishedAt: day(10), title: "Looking ahead to ESMO 2026" });
   await item({ text: "n4", publishedAt: day(31), title: "ESMO 2026 revisited" });
+  await item({ text: "Presented at ESMO Congress 2026 in Madrid.", publishedAt: day(31), title: "Late article with the meeting in its abstract" });
+  await item({ text: `${"Background ".repeat(100)} ESMO Congress 2026`, publishedAt: day(24), title: "Meeting mentioned beyond the abstract prefix" });
   const before = await item({ text: "w1", publishedAt: day(20), title: "ESMO 2026 starts in three days" });
   // Another report of the same event is the congress's too, even where it does not name the meeting.
   const event = (await database.query(`INSERT INTO evimed_frontier.events (public_id, title_zh, lane, first_at, last_at) VALUES ('esmoevent0000001', '一项研究', 'evidence', now(), now()) RETURNING id`)).rows[0].id;

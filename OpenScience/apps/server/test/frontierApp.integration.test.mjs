@@ -285,15 +285,22 @@ test(
       timelineAt: new Date().toISOString(),
       visibleAt: new Date().toISOString(),
     });
-    const first = await fetch(`${base}/api/frontier/items`, {
+    const mobileList = `${base}/api-dsh/api/frontier/items/?view=selected&limit=1`;
+    assert.equal((await fetch(mobileList)).status, 404);
+    const first = await fetch(mobileList, {
       headers: sessions.preview,
     });
     assert.equal(first.status, 200);
+    const mobileDetail = `${base}/api-dsh/api/frontier/items/${item.publicId}`;
+    assert.equal((await fetch(mobileDetail)).status, 404);
+    const authenticatedDetail = await fetch(mobileDetail, { headers: sessions.preview });
+    assert.equal(authenticatedDetail.status, 200);
+    assert.equal((await authenticatedDetail.json()).data.item.id, item.publicId);
     const etag = first.headers.get("etag");
     assert.match(String(etag), /^W\/"\d+\.\d+\.[a-f0-9]{16}"$/);
     const page = await first.json();
     assert.ok(page.data.items.some((entry) => entry.id === item.publicId));
-    const again = await fetch(`${base}/api/frontier/items`, {
+    const again = await fetch(`${base}/api/frontier/items?view=selected&limit=1`, {
       headers: { ...sessions.preview, "if-none-match": etag },
     });
     assert.equal(again.status, 304);

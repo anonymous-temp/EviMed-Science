@@ -258,7 +258,7 @@ export async function findOccurrences(version) {
       if (Number(/** @type {any} */ (error)?.code) === 1) continue;
       throw error;
     }
-    for (const row of stdout.split("\n")) {
+    for (const row of stdout.split(/\r?\n/)) {
       if (!row.trim()) continue;
       const match = /^([^:]+):(\d+):(.*)$/.exec(row);
       if (!match) throw new Error(`git grep produced a line this parser cannot read: ${JSON.stringify(row)}`);
@@ -311,7 +311,7 @@ export async function kernelVersionsPresent(currentPin) {
   } catch (error) {
     if (Number(/** @type {any} */ (error)?.code) !== 1) throw error;
   }
-  for (const row of stdout.split("\n")) {
+  for (const row of stdout.split(/\r?\n/)) {
     if (!/dsh|deepseek/i.test(row)) continue;
     for (const match of row.matchAll(/\b\d+\.\d+\.\d+-(?:rc|alpha|beta)\.\d+\b/g)) versions.add(match[0]);
   }

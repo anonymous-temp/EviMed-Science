@@ -11,8 +11,14 @@ export { WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT } from "./sessionLif
 import { formatDuration } from "./format";
 import { ERROR_DETAIL_FIELDS, knownErrorCodeMessage, personAvailability, safeAppReturnPath } from "@evimed/domain";
 import { rememberConversationTitles } from "./conversationTitles";
+import { canWarmRuntimeOnHost } from "./runtimeUiOrigins";
+import {
+  archiveShowcaseRecord, getShowcaseProfile, isMemoryShowcaseActive, searchShowcaseMemories, updateShowcaseRecord,
+} from "./memoryShowcase";
 
-const rawWebApiBase = import.meta.env.VITE_OPEN_SCIENCE_API_URL?.trim() ?? "";
+// The development server proxies the hosted API on the page's own origin.
+const rawWebApiBase = import.meta.env.VITE_OPEN_SCIENCE_API_URL?.trim()
+  ?? (import.meta.env.MODE === "development" ? "/api" : "");
 
 export const webApiBase = rawWebApiBase.replace(/\/+$/, "");
 const PROJECT_KEY = "openScience.projectId";
@@ -1311,8 +1317,13 @@ export async function fetchWithWebAuth(input: RequestInfo | URL, init: RequestIn
     throw error;
   }
   assertSessionGeneration(owner);
-  if (response.status === 401) { if (silentUnauthorized) clearWebSessionState(); else notifyWebSessionEnded(); }
-  else responseOwners.set(response, owner);
+  if (response.status === 401) {
+    const failure = await response.clone().json().catch(() => null) as { code?: unknown } | null;
+    assertSessionGeneration(owner);
+    if (failure?.code !== "invalid_credentials") {
+      if (silentUnauthorized) clearWebSessionState(); else notifyWebSessionEnded();
+    }
+  } else responseOwners.set(response, owner);
   return response;
 }
 
@@ -1403,13 +1414,13 @@ export async function loginWeb(username: string, password: string): Promise<void
 }
 
 /** Exchange the browser's existing EviMed cookie for the hosted session. */
-export async function loginEvimedWeb(): Promise<void> {
+export async function loginEvimedWeb(options: { reauthenticate?: boolean } = {}): Promise<void> {
   if (!hasWebApi) throw new BackendUnavailableError("auth.evimed.session");
   const res = await fetch(apiUrl("/auth/evimed/session"), {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({}),
+    body: JSON.stringify(options.reauthenticate ? { reauthenticate: true } : {}),
   });
   requireEvimedSession(await parseApiResponse<unknown>(res));
   notifyWebSessionStarted();
@@ -1512,7 +1523,7 @@ export async function logoutWeb(): Promise<void> {
 /**
  * The account's own password, changed by the account. Refused with
  * `invalid_credentials` when the current one is wrong, `weak_password` under
- * eight characters, and `auth_method_disabled` for an account that signs in
+ * six characters, and `auth_method_disabled` for an account that signs in
  * another way. The session making the change stays signed in.
  */
 export async function changeWebPassword(currentPassword: string, newPassword: string): Promise<void> {
@@ -1523,6 +1534,87 @@ export async function changeWebPassword(currentPassword: string, newPassword: st
     body: JSON.stringify({ currentPassword, newPassword }),
   });
   await parseApiResponse<boolean>(res);
+}
+
+export interface WebLoginSession {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface WebLoginSessionPage {
+  items: WebLoginSession[];
+  nextCursor: string | null;
+}
+
+export interface WebLoginSessionRevocation {
+  revoked: number;
+  current: boolean;
+}
+
+/** Account-scoped even when a tab still names a deleted project. */
+export async function listWebLoginSessions({ limit, cursor, signal }: { limit?: number; cursor?: string; signal?: AbortSignal } = {}): Promise<WebLoginSessionPage> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions");
+  const query = new URLSearchParams();
+  if (limit !== undefined) query.set("limit", String(limit));
+  if (cursor !== undefined) query.set("cursor", cursor);
+  return parseApiResponse<WebLoginSessionPage>(await fetchWithWebAuth(apiUrl(`/account/sessions${query.size ? `?${query}` : ""}`), { signal }));
+}
+
+export async function revokeWebLoginSession(id: string, signal?: AbortSignal): Promise<WebLoginSessionRevocation> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions.revoke");
+  // In particular, a dot-segment must never turn a DELETE into /api/account.
+  if (!/^login_[a-f0-9]{64}$/.test(id)) throw new Error("Invalid login-session reference.");
+  const result = await parseApiResponse<WebLoginSessionRevocation>(await fetchWithWebAuth(apiUrl(`/account/sessions/${id}`), { method: "DELETE", signal }));
+  if (result.current) notifyWebSessionEnded(true);
+  return result;
+}
+
+export async function revokeOtherWebLoginSessions(signal?: AbortSignal): Promise<WebLoginSessionRevocation> {
+  if (!hasWebApi) throw new BackendUnavailableError("account.sessions.revokeOthers");
+  return parseApiResponse<WebLoginSessionRevocation>(await fetchWithWebAuth(apiUrl("/account/sessions/revoke-others"), { method: "POST", signal }));
+}
+
+export interface WebKnowledgeSearchRequest {
+  query: string;
+  limit?: number;
+  sourceIds?: string[] | null;
+  sessionId?: string | null;
+}
+
+export interface WebKnowledgeSearchHit {
+  sourceId: string;
+  title: string;
+  snippet: string;
+  /** UTF-16 offsets in captured text, not PDF byte offsets. */
+  start: number;
+  end: number;
+  score: number;
+  origin: "project" | "library";
+  page?: number;
+  section?: string;
+  compiled?: boolean;
+}
+
+export interface WebKnowledgeSearchResult {
+  projectId: string;
+  mode: "empty" | "indexing" | "keyword" | "hybrid";
+  query: string;
+  library: { documents: number; searchable: number };
+  hits: WebKnowledgeSearchHit[];
+  waiting: Array<{ sourceId: string; title: string; status: string }>;
+  reranked?: boolean;
+}
+
+export async function searchWebKnowledgeBase(projectId: string, request: WebKnowledgeSearchRequest, signal?: AbortSignal): Promise<WebKnowledgeSearchResult> {
+  if (!hasWebApi) throw new BackendUnavailableError("kb.search");
+  const { query, limit, sourceIds, sessionId } = request;
+  return parseApiResponse<WebKnowledgeSearchResult>(await fetchWithWebAuth(apiUrl("/kb/search"), {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId }, signal,
+    body: JSON.stringify({ query, ...(limit !== undefined ? { limit } : {}),
+      ...(sourceIds !== undefined ? { sourceIds } : {}), ...(sessionId !== undefined ? { sessionId } : {}) }),
+  }));
 }
 
 export async function fetchWebAuthMethods(): Promise<WebAuthMethods> {
@@ -1875,12 +1967,14 @@ export async function resetMemory(): Promise<{ methods: number; entries: number 
  * screen, so 「阿司匹林」 found nothing unless its row happened to be loaded.
  */
 export async function searchMemories(query: string): Promise<WebMemorySearch> {
+  if (isMemoryShowcaseActive()) return searchShowcaseMemories(query);
   if (!hasWebApi) throw new BackendUnavailableError("memory.search");
   const res = await fetchWithWebAuth(apiUrl(`/memory/search?q=${encodeURIComponent(query)}`));
   return parseApiResponse<WebMemorySearch>(res);
 }
 
 export async function fetchMemoryProfile(): Promise<WebMemoryProfile> {
+  if (isMemoryShowcaseActive()) return getShowcaseProfile();
   if (!hasWebApi) throw new BackendUnavailableError("memory.profile");
   const res = await fetchWithWebAuth(apiUrl("/memory/profile"));
   return parseApiResponse<WebMemoryProfile>(res);
@@ -1890,6 +1984,10 @@ export async function updateStructuredMemory(
   record: WebStructuredMemory,
   update: Partial<Pick<WebStructuredMemory, "value" | "summary" | "status" | "importance" | "sensitive">>,
 ): Promise<WebStructuredMemory> {
+  if (isMemoryShowcaseActive()) {
+    const next = updateShowcaseRecord(record.id, update);
+    if (next) return next;
+  }
   if (!hasWebApi) throw new BackendUnavailableError("memory.record.update");
   // A memory kept as a file has no summary and no importance of its own: the control plane refuses them by name, so they are not sent.
   const fields = { ...update };
@@ -1904,6 +2002,10 @@ export async function updateStructuredMemory(
 }
 
 export async function deleteStructuredMemory(id: string): Promise<void> {
+  if (isMemoryShowcaseActive()) {
+    archiveShowcaseRecord(id);
+    return;
+  }
   if (!hasWebApi) throw new BackendUnavailableError("memory.record.delete");
   const res = await fetchWithWebAuth(apiUrl(`/memory/records/${encodeURIComponent(id)}`), { method: "DELETE" });
   await parseApiResponse<boolean>(res);
@@ -2611,7 +2713,7 @@ const guessedAt = new Map<string, number>();
  * real switch.
  */
 export function warmWebRuntime(projectId: string = getWebProjectId(), { afterRelease = false, speculative = false }: { afterRelease?: boolean; speculative?: boolean } = {}): void {
-  if (!hasWebApi || !projectId) return;
+  if (!hasWebApi || !projectId || !canWarmRuntimeOnHost(runtimeProfile.uiOrigin)) return;
   const now = Date.now();
   const asked = speculative ? guessedAt : warmedAt;
   if (!afterRelease && now - (asked.get(projectId) ?? 0) < 60_000) return;

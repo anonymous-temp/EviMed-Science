@@ -1,0 +1,60 @@
+/* Keep exit pixels until the controlled layer releases them. Separate animation
+   names replay entry on every reopening without remounting drafts or scrollers. */
+.drawer-layer {
+  backdrop-filter: blur(4px);
+}
+
+.drawer-layer[data-state="open"] {
+  animation: drawer-layer-in var(--dur-base) var(--ease-standard) backwards;
+}
+
+.drawer-layer[data-state="closed"] {
+  pointer-events: none;
+  animation: drawer-layer-out var(--dur-base) var(--ease-exit) both;
+}
+
+.drawer-layer[data-placement="right"][data-state="open"] > .drawer-panel {
+  animation: drawer-panel-right-in var(--dur-base) var(--ease-standard) backwards;
+}
+
+.drawer-layer[data-placement="right"][data-state="closed"] > .drawer-panel {
+  animation: drawer-panel-right-out var(--dur-base) var(--ease-exit) both;
+}
+
+.drawer-layer[data-placement="bottom"][data-state="open"] > .drawer-panel {
+  animation: drawer-panel-bottom-in var(--dur-base) var(--ease-standard) backwards;
+}
+
+.drawer-layer[data-placement="bottom"][data-state="closed"] > .drawer-panel {
+  animation: drawer-panel-bottom-out var(--dur-base) var(--ease-exit) both;
+}
+
+@keyframes drawer-layer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes drawer-layer-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes drawer-panel-right-in {
+  from { transform: translateX(var(--motion-drawer)); }
+  to { transform: translateX(0); }
+}
+
+@keyframes drawer-panel-right-out {
+  from { transform: translateX(0); }
+  to { transform: translateX(var(--motion-drawer)); }
+}
+
+@keyframes drawer-panel-bottom-in {
+  from { transform: translateY(var(--motion-drawer)); }
+  to { transform: translateY(0); }
+}
+
+@keyframes drawer-panel-bottom-out {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--motion-drawer)); }
+}

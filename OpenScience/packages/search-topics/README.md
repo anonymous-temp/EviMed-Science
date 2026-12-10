@@ -22,10 +22,10 @@ EviMed's current user-extension installer does not accept local tarballs or
 activate native HTTP host plugins. Installing this bundle in a separate DSH
 profile therefore does not add it to EviMed's list. EviMed's runtime image can
 ship it as the optional built-in **Search Topic Suggestions** plugin. The
-control plane lists that plugin only after confirming its configured data source
-and an installed plugin version of at least 0.2.0; an older running runtime must
-finish its current work before it can be replaced. Adding a catalogue label
-alone does not make the service available.
+control plane lists the plugin when the recommendation publisher is configured and
+the project runtime has a compatible plugin (0.2.0 or later) and its data mount.
+For a project without a running container, the control plane checks the runtime
+image version label. A recommendation request creates the first snapshot when needed.
 
 ## Install in a separate local DSH profile
 
@@ -256,8 +256,10 @@ For hosted runtimes, install the bundle while building the runtime image and
 mount the operator's snapshot read-only; keep the token in control-plane-managed
 credentials outside the workspace. Do not enable plugin management
 or HMR in a serving research runtime. Use a server-side private connection or TLS
-when leaving loopback. The built-in EviMed integration is opt-in with
-`OPEN_SCIENCE_SEARCH_TOPICS_ENABLED=true` and uses the control plane's
+when leaving loopback. In the hosted Docker Compose stack, the integration follows
+`OPEN_SCIENCE_FRONTIER_ENABLED` unless `OPEN_SCIENCE_SEARCH_TOPICS_ENABLED`
+is set explicitly. Standalone control planes enable it with
+`OPEN_SCIENCE_SEARCH_TOPICS_ENABLED=true`. The plugin reads the control plane's
 `.openscience/search-topics/topics.json` source snapshot. Its separate per-runtime
 service token is created by the control plane and never sent to the browser.
 The authenticated browser route is

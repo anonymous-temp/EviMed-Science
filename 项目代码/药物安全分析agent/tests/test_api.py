@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from safety_agent.api.app import create_app
+from tests.auth_support import headers, make_auth
 from safety_agent.api.service import ServiceContext
 from safety_agent.core.config import Settings
 from safety_agent.core.exceptions import NoResults
@@ -103,7 +104,7 @@ def _client(openfda=None, tmp_path=None, faers_snapshot=None) -> TestClient:
         faers_snapshot=faers_snapshot,
         jobs_dir=tmp_path,
     )
-    return TestClient(create_app(service=service, enable_ws=False))
+    return TestClient(create_app(service=service, enable_ws=False, auth=make_auth()), headers=headers())
 
 
 @pytest.fixture
@@ -256,7 +257,7 @@ def test_service_loads_snapshot_bound_gps_prior_artifact(tmp_path):
         evidence=EviMedEvidenceClient("", ""),
         jobs_dir=tmp_path / "jobs",
     )
-    with TestClient(create_app(service=service, enable_ws=False)):
+    with TestClient(create_app(service=service, enable_ws=False, auth=make_auth()), headers=headers()):
         assert service.gps_prior == fit.prior
         assert service.study_date_from.isoformat() == "2020-01-01"
         assert service.study_date_to.isoformat() == "2020-12-31"
@@ -280,7 +281,7 @@ def test_service_accepts_live_scope_controls_without_snapshot(tmp_path):
         evidence=EviMedEvidenceClient("", ""),
         jobs_dir=tmp_path,
     )
-    with TestClient(create_app(service=service, enable_ws=False)):
+    with TestClient(create_app(service=service, enable_ws=False, auth=make_auth()), headers=headers()):
         assert service.drug_aliases == ("lipitor", "atorvastatin calcium")
         assert service.suspect_roles == frozenset({"PS", "SS"})
         assert service.drug_routes == ("048",)
@@ -344,6 +345,43 @@ def test_async_job_flow_end_to_end(client):
     assert docx.status_code == 200
     assert docx.headers["content-type"].startswith("application/vnd.openxmlformats")
     assert len(docx.content) > 5000
+
+
+def test_every_endpoint_but_health_needs_a_token(client):
+    anonymous = {"Authorization": ""}
+    assert client.get("/health", headers=anonymous).status_code == 200
+    for method, path in [("post", "/api/v1/adr/analyze"), ("get", "/api/v1/adr/jobs/x"), ("get", "/api/v1/adr/jobs/x/report"),
+                         ("get", "/api/v1/adr/signals?drug=a&reaction=b"), ("get", "/api/v1/adr/classes")]:
+        response = getattr(client, method)(path, headers=anonymous)
+        assert response.status_code == 401, path
+        assert response.json()["code"] == 401
+        assert response.headers["www-authenticate"].startswith("Bearer")
+
+
+def test_a_token_without_the_permission_is_403(client):
+    read_only = headers(scope="drug-safety.read")
+    response = client.post("/api/v1/adr/analyze", json={"drug": "atorvastatin"}, headers=read_only)
+    assert response.status_code == 403
+    assert response.json()["code"] == 403
+
+
+def test_a_job_is_its_owners_alone_unless_the_caller_may_read_any(client):
+    response = client.post("/api/v1/adr/analyze", json={"drug": "atorvastatin", "reactions": ["myalgia"]})
+    job_id = response.json()["jobId"]
+    assert client.get(f"/api/v1/adr/jobs/{job_id}").status_code == 200
+    stranger = headers(sub="mallory")
+    assert client.get(f"/api/v1/adr/jobs/{job_id}", headers=stranger).status_code == 404
+    assert client.get(f"/api/v1/adr/jobs/{job_id}/report", headers=stranger).status_code == 404
+    operator = headers(sub="olivia", scope="drug-safety.read jobs.read.any")
+    assert client.get(f"/api/v1/adr/jobs/{job_id}", headers=operator).status_code == 200
+
+
+def test_a_synchronous_analysis_names_its_artifacts_without_server_paths(client):
+    response = client.post("/api/v1/adr/analyze?wait=true", json={"drug": "atorvastatin", "reactions": ["myalgia"]})
+    assert response.status_code == 200
+    artifacts = response.json()["artifacts"]
+    assert isinstance(artifacts, list) and "markdown" in artifacts
+    assert "/" not in "".join(artifacts)
 
 
 def test_unknown_job_is_404(client):

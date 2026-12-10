@@ -9,11 +9,19 @@ other way around.
 package (`@evimed/design-tokens`) on 2026-09-26, when the fusion gave it a consumer in another
 repository: the Vue shell of EviMed cannot import a module out of `@evimed/domain`'s source tree.
 The old `@evimed/domain/design-tokens` path is gone; import the package. The full specification,
-[Frontend Design System v3.2](docs/FRONTEND_DESIGN_SYSTEM.md) (2026-10-27), owns the principles and
+[Frontend Design System v5.4](docs/FRONTEND_DESIGN_SYSTEM.md) (2026-11-18), owns the principles and
 the acceptance cases; this file holds the engineering rules and maps implementation and component
 adoption, and it defers to the specification and to the table. Component JSDoc plus the gallery and
 composition fixtures own each implemented component's details; module plans own evolving product
 scope; old audits remain dated evidence.
+
+Native visual changes must be verified after the loading cover disappears in an authenticated
+conversation. The socket client is built into the runtime image and its sealed profile seed;
+reloading Vite or the control plane does not rebuild it. Verify the selected image, the active
+profile's client digest and the rendered native brand/theme together. A local presentation-only
+backport onto an older installed kernel must retain that kernel's dependency closure and navigation
+handlers, use its own frame renderer, update both client copies and reseal the profile. It is local
+preview evidence, not acceptance of the current canonical runtime pin or a production release.
 
 ## Product and brand
 
@@ -23,25 +31,36 @@ requirement for other work. Preserve one native composer, project identity, exis
 usable results. No design rule introduces a clinical delivery veto or deletes usable research, and
 no ordinary task becomes subject to a clinical delivery gate because of this design language.
 
-The owner's October 26 direction supersedes the blue palette of 2.x: **warm paper, restrained
-terracotta, and an ink EviMed mark** (near-black in the light theme, light paper ink in the dark).
-The independent `brand-ink` role keeps an action-accent change from recolouring the logo. The
-reviewed decision fixes near-black for identity and adopts deep navy for information semantics, not
-for another general action accent.
+Following the owner's latest November 17 feedback, the current local candidate combines
+**neutral canvas/sidebar layers, white content surfaces, original-logo blue actions and identity,
+and restrained lavender, mint/teal and apricot category accents**. The latest instruction keeps
+this iteration entirely in solid decorative colors, without gradients. The source logo in
+`../docs/superpowers/specs/2026-09-28-virtual-clinical-research-assets/mockups/img/evimed-logo.svg`
+uses `#0A5DC1`; the existing blue logo assets and readable dark variants remain unchanged.
+This replaces the same-day 5.0 all-blue surface candidate for local visual review. The 4.x neutral
+candidate and October 26 warm-paper/terracotta direction also remain dated history. Preserve the existing menus,
+destinations, project context, permissions and native conversation. Verification, attention,
+danger, information and scientific data retain their separate meanings and hues. This candidate
+is not a production release or acceptance of every native/browser state.
 
 ## Token authority and generated consumers
 
-Token package **3.0.0** is the implemented token set; the current specification is **3.2**
-(2026-10-27), whose DS22 adoption remains pending its execution receipts (the token package does
-not change for a composition-only revision). The 2.2.0 blue palette and the
-2.3.0 warm-brand candidate are historical baselines, not the current source identity. Moving the
-brand and the status roles is a major version; a compatible added role is a minor and a tuned value
+Token package **5.7.0** adds scoped evidence canvas roles. Package **5.6.0** preserves the existing conversation cover's glass colours as generated tokens. Package **5.5.0** and specification **5.5** add day and night colors for the memory ring and share the light canvas (`bg`) and inset rail surface (`surface-1`) across all workbench pages. The compact navigation and these grounds continue across conversations, lists, project views and results (2026-11-18). The host reads the generated `--home-*` variables and the serialized native shell reads the corresponding `--evimed-home-*` pairs, including when its optional theme body is disabled. Version 5.0 restored original-logo blue identity/actions;
+5.1 keeps them, restores neutral surface layers and adds six decorative category roles. The
+5.2 addition gives personal collection and AI annotations distinct roles, with envelope read-state
+and actual-date timeline cues; it changes no scoring, notification or chronological logic. Version
+5.3 adds separate red heat roles and refines the rounded ranking and measured sticky-search/safety
+composition. Keep the 5.2 source/release receipt with its own scope. The
+same-day 5.0 blue surface candidate and 4.0/4.0.1 neutral work remain dated intermediate
+candidates, alongside the earlier 2.x and 3.x baselines. The 4.x work introduced the Astryx consumer.
+DS22/DS23 and their dated receipts retain their own coverage and open acceptance. Moving the
+brand/action role meanings is a major version; a compatible added role is a minor and a tuned value
 within a role a patch. The specification, this file, `AGENTS.md`, the token package and release
 metadata, the generated consumers, the brand assets and the consumer pins and readbacks reach a
 reviewed change together; publishing, merging to main and deploying are separate stages with their
 own receipts, and the external Vue shell adopts the new package and artifacts separately.
 
-Seven artifacts are generated from the table, and no consumer restates a value:
+Eight artifact families are generated from the table, and no consumer restates a value:
 
 | Artifact | Who reads it | What keeps it honest |
 |---|---|---|
@@ -49,7 +68,8 @@ Seven artifacts are generated from the table, and no consumer restates a value:
 | `dist/tailwind-preset.js` | both `tailwind.config.js` files extend it | the same test asserts each scale equals the table's |
 | `dist/element-plus.css` | the Vue shell, after Element Plus's own sheet | every derived `--el-color-primary-light-N` is written out, so no shade of the retired palettes survives |
 | `dist/echarts-theme.json` | both sides' charts | `chartPalette.test.ts` asserts the shared palette equals `CHART_SERIES` |
-| `dist/dsh-theme.json` | `kernelThemeTokens()` → `ctx.theme.overrideTokens` in the kernel frame | the test asserts the accent, the canvas and the sidebar grey |
+| `dist/dsh-theme.json` | `kernelThemeTokens()` → `ctx.theme.overrideTokens` in the kernel frame | the test asserts the accent, the canvas and the sidebar role |
+| `dist/astryx-theme.json` | the public `astryxThemeTokens()` map used to compile the React theme | generated from the same roles, type and geometry; package tests compare the export and artifact |
 | `dist/figma-tokens.json` | the Figma library (Tokens Studio), until native import replaces it | generated like the rest |
 | `dist/dtcg/` (2.1) | Figma's native variable import; any DTCG 2025.10 tool | a base file, one file per theme and motion setting, and `evimed.resolver.json` over `theme × motion`; the package test validates the shapes |
 
@@ -79,6 +99,15 @@ sources deterministic and record the actual rendering: a stale PNG is not fixed 
 source alone, and a successful local build does not update an installed PWA, cached native
 resources or another repository's pinned theme.
 
+The React theme source is `apps/web/src/app/theme/evimed.ts`: `defineTheme` extends the official
+Astryx Neutral source and applies `astryxThemeTokens()` from the token package. The official CLI
+compiles `src/app/theme/generated/evimed.*`; `theme:build` regenerates it and `theme:check` checks
+it before the web build. `ThemeProvider` consumes that built theme with the existing
+light/dark/system preference and the Chinese internationalization provider. `src/index.css`
+imports upstream component CSS and the generated theme; production does not import the full
+upstream reset. Tailwind's element reset stays in a lower CSS layer and existing utility classes
+retain caller geometry. Do not add a hand-maintained palette or runtime theme injection beside it.
+
 The native shell and its theme can be disabled independently. The mark must stay legible when the
 optional EviMed theme body is off, using the native primary-text colour as the fallback. Do not
 relax browser isolation to synchronise appearance.
@@ -87,15 +116,15 @@ relax browser isolation to synchronise appearance.
 
 ## Colour
 
-**Warm paper, restrained terracotta, an ink mark** (token package 3.0.0). One action accent —
-**terracotta `#a34427`** in the light theme, `#d98c6b` in the dark — one warm-paper neutral ramp, a
-navy information family, four semantic ramps (danger, warn, ok, info) and a closed set of data
-colours. White on the accent is 6.15:1. The EviMed mark and wordmark wear their own `brand-ink` role
-(`#24211e` light, `#f7f5ef` dark), so the logo is never an action-accent badge. The 循证蓝 `#0a5dc1`
-of 2.x retired on 2026-10-26 (it had replaced 循证青 `#00756b` on 2026-09-26): blue now survives
-only where it is data — the scientific categorical series, the diverging scale, the study-type
-badges — and as the navy of information. A local build does not refresh cached native resources or
-installed icons; those need release verification.
+**Neutral layers, blue identity/actions and restrained category color** (token package 5.7.0,
+local candidate). The action role is `#0a5dc1` in light mode and `#5f97e0` in dark mode;
+`brand-ink` is a separate identity role, `#0a5dc1` light and `#8fb5ea` dark. Blue is reserved
+for identity, actions, selection and their supported focus roles rather than every title or card.
+Lavender, mint/teal and apricot/ochre roles distinguish category icons and solid tiles;
+they never encode status, quality, verification or a second action palette. Body/title ink stays neutral. Navy information, green verification, amber attention, crimson
+danger and scientific categorical/diverging colors keep their established meanings. The earlier
+5.0 blue, 4.x neutral and 3.x warm-paper candidates describe their own dated work. Local visual review,
+installed-cache adoption and production release require their own evidence.
 
 Every contrast figure below is **recomputed at build time** by
 `packages/design-tokens/src/contrast.mjs`, which fails the build on a shortfall — in both themes,
@@ -103,73 +132,202 @@ under the more-contrast layer too, and for the rival greys a chart draws. The co
 unrounded: a pair at 4.4995 does not pass a 4.5 floor. The notes used to be typed by hand and went
 stale silently; two of them were already fiction when the check first ran, and eight more by
 2026-10-08 — so the build now reads back every figure a note quotes ("N on the page", "N on the
-sidebar", "white on it N", "on <role>: N") and fails on a stale one. 57 role rules and 16 data
-rules, each × light / dark × standard / more contrast. Token validation does not cover every
+sidebar", "white on it N", "on <role>: N") and fails on a stale one. Registered role and data
+rules cover light / dark and standard / more contrast. Token validation does not cover every
 rendered page, fixed scientific canvas or overlay; a pass is not a claim that all of them pass.
 
 ### Roles
 
-Readback of the 3.0.0 table; `src/index.mjs` is the authority and this table is never a second source.
+Readback of selected **5.4.0** roles on 2026-11-18. `src/index.mjs` and the generated
+artifacts remain authoritative; regenerate/read them when values change. This is a source readback
+of the local candidate, not a rendered-route or production acceptance receipt.
 
 | Role | Light | Dark | What it is |
 |---|---|---|---|
-| `bg` | `#f7f5ef` | `#171512` | the page — warm paper; the card is lighter than the page, so it has an edge without a border |
-| `surface` | `#fffdf8` | `#211e1a` | card, dialog, menu, popover, the reading column |
-| `surface-1` | `#f2efe7` | `#211e1a` | the one grey step: sidebar, table header, inset track, code block |
-| `surface-2` | `#ebe7de` | `#2a2621` | hover, the neutral selected row, a skeleton bar, a secondary button |
-| `surface-3` | `#e3ded3` | `#342f29` | the hover and pressed step of something already on `surface-2`; the deepest paper surface |
-| `scrim` | `rgba(36, 33, 30, 0.32)` | `rgba(0, 0, 0, 0.56)` | behind a dialog or drawer |
-| `border-hairline` | `#e3ded3` | `#342f29` | decoration: separators, a card's edge |
-| `border-faint` | `#ebe7de` | `#2a2621` | the quietest rule, inside a list |
-| `border-light` | `#d6d0c4` | `#342f29` | a pill or segment whose ground already separates it |
-| `border-control` | `#8c8173` | `#81766a` | the visible boundary of a control — 3.50:1 on the page, 3.32:1 on the sidebar (WCAG 1.4.11). Quiet borders are decoration: 3:1 is asked of controls, not of every separator |
-| `text` | `#24211e` | `#f2eee6` | body and headings, 14.69:1 |
-| `text-2` | `#494239` | `#d1c8ba` | secondary lines, 9.08:1 |
-| `text-3` | `#686157` | `#a99e8f` | metadata, 5.61:1 (5.32:1 on the sidebar) — **nothing lighter carries text**, and a warm ground never excuses brown low-contrast metadata |
-| `title-ink` | `#24211e` | `#f2eee6` | the title of a list row that opens a document (前沿动态's cards): since 3.0.0 the full `text` role — ink, neither the accent nor a tint (read-state muting is separate: a read row steps down to `text-2`). **List titles in title-ink; hover accent; read text-2** |
-| `brand-ink` | `#24211e` | `#f7f5ef` | the EviMed mark and wordmark, 14.69:1 on the page; independent of the accent |
-| `text-graphic` | `#9b9387` | `#645c52` | icons and rules only, 2.78:1 — **never a word, and never a status** (a mark that says something wears a `dot-*` or `border-control` step; the build fails a `dot-*` that borrows this grey) |
-| `accent` | `#a34427` | `#d98c6b` | primary action, link, the focus ring of buttons and links, selected row, and "our" chart series — 5.64:1 on the page |
-| `accent-fg` | `#ffffff` | `#171512` | the label on an accent or error surface (`text-accent-fg` / `text-error-fg`) |
-| `accent-soft` | `#fbefe8` | `#321c16` | selected row background. Never text |
-| `accent-pressed` | `#8d3922` | `#e3a385` | the pressed state of an accent surface |
-| `accent-strong` | `#71301f` | `#e3a385` | text on `accent-soft`, 8.68:1 — **not used for text in the shell since 2026-10-17**: text on a pale ground is the accent (5.45:1), one accent for every link, mark and state, because a page is held to seven text colours (the hot list's three rank tones are the one place it is still written) |
-| `ok` `warn` `error` | 600 step: `#1a6f44` `#925100` `#ad2f45` | 300 step: `#7cc0a0` `#e0b169` `#e58b9c` | **status only**, always beside a shape and a word; `danger` is `error`'s ramp |
-| `info` · `info-soft` | `#18324d` · `#eaf0f5` | `#9bbbd5` · `#142330` | the navy information family: information notices and the running state. Never a second action accent |
-| `verify-ok` · `verify-pending` | `#1a6f44` · `#925100` | `#7cc0a0` · `#e0b169` | the ✓ of a verified claim (= `ok`) and "needs checking" (= `warn`) |
-| `focus` · `focus-input` | `#a34427` · `#24211e` | `#d98c6b` · `#f7f5ef` | the 2 px focus outline of a button or link (accent); of a text field (ink, = `brand-ink`) |
-| `member-from` / `member-to` | `#f6d58e` → `#fbe7be` | `#7a6329` → `#5c4a1d` | the membership card's one gradient |
+| `bg` | `#fcfcfc` | `#0f1318` | Neutral canvas; dark application ground |
+| `surface` | `#ffffff` | `#161b21` | White reading/content surface; dark cards and overlays |
+| `surface-1` | `#f9f9f9` | `#161b21` | Sidebar, table head and inset ground |
+| `surface-2`, `surface-3` | `#e8eaf0` | `#1e242b` | Hover and pressed ground |
+| `border-hairline` | `#dee1e8` | `#262d35` | Decorative separators and card edges |
+| `border-control` | `#7a8693` | `#858e97` | Measured control boundary |
+| `text`, `title-ink` | `#1a1f25` | `#e3eaf3` | Neutral body and document-title ink |
+| `brand-ink` | `#0a5dc1` | `#8fb5ea` | Original-logo blue identity, independent from body text |
+| `text-2` | `#3e454d` | `#c8d2df` | Secondary text |
+| `text-3` | `#5f686f` | `#aebdce` | Metadata; decorative graphics use their own role |
+| `accent`, `focus` | `#0a5dc1` | `#5f97e0` | Primary action, link and button/link focus |
+| `accent-fg` | `#ffffff` | `#0f1318` | Text on the action surface |
+| `accent-soft` | `#dde9f9` | `#0a1f3e` | Selected ground, never text |
+| `focus-input` | `#0a5dc1` | `#8fb5ea` | Identity-blue field focus, distinct from an error boundary |
+| `ok`, `verify-ok` | `#1a6f44` | `#7cc0a0` | Success and the named verification result |
+| `warn`, `verify-pending` | `#925100` | `#e0b169` | Attention and a claim that needs checking |
+| `error`, `danger` | `#ad2f45` | `#e58b9c` | Safety findings, deletion and errors |
+| `info` | `#18324d` | `#9bbbd5` | Information and running state |
 
-Every role has its `-soft` background; `danger`, `warn` and `accent` also have a `-strong` text
-colour for use on it. The retired names `border`, `border-strong` and `muted` are aliases of
-`border-hairline`, `border-control` and `text-3`; use the new names in new work.
+The six decorative category roles introduced in 5.1.0 remain unchanged in 5.3.1:
+
+| Role | Light | Dark | Decorative use |
+|---|---|---|---|
+| `category-research` | `#7356b7` | `#bca5eb` | Research/category icon |
+| `category-research-soft` | `#f0ebfa` | `#29213d` | Lavender category tile |
+| `category-resources` | `#19786f` | `#82c8bc` | Resources/category icon |
+| `category-resources-soft` | `#e7f4f0` | `#16312e` | Mint/teal category tile/soft ground |
+| `category-work` | `#9a602d` | `#e1b184` | Work/automation/writing category icon |
+| `category-work-soft` | `#fbeee3` | `#36271d` | Apricot category tile/soft ground |
+
+The five annotation roles added in 5.2.0 are a source readback, not new status colors:
+
+| Role | Light | Dark | Use |
+|---|---|---|---|
+| `favorite` | `#8f6100` | `#e8bd58` | Personal-collection star outline and text |
+| `favorite-soft` | `#fff4ce` | `#332b14` | Selected personal-collection ground |
+| `favorite-fill` | `#f4c44e` | `#e8bd58` | Decorative selected-star fill, with a `favorite` outline |
+| `ai` | `#7c3dbd` | `#c6a0ef` | AI-importance score, Sparkles and score-part bars |
+| `ai-soft` | `#f3eafb` | `#30203f` | High-tier AI score ground |
+
+Gold collection stars are filled only while the record is actually saved; an unsaved control
+stays neutral. Collection filters opt into the same treatment. Following a category is a separate
+action and retains its existing star semantics. Gold never means warning, and `favorite-fill`
+never carries text or a standalone status. AI scores retain their exact numbers, existing tiers,
+model, explanations and activation/focus behavior: every tier uses violet ink, with high on
+`ai-soft` and medium/low on a quieter neutral ground. Sparkles is decorative beside the
+label and number. AI importance is not clinical confidence or evidence certainty. These roles
+clear 4.5:1 for text on their own soft ground and the standard, sidebar and hovered neutral grounds;
+the light favorite foreground is one channel darker than the proposed seed to meet the unrounded floor.
+
+The two popularity roles added in 5.3.0 are source readback:
+
+| Role | Light | Dark | Use |
+|---|---|---|---|
+| `heat` | `#ad2f45` | `#e58b9c` | Labelled popularity/heat ink, Flame and supplied trend |
+| `heat-soft` | `#fdf0f2` | `#3b121c` | Soft ground for heat identity/rank decoration |
+
+These roles reuse measured red primitives while keeping popularity distinct from the clinical
+danger role. Keep the actual value/unit and scope; heat is never evidence certainty or harm.
+New/rising tags remain neutral. The full ranking's printed third-place medal may reuse the gold
+annotation family as scoped rank decoration; it asserts no personal collection state.
+
+Ordinary unread notices use closed Mail with information ink/ground; read or empty uses MailOpen
+and neutral treatment. Retain visible/accessibility labels, the actual unread count and existing
+red count marker, plus polling, grouping, sorting, selection, read mutations and routes. A clinical
+notice keeps ShieldAlert and danger priority, including its independent read policy. Color and
+envelope shape support the existing state; they do not create a new unread condition.
+
+**Frontier 精选 layout (owner-approved, 2026-12-02).** Use the desktop layout at
+`/app/frontier` as the reference for future changes. The top view tabs, filters
+and search sit above a separate safety strip. Keep 分类筛选 and search the same
+height, and show a toolbar reset action when filters are active. Closing the filter dialog keeps
+the reader at the same place in the feed. Page the timeline from newest to oldest, group a Beijing calendar date
+under one heading across pages, and include the year for articles from earlier years. A deep-blue headline leads the
+date-grouped timeline, with light story cards below and a right column for live
+hotspots and the current conference. See [DS12](docs/FRONTEND_DESIGN_SYSTEM.md#ds12-frontier-feed-and-reading)
+for the current composition. Earlier layout directions below are historical for 精选.
+
+The daily brief places the current full Chinese date and weekday beside the 日报／周报 navigation on desktop and phone.
+It opens a vertically scrollable list of published editions and updates when another issue is selected.
+The issue header retains the article count, reading time and publication time. Highlight the issue
+being read. Previous and next issue
+links show their destination dates because publication days can have gaps.
+The AI minute shows the entire published paragraph on opening the issue, at a compact reading width.
+
+The November 26 local discovery candidate, requested against the Xiaohongshu web browsing
+pattern and then extended to every Frontier page, used a full-width reading area.
+The December 2 timeline order applies to Selected, All and followed article feeds.
+A publisher-supplied image is displayed on its article without changing its place in the timeline.
+The cover meets the card body flush. Only the card’s outer corners are rounded, and a soft
+shadow deepens on hover or keyboard focus. A wide single card carries its cover down the left edge.
+Within each date group the next pictured article starts below the shortest column.
+Source image proportions and text determine each card’s height. Search results use the same
+masonry layout in the requested order. Daily highlights with mixed image availability use
+compact summaries with a thumbnail where supplied. Tracking approvals, guideline updates and
+congresses, briefing sections, followed-zone updates, health-topic cards and text digests use measured
+two-column masonry on wide screens and one column on phones. List thumbnails use a 4:3 crop,
+160px wide on desktop and 96px on phones, while mixed daily highlights size their thumbnails to
+available width. Source images appear when supplied by the article API. Personal recommendations
+use source-image reading cards when media is supplied; detail routes
+show an available source cover and a quieter reading canvas. The evidence-zone directory,
+overview sections, article/card tabs and source introduction use rounded white surfaces.
+The zone panorama and its eight workbenches share a navy cockpit. Zone headers and directory
+cards present their title, scope, identity and supplied facts directly. Medical-hotspot rankings use numbered cards in two-column measured masonry,
+with headlines and source facts on the left and supplied heat plus a 120px trend on the right.
+On phones, cards use one column and the heat summary follows the text.
+
+Frontier's page-level navigation stays at the top at every viewport width
+(owner follow-up, November 26). Following categories, directory scope, tracking segments
+and article reading modes use top rows that scroll locally on narrow screens. The zone
+panorama arranges its eight module links around the current zone title on wide screens.
+Information sidebars and article contents indexes retain their reading roles.
+A compact spacing preset reduces the discovery header/body gaps without shrinking touch
+targets. Wide follow navigation fits its view choices, scrollable categories and management
+actions into one row. Personalized recommendations use the main discovery feed's maximum column density but
+cap each topic at its actual article count, so sparse groups fill the row without empty
+reserved columns. Their covers stop at 16rem high. Topic groups and server order remain
+unchanged (November 26 density follow-up).
+Article covers use only API-supplied source thumbnails or article media (November 26 owner
+follow-up). Missing or failed images collapse to a text card; generated theme photographs
+are no longer article fallbacks. Detail readers can try the remaining supplied images.
+The knowledge plugin retains original article images through its protected media store;
+an unrelated recommendation image never substitutes for an article without a picture.
+Source names can display a locally cached official icon matched to the displayed publisher.
+When the icon is unavailable or fails to load, the source name fills the space.
+
+Cards keep actual titles, source identity, date precision, safety flags, AI score disclosure,
+tags, collection and overflow actions. Sticky date headings retain the article count and the
+unread filter. Measured masonry rows preserve keyboard order
+and existing card positions when a page is appended. Surrounding controls use existing tokens, with no token
+release. This is a local visual candidate; fixture screenshots are not authenticated
+production acceptance.
+
+Frontier date headings use a compact 48px minimum row in the page canvas. A 16px CalendarDays
+glyph in a small rounded information badge leads the actual date and count. The row stays beneath
+the measured search/safety bar and masks scrolling articles. In the timeline variant a 1px neutral line connects
+the actual group nodes on desktop; phones use a narrow gutter. Cards show only a supplied precise
+clock; date-only records leave its visual seat empty, retain the dot and expose their actual source
+date to assistive technology, without repeating a same-day label. Nodes and lines
+are decorative, have no new focus target and preserve real dates and day-only precision. Keep
+group order, query filters, article counts and sticky headings; never invent an intraday clock
+or reorder records to make the line look regular. Category menu geometry follows the sidebar
+contract below. These surfaces add no decorative gradient.
+
+Status roles and selected action roles have named soft grounds. The retained names `border`,
+`border-strong` and `muted` alias `border-hairline`, `border-control` and `text-3`; new work uses
+the semantic names. Do not derive page colors from this prose table.
 
 ### Rules
 
-- **Red is for danger and unhandled work.** Clinical-safety findings, destructive actions,
-  errors, the unread badge. Nothing else. Its crimson (`danger`) is a ramp of its own, told from
-  terracotta by its word and icon as well as its hue; terracotta never stands for danger.
+- **Red identifies danger, unhandled work and explicitly labelled heat.** Clinical-safety findings,
+  destructive actions, errors and the unread badge retain their meanings. The owner's scoped
+  Frontier heat treatment uses red beside the actual heat value/unit, never as a clinical warning
+  or an evidence-quality verdict. Heat uses its own `heat`/`heat-soft` roles; clinical danger keeps
+  `danger`/`danger-soft`. Labels, icons and scope distinguish them from each other and brand actions.
 - **"Needs checking" is amber, never red.** A claim awaiting verification is not a clinical alarm.
   Amber means attention, not every paused or incomplete item.
 - **A verified claim is green, not the accent** (3.0.0, DS02.a). `verify-ok` is the `ok` green in
   each theme; the ✓ means the named verification passed, never a general medical-safety guarantee.
   AI importance is not evidence certainty, and unmeasured safety is not zero risk.
 - **One action accent.** Links wear it too (2026-09-23): a second hue for links was an accent on every
-  screen. A primary button stands apart by being solid, not by hue. Terracotta is for an action, a
-  link, a selected state or a focus ring — do not tint every title, badge or card with it.
+  screen. A primary button stands apart by its solid surface. The blue action role is for an
+  action, link, selected state or focus ring; ordinary titles and metadata retain their text roles.
+- **Category color is decoration, never a verdict or another action palette.** The sidebar uses
+  blue for Workbench, lavender for Research, teal for Resources and ochre for Automation icons.
+  Capability tiles use blue for evidence, teal for pharmacy, lavender for data and ochre for writing.
+  Labels remain readable, and links, selected states, focus and primary actions keep the blue
+  action contract. Category roles never stand in for clinical statuses, evidence quality,
+  verification or scientific data encodings. The existing safety strip stays borderless; its
+  content and safety semantics are unchanged.
 - **Navy is information, never an action.** `info` carries information notices and the running
   state (`dot-running`), with a shape and words; it is not a second accent.
-- **A text field focuses in ink, a button or link in the accent** (DS02.e). Input, Textarea,
+- **A text field focuses in identity blue, a button or link in action blue** (DS02.e). Input, Textarea,
   Select, SearchInput and editable field widgets use `focus-input`; the native frame's fields take it
   through the kernel theme mapping where the kernel supports it, and an unsupported field is an
   upstream gap reported through the seam, never a cross-origin patch. An error boundary and the
   focus ring stay recognisable together.
-- **Popularity is neutral.** The frontier's new / rising tags are neutral ground and text with a
-  word and a glyph; accent, warn and safety tones are never spent on popularity (DS02.h).
+- **Popularity tags are neutral.** The frontier's new / rising tags are neutral ground and text
+  with a word and a glyph; accent, warn and safety tones are never spent on them (DS02.h). The
+  current-hotspot preview's scoped red heat decoration follows DS12.h and conveys no
+  clinical priority or safety verdict.
 - **A comparison puts us in the brand and every rival in grey.** `CHART_OWN` is the accent per
-  scheme (`#a34427` light, `#d98c6b` dark); `CHART_COLORS.rivals` is three greys, darkest for the
-  highest rank — `#626a73` / `#737c85` / `#838c95`, 5.49 / 4.24 / 3.41:1 on white, every one a
-  graphic a reader can see, on the dark canvas too. The own colour is at least 15 CIE76 from every
+  scheme (`#0a5dc1` light, `#5f97e0` dark); `CHART_COLORS.rivals` is three greys, darkest for the
+  highest rank. Contrast is measured on the actual light and dark surfaces. The own colour is at least 15 CIE76 from every
   rival in both themes (`cie76` in `contrast.mjs`, asserted by `chartPalette.test.ts` — computed, not
   claimed in a comment). At most one rival may take a colour, and only when the reader pins it. A
   chart of eight rainbow brands tells a reader nothing about which one is theirs, and that is what
@@ -186,7 +344,7 @@ colour for use on it. The retired names `border`, `border-strong` and `muted` ar
   foreground / background pair is measured; the blue of a synthesis names a study type, not
   information, safety or strength (DS02.g). A topic colour never becomes a clinical grade.
 - **Accent text means one thing: it opens or does something** (the memory section's clickability grammar, owner 2026-10-27: 「分不出哪些可以点击
-  哪些不能」). Measured on these tokens the accent is 5.64:1 on the page but only 2.6:1 against `text` and 1.61:1 against `text-2`, so colour alone
+  哪些不能」). Brand blue alone does not make a destination discoverable, so colour alone
   cannot mark a link (WCAG G183). Hence: (1) a title, a name — a project's included —, a label or a number that opens nothing is ink (`text`,
   `title-ink`, `text-2`, `text-3`), and a selection is a ground (`accent-soft`), never accent text; (2) a link inside a sentence is underlined,
   always (`NoteParts`, a drawer's 「来源对话」); (3) a row or tile that goes to one place is pressed as a whole — hover `surface-2`, a focus ring and
@@ -197,7 +355,8 @@ colour for use on it. The retired names `border`, `border-strong` and `muted` ar
   the only control of a row that is also pressed as a whole, and the two do not trigger each other. The marks of a picture (● ▲ ■ ◆ ✕) are graphics
   in the data colour, not words. `clickabilityGrammar.test.ts` holds these rules in the memory section's sources and rejects unclassified text actions.
 - **Restraint is the default; expression has a budget.** A reading page and a list page stay quiet.
-  A page may spend **one brand moment** (a gradient, a serif headline, a hero), and charts and the
+  A page may spend **one brand moment** (a serif headline, a solid-color identity tile, a hero);
+  this iteration uses no decorative gradients. Charts and the
   32/40 metric rungs belong to data pages. Banning every expressive device is what made 循证 GEO
   look cheap, and un-banning them without a budget is how a product gets loud. **A list page carries no
   chart.** 记忆胶囊 had the one exception (2026-09-28, `CapsuleGrowth`, from 2026-10-07 in a 成长 tab): the owner's timeline of how
@@ -343,11 +502,11 @@ ones was a sixth pair. The release walk holds both (`typePairs` in the `data` an
 | `compact` | 13 / 20px | held in reserve for a dense grid whose 12 px cells would be too small; nothing sets it since R19.2 — a control is `ui`, a table head and a heat cell `caption` |
 | `ui` | **14 / 22px** | interface text, chat, list rows, controls — the default |
 | `body` | 16 / 1.75 | report prose and the reading column |
-| `reading` · `reading-lg` · `reading-xl` | 16 · 18 · 20 / 1.8 | the frontier reader (2026-10-23): an article's text is `reading` below 1280 px and `reading-lg` from there (`text-reading xl:text-reading-lg`), its 速读 one step above (`reading-lg` → `reading-xl`), on the reading measure (`max-w-measure-body xl:max-w-read`, 40 CJK a line) — the scale's own sizes at a long text's line height, a responsive pair rather than a tenth size |
+| `reading` · `reading-lg` · `reading-xl` | 16 · 18 · 20 / 1.8 | existing reading scale; the frontier article's compact presentation (2026-11-13) uses `ui` with relaxed leading for its lead, points and text, without enlarging them at desktop breakpoints |
 | `wordmark` | 16 / 1.3 · serif | standalone brand lockups; the sidebar uses the compact sans `ui` rung |
 | `section` | 18 / 26px | a section heading inside an answer or a report |
-| `heading` | 20 / 28px | a card heading on a data page, a document title in a preview pane |
-| `title` | 24 / 32px | every page H1 |
+| `heading` | 20 / 28px | a card heading on a data page, a document title in a preview pane, the compact frontier article H1 |
+| `title` | 24 / 32px | default page H1 |
 | `doc-title` | 24 / 34px · serif | the title of a report, article or evidence card |
 | `display` | 24 / 1.3 | the login page, a full-page empty state |
 | `metric` | 32 / 40px | a KPI number — **data pages only** |
@@ -364,8 +523,11 @@ for that reason). Since R19.2 nothing in the product is set at 500 — ESLint ba
 are given by role: **600** is a heading, a name that must be told from the text around it, an
 unread row, a figure that is the point of a line; **400** is everything
 a ground, a rule, a colour or a position already says — a button, a tab, a step, a chip, a
-segment, a navigation item (the current one too), a link, a table head in the muted colour, a flagged value on a warm ground. Weight is
+segment, a navigation item (the current one too), a link, a table head in the muted colour, a flagged value on a muted ground. Weight is
 spent only at 14 px and above; a 12 or 13 px line is 400 and says the rest in colour.
+`copyRules.test.ts` checks explicit small-type/semibold combinations across production
+strings; inherited weights still require rendered inspection. Markdown emphasis explicitly
+uses 600, and interface table headers explicitly use 400 rather than browser-default bold.
 
 No `letter-spacing` and no `uppercase` on Chinese — tracking breaks the
 character grid.
@@ -424,15 +586,42 @@ narrow, and a dashboard squeezed into a document column is the structural half o
 looked cheap. `max-w-full` is deliberately **not** a token — a blanket map of the container table
 would redefine Tailwind's own `max-w-full` as a pixel width.
 
-Sidebar 280, collapsed 56 — the kernel's constants. A saved user width of the sidebar or a panel is
-legitimate, not a defect, and is clamped to the current viewport.
+The host sidebar defaults to 284px beside its 52px rail (owner reference, 2026-11-18).
+A saved user width of the sidebar or a panel remains legitimate and bounded by its resize limits.
+
+At desktop widths, the host rail provides the neutral base beneath the inset navigation panel. The
+content canvas fills the available height with the shared 16px panel radius and a soft edge shadow.
+All routed pages and conversation surfaces share the 52px icon rail and this canvas treatment
+(owner, 2026-11-18). Mobile and embedded pages use the available viewport.
+
+The hosted workbench uses a compact desktop category rail for 工作台, 研究, 资料 and 自动化,
+with search below the group and inbox/account at the bottom. Conversations are reached through
+the home entry. Controls retain accessible names and category flyouts. The desktop rail has no separate expand button or conversation category. New Chat appears only in the logo menu, not again under Workbench. Hovering/focusing the logo opens a brand header and New Chat above two vertically stacked, independently collapsible groups: My Projects, then Recent Conversations. There is no tab switcher. My Projects opens automatically when it has visible projects, unless the person has manually collapsed it. Show the first five project entries initially; when more exist, offer 全部展开, with the expanded list internally scrollable after the height of ten project rows. Nested conversations still require explicit project expansion. Recent Conversations starts expanded, retains account-wide history and omits repeated project-name suffixes. Omit the generic default project from this project group; its conversations remain in Recent Conversations. Preserve other actual project names and do not add a separate management disclosure or redundant outer project heading. My Projects and Recent Conversations group headings use the existing UI role (14px/22px, 600 weight) with secondary ink (`text-text-2`); project and conversation rows use UI/400, with inset child containers. A current project uses the shared selection surface and retains 400 weight. Caption-sized metadata must not stand in for these primary headings. One search icon in the brand header replaces the pin action and opens a shared project/conversation search dialog. Remove the project search icon and inline recent-search field. Empty search shows recent conversations; a query matches project names and conversation titles, and a project result reveals its own conversations without creating or silently resuming one. The shared modal owns focus, Escape and return focus; moving the pointer away from the sidebar does not dismiss it. Restored opener focus keeps the sidebar visible until real pointer movement or keyboard exit; synthetic pointer-over events after an overlay unmount must not hide that focused opener. The create action alone shares the My Projects heading row, vertically centered, with its input opening below. Collapsed content is not rendered, so layout utilities cannot override its visibility; the mobile drawer keeps its required expand entry. Hovering or focusing a
+category reveals only its menu on the right, without changing the current page or shifting its
+content. The desktop account trigger opens a 224px wide, content-height card beside the avatar,
+8px above the bottom edge. Its identity row links to membership, with a divider above the account
+actions. The card scrolls on short screens and can overlay a pinned navigation column.
+The other previews and the pinned column use the saved sidebar width (284px by default),
+with 4px top/bottom insets and a 4px gap beside the rail. Panels use the existing 16px radius,
+solid surface and single hairline edge. Long menus use one bounded internal scroll area. Preserve the mounted sidebar's
+controls and state. Leaving the rail, panel
+and their owned popovers closes it after a 220ms crossing grace. Switching categories closes the
+previous category's popovers, retaining filter selections and disclosure state. The header has no pin control. Cmd/Ctrl+B keeps the selected category's resizable column open beside the rail; this choice persists
+separately from transient hover; its pinned column remains full-height and resizable. ArrowRight
+enters the visible menu and Escape returns to the rail
+after nested popups have handled their own Escape. One mounted sidebar preserves route-owned
+controls across categories and preview/pinned modes. Below 1024px the unchanged full-height
+click-operated drawer shows all groups: destinations, conversations, project management and account share one natural vertical
+flow and one scrollbar, so expanding a submenu moves every following section down.
+
+Rail captions and account-avatar initials retain regular weight; the current category is identified by its surface, ink and expanded state rather than caption-sized semibold. Filter entries use the shared accent text role on accent-soft, including while open or applied. Hot previews use the shared ordered `List`, and full rankings use an ordered masonry card list. Both retain rank semantics, tracking attributes and existing whole-item links.
 
 **Use `PageShell`** (`width` `read` · `page` · `wide` · `full`; the reading pages — the evidence card
 and the event — use `read`). It puts the title, the actions and the body inside the same box, because
 three pages shipped with five different left edges (327 / 356 / 388 / 440 / 461 px) when each
 page chose its own, and on 2026-09-23 the inbox still sat 126 px right of the rest. A page that
-must lay itself out takes `width="full"` and still shares the gutter: **16 px below 768, 24 from
-there** (`px-4 md:px-6`), so the body is 358 wide at 390 px. A page that draws its own column (the
+must lay itself out takes `width="full"` and still shares the gutter on all four sides: **16 px below 768, 24 from
+there**, so the body is 358 wide at 390 px. An edge back link owns the top gutter and a floating return control reserves its own bottom clearance. A page that draws its own column (the
 answer page, the handoff page) wears the same two classes.
 
 **A page header is one line**: the title, optionally a grey count or update time and the page's
@@ -444,11 +633,26 @@ actions never move under it; a reader's title (`titleVariant="document"`) is the
 
 ### Radii
 
+**Rounded UI corners are a permanent product standard** (owner, 2026-11-17). Visible surfaces,
+cards, panels, menus, controls and their hover/selection feedback use the shared radius tokens in
+all new features and revisions. Keep each role's established radius and align a control's state
+background, outline and clipped content to that shape. Scientific plot axes, data geometry and
+meaningful glyph shapes retain their semantics. Apply the contract through owned components;
+a blanket CSS radius on every node would distort content and does not satisfy this rule.
+
 6 tags (`rounded-tag`) · 8 controls and rows (bare `rounded`) · 12 cards and popovers
 (`rounded-card`) · 16 dialogs, drawers and panels (`rounded-panel`) · 24 the composer
 (`rounded-composer`) · `rounded-full` pills. A chart's bars and cells take 2–4 and are not
 counted. One border width (1 px) and one border colour; at most one bordered container deep, and
 no rule under a card's title.
+
+All checkbox inputs use the same 16px square silhouette, with corners derived from half the
+control-radius token (DS07.1). Shared CSS owns the surface, check, mixed dash, focus and disabled
+states for `Checkbox`, compact `SelectionCheckbox` and remaining native inputs, including inputs
+inside `Input`; page-local field padding and rounded corners cannot change the glyph. Selection
+placeholders share its shape. Contrast themes restore native appearance and hide decorative marks.
+Keep each host's label, help/error, hit area, row height and stacking contract. Radios remain round,
+switches retain their track, and square-icon checkbox buttons retain their existing behavior.
 
 ### Heights
 
@@ -476,7 +680,7 @@ controls are one kind. Filter chips are 28 high with 14 px text.
 Stacking is by named tier (`z-*`), never by a larger number: page 0 · sticky 10 · drawer 40 ·
 modal 50 · popover 60 (a menu opened in a dialog is still above it) · toast 70 · tooltip 80 ·
 skip link 90. A numeric `z-10`…`z-50` or `z-[…]` is an ESLint error; `z-sticky` is also the small
-lift of one thing over its sibling inside a component. Opacity is spent on a disabled control (`opacity-disabled`, 0.4), the scrim (a
+lift of one thing over its sibling inside a component. Each ListRow establishes a local stacking context so its raised controls remain clickable without covering sticky page chrome; portalled overlays retain their own layer. Opacity is spent on a disabled control (`opacity-disabled`, 0.4), the scrim (a
 colour role) and a dragged item (0.8), never on a colour's pale version. Tooltips show after
 300 ms (at once on keyboard focus) and hide 100 ms after the pointer leaves — `Tooltip` reads
 `TOOLTIP_DELAYS`; nothing uses the browser's `title` for an icon's name. Toasts stay 5 s, 10 s when they carry an action,
@@ -496,12 +700,12 @@ bordered pill or bordered `<button>` outside it:
 | `Button` | `primary` (solid accent, one per view) · `secondary` (grey ground, no border) · `text`; `danger` only confirms a destruction |
 | `IconButton` | 28 in a row, 36 in a header; the label is its name and its `Tooltip` |
 | `Tooltip` | an inverse 12 px layer on `z-tooltip`: an icon's name or a truncated line's whole text; hoverable, Escape closes it, never the only place something is said |
-| `navItemClasses` | a column of places — the sidebar's destinations, projects and conversations, 设置's sections, the knowledge base's rail: 36 high, 8 px padding and corner, `accent-soft` when current, at the weight of the others |
+| `navItemClasses` | shared 36px navigation rows; default rails keep `accent-soft` when current. The workbench links to Frontier in a single row. The Frontier page rail uses an accent-soft current destination. Other `nested` consumers retain their existing marker recipe |
 | `List` / `ListRow` | like things as rows, no box; the title is the row's target (600 when unread), at most two quiet actions and “⋯”, always visible. A row that can be pressed says so: hover `surface-2`, `selected` `accent-soft`, and a trailing mark the row draws itself (› opens a drawer or page, ⌄ expands in place, ↗ leaves); `trailing` text lets the press through. Numbers of one measure are `columns` under a `ListHeader` |
 | `Panel` / `PanelRow` | a settings group: name outside, one box, label left and control right |
 | `EmptyState` | an icon and one sentence; no button the header already has — or, in place of a button, the `reason` there is none. Carries `data-empty` |
-| `Toolbar` | the one row of controls above the content they control: `views`, declared `filters` (select, chips, toggle, and `panel` — a chip that opens labelled groups of those, a group of chips one value or `multi` several, 「专科 ▾」), `search` (with `suggestions`: a list under the box), `summary`, `actions`. Below 640 px, and where a band's row runs out of room, everything but the `pinned` filters folds into one 「筛选」 chip that opens a **filter panel** — every dimension a labelled group of chips, toggles as switches — as a sheet from the bottom on a phone (「重置」, 「查看结果」) and a card under the chip on a wide screen; never a menu that stacks dimensions (owner, 2026-10-23). A `scroll` chip group gives way to its row by scrolling. `oneRow` (前沿动态, owner 2026-10-25) is one row at every width: the views at the left, the open view's controls at the right, then what is applied as tokens (each a press that lets go of it; at most two, then 「+N」 that opens the panel; none once the row is short), 「筛选 · N」 with the accent mark, and the search last; a filter declared `folded` is inside 「筛选」 at every width. On a phone that row is the scrolling views with 「筛选」 and the search as icons — the search opens over the row — and one more line only while something narrows the list or a `pinned` control must stay in sight; `sheetLead` is the sheet's first section; 「/」 puts the cursor in the search (`searchShortcut`). There is no second row of controls under the views on any page. `PageShell`'s `toolbar` slot is where it stands; inside a `Section` it is that block's own |
-| `Score` | a score as a pill — its name small, a hairline, the number (`ScorePill`, 「AI 评分 86」), its tier its ground (accent, accent tint, grey outline) — and its parts as thin bars (`ScoreBars`), opened on hover, keyboard focus or a tap; without parts a label |
+| `Toolbar` | the one row of controls above the content they control: `views`, declared `filters` (select, chips, toggle, and `panel` — a chip that opens labelled groups of those, a group of chips one value or `multi` several, 「专科 ▾」), `search` (with `suggestions`: a list under the box), `summary`, `actions`. Below 640 px, and where a band's row runs out of room, everything but the `pinned` filters folds into one outlined 「筛选」 button with a leading sliders icon that opens a **filter panel** — every dimension a labelled group of chips, toggles as switches — as a sheet from the bottom on a phone (「重置」, 「查看结果」) and a card under the chip on a wide screen; never a menu that stacks dimensions (owner, 2026-10-23). A `scroll` chip group gives way to its row by scrolling. `oneRow` (前沿动态, owner 2026-10-25) is one row at every width: the views at the left, the open view's controls at the right, then what is applied as tokens (each a press that lets go of it; at most two, then 「+N」 that opens the panel; none once the row is short), 「筛选 · N」 with the accent mark, and the search last; a filter declared `folded` is inside 「筛选」 at every width. On a phone that row is the scrolling views with the labelled 「筛选」 button and a search icon — the search opens over the row — and one more line only while something narrows the list or a `pinned` control must stay in sight; `sheetLead` is the sheet's first section; 「/」 puts the cursor in the search (`searchShortcut`). There is no second row of controls under the views on any page. `PageShell`'s `toolbar` slot is where it stands; inside a `Section` it is that block's own |
+| `Score` | AI importance as a labelled exact number with decorative Sparkles: every tier uses violet ink, high on `ai-soft` and medium/low on neutral ground; score-part bars use `ai`. Keep existing tiers, model, explanation and hover/focus/tap behavior; without parts a label. Never clinical confidence |
 | `StepRail` | a module's program as one 40 px row at the top of **every** tab: a dot and a name per step, state as glyph, tooltip word and screen-reader word, `activeSteps` underlined (in the accent, by the rule and the colour only: a step is drawn like a tab of the row below it — 14 / 400, square — whatever its state), a 「现在」 sentence at the end; below 640 px 「已完成 7/8 步 ▾」. Extends `ProgressRail`'s marks |
 | `StepState` | the body of a step's tab while it has nothing to show: `empty` (a recipe: what it uses, what it gives, one verb-and-object button), `queued`, `running`, `failed`, `credits`. Props are facts; the sentences are composed once |
 | `ActivityStrip` | what is going on right now, under the rail: 「正在生成虚拟患者 · 计算 1,200 / 2,000」, elapsed, 取消; `variant="chip"` is the header's form. No percentage |
@@ -527,7 +731,9 @@ bordered pill or bordered `<button>` outside it:
 Plus the infrastructure a page needs: `Menu`, `Switch`, `SearchInput`, `Input`, `Drawer`
 (its `footer` is the one bar stuck to the panel's bottom; `placement="bottom"` is the phone's sheet), `ConfirmDialog`, `FormDialog` (a form in a
 16 px panel on the modal tier — no page draws its own), `Toaster`, `Disclosure`. A card (`Card`) is for unlike content — a hot list
-above a feed, a tool in a grid — and never for a list of like things.
+above a feed, a tool in a grid — rather than an ordinary list of like things. The owner's
+2026-11-10 evidence-zone directory request is a scoped exception: visual zone destinations
+use a card grid, as described under EviMed evidence-zone migration below.
 
 ### 页面结构 (2026-10-07)
 
@@ -652,7 +858,7 @@ fills them. `compositionFixtures.tsx` holds a sample of each, `pageComposition.t
 
 | Template | For | Slots, top to bottom | One kind of body | A record opens |
 |---|---|---|---|---|
-| T1 列表页 | 前沿动态, 收件箱, ~~科研工具, 插件与技能~~ (retired 2026-11-08; 技能与插件 is now the added list under 设置), the study home's library views | header · `toolbar` (views at the left; filters, search, count at the right) · `List` / `DataTable` · `ShowMore` | a list or a table | a drawer (a record), a page (a document), the main area (a conversation) |
+| T1 列表页 | 前沿动态, 收件箱, ~~科研工具, 插件与技能~~ (retired 2026-11-08; 技能与插件 is now the added list under 设置), the study home's library views | header · `toolbar` (views at the left; filters, search, count at the right) · `List` / `DataTable` · module-owned continuation (`ShowMore` where adopted; Frontier uses the bottom trigger below) | a list or a table | a drawer (a record), a page (a document), the main area (a conversation) |
 | T2 主从页 | 知识库, 记忆胶囊 (a navigation column beside its sections), the 虚拟临床研究 home, 方法库, 假设卡 | `MasterDetail`: the list column carries the page's header (title, the one primary button) and at most one toolbar; the record, preview or form beside it; below the room for both, a `Drawer`, or the page swaps for a conversation or a form | a list and one record | the right-hand column |
 | T3 模块页 | 循证 GEO (including its addressed answer); VCR uses the conversation/result variant below | GEO: header · active work when present · result tabs · scoped controls · current result, with the native conversation beside it when opened. The earlier rail and dock are superseded by the GEO workspace below. | a chart and details, an object list, or project work | as T1 |
 | T4 数据页 | 记忆总览, GEO 总览 / 可见度, 研究的对照 / 试验, 知识图谱 | header · `toolbar` · `headline` (not 记忆总览: its tiles carry the numbers) · `StatBand` (only the numbers that exist) · 记忆总览 only: the picture under its views row · `ChartGrid` (full rows) · the table behind the charts | charts and one table | a drawer; a mark is a row |
@@ -692,9 +898,9 @@ DS22.1–DS22.8 in the canonical specification own the current-task modes, scope
 workflow / view / filter distinctions, adaptive filters, shared emptiness, import / edit placement,
 meaningful density and whole-page verification. Local implementation and scoped page-state-width
 evidence are recorded in `../docs/superpowers/plans/2026-10-27-page-composition-v3.2.md`; AT51–AT58
-remain open where the ledger identifies missing routes, states or acceptance. Token package 3.0.0 is
-unchanged, the dated v3.1 ledger and its seven OPEN acceptance items stay separate, and this revision
-claims no deployment. These are the specification's page rules. The walk's budgets are unchanged: updating their semantic policy takes a focused test and
+remain open where the ledger identifies missing routes, states or acceptance. That composition
+revision left token package 3.0.0 unchanged; the latest November 17 mixed-color candidate uses 5.3.1. The dated
+v3.1 ledger and its seven OPEN acceptance items stay separate, and this revision claims no deployment. These are the specification's page rules. The walk's budgets are unchanged: updating their semantic policy takes a focused test and
 observed evidence, and no budget is weakened, and no useful instruction deleted, just to obtain a
 green check. The walk's view inventory (`page-templates.json`) is an intended coverage map, not proof
 that every view was exercised.
@@ -740,24 +946,147 @@ more. A data file is a window of lines, a page of four sections has its contents
 The operator's console is one card (`OpsCard`): a good state has no colour (amber for a thing to look at, red for a failure), an
 identifier is a copy button and never page text, and a list that holds nothing is not a tab.
 
-**前沿动态's list and reader (2026-10-23, the owner's screenshots; the band 2026-10-25: 「不要横着罗列着，顶上弄好几行」).** The band is
-one row on every view (`Toolbar` `oneRow`): six views — 精选 · 全部 · 关注 · 热榜 · 简报 · 证据专区 — at the left; at the right the
-open view's few controls (热榜 当前 | 本周 | 本月 and when it was taken, in Beijing time, said once; 简报 日报 | 周报, 分类, 往期, 复制 — 往期 is the toolbar's only for the weekly, and for a daily on a phone, cut into 月份 and the month's issues; on a screen with the room it is a column of months beside the issue, the open one marked, and an issue opens with 「先看三件事」 (its lead and the two items its lanes score highest, each a title and its 导读 and nothing more; the lanes under it skip those three, and the 月份 menu names its oldest month without a count while older issues remain unread); 证据专区 「全部专区 ▾」, the
-count of a search, 新建专区), on 精选, 全部 and 关注 the applied tokens (the chosen tag keeps its 「关注」) and 「筛选」 — 栏目 (one
-choice) with 行业动态 beside it (the kinds of business news — 交易与授权, 融资与上市, 人事与组织, 公司经营, 研发管线; one choice, said on the row as 「行业动态 · 融资与上市」; 「其他」 is a kind an item has and not one to ask for), 专科 (the thirty in their five groups, several at once, each chosen one with 「关注」, then their 热门标签), 来源, 证据类型,
-时间 (全部 only), 只看收藏 — and the search last. 只看未读 is a toggle at the right end of the list's first day heading. 与我相关 is
+**Workbench navigation visual revision (owner, 2026-11-16).** Each primary destination occupies one
+continuous 36px row (44px in the mobile drawer). Current module links use an unfilled row and accent icon. GEO and VCR retain their existing indented guide and slim marker. Nested links keep 44px targets in the mobile drawer. Group spacing,
+conversation/footer separators and a neutral account avatar keep the column coherent. Preserve user resizing, scrolling, keyboard focus and the existing mobile drawer.
+
+**前沿动态's list and reader (2026-11-18; see DS12 for the current navigation and 精选 layout).**
+Frontier uses a page-local 12rem left rail and a flexible reading column. Its seven native links,
+view-specific choices and 分类筛选 share the rail. 我的关注 adds its follow links to that same rail.
+The global workbench exposes a single 前沿动态 link to the default feed. When available page width is below 768px,
+版面与筛选 opens the same choices in a drawer. The selected destination uses `aria-current`.
+The compact filter entry opens its dialog on activation and reports active dimensions. Search and
+selected-view safety occupy the one measured sticky context bar.
+
+The shared toolbar renders the existing declarations inside the filter panel: 栏目, 专科, 来源,
+省份, 行业动态, 证据类型, applicable time, saved-only and search ordering. Compact labelled
+selectors and the saved-only switch use two columns with 12px row gaps; specialty multi-selection
+starts collapsed, shows its selected count/names, and spans the panel when expanded. Use the shared MenuSelect: a soft neutral 36px trigger, 8px corners, readable field labels, a trailing chevron and checked options; menus match their trigger and scroll within 320px/the viewport. Mobile targets are 44px. The panel
+has a title, close action, independently scrolling body and persistent clear/result footer.
+Choices, tag removal and reset change a local draft only. 查看结果 commits all pending conditions
+to the URL together and then requests the list; close, Escape or dismissal discards the draft.
+Reopening starts from applied conditions. Pending specialty changes do not fetch related tags.
+Search, unread controls and destination navigation retain their own immediate behavior.
+When focused, the Frontier search field expands within the available width and keeps its resting
+border, background and shadow. In forced colors it uses the system focus indicator.
+Neutral selectors and selected values stay readable. Shared selectors retain viewport limits and
+keyboard access. 专科 keeps grouped multiple selection, follow actions and 热门标签; applied tag
+removal and 清除筛选 remain available. View navigation such as 简报 日报/周报, 追踪 segments and
+evidence-zone scopes stays visible in page navigation, outside the filter panel; issue actions stay
+with the content header. The shared toolbar's existing grouped/inline modes
+remain available to other callers, but Frontier no longer renders them above its feed.
+
+Publisher province remains the plugin's explicit source-organization province, never article wording.
+Preserve all filter URL, paging, refresh, reader-return and cache semantics; empty filtered results
+never fall back to unrestricted data. Search retains suggestions, IME handling and keyboard focus
+across query/view changes. In the mobile Frontier drawer, selecting categories keeps the drawer open
+for multiple conditions; choosing a destination closes it. Popovers retain keyboard operation and
+Escape/focus return. The global sidebar's desktop rail reveals the menu on hover; its header has no pin action. The mobile expand control opens its drawer. Narrow embedded surfaces also use the header navigation icon.
+The main content uses the right column for the editorial feed.
+
+The Frontier composition uses the existing `wide` 1200px container, with the opted-in 1280px
+maximum at viewports at least 1440px. Article headlines and summaries remain bounded by the 640px
+body measure. Search uses the shared 36px field in the
+measured sticky context bar, preserving suggestions, IME, submission and query state. On fine-pointer
+desktop its 320px resting width grows to 640px when stuck or with focus inside, bounded by available space; use
+the 200ms motion token and remove that transition for reduced motion. Phone and coarse-pointer
+search stay fluid. The page title may scroll away while search and selected-view safety remain
+visible. Normal safety disclosure is bounded to `min(16rem, 30dvh)` with internal scrolling.
+When actually stuck, the bar opts into PageShell's measured full-scroll-viewport width, the same
+opaque `bg` canvas, 12px lower corners and no added separator or shadow. It simply covers the
+content passing beneath it. The search keeps the column's left edge and expands only to the right.
+Keep the 16px phone/24px desktop trailing gutter. Animate the band width, margins and compensating
+left padding together with the 200ms token and skip transitions under reduced motion. Safety
+condenses into a count pill beside the same search input. Its rounded popover
+retains actual alert titles/source links and scrolls within `min(20rem, 60dvh)`; failure provides
+retry. The preserved full strip becomes inert and aria-hidden while condensed, and absent notices
+reserve no safety space. The popover retains the shared overlay border/elevation and focus lifecycle.
+`PageShell.fullWidthStickyChrome` defaults off and does not expand aside-reader columns. Date headings
+stay below the resulting dynamic chrome height. Keep the dark/light canvas opaque and compact.
+The calendar aligns with the desktop timeline. Its clocks and dots share the article metadata
+row's vertical center. The unread filter uses ListFilter and a rounded information surface on
+hover or selection. Date text and complete-group counts retain their own hierarchy.
+
+
+The opted-in sticky observer reads a stationary flow anchor before the bar, rather than geometry
+that the bar's own condensation changes. Its viewport uses `overflow-anchor: none` to prevent a
+native scroll correction while the band changes height. Once scrolled, 回到顶部 floats at the
+lower-right corner outside the scroll box. The button changes ground and nudges its arrow on hover.
+It scrolls the page and focuses its title. Reduced motion uses immediate scrolling and no nudge.
+When safety switches presentation, focused controls in the full strip
+or compact popover hand focus to the visible branch. A local 1440px fixture measured the stuck bar
+at x=64 with width 1376px; a 56px→59px scroll crossing stayed at 59px after 700ms with one stuck-state
+transition. Those values are scoped browser evidence, not hard-coded layout/threshold constants or
+whole-product acceptance.
+The selected view puts 当前热点 at the trailing end of the sticky search bar. Opening it reveals a
+bounded popover with the existing top three, individual links and a full-ranking action. On phones
+the trigger uses a labelled flame icon. The full board also remains reachable from 热榜 in the left
+rail or mobile drawer.
+
+The full HotBoard places its period-specific heading (医学热点 / 本周热榜 / 本月热榜)
+and supplied event count above ordered masonry cards: two columns on wide screens and one on
+phones. Each white rounded card retains a whole-card native event link and hover/focus feedback;
+new/rising tags stay static neutral labels outside the link. The first three printed ranks gain
+Trophy/Medal/Award decoration, with a quieter gold third place. These marks express rank and no
+clinical-quality or personal-collection state. Preserve actual ranks, source/period metadata
+and rank movement. Titles keep three lines and their full tooltip.
+Only supplied heat renders the red heat value/unit, decorative Flame and 120px trend, on the
+right of wide cards and below the text on phones; null heat renders no substitute. The current
+board draws preserved readings within the last 24 hours at their actual timestamps once two
+measurements exist, without waiting for the six-hour rank comparison. Missing event readings
+and collection gaps longer than one hour break the line; no historical heat is invented or
+recomputed to fill them. Each new snapshot refreshes the board even when its ranks stay the
+same. Fewer than two measurements retain 「暂无走势」. Keep institution-based historical facts,
+existing period selection/stamps and current-only health-question topics. No gradient or safety
+icon is introduced.
+
+只看未读 is a toggle at the right end of the list's first day heading. 与我相关 is
 关注's first entry (`?view=following&follow=foryou`; `?view=foryou` lands there): from 640 px 关注 is a column of the reader's places —
 与我相关, 全部关注, each followed specialty, tag, drug, topic, source, event and evidence zone, each an address, then 「添加关注 · 管理」 —
-beside the list it opens; on a phone that column is the first section of the 「筛选」 sheet. Nothing followed and the onboarding card
+beside the list it opens; on a phone that column is reachable inside the page's 版面与筛选 drawer. Nothing followed and the onboarding card
 never answered: the card is 关注's empty state, and its answers become the first follows. A search's results offer 「关注“<词>”」. A card is one link to its reader:
-the title's link stretches over it, the ground lightens under the pointer and the title — `title-ink` — turns the accent; the summary
+the title's link stretches over it, the ground lightens under the pointer and the title — `title-ink` — turns the accent on hover or keyboard focus; the summary
 is three lines (two on a phone) and never expands; the meta row ends in the 「AI 评分」 pill and the footer holds three tags that
-narrow the feed, 「另有 N 家报道」, ☆ and ⋯ (深入研究 first). A day-grouped list has its clock in a column and a heading per day that
-stays under the band; any other list says the date after the source. The reader is two columns from 1024 px: the article on one
+narrow the feed, 「另有 N 家报道」, ☆ and ⋯ (深入研究 first). A day-grouped list puts an actually supplied
+precise clock in its time column and keeps one date heading under the band. Date-only cards leave the
+clock seat empty with their timeline dot, omit a repeated same-day label, and retain their actual source
+date as assistive text; any ungrouped list keeps the date after the source. The reader is two columns from 1024 px: the article on one
 edge (back, byline, title with ☆, ⋯ and 「深入研究」 at its right, the switch 「速读 | 正文」 where the item has both, the content, and at the
 content's foot one plain 「阅读原文 ↗」 — owner, 2026-10-31: as a WeChat article has it) and a sticky column whose top is the back row's —
 推荐理由 with the score's parts, 专科 and 标签 (one chip, every one a link) and 本文目录 at three sections; below 1024 px the notes
 follow the text and the switch, ☆, ⋯ and 深入研究 are a bar at the window's bottom.
+
+The Frontier article feed continues through its existing paged API when a bottom sentinel enters
+the actual content scroll container; it has no routine Load More button. Preserve filters, cursor
+semantics, ordering, date groups and reader-return state. Allow one next-page read at a time and
+ignore obsolete query results. Show a named loading status during that read and a persistent retry
+action only if it fails; retain the loaded articles. An exhausted or empty result starts no further
+read. This replaces the generic T1 `ShowMore` ending for this feed only; other lists retain their
+own continuation controls. Verify the real scroll container, query reset, repeated intersections,
+failure/retry and end of results before claiming rendered acceptance.
+
+Personal-collection stars may subtly scale and tilt on fine-pointer hover, with equivalent visible
+keyboard focus and unchanged hit areas, saved state and actions. Under `prefers-reduced-motion`
+remove the transform and its motion; touch does not depend on hover. The card/title and star
+affordances add no gradient and do not change score tiers, clinical priority or data behavior.
+
+AI-brief field labels (`ReaderBrief`: the interpreted study, each point and the quoted-source caption)
+use `text-ui font-semibold text-accent` to make the sections easy to scan (owner, 2026-11-13).
+This is a scoped emphasis rule for the brief, not a link or a change to all metadata labels. The compact
+article typography (owner, 2026-11-13) uses a 20px/600 balanced title and 14px/1.625 lead,
+points, quotations, full text and recommendation prose, with 14px/600 section headings and 12px regular
+source/date/auxiliary metadata. Keep those sizes at every width rather
+than enlarging text on desktop. Preserve the 640px reading measure, field spacing, source/score controls,
+browser font scaling and untruncated titles. The existing article budget stays at six type pairs.
+
+Native conversation references keep full bibliographic text and source addresses. Only a bare
+external HTTP(S) URL in an explicitly named reference section is displayed as `查看来源 ↗` by the
+version-bound frame presentation adapter delivered by the host bootstrap, independently of the runtime
+image. Preserve the anchor text, href, copy and native navigation;
+expose the site in its accessible name and the full URL on hover. Meaningful link labels, ordinary
+prose/code, user/tool content, same-origin destinations and our source cards remain unchanged. New
+sections and Markdown blocks end the scope, streaming updates re-evaluate it, and removing the adapter
+restores the original display. Replace the adapter when upstream exposes an equivalent link-label API.
 
 **The event page's record and timeline (c5-reader, 2026-10-26).** An event is the list column (1040) from 1024 px with 「事件记录」 in the right column — its heat and 72-hour trend, then 最早报道 and 最近更新 (Beijing time, said once in the heading), how many reports and from how many sources, and whether first-hand material is among them — and the reading column (720) below it, where the record is the strip above the summary. The reports are 「一手材料」 (the parties' own texts) and 「报道时间线」, the rest cut into Beijing days, the newest day first (最早 reverses it), each row saying the clock it stands at; the page holds the same four size × weight pairs as before.
 
@@ -784,7 +1113,7 @@ icon tiles, no sparkles, no shimmer. A list beats a wall of cards.
 |---|---|
 | hover | `surface-2` |
 | selected | `accent-soft` |
-| focus | a 2 px `--focus` **outline** at 2 px offset (global `:focus-visible`); a text field turns its border `--focus` and adds a 1 px inner outline of the same colour. Never a `ring-*` box-shadow: forced-colours mode removes shadows, and the focus with them |
+| focus | a 2 px `--focus` **outline** at 2 px offset (global `:focus-visible`); a text field uses `--focus-input` for its border and 1 px inner outline. Never a `ring-*` box-shadow: forced-colours mode removes shadows, and the focus with them |
 | disabled | 40 % (`opacity-disabled`) |
 | loading | a skeleton, never a spinner where a skeleton fits |
 | running | a pulsing dot |
@@ -814,10 +1143,160 @@ Explicit content expansion may intentionally change the layout with a controlled
 respects reduced motion. Never hide or clip actionable information, errors or recovery controls to
 keep a footprint fixed.
 
+**Membership center** (2026-11-09, DS17.a). `MembershipPage` uses the T4 page-width
+composition for original EviMed membership, recharge, orders and bean history, reached
+from settings and the sidebar account name. Existing AI allowance is separate. Membership
+catalogues, checkout, history, invoices and profile editing reuse `Panel`, `Tabs`,
+`FormDialog`, `Input`, `SelectionCheckbox` and `DataTable`. Currency belongs to actual
+purchase/invoice totals (`元`); bean quantities remain `灵豆`, with no inferred exchange
+rate. Unknown monetary/status fields are not zero or success. Terms and final confirmation
+are explicit. Payment refresh and late-response guards preserve terminal states and the
+order when switching methods; selection/error/status changes keep their layout slots.
+The source Vue agreement texts are preserved under `public/membership/`. Commercial
+benefit descriptions are displayed separately from actual account quotas and never gate
+the DSH runtime. Behavioral tests and scoped browser evidence are required; no automated
+walk submits a real order, payment, invoice or personal-profile update.
+
+**Loading uses the content frame** (DS09.1, owner H). When a read needs placeholders, render them
+through the settled component's slots, typography and spacing. Medical search uses the same
+`EvimedSearchResultList` and pagination nodes during pending/content, with the same title,
+source/date, action and preview slots; disable unavailable pagination without inventing totals.
+`ReaderFrame` owns both the detail skeleton and the document's title, actions, facts, outline and
+article layout. Citation loading keeps its labelled `Textarea` mounted, with noninteractive
+decorative lines aligned to the field's actual padding and line height. Hide decorative content
+from assistive technology and announce one loading status per read. Unknown text lengths remain
+estimates; full settled titles and prose retain natural height. Test shared slots and retained
+list/pagination/field nodes, pending activation guards and accessible status; inspect narrow/wide
+geometry with long settled content separately. A DOM test does not prove equal pixel geometry.
+
+**Medical-search inline citation typography** (owner H, 2026-11-12). Literature and guideline
+readers render single positive-integer markers `[1]` through `[999]` with the shared
+`CitationMarker`: a 20px rounded number face using meta typography, above the baseline in
+a zero-height anchor. Neutral surfaces identify text-only markers; hide square brackets
+visually while retaining original punctuation for selection and copying. Do not invent links.
+The plain-text response supplies no bibliography target. Preserve numeric lists/ranges,
+statistical expressions, nested/escaped brackets, link syntax and bibliography-leading
+labels as ordinary text; do not infer lost HTML semantics. Drug and trial prose stays literal.
+Verify narrow/wide page and pane readers in both themes, including unchanged line height.
+
+**Medical-search list metadata** (DS22.4, owner H). All four search categories and the
+shared collection index keep the full title as row identity, with `未提供标题` only when
+absent. Keep routine journal/publication-date/author metadata in one wrapping line with visible
+field names so readers do not need to infer what a value means. On narrow screens, authors
+use a separate full-width line so the row actions cannot squeeze their names. Ordinary abstract headings
+remain accessible without a repeated visible prefix.
+Ambiguous facts retain visible labels: registration/revision/approval/update dates, source IDs,
+manufacturers, trade names, indications, study phases and recruitment status. Full search titles
+use body/600 with a 24px line height; two-line previews use ui/400 secondary text within
+`max-w-read`. The compact collection index keeps ui/400 titles. The server's
+`fieldLabels` identifies the actual provider key selected by each fallback: a registration,
+revision, approval or update date is not a publication date; a manufacturer is not a trade
+name. Keep raw values intact, omit empty placeholders and duplicate source text, and let
+source/date fields wrap at narrow widths. Old responses without field labels use neutral
+labels rather than guessed semantics. Collection indexes retain their compact title/source/date
+scope. Known document types and trial type/phase/recruitment status retain field labels;
+mixed tags remain labeled as tags. Never infer field identity from the position of a value,
+invent a missing phase/status or remove an explicitly labeled `N/A` phase. The results toolbar
+does not reserve an empty applied-filter strip for unrestricted searches; an explicit filter
+choice reveals its removable chips and reset action. Loading, result counts and selection do
+not determine that strip's presence.
+
+**Medical-search ordering** (DS22.4, owner H). Literature and guidelines default to latest
+publication, including new queries and filter resets. The sort control and result request
+must agree. Explicit comprehensive, relevance, oldest and supported impact-factor ordering
+remain available and survive pagination, reader return and category restoration. Canonical
+URLs omit the default newest sort and retain explicit comprehensive ordering.
+
+**Medical-search language scope** (DS22.4, owner H). Keep Chinese, English and unrestricted
+results, facets and caches distinct. `evimedSearchService.mjs` owns the provider adaptation:
+screen creation uses `type: 1`, while literature results and facets share result-page `type: 3`
+with `zh: [1]`, `en: [2]` and unrestricted `[]`; guideline language remains `zh` / `en` / `all`.
+Do not infer or repair language by translating or discarding returned titles. Verify the real
+provider's records as well as request fields, and test that a late response cannot overwrite
+or populate another language's cache.
+
+**Medical-search original download** (DS09, owner H). The browser reads the selected original
+through the authenticated file endpoint using its signed offer, keeping observed download
+progress, cancellation and file validation before entitlement confirmation. A failed transfer
+requires a fresh offer and deliberate confirmation; browser handoff is not disk completion.
+Component tests do not establish live-provider availability.
+
+**Knowledge Base collections** (owner H; DS09, DS21.2/3/6/10, DS22.1/2/8). `我的收藏` is a
+distinct view within 知识库, listing the account's 文献, 指南 and 说明书 where medical search is
+available. Its canonical address is `/app/files?view=collections&category=literature`, with
+`category`, `page` and `detail` preserving the addressed category, page and reader. Existing
+collection addresses redirect here with those values retained. The sidebar keeps one 知识库
+destination; collections are neither a separate sidebar entry nor a 设置 section. The same
+`KnowledgeBase` / `MasterDetail`, `PageHeader` and `KnowledgeViews` own documents and collections;
+changing views never mounts a second knowledge workbench. Reuse `EvimedSearchResultList`,
+`ReaderFrame` and the existing independent
+collection, citation, export and full-text actions. Collection labels and recovery say what
+they affect; only the record title opens its reader. Preserve natural full titles and the
+shared pending/content slots, action footprints and overlay errors, without routine layout
+shifts or a blank filter rail.
+
+On wide layouts the knowledge heading and destinations share one page-wide header above both panes;
+on narrow layouts they remain above the full-width list and give way to an addressed reader.
+The collection list is a title/source/date index, with complete wrapping titles, the shared current-row
+mark and independent selection/actions; abstracts are read in the reader rather than duplicated
+throughout the index. Current-row emphasis uses the shared background without changing font weight
+or line breaks. Its pending rows use the same index slots. In the collection view,
+文献, 指南 and 说明书 are pinned category filters in its toolbar rather than a second view-tab bar. Saved
+records remain distinct from imported 资料: saving a reference does not make its full text
+available to knowledge-base conversations or start an ingestion job. The account's medical-search
+offer controls this view; an unknown offer waits before reading private collections, an unavailable
+offer never requests them, and an offer-read failure has explicit retry.
+
+Collections use the knowledge base's split/swap layout: the list keeps its scroll, selection,
+category and page while the selected record is read beside it; narrow layouts show the reader
+with a safe return to that list. Pane readers have a complete h2 and container-measured information
+layout, not a second page heading or a viewport-sized side rail. The reading surface separates from
+the index with existing surface tokens. `加入资料` is the heading's primary action, while collection,
+citation, export, download and original-source links stay quiet, labelled utilities below the title.
+Compact source facts share a wrapping band; wider panes retain the information rail. List and detail reads, loading,
+failures and cancellation are independent; a direct reader address still loads its list.
+Document-search debounce cannot write over a collection address, including a quick round trip.
+
+The explicit `加入资料` action preserves the signed record's currently readable abstract/sections
+and source information through ordinary account source intake, then offers `查看资料` and the
+existing document-to-conversation flow. Saving a collection alone imports nothing. Do not imply
+that an excerpt is the complete original, request paid full text, or auto-import an account's
+collections. The server validates the signed reference and current session before writing; repeat
+saves use a stable account-scoped record path, unchanged content reuses a source, and changed content
+keeps version history. Public note creation retains its independent-note behavior. No sealed
+session references or credentials enter the saved content.
+
+Keep initial pending, measured empty, first-read error, success and failed refresh distinct.
+Unknown totals stay unknown; displayed totals come from the account response and confirmed
+collection changes, and pagination never invents a total to fit a retained page. A failed
+refresh retains readable rows/counts with recovery, independently of a successful row change.
+After confirmed removal the row stays in place for re-adding until an explicit refresh or
+navigation reconciles membership. A confirmed mutation supersedes any earlier read snapshot,
+including its count.
+
+`useEvimedCollectionsState` owns only mounted private category/page/detail caches, selections
+and scroll; no collection data goes into browser storage. Session changes clear them and
+abort obsolete reads. Category and record identity scope every cached mutation. Both write
+start and settlement expire only that category's list/detail caches; start clears obsolete
+mutation flags, because aborting a browser request cannot undo a provider-side write. Return
+navigation retains its safe origin and addressed category/page, with the mounted selection
+and scroll where still valid. Verify T through collection-route/action regressions (including
+late reads, interrupted writes and same-ID categories); record real-account reads and
+W/M narrow/intermediate/wide, keyboard and AT evidence separately under AT06/22/35/40/43/48/58.
+Local tests do not establish live-provider acceptance or release adoption.
+
+Medical-search refreshes keep the result list and pagination mounted. Decorative rows use the
+same title, provenance, action and metadata slots as ready rows, retain the last known page size,
+and contain no focusable controls; pending counts stay unknown. Retained drawers release their
+focus layer immediately on close and reacquire it on open, while workspace conversation coverage
+continues to suspend result modals. A dialog opened from a disappearing menu may name its stable
+opener for focus restoration.
+
+
 For a conversation opening, reuse the existing cover status slot during plugin
 application or memory maintenance. Keep the same conversation request and draft
 across bounded automatic retries. Show the existing retry action when the wait
-expires. During memory cleanup, both the frame document and the cover show 正在整理记忆. Allow two minutes from the first maintenance signal, including repeated refusals.
+expires. During memory cleanup, both the frame document and the cover show 正在整理记忆. Allow two minutes from the first maintenance signal, including repeated refusals. If the bridge is ready but an active opening cannot be handed to it, bound that wait and offer retry; do not leave the cover spinning indefinitely. Keep intentionally suspended and off-screen frames out of that deadline.
 
 **Motion**: three durations — `duration-fast` 120 ms for a state change, `duration-base` 200 ms
 for a container, `duration-slow` 320 ms for a page-sized change — one easing in
@@ -826,6 +1305,260 @@ for a container, `duration-slow` 320 ms for a page-sized change — one easing i
 fades: travel distances become 0, no duration exceeds 120 ms, a loop plays once and rests, a
 spinner stands still — the state stays visible, it only stops moving. Charts must switch their own
 animation off (ECharts does not read the setting).
+
+**EviMed evidence-zone migration** (owner H; DS09, DS12, DS21.2/3/6/9, DS22.1/2/8).
+Open evidence zones from 前沿动态 → 证据专区 at `/app/frontier?view=zones`. Its page-left
+navigation nests 全部专区, 临床专区 and 我的关注 below 证据专区. The first two share
+`scope=recommended`; 临床专区 adds `libraryView=catalogue`. 我的关注 uses `mine`.
+Use the shared nested navigation recipe, indentation and a quiet current-child marker rather
+than another peer group. Desktop and the compact drawer share this hierarchy. The workbench
+sidebar keeps 前沿动态 selected on directory and reader routes. The old matching-demo address
+redirects to the unified directory.
+
+全部专区 merges native topics and source zones into one searchable grid, deduplicating only
+explicit associations and preserving canonical readers and follow actions. 临床专区 opens the
+standard catalogue without duplicating the two destinations as header tabs. It lets the reader
+choose 临床专科, 学科, 疾病 or 平台扩展 and then a curated entry. Each entry
+shows its source, version and code status. Disease codes awaiting a source-table check show
+代码待核验. Several entries can link to the same zone ID and follow state. An entry with no
+associated zones offers a search of related Frontier items. Associations use explicit specialties,
+titles and core keywords; mentions in public scope alone do not establish a directory relation.
+
+更多操作 → 目录对照与匹配 opens the comparison drawer with proposed catalogue associations
+and per-zone access to 匹配规则 and 内容匹配. An explicit preview submits the selected zone's
+published conditions or a draft derived from its public scope and topics. Results distinguish
+existing zone items, preview candidates and borderline items, with evidence cards supplied by
+the zone's card API. Previewing preserves published definitions, membership and follows.
+Enterprise R1–R6 calculations, additional supplier integrations and full standards datasets
+require separate backend and data work.
+
+The eight V3 business destinations on the canonical zone overview are 管线总览, 产品360°,
+医保目录调整, 竞品分析, 医保准入分析, 证据包, 学术会议动态 and 政策情报站, in that order.
+They open `tab=functions&function=<key>` in the same zone cockpit. Product 360° shows its
+empty state while the zone has no confirmed product profile. Each destination identifies the source and scope of its records.
+The directory compares the available official editions. Evidence packages export the selected
+articles and cards as versioned Markdown and JSON. Historical pipeline changes, research coverage
+across products and the annual access evidence checklist require additional data and calculation.
+The overview leads with the latest sourced progress, or important updates when progress is
+unavailable. Its 最新进展 paragraph wraps across the full inner width of the card in one
+column. The cockpit panorama follows the lead. Evidence cards, approval and
+research information and other populated sections follow in reading order. The latest feed
+comes last. Sections stack on phones. The shared 内容导航 jumps to headings when the
+overview has more than two entries. Approval sources and research uses occupy separate columns;
+a missing field remains unknown. Card source counts name sources, not independent studies.
+
+The unified directory retains the migrated source rankings and search. 我的关注 shows followed,
+non-owned zones. Legacy `library`, `community` and `factory` scopes open the unified directory. Old `owned`,
+`following` and square personal links open 我的关注. In-page redirects preserve search and
+clear retired filters. Choosing a different destination resets its local search and filters.
+On narrow screens the Frontier drawer holds the same destinations and discovery controls.
+Choosing a destination closes the drawer. Changing filter conditions keeps it open.
+
+Unassociated source zones remain readable. Legacy `/app/evidence-zone` addresses resolve
+explicit account associations, preserving card identity and the return scope. Deployments
+without native frontier retain the legacy reader. Resolve external card and zone IDs through
+their source service.
+Provider flags and the original account's owned-id list exclude self-owned records from Following and Square. The personal view retains native topic-tracking/evidence-zone groups and represents a linked pair once when its native row is visible. Ownership still being read or failing must not appear as an empty ownership list; retain verified results and local recovery. A source failure must not erase independent native results. Existing records and follows are unchanged by directory navigation.
+Square ranking choices use small categorical markers beside their unchanged labels:
+`活跃榜` uses series 2 (amber), `高赞榜` series 5 (rose), `热议榜` series 1 (blue),
+and `同评高分` series 4 (violet); `推荐` stays neutral. Carry the marker through the
+desktop menu and selected control, mobile filter sheet and applied-filter chip. In the square
+card footer, tint the matching `活跃`, `高赞`, `热议` and `同评高分` tags with the
+same series roles and readable ink text. The supplied label remains visible. Unrelated
+metadata and frontier popularity tags keep their neutral treatment.
+The compact home rail and missing/failed zone avatars use the owner's preserved EviMedMark
+in brand ink. A valid custom zone logo remains authoritative; do not replace it with a generated logo.
+The personal directory section is labelled `证据专区`: each destination opens a zone. Reserve
+`证据卡片` for individual evidence items inside a zone, not the zone directory.
+Source zone directory cards and detail actions read the account's following membership.
+A missing or stale follow flag on the zone's metadata does not override that membership.
+Detail ownership uses the account's created list. While membership is unknown, keep the
+zone readable and the follow action unavailable. Retry the status read locally and confirm
+membership again after a successful change. In a linked topic's source cards view, show
+only the source zone's follow action. Label the separate native subscription `关注动态`
+or `已关注动态` in native views of that linked topic.
+On Back or Forward, restore the visited zone directory or reader from a bounded in-memory
+cache for the current session, then revalidate. The URL owns directory filters. The history
+entry owns scroll position, expanded directory rows and the source reader's loaded pages
+and local search. A confirmed write invalidates affected reusable reads, and an account
+change clears data and reading positions. Keep cached records out of browser storage.
+The three directory destinations use the shared card grid introduced on 2026-11-10. Each compact tile places a fixed 64px rounded-square picture
+on the left and the full wrapping zone name on the right, with a short description where supplied.
+Contain the original image within its slot without cropping; missing or failed images use
+an equal-size fallback. The footer places truthful counts and metadata on the left and the
+independent follow action on the right. Ownership remains a quiet badge with no
+self-follow action. A native stretched link opens the whole card; follow controls sit above
+that target and never open the reader. Fit grid columns to the available content width with
+a 17rem minimum capped at that width, using one column in narrow containers. Loading uses
+the same grid, left picture/right text composition and footer slots. The directory card opens
+the existing reader for that zone.
+The supplied zone logo has a fixed image
+slot, shared with the directory skeleton. Missing or failed images retain that footprint
+with a quiet fallback, so image loading never shifts the title or actions. Provider logo
+addresses are rendered through session-bound same-origin image references, preserving the
+host's image policy rather than allowing remote image origins in the browser.
+
+Both directory creation actions use `新建专区` and the same `UnifiedEvidenceZoneCreateDrawer`.
+The existing account `create-permission` operation (only `1` or `"1"`) controls action visibility; a native directory feature flag is not a publisher grant. Hide creation during permission loading, denial or failure, including reader and seeded-link entry points. Use the session-scoped permission hook and recheck the square action before opening; server-side authorization remains authoritative.
+Keep the topic editor's sentence, editable AI draft, manual entry, keywords, preview and
+boundary samples; one sticky action creates the zone. Optional square publication adds the
+original identity, avatar, description and participation/access fields within that drawer,
+and implies public native visibility. Existing personal tracking remains readable without a creation grant.
+Creation automatically associates a successfully published pair for its creator; names
+alone never merge historical records. Preserve source identities and authorization boundaries.
+A failed publication keeps the saved topic and editable publication fields; known topic ids
+resume only association, and unknown publication outcomes offer readback and manual association,
+never a fresh publication. A durable creation receipt owns replay; browser storage contains only
+the request id and clears at account changes. Reloads read status before any new write.
+
+Native topic pages keep `概览 / 动态 / 证据卡片` reachable, including empty or expired-source
+states. A reader explicitly associates one source zone with a topic for their account; show both
+titles at confirmation, and offer replacement and unlinking. Titles alone never establish an
+association. The source's complete card list and reader are shared with its standalone page;
+the overview shows the linked source introduction, background lead, visible references and
+a preview of three actual cards. Only extended background dimensions may be folded;
+reference-only payloads remain visible. References open their complete metadata and quoted
+content, and card readers retain questions, conclusions, evidence, charts and citations.
+The source introduction is one reading composition: description and background use the same
+14px/22px UI role and paragraph rhythm, within the 560px measure. A wide host places the visible
+reference list beside the complete main reading flow, including its evidence controls and
+cards, with hanging numbers and journal/year metadata. Folding the extended background
+immediately lifts the controls and evidence; the reference column cannot reserve a tall
+blank area in that flow. A narrow host places references after the evidence, based on the
+available container width. The standalone page uses the PageShell reading aside (288px,
+32px column gap and 16px reference inset) only when its host has 1040px of room; otherwise
+it uses the centered 720px reading column. The host width alone chooses this layout
+(owner, 2026-11-12): a wide page reserves its reference track even when references are
+absent, keeping the title, introduction, toolbar and cards at the same width and left edge.
+The empty track has no heading, divider, placeholder or complementary landmark. Embedded
+lists and previews likewise keep their wide main-column span independent of reference data.
+Narrow page titles use the full row and place
+their actions below, with balanced title wrapping. Evidence cards use a source/type/date eyebrow above a 16px/24px semibold
+title, with a two-line 14px excerpt as a scan preview; the full record remains in the reader.
+Keep the 560px UI excerpt measure, 16px card padding and 12px inter-card gaps. The source toolbar and evidence heading use one 24px
+vertical rhythm instead of accumulating two section margins. Linked
+lists and overview previews share the same main/companion composition. The
+complete introduction stands before evidence-list controls (`PageShell.introduction` on a
+standalone zone); the list has its own section heading. Sort and search belong to
+that list, not above introductory reading. No source prose is shortened or rewritten.
+The owner's 2026-11-11 detail refinement uses a visible secondary `返回专区` button with
+a back arrow. The owner's subsequent smaller-type request is a scoped browsing-page
+exception: its page title uses 20px/28px, section headings and evidence-card titles use
+16px/24px semibold, and introduction/background prose and excerpts use 14px/22px. Metadata
+uses captions. Evidence records use separate shared Card surfaces, a small source-kind icon,
+and title controls with a directional cue. The list toolbar has no outer card frame;
+keep pinned Latest/Score/Discussion choices, with the current
+sort selected in soft accent and the search on a full second row in narrow hosts.
+Avoid repeated horizontal rules between the introduction, background and toolbar.
+Reference companions reuse the secondary 16px/24px section heading, unruled muted rows, two-line title
+previews and one-line journal/year metadata. Full titles remain in the accessible name and
+the source dialog; hovering a truncated title also exposes its complete text through the
+shared `Tooltip`, never a native `title`. Reader timestamps and collection refresh use
+the same primitive; the exact timestamp remains an accessible description and refresh
+retains its keyboard action.
+Remove the detail's manual refresh action;
+reads still revalidate on entry and confirmed writes. Inline background citations share
+`CitationMarker` with medical-search readers: show the number without visible brackets,
+use an accent-soft face only for a supplied source target, and deepen the accent on hover
+or keyboard focus. Scope both states to the marker's named group; hovering an enclosing
+disclosure or card must not highlight sibling citations. A 24px button surrounds the 20px face without changing the prose line
+box; reset the native sup top offset. Preserve focus return and the original source dialogs
+in both the background lead and expanded dimensions. Missing targets remain literal text.
+Loading uses the settled zone composition (owner, 2026-11-11): entry/access gates reserve
+the same return action, introduction, background, sorting/search and responsive reference
+companion as the source reader, without starting provider reads before authorization.
+The introduction read owns these placeholders independently of the evidence read; useful
+cards stay visible while context loads or fails. The main content retains its DOM when an
+optional PageShell reference companion appears or disappears. Directory tiles and source evidence cards
+share their actual layout frames with skeletons, including image, metadata, title, excerpt
+and footer geometry; overview previews reserve three cards. Native topic headers, overview
+modules, native cards, association controls, follower/selection rows and review queues use
+their own content shapes, never the feed skeleton for a different kind of object. Placeholder
+content is inert and hidden from assistive technology. Unknown prose lengths remain estimates;
+settled content keeps its natural height and absent background/references are removed.
+Provider charts include gauge and radar series alongside the existing chart types; a failed
+chart exposes its source data locally while the surrounding document remains readable.
+Existing native card providers remain reachable.
+Preserve list sort, loaded pages and search while opening a card or changing topic tabs, within
+the mounted account/zone only. Native topic tracking and source-zone following remain separate
+actions; linking never writes either follow. External authorization failure is local to the card
+pane, not an empty result or a missing tab. Unknown totals and certainty remain unknown.
+
+Use one `PageShell` with view tabs, classification/search controls and a readable zone list.
+Opening a zone keeps its identity, background references, creators, followers and evidence
+cards together; ranking and pagination change only the evidence list. Knowledge and academic
+cards retain their distinct content and discussion/review workflows in an addressed reader.
+Creation, feedback and follower browsing use the shared dialog primitives. Provider permissions
+govern creation and participation; unknown permissions are not permission granted. Follow,
+vote and comment writes retain pending/error feedback and guard duplicate submission. Refresh
+failures preserve usable content, draft failures preserve input, and an expired account offers
+the same sign-in recovery as medical search. In-flight reads and private state cannot survive a
+change of account. Use the project's type, surface, focus, motion and layout-stability roles;
+no second visual system is introduced for the migrated provider.
+
+The `证据工厂` scope (`/app/frontier?view=zones&scope=factory`) shares the same secondary
+navigation. It migrates the current Vue workshop's authorized pending-review queue, complete
+card preview, explicit publication confirmation and revision-request regeneration. It does not
+restore unmounted historical upload or topic-planning screens. The queue and authorization
+come from the account service; no permission or reward is invented locally. Server-issued,
+session-bound review references identify permitted actions, and the regeneration target is
+operator-configured on the server through `OPEN_SCIENCE_EVIMED_EVIDENCE_FACTORY_API_BASE_URL`
+(the provider's API base; the service appends `process-batch`). An unset base keeps reads and
+publication available and reports regeneration as unavailable. Preserve suggestion drafts, expose pending/failure feedback,
+and never report a submitted regeneration as a completed card. Acceptance distinguishes
+mocked publishing/regeneration from real read-only queue verification. On narrow screens,
+the secondary destination choices keep their own row and the trailing search and review
+actions wrap below them; they must not shrink to zero width or overflow the viewport.
+
+The migrated card reader is an addressed overlay (`cardId` and `cardType` in the zone URL),
+not a second full workbench. The reading composition was revised on 2026-11-12: at `lg`,
+`EvidenceZoneCardReader` uses the 1040px `page` dialog width for a 640px `measure-body`
+article, a 192px sticky contents rail and a 32px gap. Narrow screens retain the 720px `read`
+ceiling and one column. Reserve the same tracks while detail loads; resizing never remounts
+the article or discussion draft. Keep the `doc-title` identity, 16px prose and section headings,
+12px metadata and existing semantic colours. Nested Markdown headings stay subordinate;
+only the document title uses the serif role. Separate identity from content with one quiet
+rule, emphasize the supplied knowledge-card core conclusion with a neutral surface, and
+retain every original section, chart, reference, attachment and feedback form.
+
+The dialog keeps its height, header and action footer while its filling body scrolls,
+including short, loading and error content. Shared ReaderSection anatomy supplies estimated
+loading sections. Footer actions use small 28px controls with reserved 32px count slots;
+complete counts remain in accessible names and truncation tooltips. Knowledge cards use
+three fixed slots on narrow screens, academic evidence two columns; wider hosts use a compact
+row. Keep the factory footerActions slot and its readiness/busy/draft contract. There is only
+one contents control at each width: a sticky inline Outline at `lg`, otherwise the footer Menu.
+Both derive from rendered sections, excluding Markdown's nested headings, and section selection
+focuses the actual heading after scrolling. The guide recommendation appears once as its
+support/oppose vote, while clinical and practical questions keep their own option forms.
+
+Clinical/practical feedback questions use an inset fieldset with an accessible legend and
+an in-flow question heading, followed by explicit single/multiple choice instructions,
+full-width option rows and a separated action/status footer (2026-11-12). Reuse native Radio
+for single choice and Checkbox for multiple choice; each question has its own generated
+radio name. Internally identify options by position so repeated source labels do not select
+each other, while submissions retain the original answer text contract. Keep long labels
+complete, reserve supplied count columns, and show only provider-known participation counts.
+Successful submission does not invent a new tally. Selection uses an accent-soft row without
+changing its dimensions. A 40px-minimum status slot and fixed-width 36px submit control
+preserve geometry across idle, selected, pending, failure and completed states. Pending work
+locks the options and duplicate activation; failure retains selections with persistent retry
+guidance and the existing detailed error announcement.
+
+Dates use the shared Beijing-time formatters: the header shows the calendar date, keeps the
+original timestamp in `time[dateTime]`, and exposes the precise instant in its title. Discussion
+timestamps show a clock only when the source supplied one. Routine feedback and reply labels
+use reserved local slots; pending actions retain their shared button footprint and stay guarded
+until refreshed interaction state settles. A failed refresh retains the document and existing
+discussion. Unsubmitted discussion text guards addressed `cardId`/`cardType` changes as well as
+local close; cancelling browser navigation retains both the draft and focus, while explicitly
+discarding it clears only that draft. Automated reader tests verify date rollover, derived
+contents navigation, draft navigation and mutation races. Chrome acceptance on 2026-11-04
+verified real knowledge-card reads, 390 px and 1024 px layouts without horizontal overflow,
+unchanged loading/content footer geometry, Enter-based section navigation, layered Escape
+dismissal with opener focus restoration, and browser-back cancellation retaining a local
+discussion draft and focus. Touch, assistive technology and real-account writes remain
+separate acceptance; these browser checks did not submit comments or votes.
 
 ### Accessibility
 
@@ -872,6 +1605,77 @@ content area only — no sidebar, no project rail, no shortcut sheet; the host d
 ---
 
 ## Components
+
+### Astryx adoption and compatibility boundary (2026-11-17)
+
+The owner first approved applying the neutral, conversation-centered visual direction to the real
+application while retaining its existing menus and destinations, then requested original-logo brand
+color on the home surface, followed by a request for mixed color instead of blue throughout.
+The current 5.7.0 candidate keeps that compatibility boundary. The shell may simplify its
+surfaces and hierarchy; it must preserve all navigation entries, active scope, project/conversation
+identity and menu interactions. Theme adoption changes neither routes nor permissions, and the
+production conversation remains the existing DSH surface.
+
+The November 18 general chat home follows the owner's desktop reference. At 1512 × 861 CSS
+pixels, the 52px navigation rail meets a full-height off-white canvas. The Chat/Work switch
+was removed on November 19; the existing sidebar opens the tools and work areas. The 770 × 54px
+composer is centered within the canvas, with the account's greeting above and three editable task suggestions below.
+The greeting, placeholder, suggestions, attachment controls and account entry use EviMed identities
+and actions. Both the loading cover and native blank state share this arrangement. A cover draft
+passes to the existing native composer when it opens. Project chats, specialists, module panes
+and transcripts keep their own layouts. See the frontend design system for responsive behavior.
+
+Button regression checks use computed accessible names and the public Astryx variant state rather than renderer-specific color classes. Status checks retain uniqueness and exact feedback while excluding the upstream button's unused empty live regions.
+
+The shared `Button` now renders the real upstream Astryx button behind its existing public API.
+Its narrow adapter maps action variants and preserves caller geometry, rich React content,
+accessible naming, native button attributes/form association, refs, event handlers and `actionKind`.
+The existing busy content/overlay keeps width, focus and duplicate-activation guards; it is not
+blindly mapped to an upstream loading prop that changes rich-label semantics. `buttonClasses()`
+remains available for existing native links and other consumers.
+
+`Input`, `Textarea`, `Select` and `Card` retain their native contracts and use the shared product
+tokens. The existing fields include uncontrolled `defaultValue`, native constraints and disabled
+behavior, numeric/date/range/file types, rich labels and prefix/trailing slots; upstream text
+fields are not a drop-in substitute for those contracts. The current Card's `section`, header and
+footer semantics are not replaced by an extra upstream `div`. Menu, Popover, Drawer and Tooltip
+behavior stays with the existing primitives. Future substitutions require the applicable behavior
+and integration proof instead of adding wrappers solely to increase an adoption count.
+
+Token/theme generation, local component tests, browser rendering, native interaction, external
+Vue adoption and production release remain separate evidence. Existing dated acceptance ledgers
+retain their open items. Rebuilt local SVG/PNG/manifest/native identity artifacts do not establish
+installed-cache or serving-runtime adoption. This direction does not authorize commit, push or
+deployment by itself.
+
+### Astryx evaluation (2026-11-17)
+
+The initial owner instruction authorized trying Astryx with different visual styles before choosing a
+product-wide theme. `apps/web/astryx-preview.html` is an independent development
+document, entered through `src/preview/astryx/main.tsx`. It uses upstream Astryx
+components, resets and themes directly, with explicit sample data and local-only
+interactions. This scoped evaluation may use Astryx's visual conventions instead
+of the application palette and component implementations. It does not establish
+native or production acceptance of the later global adoption above. The default Vite
+production build includes only `index.html`; the preview is not a product route.
+Run `corepack pnpm --filter @ai4s/web preview:astryx` and open
+`http://127.0.0.1:5184/astryx-preview.html`, or use the same document on an already
+running Vite development server. The component CLI is available through
+`corepack pnpm --filter @ai4s/web astryx component --list`.
+
+The separate document keeps experimental theme changes and global CSS out of the
+application, its scientific viewers and the native conversation frame. Use the
+published component APIs rather than copying or rebuilding their implementations.
+
+After reviewing the first sample, the owner selected a conversation-centered
+layout: the central area holds the conversation and input, projects, sample
+materials and recent conversations live in the sidebar, and appearance choices
+are inside a popover. Remove the introductory banner, statistics and project-card
+dashboard from this preview. This remains an independent, memory-only UI exercise;
+sample replies must say they are demonstrations and must never claim AI execution
+or reading the sample files. The production native composer remains kernel-owned.
+
+### Production components
 
 New UI uses the `components/ui/` primitives — Button, Input/Textarea, Card, SegmentedControl,
 Disclosure, Drawer, ConfirmDialog, Toaster, ShortcutHelp — and `components/cards/` —
@@ -976,6 +1780,7 @@ Each public export uses the same nine-field header; the table supplies the first
 | DataTable, ListRow, MasterDetail | Sorting/selection/copy/detail/overflow/identity | T result/selection contracts; G dense and empty; W/M |
 | Disclosure, ShowMore, Outline | Expansion, current location and return/focus | T expanded/content relation; G long content; W/M |
 | FilterChips, ScopeMenu, Toolbar | Query versus scope, reset, IME, selection persistence | T scope/reset/overlay lifecycle; G; W |
+| PageNavigation, PageShell navigation slot | Left destination menu, current place, narrow checked menu and scoped toolbar geometry | T composition/keyboard/selection; W responsive navigation |
 | Tabs, SegmentedControl | Focus versus selected view, activation mode, overflow | T auto/manual and disabled cases; G; W/M |
 | Menu, LazyMenu, Tooltip | Available viewport, delayed content, pointer/keyboard/focus ownership | T placement/async/layers; G 30/100 items; W/M |
 | Tag, SeverityBadge, Score, Note, FactList | Static semantics, safety versus importance, labeled facts | T no disguised action/valid state; G all meanings; W/M |
@@ -1027,6 +1832,14 @@ hint under a card, “为什么入选”; this historical blanket wording is sup
 
 ## Conversation evidence and modules
 
+- Ordinary project conversations use the same blank-home greeting, composer and three draft actions as the default new chat, including its opening cover; the project and session remain unchanged. Scoped and module conversations retain their own presentation and controls. On the blank home, a multiline draft grows the native editor up to six lines and then scrolls internally; composer actions align to the bottom and remain reachable. Preserve text, selection, attachment and keyboard/IME behavior.
+- The active native conversation header keeps the title, nested view tabs and actions on one row, with the first message clear of the header at the top of the scroll area. A same-frame citation adapter may expose an inline numbered reference as an accessible source link only when the same assistant answer contains an explicitly labelled numbered bibliography with one unambiguous external destination for it. Keep the native text and copying intact; missing and ambiguous references remain plain text.
+- Conversation citations use a circular accent-soft number without brackets, deepen the face on hover or focus, and retain the original bracketed text when copying. Adjacent markers keep independent targets and readable light/dark states.
+- In an explicitly labelled numbered reference list, link only a reliably identifiable title with one unambiguous external source, without a separate icon; show a thin underline on hover or keyboard focus. Authors, journal details and dates remain ordinary text. Keep the original source link for keyboard access and inline citation mapping; preserve its visible fallback when the title or source cannot be identified reliably.
+- Give references a bounded reading width, aligned hanging numbers, consistent item spacing and line height, and wrapping on narrow screens. Show a reliably identified title first, followed by author and publication details; uncertain entries retain the authored order and source link.
+- Apply the same title-first presentation to clearly identified dated Chinese medicine labels, safety bulletins and regulatory communications; revision dates remain with source details.
+- The same-frame title presentation does not make the visible title a native link, so its right-click link actions are unavailable. Screen readers encounter the original author-first text, and selecting visible text copies the display order without the hidden URL.
+- The current citation overlay has a known keyboard and screen-reader ordering limitation: its visible links follow the document instead of their positions in the prose, and offscreen links cannot receive focus. Resolve this when the native Markdown renderer provides a supported inline extension; do not treat focused-link tests as proof of in-prose navigation.
 - Home/logo/new conversation opens the general assistant without inherited specialist context. Native progress, cancellation and LoopX goal controls keep their actual semantics. Normal menus use task language, not diagnostic command names.
 - Ordinary text/files can be delivered directly. Medical checks and claim labels enhance relevant work; do not revive whole-package withholding. Verification states name scope/version and never imply clinical certainty from a generic accepted state.
 - Frontier uses an editorial list, coherent summaries and distinct reader blocks. Keep original-source access predictable. Publication/discovery dates and AI importance/evidence quality stay distinguishable. The whole feed card opens its addressed reader; original-source access is separate, and long article text is not hidden behind retired reveal actions.
@@ -1153,7 +1966,7 @@ Last updated: 2026-10-26. This replaces the VCR seven-step, method-catalogue and
 - Input labels distinguish one original patient case, a real patient dataset, longitudinal outcomes, an executable model, and work that can start from published parameters/assumptions. Show current availability separately; connected inputs satisfy the requirement. Empty/error/unavailable states retain matching-direction and individual/forecast controls so an unavailable subview does not hide another usable path. Native longitudinal intake remains reachable.
 - A cohort view describes membership/distribution; an individual view describes a record and its complete supported observations or trajectory. Do not call every generated member a digital twin. Comparator views name the evidence route and preserve an explicit selected result. A prognostic benchmark is labeled as prediction, without treatment-effect, independent control-outcome or real/effective-N claims. Unknown values remain absent/unknown.
 - Trial-design views distinguish full-study mean duration (`duration_months`, Monte Carlo uncertainty) from last-patient-in accrual timing. Fitted survival curves and extrapolation use distinct rendering; fitted-median parameter quantiles do not become patient percentiles. Unsupported absolute risks or adapter paths stay unavailable rather than interpolated into a scientific claim.
-- Keep the v3.1 semantic tokens (warm paper and terracotta, above), typography, shared controls, Chinese baseline UI, mobile/keyboard access and the native frame. Huashu 3.0 informs conceptual hierarchy and purpose; Impeccable Operate/Read informs production interaction refinement. Neither authorizes a new brand world or prototype replacement.
+- Keep the current semantic tokens (the latest November 17 mixed-color candidate above), typography, shared controls, Chinese baseline UI, mobile/keyboard access and the native frame. Huashu 3.0 informs conceptual hierarchy and purpose; Impeccable Operate/Read informs production interaction refinement. Neither authorizes a new brand world or prototype replacement.
 - Local synthetic browser inspection verifies layout/navigation/accessibility only. Actual DSH/model completion, numerical correctness, real-record matching validity, clinical validation and production acceptance need their own evidence. These boundaries do not add a new approval flow.
 
 ## Patient matching results (owner decisions, 2026-11-04)
@@ -1192,7 +2005,7 @@ GEO errors with no recorded severity say “严重程度未知” in the claim l
 
 A source's history compares citation counts using sampling coverage, but describes wrong-answer counts as recorded observations and does not calculate their change without the rounds' judgment-policy basis.
 
-## Implementation proof
+## Historical implementation proof
 
 The November 2 paper-and-ink application keeps v3.3/DS23 as its baseline. Brand intensity follows the touchpoint within the existing one-brand-moment budget; work controls and reading stay quiet. It preserves the 24px title, 280px sidebar, star-led memory overview and native-input-led home. Static navigation groups and existing-token surface hierarchy are introduced. The monitoring-page follow-up makes the GEO result composition own sibling spacing, separates metric navigation from folded data filters, gives findings a continuous reading surface and keeps automation scope/stop consequences visible while disclosing accepted settings. Quiet activity/needs presentations retain the existing slots and actions; default presentations elsewhere are preserved. A PageShell with a dock reserves a separate bottom row; its scroll reference and sticky-band measurements belong to the content viewport above that row, so the conversation input never obscures result targets. The implementation and the four real-native checks are recorded in `../docs/superpowers/plans/2026-11-02-paper-ink-visual-adoption.md`; the canonical page inventory remains `scripts/ops/page-templates.json`.
 
@@ -1229,6 +2042,8 @@ ring, a 课题 that could not be managed or steered, five rows over the content 
   and who is working there now, and a line from the current station to the newest card. The status line says what is under way, by whom
   and since when, or 「等待模型响应 · 已 N 秒」 after twenty seconds of silence — never 「实时」 over a silence. With nothing running the
   stage is one still frame, dimmed; with no 课题 the stations are quiet, the ring empty, and the recipe stands where the panels would.
+  Bound canvas resolution and instrument redraws, avoid rebuilding unchanged sizes, and keep still initialization short; scene updates
+  remain visible with motion off. A rendering failure keeps the panels available and offers a retry.
 - **Six instrument panels, each a fact** (three a row, two under 1000 px, a swipe row on a phone): 研究动态 (operations in words),
   成员调度 (each member's last six operations by step colour), 课题进度 (the eight steps over the round, the notebook's count at the end),
   运行信号 (operations, time, failures), 核对 (the plan, findings checked, re-runs that agree, the report's numbers that trace, reviews),
@@ -1253,7 +2068,48 @@ ring, a 课题 that could not be managed or steered, five rows over the content 
   its clock; the platform never sends a second round over the person's (the race of 2026-12-02). 重新开始 keeps the old notebook under
   `research/archive/`. A tab opened in the middle of a round gets its operations back: the run stream keeps the frames that say what
   happened apart from the token frames (`runEventStream.mjs`).
-- **No back office on the page; motion has an off switch; the conversation pane fits the window** — as before.
+- **No back office on the page.** Tool names, route reasons, ledger caveats and “what was not observed” sentences stay out;
+  operations are named in the reader’s words, and a missing observation is simply absent.
+- **Motion has an off switch.** The toolbar switch and reduced-motion preference stop animation; scene updates remain visible.
+- **The conversation pane fits the window.** The kernel frame is laid over the pane’s rectangle and clipped at the window bottom;
+  its height is measured after page scrolling and on resize, with a 360 px minimum. LoopX’s bar shows its progress, state and button,
+  never its product name or the goal’s internal id.
+
+
+### Evidence-zone working functions (2026-11-19)
+
+The zone overview and `?tab=functions` use the same panorama. The current zone's title sits
+at the centre of eight module links on the navy cockpit surface. All eight remain reachable
+in the same reading and keyboard order as the container narrows.
+Each link opens its full-width workbench. Within that view, 返回驾驶舱全景 opens the zone's
+`?tab=functions` panorama. Module URLs open directly and browser Back and Forward restore
+the visited views. The page disclosure above the cockpit carries zone scope and collection counts.
+
+Product 360 shows the selected medicine and indication above its four evidence dimensions.
+Wide containers place the dimensions around the product dial with each pair of panels aligned.
+Smaller containers present the dial first and the dimensions in reading order. A dimension can
+expand to the full work area. The timeline orders the same records by their supplied dates and
+groups undated records separately. Both views expose the sources and expandable excerpts.
+
+Opening a zone starts the default reads for its available functions in the background. Switching functions reuses a pending or completed read. The pipeline and comparison share one default registry query, while each keeps its own search refinements.
+
+Pipeline and comparison query ClinicalTrials.gov for the zone and accept an English term or NCT number to narrow the search. Counts cover up to 12 detailed records from 30 candidates. Pipeline rows show the sponsor and distinguish actual and estimated dates. Comparison rows can expand published outcome values with their arm, time frame, unit and reported dispersion. Product coverage counts describe the materials reviewed across the zone. Conference dates and abstract-release dates come from the calendar. Conference reports and policy items link to their source pages when available.
+
+Pipeline and comparison show each study as a wrapping list entry, with labelled fields and
+registry links. The overview's approval and research information is also a list by medicine,
+keeping each approval, study source and 30-day filter attached to its medicine.
+
+Evidence packages require a purpose, scope and explicit article/card selection. Each field offers an AI draft action using the zone and, when selected, authorized materials. Drafts remain editable and can be regenerated; creation is a separate action. The model call uses the reader's default project and metered control-plane gateway. Mark the fields as required and show missing fields and selection on a creation attempt. While materials are refreshing or their read has failed, explain why creation is unavailable. Saved versions retain bounded summaries and their coverage. New versions also name the compilation method and index registrations mentioned by multiple selected reports. The directory comparison shows edition publication and effective dates. Access-material pages show the terms, payment standard and public notice from each matching directory entry when supplied. The annual application checklist requires separate rules and evidence for the selected product and indication.
+
+The evidence-package form presents two matching multiline fields. Material selection uses
+one searchable list at a time, with a type switch, selection counts and incremental display.
+The list grows in the page scroll; selected items stay selected when the filter or type changes.
+
+
+### Home navigation simplification (2026-11-19)
+
+The owner removed the Chat/Work switch from the general home and its catalogue return state. AppShell no longer renders the mode navigation or reserves the catalogue top offset. The home composer, personalized greeting and existing sidebar routes remain the working entry points. The home state marker continues to style the active home rail.
+
 
 ## November 7 VCR target revision
 
@@ -1263,10 +2119,10 @@ The five-entrance target supersedes November 6's six-directory navigation: Virtu
 
 The owner's ruling of 2026-11-08 aligns every module to the nested sidebar directories VCR and GEO already use.
 
-- A module whose page has peer views shows them as a second-level directory under its sidebar row, only while that module is current: 前沿动态 (精选 全部 关注 热榜 追踪 简报 证据专区, at `/app/frontier?view=`), 医学检索 (搜文献 查指南 找药品 临床试验, at `/app/search/<category>`, the keyword carried), 知识库 (资料 知识页 图谱 对话产出, the page's own `listPath` addresses; the two compiled views only where offered) and 记忆胶囊 (总览 关于你 做法 收到的). Each row is a native link to the view's existing address, the open one marked `aria-current`, in the shared `ModuleDirectoryNav` (`pl-7 pr-3`, `navItemClasses`). The in-page view switchers these replace (the frontier toolbar's views, the search category tabs and the composer's, the knowledge list's view links, the memory frame's section column) are removed; every other control stays and every old address (`?view=`, `?tab=`) still lands on the same view. A narrow screen reaches the directory through the sidebar overlay.
+- A module whose page has peer views shows them as a second-level directory under its sidebar row, only while that module is current: 知识库 (资料 知识页 图谱 对话产出, the page's own `listPath` addresses; the two compiled views only where offered) and 记忆胶囊 (总览 关于你 做法 收到的). Each row is a native link to the view's existing address, the open one marked `aria-current`, in the shared `ModuleDirectoryNav` (`pl-7 pr-3`, `navItemClasses`). The in-page view switchers these replace (the knowledge list's view links, the memory frame's section column) are removed; every other control stays and every old address (`?view=`, `?tab=`) still lands on the same view. A narrow screen reaches the directory through the sidebar overlay.
 - 科研工具 is retired: no sidebar row, `/app/capabilities` redirects to `/app/home` (the VCR method and calculation deep links under it stay). Professional workflows are reached by asking in the conversation (the classifier routes) or by `/<capability-id>`. This supersedes the October 14 and October 20 sentences that made Research Tools a catalogue and the shared discovery surface.
 - An installed patient matching row reads the current project’s lifecycle status. Show a pending update, retry or final failure beside the plugin name. When the selected release was withdrawn, show the automatic version update as complete once the default release is effective.
-- 插件与技能 as a market is retired: no sidebar row and no 发现 view. 「技能与插件」 (`/app/extensions/installed`) shows only what is added (project skill switches, personal skills with 导入技能 / 创建技能, added and built-in plugins) and is entered from 设置; the gear is current on it. `/app/extensions` and `/app/extensions/discover` redirect there. This supersedes the October 14 sentences naming 插件与技能 as a sidebar entry and as a discovery page.
+- 插件与技能 as a market is retired: no 发现 view. 「技能与插件」 (`/app/extensions/installed`) shows only what is added (project skill switches, personal skills with 导入技能 / 创建技能, added and built-in plugins) and is reachable from the outer sidebar navigation and 设置; the sidebar entry is current on it. `/app/extensions` and `/app/extensions/discover` redirect there. This supersedes the October 14 discovery-page behavior and the November 8 removal of its sidebar entry.
 
 
 ### External agent access in account settings (2026-11-15)
@@ -1303,3 +2159,8 @@ Directory summaries remain derived, never independently editable memories. The
 forgotten drawer is the explicit undo surface, not a recall source. No new panel,
 feature probe or layout column is introduced by this contract.
 Each confirmed source conversation in the forgotten drawer has a separate deletion confirmation.
+
+
+**Medical search category navigation** (owner H; DS21.6, DS22.2; T/W/M). The sidebar has one 医学检索 entry. The home and results pages own the four category choices; switching a result category carries the keyword and keeps filters and pagination category-scoped. The detail reader retains its return path. On wide medical-search results, show the existing filters beside the results; on narrower screens use the retained filter drawer. Keep unfinished filter drafts when the viewport changes, the applied filters and category state, and the same keyboard and reset behavior.
+
+**Evidence-card preview sources** (owner H; DS21.6; T/W). Match source links to session-bound medical-search detail references generated from provider-returned references or recognized first-party links in the card prose; trial registration numbers open the in-app trial search. Preserve unmatched and ambiguous links. Return from a source restores the task, open card, selected style and reading position from a single-use session-scoped snapshot; refresh the card in the background.

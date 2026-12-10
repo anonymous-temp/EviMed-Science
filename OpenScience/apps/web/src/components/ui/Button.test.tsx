@@ -29,7 +29,7 @@ describe("Button", () => {
     expect(ref.current).toBeInstanceOf(HTMLButtonElement);
   });
 
-  it("applies variant and size classes", () => {
+  it("uses upstream action variants while preserving the public size geometry", () => {
     render(
       <>
         <Button variant="primary">主按钮</Button>
@@ -43,15 +43,19 @@ describe("Button", () => {
     );
     // 36 is a page's control height (md); `sm` is 28 with 14 px text, inside a
     // row (spec §16.3, appendix E #9).
-    expect(screen.getByRole("button", { name: "主按钮" })).toHaveClass("bg-accent", "text-accent-fg", "h-control", "text-ui");
+    expect(screen.getByRole("button", { name: "主按钮" })).toHaveClass("astryx-button", "h-control", "text-ui");
+    expect(screen.getByRole("button", { name: "主按钮" })).toHaveAttribute("data-variant", "primary");
     // No outline buttons: the secondary look is a grey ground, and `ghost` is its retired name.
     for (const name of ["次按钮", "旧名"]) {
       const button = screen.getByRole("button", { name });
-      expect(button).toHaveClass("bg-surface-2", "text-text");
+      expect(button).toHaveClass("astryx-button");
+      expect(button).toHaveAttribute("data-variant", "secondary");
       expect(button.className).not.toMatch(/(^|\s)border(\s|$)/);
     }
-    expect(screen.getByRole("button", { name: "移除" })).toHaveClass("bg-transparent", "text-danger");
-    expect(screen.getByRole("button", { name: "删除" })).toHaveClass("bg-error", "text-error-fg", "h-sm", "text-ui");
+    expect(screen.getByRole("button", { name: "移除" })).toHaveClass("text-danger");
+    expect(screen.getByRole("button", { name: "移除" })).toHaveAttribute("data-variant", "ghost");
+    expect(screen.getByRole("button", { name: "删除" })).toHaveClass("h-sm", "text-ui");
+    expect(screen.getByRole("button", { name: "删除" })).toHaveAttribute("data-variant", "destructive");
   });
 
   it("merges caller classes with conflict resolution", () => {
@@ -119,7 +123,9 @@ it.each(["sm", "md", "lg"] as const)("keeps the same %s content footprint and ac
   const spinner = button.querySelector("[data-button-spinner]");
   expect(spinner).toHaveClass("absolute", "inset-0", "pointer-events-none");
   expect(spinner).toHaveAttribute("aria-hidden", "true");
-  expect(spinner?.parentElement).toBe(button);
+  // Upstream owns intermediate label wrappers; the overlay still belongs to
+  // this same positioned button and sits outside its intrinsic footprint.
+  expect(spinner?.closest("button")).toBe(button);
   expect(footprint).not.toContainElement(spinner as HTMLElement);
 
   view.rerender(<Button size={size} loading={false}>{content}</Button>);
@@ -135,4 +141,53 @@ it("loading takes temporary disabled ownership for legacy disabled=busy callers"
  expect(button).toHaveFocus();expect(button).not.toBeDisabled();expect(button).toHaveAttribute('aria-disabled','true');
  await userEvent.click(button);await userEvent.keyboard('{Enter} ');expect(click).not.toHaveBeenCalled();
  view.rerender(<Button loading={false} disabled onClick={click}>Save</Button>);expect(button).toBeDisabled();
+});
+
+it("preserves explicit accessible names and descriptions for rich content", () => {
+  render(<>
+    <span id="button-description">附加说明</span>
+    <span id="button-external-name">外部名称</span>
+    <Button aria-label="明确名称" aria-describedby="button-description"><svg aria-hidden="true" /><span>可见内容</span></Button>
+    <Button aria-labelledby="button-external-name" aria-label="次要名称" loading><span>操作内容</span></Button>
+  </>);
+  expect(screen.getByRole("button", { name: "明确名称" })).toHaveAccessibleDescription("附加说明");
+  expect(screen.getByRole("button", { name: "外部名称" })).toHaveAttribute("aria-busy", "true");
+});
+
+it("keeps native title naming when the content has no text", () => {
+  render(<Button title="图标操作"><svg aria-hidden="true" /></Button>);
+  expect(screen.getByRole("button", { name: "图标操作" })).toHaveAttribute("title", "图标操作");
+});
+
+it("keeps native form association, submitter fields and disabled semantics", async () => {
+  const submit = vi.fn((event) => event.preventDefault());
+  const { rerender } = render(<><form id="button-form" onSubmit={submit} /><Button form="button-form" type="submit" name="intent" value="save" formNoValidate actionKind="external">提交</Button></>);
+  const button = screen.getByRole("button", { name: "提交" });
+  expect(button).toHaveAttribute("name", "intent");
+  expect(button).toHaveAttribute("value", "save");
+  expect(button).toHaveAttribute("formnovalidate");
+  expect(button).toHaveAttribute("data-action-kind", "external");
+  await userEvent.click(button);
+  expect(submit).toHaveBeenCalledTimes(1);
+  expect(submit.mock.calls[0][0].nativeEvent.submitter).toBe(button);
+
+  rerender(<><form id="button-form" onSubmit={submit} /><Button form="button-form" type="submit" name="intent" value="save" disabled>提交</Button></>);
+  expect(button).toBeDisabled();
+  expect(button).toHaveAttribute("name", "intent");
+  expect(button).not.toHaveAttribute("aria-disabled");
+  await userEvent.click(button);
+  expect(submit).toHaveBeenCalledTimes(1);
+});
+
+it("forwards native focus, pointer and non-activation keyboard events once", async () => {
+  const focus = vi.fn(), mouseDown = vi.fn(), keyDown = vi.fn();
+  render(<Button title="浏览器提示" onFocus={focus} onMouseDown={mouseDown} onKeyDown={keyDown}>操作</Button>);
+  const button = screen.getByRole("button", { name: "操作" });
+  await userEvent.click(button);
+  expect(focus).toHaveBeenCalledTimes(1);
+  expect(mouseDown).toHaveBeenCalledTimes(1);
+  expect(button).toHaveAttribute("title", "浏览器提示");
+  await userEvent.keyboard("{ArrowDown}");
+  expect(keyDown).toHaveBeenCalledTimes(1);
+  expect(keyDown.mock.calls[0][0].key).toBe("ArrowDown");
 });

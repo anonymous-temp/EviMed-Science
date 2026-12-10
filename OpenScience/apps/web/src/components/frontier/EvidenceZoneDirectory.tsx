@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Layers, Star } from "lucide-react";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { Button } from "@/components/ui/Button";
+import { Note } from "@/components/ui/Note";
 import type { FilterOption } from "@/components/ui/FilterChips";
-import { IconButton } from "@/components/ui/IconButton";
-import { List, ListRow } from "@/components/ui/ListRow";
 import { BlockHeading, Section } from "@/components/ui/Section";
-import type { ToolbarFilter } from "@/components/ui/Toolbar";
-import { cn } from "@/lib/cn";
+import type { ToolbarFilter, ToolbarProps } from "@/components/ui/Toolbar";
+import type { PageNavigationProps } from "@/components/ui/PageNavigation";
 import { evidenceErrorMessage } from "@/lib/evidenceZoneClient";
 import {
   fetchZoneDirectory,
@@ -19,36 +18,56 @@ import {
 import { FRONTIER_SPECIALTIES } from "@/lib/frontierClient";
 import { formatDay } from "@/lib/format";
 import type { EvidenceFrom } from "./FrontierBack";
-import { FrontierSkeleton } from "./FrontierSkeleton";
+import { EvidenceZoneDirectoryCard, EvidenceZoneDirectoryGrid } from "@/components/evidence-zone/EvidenceZoneDirectoryCard";
+import { EvidenceZoneSkeleton } from "@/components/evidence-zone/EvidenceZoneStates";
+import { invalidateEvidenceZoneData, useEvidenceZoneData } from "@/components/evidence-zone/useEvidenceZoneData";
+import { sessionGeneration } from "@/lib/sessionLifecycle";
 import { rememberFrontierPosition } from "./frontierReadingState";
 import { useEvidenceScope } from "./useEvidenceScope";
 import { zonePath } from "./zoneLinks";
 
 /**
  * The topic directory of 「证据专区」 (owner 2026-10-29; plan `2026-10-29-evidence-zone-topics.md` §4.4): a zone is one topic of two or
- * three keywords, and the directory lists them three ways — 推荐 (the platform's zones: specialty → group → zone), 我的 (the reader's
- * own, then the ones they follow) and 大家建的 (other readers' published zones).
+ * three keywords. The frontier directory exposes one evidence directory and a personal followed destination.
+ * The former community destination was removed on 2026-11-09; existing authored-zone records remain readable.
  *
  * Hidden knowledge:
  *
- *  - The view lives in the address as `scope=` (`mine`, `community`; none is 推荐), the specialty as `zoneSpecialty=`: `specialty` is the
- *    feed's own 「筛选」 and is kept across views. An older link's `scope=owned|following` reads as 我的.
+ *  - Public and personal destinations use `scope=recommended|mine`. Former platform and square bookmarks go through
+ *    readFrontierZoneScope. `specialty` belongs to the feed filters and is kept across views.
  *  - A directory row carries no revision unless the server sends one, so following reads the zone first (`followZoneSummary`).
- *  - 我的 lists the reader's own zones first; which rows those are is `owned` where the server says it, else the first
+ *  - The native mine response lists owned rows first; ownership is `owned` where the server says it, else the first
  *    `userZones.count` rows of an unfiltered list (the server's order). An own zone has no star: it is always followed.
  *  - Nothing here is paged: the server answers the whole directory.
  */
 
-export const ZONE_VIEWS: readonly FilterOption<ZoneDirectoryView>[] = [
+export type ZoneDirectoryScope = "recommended" | "owned" | "mine";
+
+export const ZONE_VIEWS: readonly FilterOption<ZoneDirectoryScope>[] = [
   { value: "recommended", label: "推荐" },
-  { value: "mine", label: "我的" },
-  { value: "community", label: "大家建的" },
+  { value: "owned", label: "我创建的" },
+  { value: "mine", label: "我的关注" },
 ];
 
-/** The view a link names (`?scope=`); an older link's `owned` and `following` are 我的, every other value is 推荐. */
-export function readZoneView(value: string | null): ZoneDirectoryView {
-  if (value === "community") return "community";
-  return value === "mine" || value === "owned" || value === "following" ? "mine" : "recommended";
+/** Reuse the directory's addressed destinations in the shell's vertical navigation slot. */
+export function zonePageNavigation(toolbar: ToolbarProps): PageNavigationProps | undefined {
+  const destinations = toolbar.navigation?.find(item => item.kind === "chips");
+  if (!destinations || destinations.kind !== "chips") return undefined;
+  return { label: "专区导航", items: destinations.options, value: destinations.value, onChange: destinations.onChange };
+}
+
+/** Personal destinations share the native mine API; the following alias keeps old bookmarks readable. */
+export function readZoneView(value: string | null): ZoneDirectoryScope {
+  return value === "owned" ? "owned" : value === "mine" || value === "following" ? "mine" : "recommended";
+}
+
+/** Canonical destinations of the integrated Frontier directory, including its older bookmarks. */
+export function readFrontierZoneScope(params: URLSearchParams): "recommended" | "mine" {
+  const scope = params.get("scope");
+  if (!scope || scope === "recommended") return "recommended";
+  if (["mine", "following", "owned"].includes(scope)
+    || (scope === "library" && ["mine", "following"].includes(params.get("libraryView") ?? ""))) return "mine";
+  return "recommended";
 }
 
 /** The zones of a directory, wherever it lists them (groups of the recommended view, the flat list of the others). */
@@ -79,6 +98,18 @@ export interface ZoneDirectoryState {
   retry: () => void;
 }
 
+/** Resolve ownership before filtering, so the legacy ordered-list fallback cannot shift with the visible rows. */
+export function personalZoneDirectory(state: ZoneDirectoryState, scope: ZoneDirectoryScope): ZoneDirectoryState {
+  if (scope === "recommended" || !state.directory) return state;
+  const directory = state.directory;
+  const zones = directoryZones(directory).map((zone, index) => ({ ...zone,
+    owned: zone.owned ?? (!state.filtered && zone.kind === "user" && index < directory.userZones.count),
+  })).filter(zone => scope === "owned" ? zone.owned : !zone.owned && zone.following);
+  return { ...state, directory: { ...directory, groups: [], zones, total: zones.length,
+    userZones: scope === "owned" ? directory.userZones : { ...directory.userZones, max: 0 },
+  } };
+}
+
 /**
  * The directory's data: one view for a specialty and a search, and following a zone in place. Read only while `enabled`, so the feed
  * page can hold it beside its other views and ask nothing until 证据专区 is open.
@@ -89,72 +120,81 @@ export function useZoneDirectory({ view, specialty, query, enabled = true }: {
   query: string;
   enabled?: boolean;
 }): ZoneDirectoryState {
-  const [directory, setDirectory] = useState<ZoneDirectory | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
-  const capture = useEvidenceScope(`${view}:${specialty}:${query}:${refresh}`);
-
-  useEffect(() => {
-    if (!enabled) return;
-    let active = true;
-    setLoading(true);
-    setBusy(null);
-    setError(null);
-    setDirectory(null);
-    fetchZoneDirectory(view, { specialty: specialty || null, q: query })
-      .then((answer) => { if (active) setDirectory(answer); })
-      .catch((reason) => { if (active) setError(evidenceErrorMessage(reason)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [enabled, view, specialty, query, refresh]);
+  const key = `directory:${JSON.stringify([view, specialty, query])}`;
+  const read = useEvidenceZoneData(key, () => fetchZoneDirectory(view, { specialty: specialty || null, q: query }), { sharedScope: "native-zones", enabled });
+  const scope = `${sessionGeneration()}:${key}`;
+  const [changes, setChanges] = useState<{ scope: string; zones: Map<string, { following: boolean; revision: number }> }>({ scope, zones: new Map() });
+  const [writeError, setWriteError] = useState<{ scope: string; message: string } | null>(null);
+  const [writing, setWriting] = useState<{ scope: string; id: string } | null>(null);
+  const busy = writing?.scope === scope ? writing.id : null;
+  const capture = useEvidenceScope(scope);
+  const directory = read.data ? mapZones(read.data, entry => {
+    const confirmed = changes.scope === scope ? changes.zones.get(entry.id) : undefined;
+    return confirmed && (entry.revision ?? 0) <= confirmed.revision ? { ...entry, ...confirmed } : entry;
+  }) : null;
+  const error = writeError?.scope === scope ? writeError.message : read.error ? evidenceErrorMessage(read.error) : null;
 
   const follow = useCallback(async (zone: ZoneSummary) => {
+    if (read.loading || busy === zone.id) return;
+    const generation = sessionGeneration();
     const current = capture();
-    setBusy(zone.id);
-    setError(null);
+    setWriting({ scope, id: zone.id });
+    setWriteError(null);
     try {
       const updated = await followZoneSummary(zone, !zone.following);
       if (current()) {
-        setDirectory((previous) => previous && mapZones(previous, (entry) => (entry.id === zone.id ? { ...entry, following: updated.following, revision: updated.revision } : entry)));
+        setChanges(previous => ({ scope, zones: new Map(previous.scope === scope ? previous.zones : []).set(zone.id, { following: updated.following, revision: updated.revision }) }));
+      }
+      // A write still changes the directory after its originating view has unmounted.
+      if (generation === sessionGeneration()) {
+        invalidateEvidenceZoneData("native-zones", "directory:");
+        invalidateEvidenceZoneData("native-zones", "zone:");
       }
     } catch (reason) {
-      if (current()) setError(evidenceErrorMessage(reason));
+      if (current()) setWriteError({ scope, message: evidenceErrorMessage(reason) });
     } finally {
-      if (current()) setBusy(null);
+      if (current()) setWriting(null);
     }
-  }, [capture]);
+  }, [capture, scope, read.loading, busy]);
 
   return {
-    view, directory, loading, error, busy, follow, canCreate: directory?.canCreate === true,
+    view, directory, loading: read.loading, error, busy, follow, canCreate: directory?.canCreate === true,
     filtered: Boolean(specialty || query),
-    retry: () => setRefresh((value) => value + 1),
+    retry: () => { setWriteError(null); read.reload(); },
   };
 }
 
 /**
- * The directory's controls for a toolbar: the view as the first control (a row of chips that stays in sight on a phone), the
- * specialty as a menu, and the count of the zones listed. 「新建专区」 is the page's action in its header (`frontierHeaderActions`).
+ * The directory's controls: destinations are adapted to the shell's navigation slot by zonePageNavigation, followed by the
+ * specialty menu on recommendations only, and the count of the zones listed. 「新建专区」 is the page's header action.
  */
-export function zoneDirectoryControls({ view, onView, specialty, onSpecialty, directory }: {
-  view: ZoneDirectoryView;
-  onView: (view: ZoneDirectoryView) => void;
+export function zoneDirectoryControls({ view, onView, specialty, onSpecialty, directory, library, factory }: {
+  view: ZoneDirectoryScope;
+  onView: (view: ZoneDirectoryScope) => void;
   specialty: string;
   onSpecialty: (specialty: string) => void;
   directory: ZoneDirectoryState;
+  library?: { active: boolean; catalogue?: boolean; onSelect(): void; onCatalogue?(): void };
+  factory?: { active: boolean; onSelect(): void };
 }): { filters: ToolbarFilter[]; summary: string | undefined } {
   const total = directory.directory?.total;
   return {
     filters: [
-      { kind: "chips", label: "专区视图", pinned: true, options: ZONE_VIEWS, value: view, onChange: (next) => onView(readZoneView(next)) },
-      {
-        kind: "select", label: "专科", emptyText: "全部专科", allLabel: "全部专科",
+      { kind: "chips", label: "专区视图", pinned: true,
+        options: library ? [
+          { value: "recommended", label: "全部专区" },
+          { value: "catalogue", label: "临床专区" },
+          { value: "mine", label: "我的关注" },
+        ] : ZONE_VIEWS,
+        value: library ? view === "mine" || view === "owned" ? "mine" : library.catalogue ? "catalogue" : "recommended" : factory?.active ? "factory" : view,
+        onChange: (next) => next === "factory" && factory ? factory.onSelect() : next === "catalogue" && library?.onCatalogue ? library.onCatalogue() : next === "library" && library ? library.onSelect() : onView(readZoneView(next)) },
+      ...(view === "recommended" && !library && !factory?.active ? [{
+        kind: "select" as const, label: "专科", emptyText: "全部专科", allLabel: "全部专科",
         options: FRONTIER_SPECIALTIES.map((entry) => ({ value: entry.key, label: entry.label })),
-        value: specialty || null, onChange: (next) => onSpecialty(next ?? ""),
-      },
+        value: specialty || null, onChange: (next: string | null) => onSpecialty(next ?? ""),
+      }] : []),
     ],
-    summary: typeof total === "number" ? `${total} 个专区` : undefined,
+    summary: typeof total === "number" ? view !== "recommended" ? `主题追踪 ${total} 个` : `${total} 个专区` : undefined,
   };
 }
 
@@ -174,43 +214,59 @@ function zoneMeta(zone: ZoneSummary, view: ZoneDirectoryView, own: boolean): str
   return parts.join(" · ");
 }
 
-function ZoneRow({ zone, view, own, busy, from, onFollow }: {
+function ZoneRow({ zone, view, own, busy, refreshing, from, onFollow }: {
   zone: ZoneSummary;
   view: ZoneDirectoryView;
   own: boolean;
   busy: boolean;
+  refreshing: boolean;
   from?: EvidenceFrom;
   onFollow: (zone: ZoneSummary) => void;
 }) {
   return (
-    <ListRow
+    <EvidenceZoneDirectoryCard
       to={zonePath(zone)}
       state={from ? { evidenceFrom: from } : undefined}
       onOpen={rememberFrontierPosition}
       title={zone.title}
+      logo={zone.logo ?? ""}
+      description={zone.scope}
       meta={(
         <>
           <span className="block tabular-nums">{zoneMeta(zone, view, own)}</span>
-          {zone.latest && <span className="mt-0.5 block truncate">最新：{zone.latest.title}</span>}
+          {zone.latest && <span className="mt-1 line-clamp-2">最新：{zone.latest.title}</span>}
         </>
       )}
       actions={own ? undefined : (
-        <IconButton
-          icon={Star}
+        <Button
+          variant="secondary"
           size="sm"
-          label={zone.following ? `取消关注“${zone.title}”` : `关注“${zone.title}”`}
+          aria-label={zone.following ? `取消关注“${zone.title}”` : `关注“${zone.title}”`}
           aria-pressed={zone.following}
-          disabled={busy}
-          className={cn(zone.following && "text-accent [&_svg]:fill-current")}
+          loading={busy}
+          disabled={refreshing}
           onClick={() => onFollow(zone)}
-        />
+        >
+          <Star size={16} aria-hidden="true" className={zone.following ? "fill-current" : undefined} />
+          {zone.following ? "已关注" : "关注"}
+        </Button>
       )}
     />
   );
 }
 
 /**
- * The directory under the page's band: 推荐 as specialty → group → zones, 我的 and 大家建的 as one list each. What it says with no
+ * Anatomy: specialty/group headings above zone cards, or one personal zone grid.
+ * Variants: grouped recommendations and flat owned/followed destinations.
+ * States: matching card skeletons, actionable empty/search states and retryable errors.
+ * Hit area: full-card native links and independent follow Buttons.
+ * Keyboard: links open with Enter; follow buttons retain native activation and pending guards.
+ * Long content: card titles wrap fully; descriptions and latest-update excerpts use bounded lines.
+ * Theme: shared card, avatar, button and semantic text roles.
+ * Responsive: the grid uses its available width, down to one column on narrow screens.
+ * Verification: FrontierZonesView tests cover navigation, filters, following and ownership; browser fixture checks layout.
+ *
+ * The directory under the page's band: recommendations as specialty → group → zones, personal and community results as card grids. What it says with no
  * zones is a way on — to making one, or out of a search — and a search for a group's name ends in a row that makes a zone from it
  * (「新建专区：乳腺癌 + …」), the way to a topic nobody has written yet.
  *
@@ -227,15 +283,16 @@ export function ZoneDirectoryBody({ state, query, from, onCreate, onClearFilters
   onCreate: (text?: string, generate?: boolean) => void;
   onClearFilters: () => void;
 }) {
-  const { view, directory, loading, error, busy, canCreate, filtered } = state;
-  if (error) return <EmptyState title={error} action={<Button variant="secondary" onClick={state.retry}>重试</Button>} />;
-  if (loading || !directory) return <FrontierSkeleton />;
+  const { view, directory, error, busy, loading, canCreate, filtered } = state;
+  if (error && !directory) return <EmptyState title={error} action={<Button variant="secondary" onClick={state.retry}>重试</Button>} />;
+  if (!directory) return <EvidenceZoneSkeleton variant="directory" />;
+  const retainedError = error ? <Note tone="warn" action={<Button variant="text" size="sm" onClick={state.retry}>重试</Button>}>{error}</Note> : null;
   const zones = directoryZones(directory);
   // 我的 lists the reader's own zones first: by the server's word, else by the order it keeps while nothing narrows the list.
   const ownCount = filtered ? 0 : directory.userZones.count;
   const isOwn = (zone: ZoneSummary, index: number) => zone.owned ?? (view === "mine" && zone.kind === "user" && index < ownCount);
   const row = (zone: ZoneSummary, index: number) => (
-    <ZoneRow key={zone.id} zone={zone} view={view} own={isOwn(zone, index)} busy={busy === zone.id} from={from} onFollow={(target) => void state.follow(target)} />
+    <ZoneRow key={zone.id} zone={zone} view={view} own={isOwn(zone, index)} busy={busy === zone.id} refreshing={loading} from={from} onFollow={(target) => void state.follow(target)} />
   );
   // A search for a broad word that names a group lists the group's zones and ends in a way to make one from it.
   const groupSearch = view === "recommended" && query.length >= 2 && directory.groups.some((group) => group.sections.some((section) => section.label === query || section.label.includes(query)));
@@ -254,6 +311,7 @@ export function ZoneDirectoryBody({ state, query, from, onCreate, onClearFilters
         : view === "community" ? "还没有人公开自己建的专区" : "暂无证据专区";
     return (
       <>
+        {retainedError}
         <EmptyState icon={Layers} title={title} {...(action ? { action } : {})} />
         {filtered && canCreate && query.length >= 2 && (
           <div className="mt-4 flex justify-center"><Button variant="text" onClick={() => onCreate(query, true)}>以此新建专区</Button></div>
@@ -265,7 +323,8 @@ export function ZoneDirectoryBody({ state, query, from, onCreate, onClearFilters
   if (view !== "recommended") {
     return (
       <>
-        <List divided label={view === "mine" ? "我的专区" : "大家建的专区"}>{zones.map(row)}</List>
+        {retainedError}
+        <EvidenceZoneDirectoryGrid label={view === "mine" ? "我的专区" : "用户专区"}>{zones.map(row)}</EvidenceZoneDirectoryGrid>
         {view === "mine" && directory.userZones.max > 0 && (
           <p className="mt-4 text-caption tabular-nums text-text-3">已建 {directory.userZones.count} / {directory.userZones.max} 个</p>
         )}
@@ -276,18 +335,19 @@ export function ZoneDirectoryBody({ state, query, from, onCreate, onClearFilters
   let index = 0;
   return (
     <>
+      {retainedError}
       {directory.groups.map((group) => (
         <Section key={group.specialty.key} title={group.specialty.label} count={group.sections.reduce((sum, section) => sum + section.zones.length, 0)}>
           {group.sections.map((section) => (
             section.label && group.sections.length > 0 ? (
               // A group inside a specialty is a label over its zones, in the caption's rung: the page already holds the title, the
-              // specialty's heading, the rows and the meta, and a fifth size × weight pair for a name in between is one too many.
+              // specialty's heading, the card titles and the meta, and a fifth size × weight pair for a name in between is one too many.
               <div key={section.label} className="mt-6 first:mt-0">
-                <BlockHeading className="mb-1 text-caption text-text-3">{section.label}</BlockHeading>
-                <List divided label={`${section.label}专区`}>{section.zones.map((zone) => row(zone, index++))}</List>
+                <BlockHeading className="mb-3 text-caption text-text-3">{section.label}</BlockHeading>
+                <EvidenceZoneDirectoryGrid label={`${section.label}专区`}>{section.zones.map((zone) => row(zone, index++))}</EvidenceZoneDirectoryGrid>
               </div>
             ) : (
-              <List key="ungrouped" divided label={`${group.specialty.label}专区`}>{section.zones.map((zone) => row(zone, index++))}</List>
+              <EvidenceZoneDirectoryGrid key="ungrouped" label={`${group.specialty.label}专区`}>{section.zones.map((zone) => row(zone, index++))}</EvidenceZoneDirectoryGrid>
             )
           ))}
         </Section>

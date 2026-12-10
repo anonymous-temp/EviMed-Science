@@ -45,9 +45,6 @@ const DELETE_ERRORS = {
   default_project_protected: "默认项目是每个账号都有的项目，不能删除。",
 };
 
-/** A row inside a settings group: the group's own padding, no row corners. */
-const PANEL_ROW = "rounded-none px-4";
-
 /** Where a project belongs: the researcher's own, a 虚拟临床研究 study, or a 循证 GEO project (each of those is an ordinary project underneath). */
 type ProjectKind = "own" | "vcr" | "geo";
 
@@ -242,7 +239,7 @@ export function ProjectsSection() {
     ) : (
       <ListRow
         key={project.id}
-        className={PANEL_ROW}
+        className="px-4"
         title={label}
         meta={projectMetaLine(project) || undefined}
         trailing={project.id === currentId ? <Tag>当前</Tag> : undefined}
@@ -387,7 +384,7 @@ function ArchivedConversations() {
           {conversations.map((conversation) => (
             <ListRow
               key={conversation.sessionId}
-              className={PANEL_ROW}
+              className="px-4"
               title={runTitle(conversation.titleRun)}
               to={chatPath(conversation.sessionId)}
               meta={relativeTime(runMoment(conversation.lead))}

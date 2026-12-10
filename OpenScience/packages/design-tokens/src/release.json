@@ -1,17 +1,18 @@
 {
-  "version": "3.2.1",
+  "version": "5.7.0",
   "artifacts": {
-    "dsh-theme.json": "sha256:0cd1086d9874bbfc0e19c081279435be3a0fdc75459ea63b72bea36f919ba3dc",
-    "dtcg/base.tokens.json": "sha256:7b2cab9efcdd442893b79e297856fea5a6983070e2d4438e1219aac2e2cd5bf1",
-    "dtcg/dark.tokens.json": "sha256:42765a246574935e30539ee0be4d3315947dc9d82f7319e8f415f5c401e4c443",
-    "dtcg/evimed.resolver.json": "sha256:17a44023a3b8957958ea320d860d12cc6345fb5e73aa7a4817131ec3d8f6da0f",
-    "dtcg/light.tokens.json": "sha256:4cf87daccbd88ce79f7a0d9ccc4e4a53eba899aa026836a38d90db8cb925a5ae",
-    "dtcg/motion-full.tokens.json": "sha256:ec0352cb521ea171f97957455f7da794ac9179d7769bba560d7b3a859178a8c3",
-    "dtcg/motion-reduced.tokens.json": "sha256:3f2d68845604e35bcef43d96bd895878a01463e43518f923e9e0741ed28632f7",
-    "echarts-theme.json": "sha256:0fa398e198859ea6b681756e1a0dbe302d6b6618b1c600292a8260adb32d2d37",
-    "element-plus.css": "sha256:cb1515fe7204c9793fe48af72eb623ce3e04d5dc154deb004726aa71c5203de0",
-    "figma-tokens.json": "sha256:0923d2c031b7d2b78a62898253ab80888dfb02edefd4f386973184971152af0e",
-    "tailwind-preset.js": "sha256:e1ab0fc2a350fc830e7020469f45184d96d1d87b8b942b4319d5620090d25ad0",
-    "tokens.css": "sha256:accb7a1d7cb4c2a9465d03a50ea4366a2ef3e313de6b1004093bf6376b262e95"
+    "astryx-theme.json": "sha256:5f34c53b5d8d2cb3fe33b3ff81d977038d9259988b178b1c4bebdc54bdba9d9d",
+    "dsh-theme.json": "sha256:d927218ba9fc454ab7a2045ddee32229b07814c707ce5d863f54a535cfb4d32b",
+    "dtcg/base.tokens.json": "sha256:6ea10820689fa517b8c2760f00327170bb90198b52ec60295126e23fbb55a8d5",
+    "dtcg/dark.tokens.json": "sha256:e14acd136bf5994541a35170f9feaf54e36be960a2d5c7389a931cc2f8f15b04",
+    "dtcg/evimed.resolver.json": "sha256:e859f8e2aded00ed5be712acf26df0bbc2b1a0783e91280a6333d0b9a40a133a",
+    "dtcg/light.tokens.json": "sha256:575481b5b10ce32f1ac1c7875f427efb90a8b31b21063a62aefd03099e8460ca",
+    "dtcg/motion-full.tokens.json": "sha256:5acd4fc468134bb94b7f7287963d5a9be2d142c986367a2f423e2c0f74737b61",
+    "dtcg/motion-reduced.tokens.json": "sha256:913f98f9c3169174c63dcbec2f133a8f2a2faaa4f622d51331888a432e2088f2",
+    "echarts-theme.json": "sha256:0fd743a6d3e938209e9d2d772e8662c027c6b1aa6d14f18571143783d494d715",
+    "element-plus.css": "sha256:2ed399194a8da8fedc000a3a324a4924fded77e48e0ab70eb3420c5da5ece21e",
+    "figma-tokens.json": "sha256:8566d555875e16400c0b3cfc1e575b71a168d51985eedafbe44272d19da998cc",
+    "tailwind-preset.js": "sha256:1752da8397d8b55731b69444d897304b85bfbbb441cf87139bcfdddbd26fe473",
+    "tokens.css": "sha256:f4256d15352aca3163752def41d5f91bc140a4bba3f1aa977c61c475d991e1ea"
   }
 }

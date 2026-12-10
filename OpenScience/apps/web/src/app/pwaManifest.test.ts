@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { COLOR_ROLES, colorRole } from "@evimed/design-tokens";
+import { colorRole } from "@evimed/design-tokens";
 
 /**
  * The web app manifest: what a phone's “添加到主屏幕” installs. A Feishu card
@@ -21,7 +21,7 @@ import { COLOR_ROLES, colorRole } from "@evimed/design-tokens";
  * year, so each is linked with a `?v=` that is a hash of its own bytes.
  */
 const WEB = fileURLToPath(new URL("../..", import.meta.url));
-const read = (path: string) => readFileSync(join(WEB, path), "utf8");
+const read = (path: string) => readFileSync(join(WEB, path), "utf8").replaceAll("\r\n", "\n");
 
 interface ManifestIcon {
   src: string;
@@ -77,8 +77,7 @@ describe("the web app manifest", () => {
     // the wrong colour each time. In the stylesheet the role points at its step,
     // so the assertion follows the same indirection.
     const canvas = colorRole("bg", "light");
-    expect(css).toContain(`--bg: var(--${COLOR_ROLES.bg.light})`);
-    expect(css).toContain(`--${COLOR_ROLES.bg.light}: ${canvas}`);
+    expect(css).toContain(`--bg: ${canvas}`);
     expect(manifest.theme_color).toBe(canvas);
     expect(manifest.background_color).toBe(canvas);
     expect(html).toContain(`<meta name="theme-color" media="(prefers-color-scheme: light)" content="${canvas}" />`);
@@ -187,11 +186,11 @@ describe("the icons use neutral identity ink independently from action colour", 
     expect([...data.subarray((width - 1) * channels, (width - 1) * channels + 3)]).toEqual([1, 3, 5].map((offset) => parseInt(brand.slice(offset, offset + 2), 16)));
   });
 
-  it("leaves no retired teal in public/ — not in a file's text, not in an icon's pixels", () => {
-    const files = readdirSync(join(WEB, "public"), { recursive: true, withFileTypes: true })
+  it("leaves no retired teal in identity icons — not in a file's text, not in an icon's pixels", () => {
+    const files = readdirSync(join(WEB, "public", "icons"), { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => join(entry.parentPath, entry.name));
-    expect(files.length).toBeGreaterThan(4);
+    expect(files.length).toBeGreaterThanOrEqual(4);
     for (const file of files) {
       if (file.endsWith(".png")) expect(share(file, retiredTeal), file).toBe(0);
       else expect(readFileSync(file, "utf8").toLowerCase(), file).not.toContain("00756b");

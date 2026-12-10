@@ -23,12 +23,12 @@ export interface SegmentedControlOption<T extends string> {
 /**
  * Component: SegmentedControl; owner: H; rules: DS21, DESIGN.md component adoption.
  * Anatomy: Named radiogroup of native buttons carrying radio semantics.
- * Variants: sm/md.
+ * Variants: sm/md; framed segments or a plain inline choice group.
  * States: Controlled value; selected button is the Tab stop.
  * Hit area: Token h-sm/h-control group; padded segment buttons.
  * Keyboard: Arrows/Home/End select and focus; native Space/Enter activates.
  * Long content: Labels retained; no overflow scroller supplied.
- * Theme: Neutral surface and selected border ring.
+ * Theme: Framed neutral surface or plain choices with a soft accent selection.
  * Responsive: Intrinsic inline group; caller bounds option count/width.
  * Verification: SegmentedControl.test.tsx; /__gallery is visual evidence; real AT/touch and browser reflow require manual checks.
  */
@@ -38,6 +38,7 @@ export function SegmentedControl<T extends string>({
   options,
   "aria-label": ariaLabel,
   size = "md",
+  variant = "segmented",
   className,
 }: {
   value: T;
@@ -46,6 +47,8 @@ export function SegmentedControl<T extends string>({
   "aria-label": string;
   /** The height of the row it sits in: `md` 36, `sm` 28. */
   size?: "sm" | "md";
+  /** Plain choices sit directly in a toolbar without an enclosing track. */
+  variant?: "segmented" | "plain";
   className?: string;
 }) {
   const groupRef = useRef<HTMLDivElement>(null);
@@ -82,7 +85,8 @@ export function SegmentedControl<T extends string>({
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
       className={cn(
-        "inline-flex items-stretch rounded border border-border-control bg-surface-1 p-0.5",
+        "inline-flex items-stretch",
+        variant === "plain" ? "gap-1" : "rounded border border-border-control bg-surface-1 p-0.5",
         size === "sm" ? "h-sm" : "h-control",
         className,
       )}
@@ -100,8 +104,9 @@ export function SegmentedControl<T extends string>({
             className={cn(
               // A control nested in another wears the outer radius minus the
               // padding: 8 - 2 = 6.
-              "rounded-md px-3 text-ui font-normal outline-none transition-colors duration-fast",
-              checked ? "bg-surface text-text ring-1 ring-border" : "text-text-3 hover:text-text",
+              "px-3 text-ui font-normal outline-none transition-colors duration-fast",
+              variant === "plain" ? cn("rounded-full", checked ? "bg-accent-soft text-accent" : "text-text-2 hover:bg-surface-2 hover:text-text")
+                : cn("rounded-md", checked ? "bg-surface text-text ring-1 ring-border" : "text-text-3 hover:text-text"),
             )}
           >
             {option.label}

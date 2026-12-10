@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { sourceRelative as relative } from "@/test/sourceStrings";
 
 /**
  * A tooltip is the `Tooltip` primitive (spec §22.8; appendix E.6 #8), never

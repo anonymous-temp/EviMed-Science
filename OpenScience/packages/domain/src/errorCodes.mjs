@@ -11,6 +11,23 @@ import { EVIDENCE_UPKEEP_ERROR_MESSAGES_ZH } from "./evidenceUpkeep.mjs";
 import { GENE_EXPRESSION_ERROR_MESSAGE_ZH, GENE_EXPRESSION_LIMITATION_ERROR_CODES, GENE_EXPRESSION_LIMIT_MESSAGE_ZH, GENE_EXPRESSION_RUN_FIX_ERROR_CODES } from "./geneExpression.mjs";
 
 const EVIMED_SEARCH_MESSAGES = Object.freeze({
+  evimed_membership_invalid_input: "请检查会员、订单或发票的填写内容后重试。",
+  evimed_membership_response_invalid: "会员服务返回的数据暂时无法读取，请稍后重试。",
+  evimed_membership_login_required: "会员授权已失效，请重新登录 EviMed 账号。",
+  evimed_membership_forbidden: "当前账号没有执行这项会员操作的权限。",
+  evimed_membership_rate_limited: "会员请求较多，请稍后重试。",
+  evimed_membership_timeout: "会员服务响应超时，请稍后重试。",
+  evimed_membership_unavailable: "会员服务暂时无法连接，请稍后重试。",
+  evimed_membership_rejected: "会员服务未接受这次请求，请检查内容或刷新状态后重试。",
+  evimed_membership_order_changed: "订单状态已变化，请刷新订单列表后继续。",
+  evimed_membership_order_not_found: "当前账号中未找到这笔订单，请刷新订单列表。",
+  evimed_membership_product_changed: "商品或价格已更新，请刷新套餐后重新选择。",
+  evimed_membership_payment_invalid: "支付信息暂时无法确认，请刷新订单后重试。",
+  evimed_membership_mutation_unknown: "暂未确认操作结果，请先刷新订单状态，避免重复提交。",
+  evimed_membership_avatar_invalid: "头像暂时无法读取，请刷新资料或重新上传。",
+  evimed_membership_profile_moderation_unavailable: "资料内容校验暂时不可用，请稍后重试。",
+  evimed_membership_profile_content_rejected: "资料或头像未通过内容校验，请修改后重试。",
+  evimed_membership_profile_update_unknown: "资料保存结果暂未确认，请先刷新资料，避免重复提交。",
   evimed_search_unavailable: "医学检索暂未开通，请联系管理员。",
   evimed_search_topics_unavailable: "主题推荐暂时无法加载，请稍后重试；你也可以直接输入检索词。",
   evimed_search_login_required: "请重新登录 EviMed 账号后继续检索。",
@@ -23,6 +40,21 @@ const EVIMED_SEARCH_MESSAGES = Object.freeze({
   evimed_search_upstream_unavailable: "资料来源暂时无法连接，请稍后重试。",
   evimed_search_response_invalid: "资料来源返回的数据暂时无法读取，请稍后重试。",
   evimed_search_detail_unavailable: "暂时无法读取这条资料的详情，可尝试打开来源页面。",
+  evimed_search_collection_unavailable: "当前分类暂不支持收藏。",
+  evimed_evidence_zone_invalid_input: "请检查证据专区的填写内容后重试。",
+  evimed_evidence_zone_invalid_response: "证据专区返回的内容暂时无法读取，请稍后重试。",
+  evimed_evidence_zone_creation_forbidden: "当前账号暂无创建证据专区的权限。",
+  evidence_zone_creation_unknown: "广场发布结果尚未确认，请先检查创建结果，避免重复创建。",
+  evidence_zone_link_pending: "专区已创建，证据卡片尚未关联完成，请继续关联。",
+  evidence_zone_creation_incomplete: "专区尚未创建完成，请继续完成这次创建。",
+  evimed_evidence_zone_moderation_unavailable: "内容校验暂时不可用，请稍后重试。",
+  evimed_evidence_zone_content_rejected: "内容未通过校验，请修改后再提交。",
+  evimed_evidence_zone_image_rejected: "图片未通过校验，请选择其他图片。",
+  evimed_evidence_zone_follow_conflict: "关注状态已发生变化，请刷新专区后再试。",
+  evimed_evidence_factory_review_expired: "审核记录已变化或失效，请刷新待审核列表后再试。",
+  evimed_evidence_factory_unavailable: "重新生成服务暂未开通，请联系管理员。",
+  evimed_evidence_factory_failed: "重新生成请求未成功，请刷新列表确认卡片状态后再试。",
+  evimed_evidence_factory_timeout: "重新生成请求等待超时，请刷新列表确认卡片状态，避免重复提交。",
 });
 
 /** The team's account adapter (the login page's phone form) and the names a registration cannot take: what the control plane refuses before it asks anything. */
@@ -293,6 +325,20 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   // The service's own name for it, which the gateway reads and answers as the line above: classified the same, so it is never fatal
   // should it reach a run unchanged.
   "frontier_item_not_found",
+  // AI-ReAct synthesis is optional. A failed paid generation falls back to original-source search.
+  "evidence_answer_gateway_error",
+  "evidence_answer_unavailable",
+  "evidence_answer_response_invalid",
+  "ai_react_credential_rejected",
+  "ai_react_generation_failed",
+  "ai_react_generation_partial",
+  "ai_react_invalid_stream",
+  "ai_react_rate_limited",
+  "ai_react_response_too_large",
+  "ai_react_stream_truncated",
+  "ai_react_timeout",
+  "ai_react_unavailable",
+  "ai_react_unconfigured",
   // 「循证 GEO」's runtime tools (geo_platform.py → geoGateway.mjs) not
   // answering: the module off or not open to this account, a conversation
   // outside a GEO project, the social channel not configured, an outage. The
@@ -649,6 +695,8 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   // that does not validate, an assessment request that is not well formed.
   "unknown_tool",
   "invalid_input",
+  "ai_react_invalid_input",
+  "ai_react_question_invalid",
   "invalid_assessment",
   "invalid_assessment_action",
   "invalid_assessment_requirements",
@@ -1450,6 +1498,11 @@ const capsuleTransferErrorCodes = Object.freeze([
   // method, not 「内容已发生变化」 — what a bare 409 used to be read as.
   'method_no_earlier_version',
   'method_revision_unavailable',
+  'user_feedback_invalid',
+  'user_feedback_attachment_invalid',
+  'user_feedback_not_found',
+  'user_feedback_forbidden',
+  'user_feedback_rate_limited',
 ])
 
 /**
@@ -2076,6 +2129,7 @@ export const EVIDENCE_PUBLISH_ERROR_MESSAGES_ZH = Object.freeze({
  * run. The page maps some of them to its own words; these are the sentences for every other surface that shows a code.
  */
 export const EVIDENCE_ZONE_ERROR_MESSAGES_ZH = Object.freeze({
+  evidence_zone_link_conflict: '这个 EviMed 专区已经关联到另一个主题，请先解除原关联，或选择其他专区。',
   evidence_revision_conflict: '内容已有更新，这次没有保存，你填写的内容仍保留。请先复制修改，再关闭编辑并重新打开最新版本后保存。',
   evidence_request_conflict: '这次提交的内容和同一个请求之前提交的不一样，没有保存。请刷新后重新提交。',
   evidence_owner_required: '只有创建者可以修改或发布这项内容。',
@@ -3222,6 +3276,11 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   invalid_input: '这次工具调用的参数不符合要求。',
   engine_execution_context_invalid: '这次计算的执行设置无法确认，尚未启动。',
   upstream_failed: '下游服务这次没能完成。',
+  user_feedback_invalid: '请填写反馈内容并选择有效的反馈类型。',
+  user_feedback_attachment_invalid: '仅支持 PNG、JPEG、WebP 或 GIF 图片，最多 3 张且每张不超过 4 MB。',
+  user_feedback_not_found: '未找到这条反馈记录。',
+  user_feedback_forbidden: '没有权限查看或处理这条反馈。',
+  user_feedback_rate_limited: '提交反馈过于频繁，请稍后再试。',
 })
 
 /**
@@ -3307,6 +3366,7 @@ export const ERROR_CODE_FAMILIES = Object.freeze([
   [/^kb_browse_/, '知识库目录这次没能打开；运行会改用资料库检索或直接读取知识库里的文件继续。'],
   [/^clinical_score_/, '这次临床评分没有算出：输入有缺项、单位不对或超出该评分的适用人群；请按提示补充后再算，其余结论不受影响。'],
   [/^semantics_/, DATA_SEMANTICS_ERROR_MESSAGE_ZH],
+  [/^(?:evidence_answer_|ai_react_)/, '这次循证问答未能取得完整结果，可以继续检索原始文献或指南。'],
   [/^frontier_(?:disabled$|search_)/, '前沿动态检索这次没能完成；回答会改用文献、指南和监管来源继续。'],
   // The engine protocol's per-field issues (`VCR_PROTOCOL_ISSUE_CODES`), last so
   // no earlier family can take one of them. Three families, because each is

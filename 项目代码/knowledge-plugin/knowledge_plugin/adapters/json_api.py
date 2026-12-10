@@ -2,7 +2,10 @@
 
 The read method is the same for all of them — render the registry's URL template, read JSON,
 follow the upstream's own paging — and each family maps records to entries. New sources of an
-existing family are registry data; a new upstream is one mapping here. Families and the facts
+existing family are registry data. ``mapped`` reads single-page JSON lists through config.field_mapping,
+or an embedded HTML list through config.html_field and config.selectors. Both support GET,
+JSON POST or form POST and infer the mapped family when no family is set.
+Other new upstream shapes need a specialized mapping here. Families and the facts
 measured against each on 2026-09-21/22:
 
 ``openfda-enforcement`` / ``openfda-shortages`` / ``openfda-drugsfda`` / ``openfda-event``
@@ -89,6 +92,8 @@ from .common import (
     source_zone,
 )
 from .crossref import parse_crossref_works
+from .json_mapped import mapped_request, parse_mapped, validate_mapped
+from .html_list import HtmlListAdapter
 
 OPENFDA_FAMILIES = frozenset({"openfda-enforcement", "openfda-shortages", "openfda-drugsfda", "openfda-event"})
 DEFAULT_OPENFDA_LOOKBACK_DAYS = 30
@@ -485,9 +490,18 @@ def parse_who_odata(result: FetchResult, source: SourceConfig, now: datetime) ->
         when, precision = parse_date(record.get("PublicationDateAndTime") or record.get("PublicationDate"))
         body = next((clean_markup(record.get(k)) for k in ("Summary", "Overview", "Highlight", "MetaDescription")
                      if clean_markup(record.get(k))), None)
+        thumbnail = record.get("ThumbnailUrl")
+        pictures = []
+        if isinstance(thumbnail, str) and thumbnail.startswith("https://"):
+            picture = {"url": thumbnail}
+            alt = record.get("ThumbnailAlternativeText")
+            if isinstance(alt, str) and alt.strip():
+                picture["alt"] = clean_markup(alt)
+            pictures.append(picture)
         entries.append(make_entry(
             external_key=str(record["Id"]), url=link, title=title, summary=body, published_at=when,
             precision=precision, language=guess_language(title, source.language or "en"), defects=["link-derived"],
+            media_candidates=pictures,
         ))
     return ParseOutput(entries=entries, next=_same_host_next(payload.get("@odata.nextLink"), result.request.url))
 
@@ -1002,6 +1016,7 @@ def parse_openalex(result: FetchResult, source: SourceConfig, now: datetime) -> 
 
 
 FAMILIES: dict[str, Callable[[FetchResult, SourceConfig, datetime], ParseOutput]] = {
+    "mapped": parse_mapped,
     "openfda-enforcement": parse_openfda_enforcement,
     "openfda-shortages": parse_openfda_shortages,
     "openfda-drugsfda": parse_openfda_drugsfda,
@@ -1040,6 +1055,8 @@ def family_for(config: dict | None) -> str:
     """The mapping a json-api config selects: ``config.family``, else recognised by URL host."""
     config = config or {}
     family = str(config.get("family") or "generic")
+    if family == "generic" and ("field_mapping" in config or "html_field" in config):
+        return "mapped"
     if family in FAMILIES:
         return family
     url = config.get("url") or ""
@@ -1064,6 +1081,12 @@ class JsonApiAdapter:
         problems = []
         if family not in FAMILIES:
             problems.append(f"no json-api mapping for family {config.get('family')!r}")
+        if family == "mapped":
+            problems.extend(validate_mapped(config))
+            if "html_field" in config and not problems:
+                problems.extend(HtmlListAdapter().validate_config(source))
+        elif "html_field" in config:
+            problems.append("html_field requires the mapped JSON family")
         if family == "ctgov" and config.get("date_field") not in CTGOV_DATE_FIELDS:
             problems.append(f"ctgov date_field must be one of {sorted(CTGOV_DATE_FIELDS)}")
         if family == "ctgov" and config.get("trial_event") not in ("registered", "results-posted", "status", "updated"):
@@ -1084,6 +1107,8 @@ class JsonApiAdapter:
         values = template_values(source, state, now)
         values["cursor"] = str(config.get("cursor_start") or values["cursor"])
         url = render_template(config.get("url") or (MEDHELM_CONFIG_JS if family == "medhelm" else ""), values)
+        if family == "mapped":
+            return [mapped_request(url, config)]
         if family == "medhelm" and not url.endswith(".js"):
             url = MEDHELM_CONFIG_JS  # the release file names the current summary; a pinned one never changes
         if family == "ctgov" and query_param(url, "fields") is None:

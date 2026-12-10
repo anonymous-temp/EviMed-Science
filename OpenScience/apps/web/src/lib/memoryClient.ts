@@ -7,6 +7,9 @@
  * `{ data }` envelope, the CSRF header and the error dictionary.
  */
 import type { WebMemoryProvenance, WebPendingMemory, WebStructuredMemory } from "./apiClient";
+import {
+  archiveShowcaseRecord, getShowcaseMemorySources, getShowcaseMyCapsule, getShowcaseReceived, isMemoryShowcaseActive, toggleShowcaseReceived,
+} from "./memoryShowcase";
 import { productRequest, type CapsuleCard, type CapsuleEntry, type CapsuleRecord, type CapsuleScanResult } from "./productClient";
 
 /** One memory that changed by itself — a line of the write prompt 「刚记住了…」. */
@@ -100,6 +103,10 @@ export function announceMemoryChanged() {
 
 /** 「忘记」 on a memory: archived, as a revision the undo can take back. */
 export function archiveMemoryRecord(id: string, expectedVersion: number) {
+  if (isMemoryShowcaseActive()) {
+    const next = archiveShowcaseRecord(id);
+    if (next) return Promise.resolve(next);
+  }
   return productRequest<WebStructuredMemory>(`/memory/records/${encodeURIComponent(id)}`, "PATCH", { status: "archived", expectedVersion });
 }
 
@@ -125,6 +132,7 @@ export interface MyCapsule {
 }
 
 export function fetchMyCapsule() {
+  if (isMemoryShowcaseActive()) return Promise.resolve(getShowcaseMyCapsule());
   return productRequest<MyCapsule>("/capsules/mine");
 }
 
@@ -156,6 +164,7 @@ export interface MemorySourceLink {
 }
 
 export function fetchMemorySources(recordId: string) {
+  if (isMemoryShowcaseActive()) return Promise.resolve(getShowcaseMemorySources(recordId));
   return productRequest<MemorySourceLink[]>(`/memory/records/${encodeURIComponent(recordId)}/sources`);
 }
 
@@ -190,16 +199,22 @@ export interface ReceivedCapsule {
 }
 
 export function fetchReceivedCapsules() {
+  if (isMemoryShowcaseActive()) return Promise.resolve(getShowcaseReceived());
   return productRequest<ReceivedCapsule[]>("/capsules/received");
 }
 
 /** One click in, as a reference: for the account, so in every project. */
 export function enableReceivedCapsule(id: string) {
+  if (isMemoryShowcaseActive()) return Promise.resolve(toggleShowcaseReceived(id, true));
   return productRequest<ReceivedCapsule | null>(`/capsules/${encodeURIComponent(id)}/enable`, "POST", {});
 }
 
 /** One click out: the pack stops contributing anything. */
 export function disableCapsule(id: string) {
+  if (isMemoryShowcaseActive()) {
+    toggleShowcaseReceived(id, false);
+    return Promise.resolve({ disabled: true as const, lists: 1 });
+  }
   return productRequest<{ disabled: true; lists: number }>(`/capsules/${encodeURIComponent(id)}/disable`, "POST", {});
 }
 

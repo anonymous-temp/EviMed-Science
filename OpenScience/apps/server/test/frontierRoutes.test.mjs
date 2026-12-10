@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
 import test from "node:test";
-import { frontierAudienceAllows } from "../src/frontierService.mjs";
+import { frontierAudienceAllows, frontierDomainVocabulary, normalizeItemsQuery } from "../src/frontierService.mjs";
+import { FRONTIER_PROVINCES } from "@evimed/domain";
 import { createFrontierRoutes, frontierEventsBeacon, frontierRoutePattern } from "../src/frontierRoutes.mjs";
+import { HttpError } from "../src/security.mjs";
 
 /** A request as the route reads one. @param {string} method @param {string} url @param {{ body?: any, headers?: Record<string, string> }} [options] */
 function request(method, url, { body, headers = {} } = {}) {
@@ -21,13 +23,16 @@ function response() {
   };
 }
 
-/** @param {Record<string, any>} config @param {string} userId */
+/** @param {Record<string, any>} config @param {string | null} userId */
 function fixture(config, userId = "reader") {
   const calls = [];
   const states = [];
   const audits = [];
   const store = {
-    async ensureSessionUser() { return { user: { id: userId } }; },
+    async ensureSessionUser() {
+      if (userId === null) throw new HttpError(401, "unauthorized", "Authentication required.");
+      return { user: { id: userId } };
+    },
     async assertCsrf() { calls.push("csrf"); },
   };
   const service = {
@@ -38,9 +43,13 @@ function fixture(config, userId = "reader") {
       calls.push(["list", params.get("view")]);
       return ifNoneMatch === 'W/"1.0.abc"' ? { status: 304, etag: 'W/"1.0.abc"' } : { status: 200, etag: 'W/"1.0.abc"', body: { items: [], nextCursor: null, version: "1", mode: "list" } };
     },
-    async getItem() { return { status: 200, etag: 'W/"1.0.item"', body: { item: { id: "abc" } } }; },
+    async getItem(user, id, ifNoneMatch) {
+      calls.push(["detail", user?.id ?? null, id]);
+      return ifNoneMatch === 'W/"1.0.item"' ? { status: 304, etag: 'W/"1.0.item"' }
+        : { status: 200, etag: 'W/"1.0.item"', body: { item: { id } } };
+    },
     async setItemState(_user, id, action, options) { calls.push([action, id]); states.push([action, id, options]); return { state: { starred: action === "star", hidden: action === "hide", read: false } }; },
-    async sources() { return { sources: [] }; },
+    async sources(user, params) { calls.push(["sources", user.id, params.get("province")]); return { sources: [] }; },
     async listFollows() { return { follows: [] }; },
     async createFollow(_user, body) { return { follow: { id: "1", ...body } }; },
     async deleteFollow() { return { deleted: true }; },
@@ -60,6 +69,31 @@ function fixture(config, userId = "reader") {
 }
 
 const on = { frontierEnabled: true, frontierAudience: "all", operatorUsers: ["ops"], frontierPreviewUsers: ["preview"] };
+
+test("province query accepts the contract codes and rejects unknown geography instead of ignoring it", () => {
+  const vocabulary = frontierDomainVocabulary();
+  for (const province of FRONTIER_PROVINCES) assert.equal(normalizeItemsQuery(new URLSearchParams({ province }), vocabulary).province, province);
+  for (const province of ["js", "江苏", "CN", "ZZ", "JS,ZJ", " JS "]) {
+    assert.throws(() => normalizeItemsQuery(new URLSearchParams({ province }), vocabulary), { status: 400, code: "frontier_query_invalid" });
+  }
+  for (const query of [new URLSearchParams(), new URLSearchParams({ province: "" })]) assert.equal(normalizeItemsQuery(query, vocabulary).province, null);
+  assert.throws(() => normalizeItemsQuery(new URLSearchParams("province=JS&province=GD"), vocabulary), { status: 400, code: "frontier_query_invalid" });
+});
+
+test("the source directory route forwards the authenticated reader and province query", async () => {
+  const { routes, calls } = fixture(on);
+  const res = response();
+  assert.equal(await routes(request("GET", "/api/frontier/sources?province=JS"), res), true);
+  assert.equal(res.status, 200);
+  assert.deepEqual(calls, ["csrf", ["sources", "reader", "JS"]]);
+});
+
+test("the feed accepts an explicit item genre across lanes", () => {
+  const vocabulary = frontierDomainVocabulary();
+  assert.equal(normalizeItemsQuery(new URLSearchParams({ genre: "policy" }), vocabulary).genre, "policy");
+  assert.equal(normalizeItemsQuery(new URLSearchParams(), vocabulary).genre, null);
+  assert.throws(() => normalizeItemsQuery(new URLSearchParams({ genre: "unsupported" }), vocabulary), { code: "frontier_query_invalid" });
+});
 
 test("off, every frontier path is a 404 by name, and other paths are not this factory's", async () => {
   const { routes } = fixture({ ...on, frontierEnabled: false });
@@ -89,6 +123,7 @@ test("lists carry their tag and answer a matching If-None-Match with an empty 30
   assert.equal(res.status, 200);
   assert.equal(res.headers.ETag, 'W/"1.0.abc"');
   assert.equal(res.headers["Cache-Control"], "private, no-cache");
+  assert.equal(res.headers.Vary, "Origin, Cookie, Authorization");
   assert.deepEqual(res.json(), { data: { items: [], nextCursor: null, version: "1", mode: "list" } });
   const cached = response();
   await routes(request("GET", "/api/frontier/items?view=all", { headers: { "if-none-match": 'W/"1.0.abc"' } }), cached);
@@ -97,6 +132,37 @@ test("lists carry their tag and answer a matching If-None-Match with an empty 30
   const item = response();
   await routes(request("GET", "/api/frontier/items/abc"), item);
   assert.deepEqual(item.json(), { data: { item: { id: "abc" } } });
+});
+
+test("the public item list and details admit guests, with or without a mobile gateway token", async () => {
+  const { routes, calls } = fixture(on, null);
+  for (const headers of [{}, { authorization: "Bearer gateway-test-token" }]) {
+    const res = response();
+    assert.equal(await routes(request("GET", "/api/frontier/items/?view=all", { headers }), res), true);
+    assert.equal(res.status, 200);
+  }
+  assert.deepEqual(calls, [["list", "all"], ["list", "all"]]);
+  for (const headers of [{}, { authorization: "Bearer gateway-test-token" }]) {
+    const res = response();
+    assert.equal(await routes(request("GET", "/api/frontier/items/abc", { headers }), res), true);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.Vary, "Origin, Cookie, Authorization");
+    assert.deepEqual(res.json(), { data: { item: { id: "abc" } } });
+  }
+  const cached = response();
+  await routes(request("GET", "/api/frontier/items/abc", { headers: { "if-none-match": 'W/"1.0.item"' } }), cached);
+  assert.equal(cached.status, 304);
+  assert.equal(cached.body, "");
+  assert.deepEqual(calls.slice(-3), [["detail", null, "abc"], ["detail", null, "abc"], ["detail", null, "abc"]]);
+  await assert.rejects(routes(request("POST", "/api/frontier/items/abc/star"), response()), { status: 401 });
+  await assert.rejects(fixture({ ...on, frontierAudience: "operators" }, null).routes(request("GET", "/api/frontier/items"), response()),
+    { status: 404, code: "frontier_not_enabled" });
+  await assert.rejects(fixture({ ...on, frontierAudience: "operators" }, null).routes(request("GET", "/api/frontier/items/abc"), response()),
+    { status: 404, code: "frontier_not_enabled" });
+  const signedIn = fixture(on);
+  const personal = response();
+  await signedIn.routes(request("GET", "/api/frontier/items/abc", { headers: { cookie: "session=valid" } }), personal);
+  assert.deepEqual(signedIn.calls.at(-1), ["detail", "reader", "abc"]);
 });
 
 test("a reader's writes take no fields they do not name, and the CSRF check runs on every request", async () => {

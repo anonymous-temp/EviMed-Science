@@ -58,6 +58,7 @@ sys.path.insert(0, str(ROOT))
 
 from knowledge_plugin.model import IMPLEMENTED_ACCESSES, IMPLEMENTED_EGRESSES  # noqa: E402
 from knowledge_plugin.registry import list_configured, validate_row  # noqa: E402
+from knowledge_plugin.provinces import regulator_province  # noqa: E402
 
 PROBE = ROOT / "registry" / "probe-sources.json"
 OVERRIDES = ROOT / "registry" / "overrides.json"
@@ -457,7 +458,7 @@ def adapter_config(row: dict, access: str) -> dict:
 
 FIELD_ORDER = ("id", "name", "homepage", "lane", "source_type", "access", "egress", "authority", "safety_feed",
                "owner_entity", "launch_tier", "language", "region", "poll_floor_s", "poll_ceiling_s", "enabled",
-               "disabled_reason", "category", "platform_produced", "config")
+               "disabled_reason", "category", "platform_produced", "province", "config")
 
 
 def derive(row: dict) -> dict:
@@ -575,6 +576,8 @@ def finish(entry: dict, override: dict | None, *, abroad_only: bool = False) -> 
         entry = apply_override(entry, override)
         # An override that names the exit is a re-probe's finding: it replaces the probe registry's.
         abroad_only = abroad_only and "egress" not in override
+    if entry.get("province") is None and entry.get("region") == "CN" and entry.get("source_type") == "regulator":
+        entry["province"] = regulator_province(entry["id"])
     if override and "enabled" in override:
         entry["disabled_reason"] = None if entry["enabled"] else (override.get("disabled_reason") or "operator")
     else:
@@ -585,7 +588,8 @@ def finish(entry: dict, override: dict | None, *, abroad_only: bool = False) -> 
                 entry["enabled"], entry["disabled_reason"] = False, ("adapter_config: " + problems[0])[:120]
     # ``platform_produced`` (contract 1.3.0) is written only where it is true: a row that is not the platform's own says
     # nothing, and writing it everywhere would change every row's hash and so start every source's cursor again.
-    return {key: entry.get(key) for key in FIELD_ORDER if key != "platform_produced" or entry.get(key) is not None}
+    return {key: entry.get(key) for key in FIELD_ORDER
+            if key not in ("platform_produced", "province") or entry.get(key) is not None}
 
 
 def validate(registry: dict) -> list[str]:

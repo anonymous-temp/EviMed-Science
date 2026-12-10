@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { IconButton } from "@/components/ui/IconButton";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { breath, memoryText } from "@/components/memory/memoryNative";
 import { markKindWord } from "@/components/memory/map/mapModel";
@@ -29,13 +31,16 @@ function repeats(title: string, text: string): boolean {
  * Responsive: the overview shows this panel only where the content area fits both columns.
  * Verification: MemoryOverviewPage tests and the rendered memory overview.
  */
-export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpen }: {
+export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpen, variant = "sidebar", onClose }: {
   node: MapNode | null;
   doc: MemoryMap | null;
   methods: readonly WebMethod[] | null;
   projectName: (id: string | null) => string | null;
   onSelect: (node: MapNode) => void;
   onOpen: (node: MapNode) => void;
+  /** `sidebar` stands beside flat views; `cosmic` floats inside the zoomed-in star ring stage. */
+  variant?: "sidebar" | "cosmic";
+  onClose?: () => void;
 }) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -78,12 +83,20 @@ export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpe
   // Native memory files can be keyed by an internal snake-case topic. Their stored content is the reader's words.
   const title = node && /^[a-z0-9]+(?:_[a-z0-9]+)+$/iu.test(node.label) ? "记忆内容" : node?.label;
 
+  const cosmic = variant === "cosmic";
+  const frameClass = cosmic
+    ? "min-w-0 rounded-card border border-faint bg-star-panel p-4 shadow-e3 backdrop-blur-md"
+    : "min-w-0 border-l border-border pl-6";
+
   return (
-    <aside aria-label="记忆预览" className="min-w-0 border-l border-border pl-6" aria-live="polite">
+    <aside aria-label="记忆预览" className={frameClass} aria-live="polite">
       {node ? (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <div>
-            <p className="text-caption text-text-3">{[markKindWord(node), project].filter(Boolean).join(" · ")}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="min-w-0 truncate text-caption text-text-3">{[markKindWord(node), project].filter(Boolean).join(" · ")}</p>
+              {cosmic && onClose && <IconButton size="sm" icon={X} label="返回全景" onClick={onClose} />}
+            </div>
             {description && repeats(title ?? "", description)
               ? <h2 data-prose="" className="mt-2 break-words text-ui font-normal leading-6 text-text">{description}</h2>
               : <>
@@ -94,10 +107,15 @@ export function MemoryPreview({ node, doc, methods, projectName, onSelect, onOpe
             {read?.state === "missing" && <p className="mt-3 text-caption text-text-3">这条内容已不存在。</p>}
             {read?.state === "failed" && <div className="mt-3 text-caption text-text-3">暂时读不到完整内容。<Button size="sm" variant="text" data-text-action="view" onClick={() => setAttempt((value) => value + 1)}>重试</Button></div>}
           </div>
-          {node.open && read?.state !== "missing" && <Button size="sm" variant="secondary" onClick={() => onOpen(node)}>查看详情</Button>}
+          {node.open && read?.state !== "missing" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="secondary" onClick={() => onOpen(node)}>查看详情</Button>
+              {cosmic && onClose && <Button size="sm" variant="text" data-text-action="view" onClick={onClose}>返回全景</Button>}
+            </div>
+          )}
           {related.length > 0 && (
-            <section className="border-t border-border pt-4">
-              <h3 className="text-caption font-semibold text-text-2">相连的内容</h3>
+            <section className="border-t border-border pt-3">
+              <h3 className="text-caption text-text-2">相连的内容</h3>
               <List label="相连的内容" className="mt-2">
                 {related.map((item) => <ListRow key={item.id} title={/^[a-z0-9]+(?:_[a-z0-9]+)+$/iu.test(item.label) ? markKindWord(item) : item.label} onOpen={() => onSelect(item)} chevron={false} />)}
               </List>

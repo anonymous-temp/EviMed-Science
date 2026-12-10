@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { HttpError } from "../src/security.mjs";
+import { createKnowledgeBaseEntries } from "../src/knowledgeBaseEntries.mjs";
 import { normalizeSourceText, projectSourceUnderstandingOutput, sourceUnderstandingAuditSample, sourceUnderstandingSchema,
   validateSourceUnderstanding, SOURCE_TYPES as DOMAIN_SOURCE_TYPES } from "@evimed/domain";
 import { projectSourceDerivedRecord, projectSourceManifestRecord, readCopyOf, sourceIdFor, sourceIndexDocument, sourceOmissionRecord, sourceReadable, sourceStateOf, understandingPending, SOURCE_DEPTHS, SOURCE_STATES, SOURCE_TYPES,
@@ -137,6 +138,38 @@ function fixture() {
   });
   return { documents, jobs, service };
 }
+
+test("trusted record notes reuse unchanged intake and publish changed text at the same logical path without changing ordinary note creation", async () => {
+  const { documents, service } = fixture();
+  const user = { id: "reader" }; const project = { id: "evimed-library" };
+  const entries = createKnowledgeBaseEntries({ sources: service,
+    write: async ({ rel, buffer, meta }) => service.register(user.id, { projectId: project.id, path: rel, logicalPath: meta.logicalPath,
+      connector: { type: "upload", id: "personal-library" }, title: meta.title,
+      sha256: createHash("sha256").update(buffer).digest("hex"), size: buffer.length,
+      mimeType: "text/markdown", mtime: "2026-11-03T00:00:00.000Z" }),
+    readWeb: async () => { throw new Error("A readable-record snapshot never fetches full text."); }, readFile: async () => Buffer.alloc(0),
+  });
+  const input = { user, project, title: "Original title", body: "Current abstract.", stableKey: "evimed-search:literature:one" };
+  const first = await entries.addNote(input);
+  const again = await entries.addNote(input);
+  assert.equal(again.source.id, first.source.id); assert.equal(again.duplicate, true);
+  const changed = await entries.addNote({ ...input, title: "Updated title", body: "Updated abstract." });
+  assert.notEqual(changed.source.id, first.source.id); assert.equal(changed.duplicate, false);
+  assert.equal(changed.source.payload.logicalPath ?? changed.source.payload.paths[0], first.source.payload.logicalPath ?? first.source.payload.paths[0]);
+  assert.equal(changed.source.payload.familyId, first.source.payload.familyId);
+  assert.equal(changed.source.payload.version, 2);
+  assert.equal((await documents.get(user.id, "source", first.source.id)).payload.publication.current, false);
+  const distinct = await entries.addNote({ ...input, stableKey: "evimed-search:literature:two" });
+  assert.notEqual(distinct.source.id, first.source.id);
+  const ordinary = { user, project, title: "Original title", body: "Current abstract." };
+  assert.notEqual((await entries.addNote(ordinary)).source.id, (await entries.addNote(ordinary)).source.id);
+  const longTitle = `${"Long original title ".repeat(23)}ending`;
+  const long = await entries.addNote({ ...input, title: longTitle });
+  assert.equal(long.source.payload.title, longTitle);
+  assert.equal(projectSourceManifestRecord(long.source).display.title, longTitle);
+  await assert.rejects(entries.addNote({ ...ordinary, title: longTitle }), { code: "source_note_invalid" });
+  await assert.rejects(entries.addNote({ ...input, title: "x".repeat(2001) }), { code: "source_note_invalid" });
+});
 
 const upload = (overrides = {}) => ({
   projectId: "project-one",

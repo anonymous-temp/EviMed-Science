@@ -19,6 +19,16 @@ const MAX_MATCHES = 6;
  * connection that can ask it, so the search is offered while a frame is open
  * and this list is simply absent otherwise (`available` false), never an
  * error. Conversations already shown as a task row are not repeated.
+ *
+ * Anatomy: a quiet group label and filtered conversation links.
+ * Variants: available runtime search only; shown and hidden sessions are excluded.
+ * States: debounced searching, results and no visible group for unavailable/empty search.
+ * Hit area: native NavLink results.
+ * Keyboard: ordinary link navigation without a second list focus model.
+ * Long content: result text stays inside the sidebar's bounded width.
+ * Theme: shared neutral text and accent selection roles; the caption label stays regular.
+ * Responsive: follows the sidebar's available width.
+ * Verification: ConversationMatches.test.tsx covers search scope and result links.
  */
 export function ConversationMatches({ query, shownSessionIds, hiddenSessionIds }: {
   query: string;
@@ -60,7 +70,7 @@ export function ConversationMatches({ query, shownSessionIds, hiddenSessionIds }
 
   return (
     <section aria-label="对话内容匹配" className="mt-2">
-      <h3 className="px-2 py-1 text-caption font-semibold text-muted">对话内容匹配</h3>
+      <h3 className="px-2 py-1 text-caption text-muted">对话内容匹配</h3>
       {searching && rows.length === 0 && <div className="px-2 py-1 text-caption text-muted">正在搜索对话</div>}
       {rows.map((item) => (
         <NavLink

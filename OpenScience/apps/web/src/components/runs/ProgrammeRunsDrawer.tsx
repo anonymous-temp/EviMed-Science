@@ -2,10 +2,11 @@ import { PendingFeedback } from "@/components/ui/PendingFeedback";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { safeWorkspacePath } from "@/lib/claimCitations";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, FileText } from "lucide-react";
 import { sourceCitationProse, workStateLabel } from "@evimed/domain";
 import { getWebConversationHistory, listWebAgentRuns, webErrorMessage, type PreservedConversationHistory } from "@/lib/apiClient";
 import type { ProgrammeRun, ProgrammeRunPage } from "@/lib/programmeRuns";
+import type { RunStateKey } from "@/lib/runPresentation";
 import { ShowMore } from "@/components/ui/ShowMore";
 import { toast } from "@/lib/toast";
 import { withoutPlatformText } from "@/lib/platformText";
@@ -14,9 +15,11 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { MarkdownViewer } from "@/components/markdown-viewer/MarkdownViewer";
+import { RunStatusDot } from "@/components/runs/RunStatusDot";
 import { cn } from "@/lib/cn";
 
 export const PROGRAMME_RUN_STATE_LABELS: Readonly<Record<ProgrammeRun["state"], string>> = { running: workStateLabel("running"), finished: workStateLabel("done"), stopped: workStateLabel("failed") };
+const PROGRAMME_RUN_DOT_STATE: Readonly<Record<ProgrammeRun["state"], RunStateKey>> = { running: "running", finished: "done", stopped: "failed" };
 
 /** How often the list is read again while a step is under way. */
 const WATCH_MS = 10_000;
@@ -109,16 +112,24 @@ export function ProgrammeRunsDrawer({ projectId, load, loadMore, version = null,
         <div data-programme-runs="">
           {state.kind === "loading" ? <RunsSkeleton />
             : state.kind === "error" ? <LoadError message={state.message} onRetry={reload} />
-              : state.runs.length === 0 ? <p className="py-6 text-ui text-text-3">AI 还没有在后台做过什么。</p>
+              : state.runs.length === 0 ? <p className="rounded-card border border-border bg-surface-1 px-4 py-10 text-center text-ui text-text-3">AI 还没有在后台做过什么。</p>
                 : (
-                  <>
-                    <List label="AI 运行" divided>
-                      {state.runs.map((run) => (
-                        <ListRow key={run.runId ?? run.sessionId} title={run.label} onOpen={() => setRecord(run)} meta={metaOf(run)} />
-                      ))}
-                    </List>
+                  <div className="space-y-3">
+                    <div className="rounded-card border border-border bg-surface px-2 py-1">
+                      <List label="AI 运行" divided>
+                        {state.runs.map((run) => (
+                          <ListRow
+                            key={run.runId ?? run.sessionId}
+                            leading={<RunStatusDot state={PROGRAMME_RUN_DOT_STATE[run.state]} labelled />}
+                            title={run.label}
+                            onOpen={() => setRecord(run)}
+                            meta={metaOf(run)}
+                          />
+                        ))}
+                      </List>
+                    </div>
                     {state.nextCursor && loadMore && <ShowMore remaining={null} unit="项" loading={more === "reading"} onMore={readMore} />}
-                  </>
+                  </div>
                 )}
         </div>
       )}
@@ -133,10 +144,18 @@ export function ProgrammeRunsDrawer({ projectId, load, loadMore, version = null,
 
 function RunsSkeleton() {
   return (
-    <PendingFeedback><div className="animate-pulse" aria-hidden="true" data-programme-runs-loading="">
-      {["w-2/3", "w-1/2", "w-3/5"].map((width) => (
-        <div key={width} className="flex h-9 items-center px-2"><div className={cn("h-3.5 rounded bg-surface-2", width)} /></div>
-      ))}
+    <PendingFeedback><div className="animate-pulse rounded-card border border-border bg-surface p-3" aria-hidden="true" data-programme-runs-loading="">
+      <div className="space-y-3">
+        {["w-2/3", "w-1/2", "w-3/5"].map((width) => (
+          <div key={width} className="flex items-start gap-3 py-1.5">
+            <div className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-surface-2" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className={cn("h-3.5 rounded bg-surface-2", width)} />
+              <div className="h-2.5 w-24 rounded bg-surface-2" />
+            </div>
+          </div>
+        ))}
+      </div>
     </div></PendingFeedback>
   );
 }
@@ -189,32 +208,47 @@ function ProgrammeRunRecord({ run, projectId, readRecord, onBack }: { run: Progr
   }, [run, run.runId, run.sessionId, projectId, round, readRecord]);
   return (
     <div data-programme-run-record="" className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
         <Button variant="text" size="sm" onClick={onBack} className="pl-0"><ChevronLeft size={16} aria-hidden="true" />全部运行</Button>
-        <span className="text-caption tabular-nums text-text-3">{metaOf(run)}</span>
+        <span className="inline-flex items-center gap-2 rounded bg-surface-1 px-2.5 py-1 text-caption tabular-nums text-text-2">
+          <RunStatusDot state={PROGRAMME_RUN_DOT_STATE[run.state]} labelled />
+          {metaOf(run)}
+        </span>
       </div>
       {files === "error" ? <LoadError message="结果文件暂时读不到。" onRetry={() => setRound((value) => value + 1)} />
         : files && files.length > 0 ? (
-          <List label="结果文件" divided>
-            {files.map((file) => (
-              <li key={`${file.runId}:${file.path}`}>
-                <Link className="block py-2 text-ui text-link hover:underline" to={file.href ?? `/app/runs/${encodeURIComponent(file.runId)}/files/${file.path.split("/").map(encodeURIComponent).join("/")}`}>
-                  {file.path.split("/").at(-1)}
-                </Link>
-              </li>
-            ))}
-          </List>
+          <div className="rounded-card border border-border bg-surface-1 p-3">
+            <p className="mb-2 px-2 text-caption text-text-3">结果文件</p>
+            <List label="结果文件" divided>
+              {files.map((file) => (
+                <li key={`${file.runId}:${file.path}`}>
+                  <Link className="flex items-center gap-2 rounded px-2 py-2 text-ui text-link transition-colors duration-fast hover:bg-surface-2 hover:underline" to={file.href ?? `/app/runs/${encodeURIComponent(file.runId)}/files/${file.path.split("/").map(encodeURIComponent).join("/")}`}>
+                    <FileText size={16} aria-hidden="true" className="shrink-0 text-text-3" />
+                    <span className="min-w-0 truncate">{file.path.split("/").at(-1)}</span>
+                  </Link>
+                </li>
+              ))}
+            </List>
+          </div>
         ) : null}
       {history === null ? <RunsSkeleton />
-        : history === "error" ? <p className="py-6 text-ui text-text-3">这次运行的记录暂时读不到。</p>
-          : history.messages.length === 0 ? <p className="py-6 text-ui text-text-3">这次运行还没有留下文字记录。</p>
-            : history.messages.map((message) => ({ ...message, text: withoutPlatformText(message.text) })).filter((message) => message.text).map((message) => (
-              <article key={message.seq} aria-label={message.role === "user" ? "要求" : "结果"}>
-                {message.role === "user"
-                  ? <p className="whitespace-pre-wrap text-ui font-semibold text-text">{message.text}</p>
-                  : <MarkdownViewer renderLink={recordLink}>{sourceCitationProse(message.text)}</MarkdownViewer>}
-              </article>
-            ))}
+        : history === "error" ? <p className="rounded-card border border-border bg-surface-1 px-4 py-8 text-center text-ui text-text-3">这次运行的记录暂时读不到。</p>
+          : history.messages.length === 0 ? <p className="rounded-card border border-border bg-surface-1 px-4 py-8 text-center text-ui text-text-3">这次运行还没有留下文字记录。</p>
+            : <div className="flex flex-col gap-3">
+              {history.messages.map((message) => ({ ...message, text: withoutPlatformText(message.text) })).filter((message) => message.text).map((message) => (
+                <article
+                  key={message.seq}
+                  aria-label={message.role === "user" ? "要求" : "结果"}
+                  className={message.role === "user"
+                    ? "rounded-card border border-border bg-surface-1 px-4 py-3"
+                    : "rounded-card border border-border bg-surface px-4 py-3.5"}
+                >
+                  {message.role === "user"
+                    ? <p className="whitespace-pre-wrap text-ui font-semibold text-text">{message.text}</p>
+                    : <MarkdownViewer renderLink={recordLink}>{sourceCitationProse(message.text)}</MarkdownViewer>}
+                </article>
+              ))}
+            </div>}
     </div>
   );
 }

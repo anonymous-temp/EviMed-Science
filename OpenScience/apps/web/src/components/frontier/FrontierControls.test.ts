@@ -4,7 +4,7 @@ import { frontierHeaderActions, frontierToolbar } from "./FrontierControls";
 function props(): Parameters<typeof frontierToolbar>[0] {
   return {
     view: "daily", onView: vi.fn(),
-    filters: { channel: "", lane: "", specialties: [], tag: "", evidence: "", industryKind: "", starred: false, unread: false, window: "", byTime: false },
+    filters: { channel: "", province: "", lane: "", specialties: [], tag: "", evidence: "", industryKind: "", starred: false, unread: false, window: "", byTime: false },
     onFilters: vi.fn(), showWindow: false, searching: false,
     search: { label: "搜索", value: "", onChange: vi.fn() }, tag: null, hotTags: { loading: false, tags: [] },
     hot: { window: "week", board: null, windows: false, onWindow: vi.fn() },

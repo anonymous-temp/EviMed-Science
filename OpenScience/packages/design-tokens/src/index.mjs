@@ -1,5 +1,5 @@
 /**
- * The design tokens — one table, seven generated artifacts.
+ * The design tokens — one table, eight generated artifact families.
  *
  * Hidden knowledge: EviMed and EviMed Science are one product to a reader and
  * two codebases to us — a Vue shell, a React surface, and a third-party
@@ -18,6 +18,7 @@
  *  - `dist/element-plus.css`   Element Plus theme variables, for the Vue shell
  *  - `dist/echarts-theme.json` the ECharts theme both sides register
  *  - `dist/dsh-theme.json`     `ctx.theme.overrideTokens` for the kernel frame
+ *  - `dist/astryx-theme.json`  public Astryx tokens for the React surface
  *  - `dist/figma-tokens.json`  Tokens Studio, so a design file cannot invent a
  *                              colour the code does not have
  *  - `dist/dtcg/`              the DTCG 2025.10 export (2.1): a base file, one
@@ -30,8 +31,9 @@
  * stale artifact is a red test rather than a shell and a stylesheet that
  * disagree about their palette.
  *
- * Values follow the owner-approved warm-paper and terracotta direction
- * (2026-10-26). `OpenScience/DESIGN.md` is the design language in prose. Contrast figures in the `note` fields
+ * Values follow the owner-approved logo-blue direction (2026-11-17):
+ * the original EviMed blue, neutral surfaces, category accents and unchanged clinical/data hues.
+ * `OpenScience/DESIGN.md` is the design language in prose. Contrast figures in the `note` fields
  * are measured with the WCAG 2.1 relative-luminance formula — `contrast.mjs`
  * recomputes them at build time and fails the build on a shortfall, so a note
  * cannot quietly become fiction.
@@ -48,7 +50,7 @@
  * steps and the version still read 2.0.0, so "both sides pin one version"
  * could not see the drift).
  */
-export const DESIGN_TOKENS_VERSION = '3.2.1'
+export const DESIGN_TOKENS_VERSION = '5.7.0'
 
 /* ------------------------------------------------------------------ ramps -- */
 
@@ -59,49 +61,49 @@ export const DESIGN_TOKENS_VERSION = '3.2.1'
  * @type {Readonly<Record<string, Readonly<Record<string, string>>>>}
  */
 export const COLOR_RAMPS = Object.freeze({
-  /** Terracotta actions; the logo has its own neutral brand-ink role. */
+  /** Original EviMed logo blue, preserved at 600, with one lightness ladder. */
   brand: Object.freeze({
-    50: '#fbefe8',
-    100: '#f6dfd1',
-    200: '#edbfa7',
-    300: '#e3a385',
-    400: '#d98c6b',
-    500: '#bc6442',
-    600: '#a34427',
-    700: '#8d3922',
-    800: '#71301f',
-    900: '#55281d',
-    950: '#321c16',
+    50: '#eef4fc',
+    100: '#dde9f9',
+    200: '#bcd3f3',
+    300: '#8fb5ea',
+    400: '#5f97e0',
+    500: '#2a72d0',
+    600: '#0a5dc1',
+    700: '#0a4da0',
+    800: '#0c3e7f',
+    900: '#0e305f',
+    950: '#0a1f3e',
   }),
   /**
-   * Warm paper and ink. The control step is measured separately because a
+   * Neutral surfaces and navy-neutral text. The control step is measured separately because a
    * meaningful control boundary needs 3:1 on every surface it occupies.
    */
   n: Object.freeze({
-    0: '#fffdf8',
-    25: '#f7f5ef',
-    50: '#f2efe7',
-    100: '#ebe7de',
-    150: '#e3ded3',
-    200: '#d6d0c4',
-    300: '#bcb5a9',
-    400: '#9b9387',
-    500: '#686157',
-    600: '#645c52',
-    700: '#494239',
-    800: '#36302a',
-    900: '#24211e',
-    950: '#191714',
-    control: '#8c8173',
+    0: '#ffffff',
+    25: '#f6f7fa',
+    50: '#f0f1f5',
+    100: '#e8eaf0',
+    150: '#dee1e8',
+    200: '#ced3dd',
+    300: '#b9c1ce',
+    400: '#939ca6',
+    500: '#5f686f',
+    600: '#535b64',
+    700: '#3e454d',
+    800: '#2a3037',
+    900: '#1a1f25',
+    950: '#12161b',
+    control: '#7a8693',
   }),
   /** Dark ink surfaces, one step lighter per layer. */
   dark: Object.freeze({
-    bg: '#171512',
-    surface: '#211e1a',
-    'surface-2': '#2a2621',
-    'border-faint': '#2a2621',
-    border: '#342f29',
-    'border-strong': '#81766a',
+    bg: '#0f1318',
+    surface: '#161b21',
+    'surface-2': '#1e242b',
+    'border-faint': '#1e242b',
+    border: '#262d35',
+    'border-strong': '#858e97',
   }),
   /** Clinical safety, deletion and severe errors use a distinct crimson. */
   danger: Object.freeze({
@@ -180,25 +182,24 @@ export function resolveColor(reference) {
  *
  * @type {Readonly<Record<string, ColorRole>>}
  */
-export const COLOR_ROLES = Object.freeze(
+const STANDARD_COLOR_ROLES = Object.freeze(
   /** @type {Record<string, ColorRole>} */ ({
     /* --- surfaces ------------------------------------------------------- */
-    // The warm-paper canvas separates a lighter reading surface without a
-    // border; the kernel frame takes the same value, so the conversation and
-    // the shell around it are still one surface.
-    bg: { light: 'n-25', dark: 'dark-bg' },
+    // Neutral conversation canvas and layers share one value table
+    // with the kernel frame; navigation geometry remains the product's.
+    bg: { light: '#fcfcfc', dark: 'dark-bg' },
     // The card, dialog, menu, popover and reading surface.
     surface: { light: 'n-0', dark: 'dark-surface' },
     // Sidebar, table header, inset track, code block — the kernel's
     // `bg-layer-1` and its sidebar fill, so the two sidebars are one grey.
-    'surface-1': { light: 'n-50', dark: 'dark-surface' },
+    'surface-1': { light: '#f9f9f9', dark: 'dark-surface' },
     // Hover, the neutral selected row, a skeleton bar, a secondary button.
     'surface-2': { light: 'n-100', dark: 'dark-surface-2' },
     // The hover and pressed step of something already on surface-2.
-    'surface-3': { light: 'n-150', dark: 'dark-border' },
+    'surface-3': { light: 'n-100', dark: 'dark-surface-2' },
     // Modal scrim. Not `black/30`: an opacity modifier on a Tailwind default
     // is a colour no theme switch can reach.
-    scrim: { light: 'rgba(36, 33, 30, 0.32)', dark: 'rgba(0, 0, 0, 0.56)' },
+    scrim: { light: 'rgba(0, 0, 0, 0.32)', dark: 'rgba(0, 0, 0, 0.56)' },
 
     /* --- borders -------------------------------------------------------- */
     // Decoration: separators, a card's edge, a table rule.
@@ -207,32 +208,32 @@ export const COLOR_ROLES = Object.freeze(
     // A pill or segment whose ground already separates it from the page.
     'border-light': { light: 'n-200', dark: 'dark-border' },
     // The visible boundary of a control (WCAG 1.4.11 wants 3:1).
-    'border-control': { light: 'n-control', dark: 'dark-border-strong', note: '3.50 on the page, 3.32 on the sidebar' },
+    'border-control': { light: 'n-control', dark: 'dark-border-strong' },
 
     /* --- text ----------------------------------------------------------- */
-    text: { light: 'n-900', dark: '#f2eee6', note: '14.69 on the page' },
-    'text-2': { light: 'n-700', dark: '#d1c8ba', note: '9.08 on the page' },
-    'text-3': { light: 'n-500', dark: '#a99e8f', note: '5.61 on the page, 5.32 on the sidebar — nothing lighter carries text' },
-    // Document titles use warm ink; a read row steps down to text-2.
-    'title-ink': { light: 'n-900', dark: '#f2eee6', note: '14.69 on the page' },
+    text: { light: 'n-900', dark: '#e3eaf3' },
+    'text-2': { light: 'n-700', dark: '#c8d2df' },
+    'text-3': { light: 'n-500', dark: '#aebdce', note: 'Metadata stays readable on every cool surface.' },
+    // Document titles use neutral ink; a read row steps down to text-2.
+    'title-ink': { light: 'n-900', dark: '#e3eaf3' },
     // Decorative icons and rules only. Meaningful graphics have their own
     // measured 3:1 roles; contrast.mjs prevents status dots borrowing this one.
-    'text-graphic': { light: 'n-400', dark: 'n-600', note: 'decorative graphics only, 2.78 on the page — never text, never a status' },
+    'text-graphic': { light: 'n-400', dark: 'n-600', note: 'Decorative graphics only — never text, never a status.' },
 
-    // Identity is neutral ink; actions retain their separate terracotta role.
-    'brand-ink': { light: 'n-900', dark: 'n-25' },
+    // The logo's original blue; a lighter blue preserves identity on dark grounds.
+    'brand-ink': { light: 'brand-600', dark: 'brand-300' },
 
     /* --- accent --------------------------------------------------------- */
     // One accent: primary actions, links, button focus, selected rows and
     // "our" comparison series. Verification and information have separate roles.
-    accent: { light: 'brand-600', dark: 'brand-400', note: '5.64 on the page; white on it 6.15' },
+    accent: { light: 'brand-600', dark: 'brand-400' },
     'accent-fg': { light: '#ffffff', dark: 'dark-bg' },
     // Selected rows and the current sidebar row. Never text.
-    'accent-soft': { light: 'brand-50', dark: 'brand-950' },
+    'accent-soft': { light: 'brand-100', dark: 'brand-950' },
     // The pressed state of an accent surface.
     'accent-pressed': { light: 'brand-700', dark: 'brand-300' },
     // Text on `accent-soft`. Same step as the ramp's 800, different job.
-    'accent-strong': { light: 'brand-800', dark: 'brand-300', note: 'on accent-soft: 8.68' },
+    'accent-strong': { light: 'brand-800', dark: 'brand-300' },
 
     /* --- status: colour is never the only carrier ----------------------- */
     ok: { light: 'ok-600', dark: 'ok-300' },
@@ -240,9 +241,9 @@ export const COLOR_ROLES = Object.freeze(
     warn: { light: 'warn-600', dark: 'warn-300' },
     'warn-soft': { light: 'warn-50', dark: 'warn-950' },
     'warn-strong': { light: 'warn-800', dark: 'warn-300', note: 'on warn-soft: 6.87' },
-    // Red is spent on clinical safety, deletion and a severe error, and on
-    // nothing else. Low certainty is not red: it is a shorter confidence bar.
-    error: { light: 'danger-600', dark: 'danger-300', note: '5.89 on the page' },
+    // Status red belongs to clinical safety, deletion and severe errors. Popularity has its own heat role below;
+    // it does not carry a clinical meaning. Low certainty is not red: it is a shorter confidence bar.
+    error: { light: 'danger-600', dark: 'danger-300' },
     'error-fg': { light: '#ffffff', dark: 'dark-bg' },
     danger: { light: 'danger-600', dark: 'danger-300' },
     'danger-soft': { light: 'danger-50', dark: 'danger-950' },
@@ -250,7 +251,7 @@ export const COLOR_ROLES = Object.freeze(
     info: { light: 'info-700', dark: 'info-300' },
     'info-soft': { light: 'info-50', dark: 'info-950' },
     // Links wear the accent: one accent colour on the whole product.
-    link: { light: 'brand-600', dark: 'brand-400', note: '5.64 on the page' },
+    link: { light: 'brand-600', dark: 'brand-400' },
 
     /* --- product marks -------------------------------------------------- */
     // A verified claim uses success green, independent from the action accent.
@@ -260,15 +261,42 @@ export const COLOR_ROLES = Object.freeze(
     // A located quotation in a preserved source, and a search hit. Body text
     // on it still reads.
     highlight: { light: '#fdeba8', dark: 'warn-800' },
-    focus: { light: 'brand-600', dark: 'brand-400', note: '2 px ring, 5.64 on the page' },
-    // Field focus uses identity ink; buttons and links keep accent focus.
-    'focus-input': { light: 'n-900', dark: 'n-25' },
+    focus: { light: 'brand-600', dark: 'brand-400' },
+    // Field focus follows the logo identity; the native frame reads the same
+    // brand-ink role, so it never acquires a second focus palette.
+    'focus-input': { light: 'brand-600', dark: 'brand-300' },
     badge: { light: 'danger-600', dark: 'danger-600', note: 'unread count; white on it 6.42' },
     'badge-fg': { light: '#ffffff', dark: '#ffffff' },
     // The membership card's one gradient — the single brand moment a settings
     // page is allowed.
     'member-from': { light: '#f6d58e', dark: '#7a6329' },
     'member-to': { light: '#fbe7be', dark: '#5c4a1d' },
+
+    // Favorites and AI annotations identify an interaction or the origin of
+    // an estimate. Neither colour is a clinical state or evidence certainty.
+    // The proposed favorite #8f6200 was 4.459:1 on the neutral hover ground;
+    // one green-channel step keeps the unrounded text minimum above 4.5:1.
+    favorite: { light: '#8f6100', dark: '#e8bd58' },
+    'favorite-soft': { light: '#fff4ce', dark: '#332b14' },
+    // Decorative star fill only; its outline and any label use favorite.
+    // This fill is never a text foreground or a standalone status mark.
+    'favorite-fill': { light: '#f4c44e', dark: '#e8bd58' },
+    ai: { light: '#7c3dbd', dark: '#c6a0ef' },
+    'ai-soft': { light: '#f3eafb', dark: '#30203f' },
+    // Popularity text and flame marks use red without asserting a clinical alert or evidence certainty.
+    // Reuse the measured red primitives; consumers name the popularity role rather than a safety role.
+    heat: { light: 'danger-600', dark: 'danger-300' },
+    'heat-soft': { light: 'danger-50', dark: 'danger-950' },
+
+    /* --- category identity: never clinical states or action colours ----- */
+    'category-research': { light: '#7356b7', dark: '#bca5eb' },
+    'category-research-soft': { light: '#f0ebfa', dark: '#29213d' },
+    'category-resources': { light: '#19786f', dark: '#82c8bc' },
+    'category-resources-soft': { light: '#e7f4f0', dark: '#16312e' },
+    // One red-channel step below #9b602d keeps the on-soft label above the
+    // unrounded 4.5:1 floor; the proposed seed was 4.493:1 on #fbeee3.
+    'category-work': { light: '#9a602d', dark: '#e1b184' },
+    'category-work-soft': { light: '#fbeee3', dark: '#36271d' },
 
     /* --- run-state dots: graphics, 3:1, always beside a shape and a word - */
     // Every dot clears 3:1 on the canvas, cards and sidebar in both themes.
@@ -277,7 +305,7 @@ export const COLOR_ROLES = Object.freeze(
     'dot-done': { light: 'ok-600', dark: 'ok-300' },
     'dot-review': { light: 'warn-600', dark: 'warn-400' },
     'dot-failed': { light: 'danger-600', dark: 'danger-400' },
-    'dot-canceled': { light: 'n-control', dark: 'n-control' },
+    'dot-canceled': { light: 'n-control', dark: 'dark-border-strong' },
 
     /* --- chart chrome --------------------------------------------------- */
     'chart-grid': { light: 'n-150', dark: 'dark-border' },
@@ -289,6 +317,74 @@ export const COLOR_ROLES = Object.freeze(
     'chart-target': { light: 'n-700', dark: 'n-300' },
   }),
 )
+
+/** Fixed light and dark glass layers of the general conversation cover.
+ * The cover chooses the scheme explicitly; values retain its authored opacity. */
+export const HOME_DRAFT_COLORS = Object.freeze({
+  'canvas-light': '#f3f6fc',
+  'glow-primary': 'rgb(10 93 193 / 7%)',
+  'glow-secondary': 'rgb(59 130 246 / 6%)',
+  'pill-border-light': 'rgb(255 255 255 / 88%)',
+  'pill-fill-light-start': 'rgb(255 255 255 / 80%)',
+  'pill-fill-light-middle': 'rgb(255 255 255 / 56%)',
+  'pill-fill-light-end': 'rgb(242 248 255 / 72%)',
+  'pill-shadow-light-outer': 'rgb(15 23 42 / 14%)',
+  'pill-shadow-light-inner': 'rgb(15 23 42 / 6%)',
+  'pill-highlight-light-top': 'rgb(255 255 255 / 96%)',
+  'pill-highlight-light-side': 'rgb(255 255 255 / 66%)',
+  'pill-border-dark': 'rgb(255 255 255 / 14%)',
+  'pill-fill-dark-start': 'rgb(36 48 70 / 62%)',
+  'pill-fill-dark-middle': 'rgb(20 27 40 / 58%)',
+  'pill-fill-dark-end': 'rgb(26 36 56 / 66%)',
+  'pill-shadow-dark-outer': 'rgb(0 0 0 / 62%)',
+  'pill-shadow-dark-edge': 'rgb(255 255 255 / 8%)',
+  'pill-highlight-dark': 'rgb(255 255 255 / 16%)',
+  'pill-hover-border-light': 'rgb(147 197 253 / 82%)',
+  'pill-hover-fill-light-start': 'rgb(255 255 255 / 92%)',
+  'pill-hover-fill-light-middle': 'rgb(255 255 255 / 72%)',
+  'pill-hover-fill-light-end': 'rgb(245 250 255 / 86%)',
+  'pill-hover-border-dark': 'rgb(125 211 252 / 34%)',
+  'pill-hover-fill-dark-start': 'rgb(44 58 84 / 72%)',
+  'pill-hover-fill-dark-middle': 'rgb(24 33 48 / 68%)',
+  'pill-hover-fill-dark-end': 'rgb(32 44 68 / 76%)',
+  'pill-focus-border-light': 'rgb(147 197 253 / 92%)',
+  'pill-focus-glow-light': 'rgb(37 99 235 / 18%)',
+  'pill-focus-shadow-light': 'rgb(15 23 42 / 7%)',
+  'pill-focus-edge-light': 'rgb(37 99 235 / 20%)',
+  'pill-focus-highlight-light': 'rgb(255 255 255 / 98%)',
+  'pill-focus-border-dark': 'rgb(125 211 252 / 42%)',
+  'pill-focus-shadow-dark': 'rgb(0 0 0 / 70%)',
+  'pill-focus-edge-dark': 'rgb(125 211 252 / 26%)',
+  'pill-focus-highlight-dark': 'rgb(255 255 255 / 20%)',
+  'submit-gradient-end': '#1e40af',
+  'submit-ink': '#ffffff',
+  'submit-shadow': 'rgb(37 99 235 / 45%)',
+  'submit-highlight': 'rgb(255 255 255 / 32%)',
+  'submit-hover-shadow': 'rgb(37 99 235 / 55%)',
+  'submit-hover-highlight': 'rgb(255 255 255 / 40%)',
+  'suggestion-border-light': 'rgb(255 255 255 / 86%)',
+  'suggestion-fill-light-start': 'rgb(255 255 255 / 78%)',
+  'suggestion-fill-light-end': 'rgb(255 255 255 / 54%)',
+  'suggestion-shadow-light': 'rgb(15 23 42 / 12%)',
+  'suggestion-edge-light': 'rgb(15 23 42 / 5%)',
+  'suggestion-border-dark': 'rgb(255 255 255 / 11%)',
+  'suggestion-fill-dark': 'rgb(255 255 255 / 6%)',
+})
+
+/** The general conversation's blank state. Dark mode takes its surfaces and text from the workbench. */
+export const HOME_COLOR_ROLES = Object.freeze({
+  'home-canvas': STANDARD_COLOR_ROLES.bg,
+  'home-rail': STANDARD_COLOR_ROLES['surface-1'],
+  'home-control': STANDARD_COLOR_ROLES.surface,
+  'home-ink': { light: '#0d0d0d', dark: STANDARD_COLOR_ROLES.text.dark },
+  'home-muted': { light: '#8f8f8f', dark: STANDARD_COLOR_ROLES['text-3'].dark },
+  'home-edge': { light: '#e9e9e9', dark: STANDARD_COLOR_ROLES['border-light'].dark },
+  'home-hover': { light: '#ececec', dark: STANDARD_COLOR_ROLES['surface-2'].dark },
+  'home-switch': { light: '#f4f4f4', dark: STANDARD_COLOR_ROLES['surface-1'].dark },
+})
+
+/** @type {Readonly<Record<string, ColorRole>>} */
+export const COLOR_ROLES = Object.freeze({ ...STANDARD_COLOR_ROLES, ...HOME_COLOR_ROLES })
 
 /**
  * Names kept so a page written against the older table keeps rendering, each
@@ -315,12 +411,14 @@ export const COLOR_ROLE_ALIASES = Object.freeze({
  */
 export const COLOR_ROLES_MORE_CONTRAST = Object.freeze(
   /** @type {Record<string, ColorRole>} */ ({
-    'text-2': { light: 'n-800', dark: '#f2eee6' },
-    'text-3': { light: 'n-700', dark: '#d1c8ba' },
-    'text-graphic': { light: 'n-500', dark: 'n-400' },
+    'text-2': { light: 'n-800', dark: '#f2f6fc' },
+    'text-3': { light: 'n-700', dark: '#e3eaf3' },
+    'text-graphic': { light: 'n-500', dark: 'n-300' },
     'border-hairline': { light: 'n-300', dark: 'dark-border-strong' },
     'border-light': { light: 'n-control', dark: 'dark-border-strong' },
     'border-control': { light: 'n-600', dark: 'n-300' },
+    'home-muted': HOME_COLOR_ROLES['home-ink'],
+    'home-edge': STANDARD_COLOR_ROLES['border-control'],
   }),
 )
 
@@ -348,7 +446,7 @@ export const COLOR_ROLES_MORE_CONTRAST = Object.freeze(
  */
 export const CHART_COLORS = Object.freeze({
   own: COLOR_RAMPS.brand[600],
-  // Darkest for the highest rank; every grey clears 3:1 on warm paper and
+  // Darkest for the highest rank; every grey clears 3:1 on the cool canvas and
   // on the dark canvas. Scientific category colours below remain stable.
   rivals: Object.freeze(['#626a73', '#737c85', '#838c95']),
   series: Object.freeze(['#0a5dc1', '#e07b39', '#1d9a87', '#7b5cd6', '#c94f7c', '#c7a12b', '#5a626b', '#b4bcc5']),
@@ -767,12 +865,12 @@ export const ICON_STROKE = 1.5
  */
 export const ELEVATION = Object.freeze({
   flat: 'none',
-  e1: '0 1px 2px rgba(36, 33, 30, 0.04), 0 0 0 1px rgba(36, 33, 30, 0.06)',
-  e2: '0 6px 24px rgba(36, 33, 30, 0.06), 0 1px 3px rgba(36, 33, 30, 0.06), 0 0 0 1px rgba(36, 33, 30, 0.05)',
-  e3: '0 24px 56px rgba(36, 33, 30, 0.14), 0 0 0 1px rgba(36, 33, 30, 0.06)',
+  e1: '0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.06)',
+  e2: '0 6px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05)',
+  e3: '0 24px 56px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06)',
   /** Retired names, pointed at their replacements. */
-  pop: '0 6px 24px rgba(36, 33, 30, 0.06), 0 1px 3px rgba(36, 33, 30, 0.06), 0 0 0 1px rgba(36, 33, 30, 0.05)',
-  modal: '0 24px 56px rgba(36, 33, 30, 0.14), 0 0 0 1px rgba(36, 33, 30, 0.06)',
+  pop: '0 6px 24px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.05)',
+  modal: '0 24px 56px rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(0, 0, 0, 0.06)',
 })
 
 /**
@@ -879,3 +977,74 @@ export function remLineHeight(lineHeight) {
   const px = /^(\d+(?:\.\d+)?)px$/.exec(lineHeight)
   return px ? rem(Number(px[1])) : lineHeight
 }
+
+/** Evidence workbenches render a fixed dark canvas inside either site theme. */
+export const EVIDENCE_SCOPED_ROLES = Object.freeze({
+  ".evidence-forge-shell": {
+    "title-ink": "#ffffff",
+    "text": "#f8fafc",
+    "text-2": "rgb(219 234 254 / 86%)",
+    "text-3": "rgb(191 219 254 / 74%)",
+    "surface": "rgb(12 28 60 / 78%)",
+    "surface-2": "rgb(18 39 82 / 84%)",
+    "surface-3": "rgb(28 58 118 / 92%)",
+    "hover": "rgb(56 189 248 / 14%)",
+    "border": "rgb(186 230 253 / 22%)",
+    "accent": "#38bdf8",
+    "accent-fg": "#06132b",
+    "accent-soft": "rgb(56 189 248 / 18%)"
+  },
+  ".evidence-vault-stage": {
+    "text": "#f8fafc",
+    "text-2": "rgb(219 234 254 / 84%)",
+    "text-3": "rgb(186 214 255 / 66%)",
+    "accent": "#38bdf8",
+    "border": "rgb(147 197 253 / 16%)"
+  },
+  ".evidence-inspector-header": {
+    "text": "#f8fafc",
+    "text-2": "rgb(219 234 254 / 86%)",
+    "text-3": "rgb(186 214 255 / 66%)",
+    "accent": "#38bdf8"
+  },
+  ".evidence-detail-hero": {
+    "text": "#f8fafc",
+    "text-2": "rgb(219 234 254 / 84%)",
+    "text-3": "rgb(186 214 255 / 66%)",
+    "accent": "#38bdf8"
+  },
+  ".zone-core-shell": {
+    "text": "#f8fafc",
+    "text-2": "rgb(219 234 254 / 82%)",
+    "text-3": "#abc2df",
+    "accent": "#38bdf8",
+    "accent-strong": "#7dd3fc",
+    "accent-soft": "rgb(56 189 248 / 18%)",
+    "link": "#7dd3fc",
+    "border": "rgb(147 197 253 / 18%)",
+    "faint": "rgb(147 197 253 / 12%)",
+    "surface": "rgb(11 24 54 / 78%)",
+    "surface-2": "rgb(255 255 255 / 9%)",
+    "home-rail": "rgb(255 255 255 / 5%)",
+    "border-control": "rgb(125 211 252 / 36%)"
+  },
+  ".zone-core-body:not([data-module=\"product\"])": {
+    "border-control": "var(--zone-control-edge)"
+  }
+})
+
+/** Fixed palette used by the evidence studio canvas and its interactive controls. */
+export const EVIDENCE_STUDIO_COLORS = Object.freeze({
+  "azure": "#38bdf8",
+  "indigo": "#818cf8",
+  "green": "#34d399",
+  "blue": "#60a5fa",
+  "gold": "#fbbf24",
+  "white": "#fff",
+  "white-14": "rgb(255 255 255 / 14%)",
+  "white-16": "rgb(255 255 255 / 16%)",
+  "foil-1": "linear-gradient(128deg, rgba(56,189,248,0.26), rgba(129,140,248,0.16), rgba(255,255,255,0.22))",
+  "foil-2": "linear-gradient(128deg, rgba(129,140,248,0.26), rgba(56,189,248,0.16), rgba(244,114,182,0.16))",
+  "foil-3": "linear-gradient(128deg, rgba(52,211,153,0.26), rgba(56,189,248,0.16), rgba(255,255,255,0.2))",
+  "foil-4": "linear-gradient(128deg, rgba(96,165,250,0.26), rgba(167,139,250,0.18), rgba(56,189,248,0.18))"
+})

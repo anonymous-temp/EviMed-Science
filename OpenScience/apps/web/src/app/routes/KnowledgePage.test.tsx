@@ -1,3 +1,4 @@
+import { queryContentStatus } from "@/test/contentStatus";
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,6 +69,6 @@ describe("知识库", () => {
     expect(within(chips).getAllByRole("button").map((chip) => chip.textContent)).toEqual(["全部3", "文献与指南2", "文档1"]);
     expect(screen.queryByRole("group", { name: "资料状态" })).not.toBeInTheDocument();
     // No progress box above the list: a row says its own state.
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
   });
 });

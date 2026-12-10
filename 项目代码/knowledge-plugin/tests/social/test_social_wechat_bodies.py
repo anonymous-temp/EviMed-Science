@@ -22,7 +22,7 @@ from knowledge_plugin.social.collector import SocialCollector
 from knowledge_plugin.social.providers import DajialaClient, ProviderError
 from knowledge_plugin.store import save_text_result, schedule_text
 
-from social_fakes import FakeFetcher
+from social_fakes import FakeFetcher, png_bytes
 from test_social_collectors import NOW, entries, sync, wx_post, wx_row
 
 DETAIL = "https://www.dajiala.com/fbmain/monitor/v3/article_detail"
@@ -293,7 +293,10 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
                            (NOW - timedelta(days=10),))
     before = await texts(pool)
     asked = len(dajiala.asked)
-    collector = SocialCollector(social_settings, pool, dajiala.fetcher(), clock=clock)
+    fetcher = dajiala.fetcher()
+    fetcher.routes[("GET", "https://mmbiz.qpic.cn/recovered/640")] = lambda spec: (
+        200, png_bytes((80, 60)), {"content-type": "image/png"})
+    collector = SocialCollector(social_settings, pool, fetcher, clock=clock)
 
     clock.advance(hours=3)
     report = await lost_bodies.report(collector, pool, clock())
@@ -302,7 +305,8 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
     assert report["summary"]["daily_cap_cny"] == 90.0 and report["summary"]["dajiala_configured"] is True
     assert len(dajiala.asked) == asked and await texts(pool) == before, "the report calls nobody and writes nothing"
 
-    dajiala.answers = {link(7): [ok_detail("<p>找回的正文。</p>")], link(8): [failing(101)], link(9): [failing(20002)]}
+    dajiala.answers = {link(7): [ok_detail('<p>找回的正文。</p><img data-src="https://mmbiz.qpic.cn/recovered/640">')],
+                       link(8): [failing(101)], link(9): [failing(20002)]}
     outcome = await lost_bodies.apply(collector, pool, clock)
     by_key = {line["entry_id"]: line for line in outcome["entries"]}
     assert outcome["summary"] == {"candidates": 3, "recovered": 1, "unavailable": 1, "later": 1, "not_tried": 0}
@@ -310,6 +314,8 @@ async def test_the_ops_command_reports_first_then_buys_the_lost_bodies_and_deliv
     recovered = after["MzA5:7:1"]
     assert recovered["text_status"] == "available" and recovered["body_text"] == "找回的正文。"
     assert recovered["revision"] == before["MzA5:7:1"]["revision"] + 1, "delivered again: the platform asks /text again"
+    recovered_entry = next(row for row in await entries(pool, "wx-dxy-heart") if row["external_key"] == "MzA5:7:1")
+    assert recovered_entry["media"][0]["original_url"] == "https://mmbiz.qpic.cn/recovered/640"
     assert recovered["seq"] > max(row["seq"] for row in before.values()), "at the end of the stream"
     assert by_key[next(k for k in by_key if by_key[k]["outcome"] == "recovered")]["revision"] == recovered["revision"]
     assert after["MzA5:8:1"]["text_status"] == "unavailable" and after["MzA5:8:1"]["last_error"].startswith("dajiala_gone")

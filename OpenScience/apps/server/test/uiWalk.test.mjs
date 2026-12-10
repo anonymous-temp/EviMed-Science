@@ -104,6 +104,7 @@ test("every page the router serves at a fixed address is walked, or says why it 
     "/app/runs": "a redirect to the newest run's conversation, decided at run time",
     "/app/files/open": "a compiled file named by its place: it reads the file and goes to the document's page, which `files-reader` walks",
     "/app/memory/map": "a redirect to 总览 (2026-10-27): the map's relation graph and topics are a panel of it; the router test holds each address it carries over",
+    "/app/collections": "a compatibility redirect to the Knowledge Base collection view; category, page and selected record are preserved and checked by router tests (page-templates.json `unwalked`)",
     "/app/search": "the medical search is offered only to an Evimed-login account where the Evimed account API is configured (features.evimedSearch in /api/me); the walk's throwaway account and fixture have neither, so its requests would fail by design (page-templates.json `unwalked`)",
   };
   const walked = new Set(ROUTES.map(([, address]) => address.split("?")[0]));
@@ -628,11 +629,11 @@ test("a row whose title is a link to an outside address in a new tab declares wh
  * written to a log the test reads.
  */
 const FAKE_PLAYWRIGHT = String.raw`
+// Polling deadlines must observe simulated waits without burning real minutes.
+const wallNow = Date.now.bind(Date);
+let waitedMs = 0;
+Date.now = () => wallNow() + waitedMs;
 const fs = require("fs");
-// The schedules timeout cases must exercise the poll without waiting out its full minute.
-const realNow = Date.now;
-let schedulesElapsed = 0;
-if (process.env.FAKE_SCHEDULES) Date.now = () => realNow() + schedulesElapsed;
 const log = (entry) => fs.appendFileSync(process.env.FAKE_PLAYWRIGHT_LOG, JSON.stringify(entry) + "\n");
 const json = (status, body) => ({ status: () => status, ok: () => status < 400, json: async () => body });
 let loggedIn = false;
@@ -794,8 +795,7 @@ function context() {
       keyboard: { press: async (key) => log({ key, at: target().pathname }) },
       mouse: { move: async () => {} },
       on(event, handler) { if (event === "requestfailed") failed.push(handler); if (event === "console") consoles.push(handler); }, off() {},
-      async setViewportSize(size) { phone = size.width < 600; log({ viewport: size.width + "x" + size.height }); }, async close() {},
-      async waitForTimeout(ms) { if (schedulesOpen && process.env.FAKE_SCHEDULES) schedulesElapsed += ms; },
+      async setViewportSize(size) { phone = size.width < 600; log({ viewport: size.width + "x" + size.height }); }, async close() {}, async waitForTimeout(ms) { waitedMs += Number(ms) || 0; },
       async screenshot(options) { if (options && options.path) log({ screenshot: options.path.split("/").pop(), type: options.type, quality: options.quality }); },
       async goBack() { dialogOpen = false; log({ goBack: true }); if (previousUrl) { url = previousUrl; previousUrl = null; } },
       async route(pattern, handler) { pageRoutes.push([pattern, handler]); log({ route: String(pattern) }); },
@@ -1683,9 +1683,12 @@ test("the refusals a page is walked to meet are not failures, and any other refu
   // 医学检索: an account with no EviMed login is refused (403) and a deployment without the service answers 503, and the results page is walked to say
   // which; the home's topic read is answered by the walk itself (it starts no runtime) and refused by design there, on the home alone.
   assert.deepEqual(unexpectedRefusals("search-results", ["403 /api/evimed-search/literature/search", "503 /api/evimed-search/literature/facets", "500 /api/evimed-search/literature/search"]), ["500 /api/evimed-search/literature/search"]);
-  assert.deepEqual(unexpectedRefusals("search", ["503 /api/projects/0123456789abcdef0123456789abcdef0123/evimed-se", "503 /api/agents", "403 /api/evimed-search/literature/search"]), ["503 /api/agents", "403 /api/evimed-search/literature/search"]);
-  assert.deepEqual(unexpectedRefusals("memory", ["503 /api/projects/p1/evimed-search/topics"]), ["503 /api/projects/p1/evimed-search/topics"]);
-  assert.ok(TOPICS_READ.test("https://evimed.example/api/projects/p1/evimed-search/topics?category=literature&limit=3"));
+  const topics = "/api/projects/0123456789abcdef0123456789abcdef0123/evimed-search/topics";
+  assert.ok(TOPICS_READ.test(`https://evimed.example${topics}?category=literature&limit=3`));
+  assert.ok(!TOPICS_READ.test(`${topics}/other`));
+  assert.deepEqual(unexpectedRefusals("search", [`503 ${topics}`, "503 /api/agents", "403 /api/evimed-search/literature/search"]), ["503 /api/agents", "403 /api/evimed-search/literature/search"]);
+  assert.deepEqual(unexpectedRefusals("memory", [`503 ${topics}`]), [`503 ${topics}`]);
+  assert.equal(pageFindings("search", "desktop", clean(), unexpectedRefusals("search", [`500 ${topics}`])).failures.length, 1);
   assert.ok(!TOPICS_READ.test("https://evimed.example/api/evimed-search/literature/search"));
   // A page with no expected refusal keeps all of them, and a refusal that is not the API's was never a refusal of the page.
   assert.deepEqual(unexpectedRefusals("memory", ["404 /api/memory"]), ["404 /api/memory"]);

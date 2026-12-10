@@ -33,8 +33,10 @@ import path from "node:path";
 import { SOURCE_FOLDERS, knowledgeMirrorPath, knowledgeMirrorPathOf, readKnowledgePage, sourceOriginOf } from "@evimed/domain";
 import { HttpError } from "./security.mjs";
 
-/** The longest title a note or a snapshot is filed under. */
+/** The longest title a person enters for an ordinary note or a web snapshot. */
 const TITLE_MAX_CHARS = 120;
+/** Imported records retain their bounded original title instead of a short form label. */
+const RECORD_TITLE_MAX_CHARS = 2000;
 /** The longest address a link may be. */
 const URL_MAX_CHARS = 2048;
 /** How much of a title becomes part of a file name. */
@@ -249,10 +251,10 @@ export function createKnowledgeBaseEntries({ sources, write, readWeb, readFile, 
       ? sources.withRegistrationLocks([`publication:${user.id}:${project.id}:${rel}`], publish) : publish();
   }
 
-  /** @param {unknown} value */
-  function noteTitle(value) {
+  /** @param {unknown} value @param {number} [maximum] */
+  function noteTitle(value, maximum = TITLE_MAX_CHARS) {
     const title = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
-    if (!title || title.length > TITLE_MAX_CHARS) throw new HttpError(400, "source_note_invalid", "A note needs a title of up to 120 characters.");
+    if (!title || title.length > maximum) throw new HttpError(400, "source_note_invalid", `A note needs a title of up to ${maximum} characters.`);
     return title;
   }
 
@@ -321,14 +323,16 @@ export function createKnowledgeBaseEntries({ sources, write, readWeb, readFile, 
 
     /**
      * 「新建笔记」: a Markdown document the researcher writes.
-     * @param {{ user: any, project: any, title: unknown, body: unknown }} request
+     * `stableKey` is reserved for a trusted internal record adapter. Public note intake never admits it.
+     * @param {{ user: any, project: any, title: unknown, body: unknown, stableKey?: string }} request
      */
-    async addNote({ user, project, title, body }) {
-      const heading = noteTitle(title);
+    async addNote({ user, project, title, body, stableKey }) {
+      const heading = noteTitle(title, stableKey === undefined ? TITLE_MAX_CHARS : RECORD_TITLE_MAX_CHARS);
       const text = noteBody(body);
       // A note's name carries a few digits of when it was made, so two notes with one title are two notes.
       const stamp = digest(`${user.id}\0${project.id}\0${heading}\0${now().toISOString()}\0${Math.random()}`).slice(0, 6);
-      const rel = `${SOURCE_FOLDERS.notes}/${fileSlug(heading, "note")}-${stamp}.md`;
+      const rel = stableKey === undefined ? `${SOURCE_FOLDERS.notes}/${fileSlug(heading, "note")}-${stamp}.md`
+        : `${SOURCE_FOLDERS.notes}/record-${digest(stableKey)}.md`;
       return writeEntry(user, project, rel, Buffer.from(noteMarkdown(heading, text), "utf8"), { title: heading });
     },
 

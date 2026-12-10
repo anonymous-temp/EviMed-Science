@@ -223,12 +223,13 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
       action: <Button actionKind="set" size="sm" variant="text" disabled={!!busy} onClick={() => void remove()}>移出当前项目</Button> });
   }
   // What the platform carries that is not switched per project (the long task, memory, the kernel's basics, web reading, the
-  // research tool set): listed like any plugin, in the platform's own words, with no control. Memory is its own page.
+  // research tool set): listed like any plugin with its description; page destinations launch explicitly from the drawer.
   for (const item of inventoryData?.groups.flatMap(section => section.items).filter(entry => entry.control.kind === "none") ?? []) {
     entries.push({ id: `builtin:${item.id}`, title: item.title, description: item.use, publisher: item.publisher ?? "EviMed Science", type: "plugins", group: "插件",
       origin: item.kind === "platform" || !item.publisher ? "first-party" : "third-party", repository: skillRepositoryUrl(item.repository), icon: inventoryIcon(item.icon),
       ...item.opens.kind === "page" ? { to: item.opens.to } : {}, open: () => setOpen({ kind: "item", id: item.id }),
-      });
+      action: item.opens.kind === "page" ? <Button size="sm" variant="text" onClick={() => setOpen({ kind: "item", id: item.id })}>查看详情</Button>
+        : undefined });
   }
   const controlled = inventoryData?.groups.flatMap(section => section.items).filter(item => item.control.kind === "switch") ?? [];
   for (const item of controlled) {
@@ -287,11 +288,11 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
   ];
   const authoring = open?.kind === "create" || open?.kind === "import" || personalEditing;
   // The page's one primary action is the header's (DESIGN.md 「页面结构」 rule 3): 添加技能 opens 导入 / 创建, on every view and at every width.
-  return <PageShell title={open?.kind === "create" ? "新建技能" : open?.kind === "import" ? "导入技能" : personalEditing ? "编辑技能" : "技能与插件"} width="wide" meta={<Tooltip content={`当前项目：${projectName}`} kind="label"><span className="inline-flex max-w-48 items-center gap-1.5 text-ui"><Folder size={16} aria-hidden /><span className="truncate">{projectName}</span></span></Tooltip>}
+  return <div data-extensions-canvas="" className="h-full min-h-0"><PageShell title={open?.kind === "create" ? "新建技能" : open?.kind === "import" ? "导入技能" : personalEditing ? "编辑技能" : "技能与插件"} width="wide" spacing="compact" fullWidthStickyChrome meta={<Tooltip content={`当前项目：${projectName}`} kind="label"><span className="inline-flex max-w-48 items-center gap-1.5 text-ui"><Folder size={16} aria-hidden /><span className="truncate">{projectName}</span></span></Tooltip>}
     actions={authoring ? undefined : <Menu label="导入与创建" items={[
       { label: "导入技能", icon: Upload, onSelect: () => setOpen({ kind: "import", ordinaryRecovery: ordinaryImport.ready?.intent ?? undefined }) },
       { label: "创建技能", icon: Plus, onSelect: () => setOpen({ kind: "create" }) },
-    ]}><Button ref={addSkill}>添加技能<ChevronDown size={16} aria-hidden /></Button></Menu>}
+    ]}><Button ref={addSkill} data-extensions-add-btn=""><Plus size={16} aria-hidden="true" />添加技能<ChevronDown size={16} aria-hidden /></Button></Menu>}
     toolbar={authoring ? undefined : { label: "筛选与搜索", className: "pt-3",
       filters: [{ kind: "select", label: "类型", allLabel: "全部类型", value: type === "all" ? null : type, options: [{ value: "skills", label: "技能" }, { value: "plugins", label: "插件" }], onChange: next => { const changed = new URLSearchParams(params); changed.set("type", next ?? "all"); changed.delete("group"); setParams(changed, { replace: true }); } },
         { kind: "select", label: "来源", allLabel: "全部来源", value: origin === "all" ? null : origin, options: catalogueOrigins, onChange: next => setFilter("origin", next ?? "all") },
@@ -317,7 +318,7 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
     {open?.kind === "create" && <section ref={authoringSection} tabIndex={-1} aria-label="新建技能" className="mx-auto w-full max-w-read outline-none">{actionError && <p role="alert" className="mb-4 text-ui text-error">{actionError}</p>}<SkillEditor routeMode={COMPOSE} cancelLabel="返回技能列表" initial={{ expectedRevision: 0, title: "", description: "", instructions: "" }} busy={busy === "create"} create={{ projectName }} onSave={(value, useInProject) => void create(value, useInProject)} onCancel={close} /></section>}
     {open?.kind === "import" && <section ref={authoringSection} tabIndex={-1} aria-label="导入技能" className="mx-auto w-full max-w-read outline-none"><SkillImportForm routeMode={COMPOSE} onInspect={() => { flushSync(() => setPanel(null)); navigate("/app/extensions/installed?type=skills&origin=personal"); }} ordinaryStore={ordinaryImport} ordinaryRecovery={open.ordinaryRecovery} cancelLabel="返回技能列表" recovery={open.recovery} onBusy={setImportBusy} onCancel={close} onDone={id => { reloadPersonal(); if (id) openSkill(id); else close(); }} /></section>}
     {open?.kind === "item" && <ItemDrawer id={open.id} inventory={inventoryData} citation={citation} projectName={projectName} builtin={currentBuiltin} busy={!!busy} onBuiltin={(id, enabled) => void switchBuiltin(id, enabled)} error={actionError} onClose={close} />}
-  </PageShell>;
+  </PageShell></div>;
 }
 
 function ItemDrawer({ id, inventory, citation, projectName, builtin, busy, onBuiltin, error, onClose }: {
@@ -337,7 +338,7 @@ function ItemDrawer({ id, inventory, citation, projectName, builtin, busy, onBui
 }
 
 /**
- * Anatomy: project scope, filters/query over what is added, and a list or explicit authoring main area. Reached from 设置 (技能与插件), not the sidebar.
+ * Anatomy: project scope, filters/query over what is added, and a list or explicit authoring main area. Reached from 设置 or the sidebar.
  * Variants: the added list, create, import and personal edit; short details use drawers. There is no catalogue to browse.
  * States: independent read errors, partial catalogue, drafts, mutations and recoverable transfers.
  * Hit area: shared page actions, catalogue rows and form controls.

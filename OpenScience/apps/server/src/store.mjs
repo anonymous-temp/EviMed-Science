@@ -7,6 +7,7 @@ import { ControlPlaneDatabase, CONTROL_PLANE_SCHEMA, CONTROL_PLANE_SCHEMA_VERSIO
 import { DEVICE_REQUEST } from "./channels/deviceTokens.mjs";
 import { isEvimedAccountPath } from "./evimedAccountService.mjs";
 import { evimedSessionEncryptionAvailable, openEvimedSessionCredential, sealEvimedSessionCredential } from "./evimedSessionCredentials.mjs";
+import { authSessionPage, authSessionReference } from "./authSessionRecords.mjs";
 import { assertClientProject } from "./internalProjects.mjs";
 import { accountNameReserved, externalDisplayName, isEvimedDerivedAccountId, isPlatformAccount, isReservedAccountIdentity, platformAccountProtected, platformAccountReserved } from "./platformAccount.mjs";
 import {
@@ -155,6 +156,23 @@ function deviceSessionOf(req) {
 
 function sessionKey(sessionId) {
   return createHash("sha256").update(String(sessionId)).digest("hex");
+}
+
+/**
+ * The stored reference of the login session a request carries (the SHA-256 of
+ * its session cookie), or null when it carries none. What service access tokens
+ * are bound to (serviceAccess.mjs), so a sign-out ends them.
+ * @param {Record<string, any>} config @param {any} req
+ */
+export function requestSessionReference(config, req) {
+  const cookie = parseCookies(req.headers.cookie ?? "").get(config.sessionCookieName);
+  return cookie ? sessionKey(cookie) : null;
+}
+
+function requestSessionKey(config, req) {
+  const cookie = parseCookies(req.headers.cookie ?? "").get(config.sessionCookieName);
+  if (!cookie) throw new HttpError(401, "unauthorized", "Authentication required.");
+  return sessionKey(cookie);
 }
 
 /**
@@ -358,6 +376,17 @@ export class InMemoryStore {
     return { user: this.publicUser(user), csrfToken: session.csrfToken };
   }
 
+  /**
+   * The user a live login session belongs to, by its stored reference, or null.
+   * @param {string} reference
+   */
+  async sessionUserId(reference) {
+    if (typeof reference !== "string" || !/^[0-9a-f]{64}$/.test(reference)) return null;
+    await this.loadSessions();
+    const session = this.sessions.get(reference);
+    return session && session.expiresAt > Date.now() ? session.userId : null;
+  }
+
   async logout(req) {
     await this.loadSessions();
     const cookies = parseCookies(req.headers.cookie ?? "");
@@ -411,6 +440,46 @@ export class InMemoryStore {
     const binding = sessionKey(parseCookies(req.headers.cookie ?? "").get(this.config.sessionCookieName) ?? "");
     const session = this.sessions.get(binding);
     if (session) { session.evimedCredential = undefined; await this.saveSessions(); }
+  }
+
+  /** @param {string} userId @param {any} req @param {import('./authSessionRecords.mjs').AuthSessionPageOptions} options */
+  async listAuthSessions(userId, req, { limit, before }) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    const records = [...this.sessions].filter(([, session]) => session.userId === userId && session.expiresAt > now)
+      .map(([key, session]) => ({ id: authSessionReference(key), createdAt: session.createdAt,
+        expiresAt: session.expiresAt, current: key === current }))
+      .filter(record => !before || record.createdAt < before.createdAt || record.createdAt === before.createdAt && record.id < before.id)
+      .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+    return authSessionPage(records, limit);
+  }
+
+  async revokeAuthSession(userId, req, id) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    const found = [...this.sessions].find(([key, session]) => session.userId === userId
+      && session.expiresAt > now && authSessionReference(key) === id);
+    if (!found) throw new HttpError(404, "auth_session_not_found", "No such login session.");
+    this.sessions.delete(found[0]);
+    await this.saveSessions();
+    return { revoked: 1, current: found[0] === current };
+  }
+
+  async revokeOtherAuthSessions(userId, req) {
+    await this.loadSessions();
+    const current = requestSessionKey(this.config, req);
+    const now = Date.now();
+    let revoked = 0;
+    for (const [key, session] of this.sessions) {
+      if (key !== current && session.userId === userId && session.expiresAt > now) {
+        this.sessions.delete(key);
+        revoked++;
+      }
+    }
+    await this.saveSessions();
+    return { revoked, current: false };
   }
 
   async assertCsrf(req, pathname) {
@@ -1231,6 +1300,19 @@ export class PostgresStore extends InMemoryStore {
     return { user: this.publicUser(user), csrfToken: session.csrfToken };
   }
 
+  /**
+   * The user a live login session belongs to, by its stored reference, or null.
+   * @param {string} reference
+   */
+  async sessionUserId(reference) {
+    if (typeof reference !== "string" || !/^[0-9a-f]{64}$/.test(reference)) return null;
+    const result = await this.database.query(
+      `SELECT user_id FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1 AND expires_at > now()`,
+      [reference],
+    );
+    return result.rows[0]?.user_id ?? null;
+  }
+
   async logout(req) {
     const cookies = parseCookies(req.headers.cookie ?? "");
     const sessionId = cookies.get(this.config.sessionCookieName);
@@ -1354,12 +1436,50 @@ export class PostgresStore extends InMemoryStore {
   }
 
   async changePassword(userId, currentPassword, nextPassword) {
-    const user = await this.userById(userId);
-    assertPasswordChange(user, currentPassword, nextPassword);
-    await this.database.query(
-      `UPDATE ${CONTROL_PLANE_SCHEMA}.users SET password_hash = $2, updated_at = now() WHERE id = $1 AND auth_type = 'local'`,
-      [user.id, hashPassword(nextPassword)],
-    );
+    // Verify under the same row lock as the write: two changes proved with the
+    // old password must not both succeed and silently overwrite one another.
+    await this.database.transaction(async client => {
+      const { rows } = await client.query(`SELECT id, name, password_hash, auth_type
+        FROM ${CONTROL_PLANE_SCHEMA}.users WHERE id = $1 FOR UPDATE`, [userId]);
+      const user = databaseUser(this.config, rows[0]);
+      assertPasswordChange(user, currentPassword, nextPassword);
+      await client.query(
+        `UPDATE ${CONTROL_PLANE_SCHEMA}.users SET password_hash = $2, updated_at = now() WHERE id = $1 AND auth_type = 'local'`,
+        [user.id, hashPassword(nextPassword)],
+      );
+    });
+  }
+
+  /** @param {string} userId @param {any} req @param {import('./authSessionRecords.mjs').AuthSessionPageOptions} options */
+  async listAuthSessions(userId, req, { limit, before }) {
+    const current = requestSessionKey(this.config, req);
+    const { rows } = await this.database.query(`WITH owned AS (
+      SELECT id_hash, created_at, expires_at,
+        'login_' || encode(sha256(convert_to(id_hash, 'UTF8')), 'hex') AS id
+      FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE user_id = $1 AND expires_at > now()
+    ) SELECT id, created_at, expires_at, id_hash = $2 AS current FROM owned
+      WHERE ($3::timestamptz IS NULL OR (date_trunc('milliseconds', created_at), id COLLATE "C") < ($3::timestamptz, $4::text COLLATE "C"))
+      ORDER BY date_trunc('milliseconds', created_at) DESC, id COLLATE "C" DESC LIMIT $5`,
+    [userId, current, before ? new Date(before.createdAt).toISOString() : null, before?.id ?? null, limit + 1]);
+    return authSessionPage(rows.map(row => ({ id: row.id, createdAt: new Date(row.created_at).getTime(),
+      expiresAt: new Date(row.expires_at).getTime(), current: row.current })), limit);
+  }
+
+  async revokeAuthSession(userId, req, id) {
+    const current = requestSessionKey(this.config, req);
+    const { rows } = await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions
+      WHERE user_id = $1 AND expires_at > now()
+        AND 'login_' || encode(sha256(convert_to(id_hash, 'UTF8')), 'hex') = $2
+      RETURNING id_hash = $3 AS current`, [userId, id, current]);
+    if (!rows[0]) throw new HttpError(404, "auth_session_not_found", "No such login session.");
+    return { revoked: 1, current: rows[0].current };
+  }
+
+  async revokeOtherAuthSessions(userId, req) {
+    const current = requestSessionKey(this.config, req);
+    const result = await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions
+      WHERE user_id = $1 AND id_hash <> $2 AND expires_at > now()`, [userId, current]);
+    return { revoked: Number(result.rowCount ?? 0), current: false };
   }
 
   /** @param {string} userId @param {string} name @param {"oidc" | "evimed"} authType

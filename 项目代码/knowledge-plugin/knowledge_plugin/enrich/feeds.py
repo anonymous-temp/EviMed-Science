@@ -44,6 +44,7 @@ from urllib.parse import urlsplit
 import feedparser
 
 from ..adapters.common import looks_truncated, normalize_doi, structured_abstract
+from ..record_media import feed_candidates
 from .article_html import ABSTRACT_MAX, ABSTRACT_MIN
 from .common import Trace, get
 
@@ -53,6 +54,7 @@ EXCERPT_MIN = 60
 SENTENCE_ENDS = tuple(".!?。！？”\"’'…")
 MAX_FEEDS_PER_ROW = 4
 _BOX_TITLE = re.compile(r"<div\s+class=\"boxTitle\"\s*>(.*?)</div>", re.I | re.S)
+_JMIR_ARTICLE = re.compile(r"https://(?:[a-z0-9-]+\.)*jmir\.org/\d{4}/\d+/e(\d+)/?", re.I)
 _DOI_FIELDS = ("prism_doi", "dc_identifier", "id", "guid", "link")
 _TAIL_SUFFIXES = (".full", ".abstract", ".short", ".full-text", ".pdf")
 _VERSION = re.compile(r"v[0-9]{1,2}$")
@@ -71,6 +73,7 @@ class FeedItem:
     tail: str | None
     text: str
     ids: frozenset[str] = frozenset()        # DOI suffixes the item names otherwise (HighWire master id, link tail)
+    pictures: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -125,7 +128,10 @@ def without_tail(text: str) -> str:
 def _tail(link: str | None) -> str | None:
     if not link:
         return None
-    path = urlsplit(link).path.rstrip("/")
+    try:
+        path = urlsplit(link).path.rstrip("/")
+    except ValueError:
+        return None
     last = path.rsplit("/", 1)[-1].lower()
     for suffix in _TAIL_SUFFIXES:
         if last.endswith(suffix):
@@ -133,7 +139,7 @@ def _tail(link: str | None) -> str | None:
     return _VERSION.sub("", last) if last and not last.isdigit() else last or None
 
 
-def parse_items(body: bytes) -> list[FeedItem]:
+def parse_items(body: bytes, url: str = "") -> list[FeedItem]:
     parsed = feedparser.parse(body)
     items: list[FeedItem] = []
     for entry in parsed.entries:
@@ -145,7 +151,13 @@ def parse_items(body: bytes) -> list[FeedItem]:
         ids = {m.group(1).lower() for m in (_HWP_ID.search(str(entry.get("dc_identifier") or "")),) if m}
         texts = [entry.get("summary") or ""] + [c.get("value") or "" for c in entry.get("content") or [] if isinstance(c, dict)]
         text = max((item_text(t) for t in texts), key=len, default="")
-        items.append(FeedItem(dois=frozenset(dois), tail=_tail(entry.get("link")), text=text, ids=frozenset(ids)))
+        link = entry.get("link") or ""
+        # JMIR publishes its DOI as the numeric e-locator on its own article URLs, including five-digit IDs.
+        locator = _JMIR_ARTICLE.fullmatch(link)
+        if not dois and locator:
+            dois.add(f"10.2196/{locator[1]}")
+        items.append(FeedItem(dois=frozenset(dois), tail=_tail(link), text=text, ids=frozenset(ids),
+                              pictures=feed_candidates(entry, link or url)))
     return items
 
 
@@ -186,9 +198,24 @@ async def read_feed(fetcher: Any, url: str, *, source_id: str | None, egress: st
             trace.record(attempt, "feed")
             cache.entries[url] = _Cached(at=cache.clock(), items=None)
             return None
-        items = parse_items(attempt.result.body)
+        items = parse_items(attempt.result.body, attempt.result.final_url)
         cache.entries[url] = _Cached(at=cache.clock(), items=items)
         return items
+
+
+async def publisher_pictures(fetcher, source, targets: dict[str, str], *, cache=None) -> dict[str, list[dict]]:
+    """Map requested entry IDs to their own publisher record's pictures, using the journal's cached feeds."""
+    found = {}
+    for url in feed_urls(source.config):
+        if len(found) == len(targets):
+            break
+        items = await read_feed(fetcher, url, source_id=source.id, egress=source.egress, trace=Trace(), cache=cache)
+        for item in items or []:
+            if len(item.dois) == 1 and item.pictures:
+                entry_id = targets.get(next(iter(item.dois)))
+                if entry_id is not None:
+                    found.setdefault(entry_id, item.pictures)
+    return found
 
 
 async def feed_text(fetcher: Any, row: dict, doi: str, trace: Trace,
@@ -213,4 +240,4 @@ async def feed_text(fetcher: Any, row: dict, doi: str, trace: Trace,
     return None
 
 
-__all__ = ["CACHE", "FeedCache", "FeedItem", "feed_text", "feed_urls", "item_text", "match", "parse_items", "read_feed", "without_tail"]
+__all__ = ["CACHE", "FeedCache", "FeedItem", "feed_text", "feed_urls", "item_text", "match", "parse_items", "publisher_pictures", "read_feed", "without_tail"]

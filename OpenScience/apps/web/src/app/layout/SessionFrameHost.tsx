@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { cn } from "@/lib/cn";
 import { fetchWebMe, listWebAgentRuns, warmWebRuntime, webRuntimeProfile } from "@/lib/apiClient";
 import { isConversationRun } from "@/lib/conversations";
 import { conversationTitle } from "@/lib/conversationTitles";
-import { conversationProjectFromLocation, registerPendingRuntimeUiIntent, runtimeUiIntentFromState, sanitizeRuntimeUiHistoryState } from "@/lib/runtimeUiNavigation";
+import { conversationProjectFromLocation, registerPendingRuntimeUiIntent, runtimeUiIntentFromState, runtimeUiIntentMarkerFromState, sanitizeRuntimeUiHistoryState } from "@/lib/runtimeUiNavigation";
 import { useProjectStore } from "@/lib/projects";
 import { geoConversationPane, geoIdFromChatPath, geoSessionIdFromChatPath } from "@/lib/geoLocation";
 import { chatPath, chatSessionId, isChatPath } from "@/lib/runLocation";
 import { isPanePath, matchesGeoPane, useTaskPane } from "@/lib/taskPane";
+import { canWarmRuntimeOnHost, httpsOrigin } from "@/lib/runtimeUiOrigins";
 
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { FrameSkeleton, RuntimeUiFrame } from "@/app/routes/RuntimeUiFrame";
 
 /**
@@ -32,6 +34,43 @@ const CACHED_PROJECTS = 2;
  * release that never answers costs a few seconds, not the conversation.
  */
 const RELEASE_WAIT_MS = 5_000;
+
+// Host-only session cookies cannot follow an iframe onto a different host. Get the real
+// shell origin from the current deployment; a location parameter must never choose it.
+function ChatEntryNotice({ frameOrigin }: { frameOrigin: string }) {
+  const [entry, setEntry] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timeout = window.setTimeout(() => controller.abort(), 6_000);
+    setFailed(false);
+    setEntry(null);
+    void (async () => {
+      const response = await fetch("/api/ready", {
+        mode: "same-origin", credentials: "omit", redirect: "error", cache: "no-store", signal: controller.signal,
+      });
+      const check = (await response.json())?.data?.checks?.publicUrl;
+      const shell = httpsOrigin(check?.origin);
+      const frame = httpsOrigin(frameOrigin);
+      if (check?.ok !== true || !shell || !frame || shell.hostname !== frame.hostname || shell.origin === frame.origin) {
+        throw new Error("Invalid chat entry");
+      }
+      if (active) setEntry(new URL("/app/chat", shell).href);
+    })().catch(() => { if (active) setFailed(true); }).finally(() => window.clearTimeout(timeout));
+    return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
+  }, [frameOrigin, attempt]);
+  return (
+    <div className="flex h-full items-center justify-center bg-bg px-6">
+      <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-panel border border-border bg-surface p-6 text-center shadow-e2">
+        <p role="status" className="text-ui text-text">{failed ? "暂时无法获取聊天入口，请重试。" : "请前往聊天站，使用 EviMed 账号登录后开始对话。"}</p>
+        {entry && <a className={buttonClasses()} href={entry} referrerPolicy="no-referrer">打开聊天入口</a>}
+        {failed && <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试</Button>}
+      </div>
+    </div>
+  );
+}
 
 /** The kept project shown longest ago (one never shown counts as oldest). */
 function leastRecentlyShown(kept: readonly string[], shown: ReadonlyMap<string, number>): string {
@@ -76,7 +115,7 @@ function releasesSettled(pending: readonly Promise<void>[], ms: number): Promise
  * "last open"), or opens a new one. So going back to 新对话 or to a chat from a task never leaves the researcher in the execution:
  * the frame is asked to open the chat's conversation, and the task's own conversation stays what it was, one click away on its page.
  */
-export function SessionFrameHost() {
+export function SessionFrameHost({ onHomeChange }: { onHomeChange?: (visible: boolean) => void } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
   const ownedProjectId = useProjectStore((state) => state.currentId);
@@ -127,12 +166,15 @@ export function SessionFrameHost() {
   // Whether this arrival is a deliberate new conversation. 「新对话」 — the
   // sidebar row, the palette entry, a capability card — carries an intent in
   // the navigation state; a plain visit to /app/chat does not.
-  // Presence, not validity: `RuntimeUiFrame` validates the intent against the
-  // current project. What this decides is only whether the arrival was
-  // deliberate, and an intent for another project is still a deliberate one.
-  const wantsNew = Boolean(runtimeUiIntentFromState(location.state, currentProjectId));
+  // A creation marker still records a deliberate arrival when its in-memory
+  // payload has been acknowledged or was lost on reload. It must not resume history.
+  const wantsNew = runtimeUiIntentMarkerFromState(location.state, currentProjectId)?.kind === "create"
+    || Boolean(runtimeUiIntentFromState(location.state, currentProjectId));
 
   const [uiOrigin, setUiOrigin] = useState(() => webRuntimeProfile().uiOrigin);
+  const frameUrl = httpsOrigin(uiOrigin);
+  const alternateChatHost = window.location.protocol === "https:" && frameUrl !== null && frameUrl.hostname !== window.location.hostname;
+  const [displayName, setDisplayName] = useState("");
   const [originLoading, setOriginLoading] = useState(() => !webRuntimeProfile().uiOrigin);
   const [originAttempt, setOriginAttempt] = useState(0);
   // While the lookup below is out, the frame is mounted — the runtime it needs
@@ -251,7 +293,12 @@ export function SessionFrameHost() {
     let live = true;
     setOriginLoading(true);
     const timer = setTimeout(() => { if (live) setOriginLoading(false); }, 15_000);
-    void fetchWebMe().then(() => { if (live) setUiOrigin(webRuntimeProfile().uiOrigin); })
+    void fetchWebMe().then(me => {
+      if (live) {
+        setDisplayName(me?.user?.name?.trim() ?? "");
+        setUiOrigin(webRuntimeProfile().uiOrigin);
+      }
+    })
       .catch(() => { /* The visible unavailable state offers retry when no profile was loaded. */ })
       .finally(() => { clearTimeout(timer); if (live) setOriginLoading(false); });
     return () => { live = false; clearTimeout(timer); };
@@ -267,7 +314,7 @@ export function SessionFrameHost() {
   // so a warm-up beside it would only race that start.
   const warmed = useRef<string | null>(null);
   useEffect(() => {
-    if (warmed.current === admitted) return;
+    if (!canWarmRuntimeOnHost(uiOrigin) || warmed.current === admitted) return;
     warmed.current = admitted;
     const afterRelease = evictedFor.current === admitted;
     evictedFor.current = null;
@@ -309,22 +356,35 @@ export function SessionFrameHost() {
   // Over a task's pane the host itself takes no room and no clicks; only the frame's box, at the pane's rectangle, does.
   const placed = !onChat && taskSession !== null;
   const box = placed && placement ? { left: placement.left, top: placement.top, width: placement.width, height: placement.height } : undefined;
+  const skeletonTitle = runtimeUiIntentFromState(location.state, currentProjectId)?.panel === "schedules"
+    ? "定时任务"
+    : conversationTitle(sessionId);
   return (
     // Hidden rather than unmounted: see the note above.
     <div ref={root} className={cn(onChat ? "relative h-full w-full" : placed ? "pointer-events-none absolute inset-0 overflow-hidden supports-[overflow:clip]:overflow-clip" : "hidden")}
       data-session-surface={onChat ? "visible" : placed ? "task" : "hidden"}>
       {!uiOrigin && onSurface && (onChat || box) && <div data-task-frame={placed ? "" : undefined} className={cn("absolute pointer-events-auto", !placed && "inset-0")} style={box}>
-        {originLoading ? <FrameSkeleton title={conversationTitle(sessionId)} /> : <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 text-ui text-error">
-          <p>对话暂时无法连接</p>
-          <Button variant="ghost" onClick={() => setOriginAttempt(value => value + 1)}>重试</Button>
+        {originLoading ? <FrameSkeleton title={skeletonTitle} /> : <div role="alert" className="flex h-full items-center justify-center bg-bg px-6">
+          <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-6 text-center shadow-e2">
+            <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-danger-soft text-danger">
+              <AlertCircle size={20} />
+            </span>
+            <p className="text-ui text-text">对话暂时无法连接</p>
+            <Button variant="secondary" onClick={() => setOriginAttempt(value => value + 1)}>重试</Button>
+          </div>
         </div>}
       </div>}
-      {uiOrigin && cached.map((projectId) => {
+      {alternateChatHost && onSurface && (onChat || box) && <div className={cn("absolute pointer-events-auto", !placed && "inset-0")} style={box}>
+        <ChatEntryNotice frameOrigin={uiOrigin} />
+      </div>}
+      {uiOrigin && !alternateChatHost && cached.map((projectId) => {
         const here = projectId === currentProjectId;
         return (
           <div key={projectId} data-task-frame={placed && here ? "" : undefined}
             className={cn("absolute", !placed && "inset-0", (!here || (placed && !box)) && "hidden", placed && "pointer-events-auto")} style={here ? box : undefined}>
             <RuntimeUiFrame
+              displayName={displayName}
+              onHomeChange={projectId === "default" ? onHomeChange : undefined}
               projectId={scopedPanes.current.get(projectId)?.projectId ?? projectId}
               scope={scopedPanes.current.get(projectId)?.scope}
               scopeOwner={scopedPanes.current.get(projectId)?.owner === true}
@@ -340,9 +400,9 @@ export function SessionFrameHost() {
         );
       })}
       {/* This project has no surface yet: the one it displaces is still being released. */}
-      {uiOrigin && onSurface && !cached.includes(currentProjectId) && (placed
-        ? box && <div className="pointer-events-auto absolute" style={box}><FrameSkeleton title={conversationTitle(sessionId)} /></div>
-        : <FrameSkeleton title={conversationTitle(sessionId)} />)}
+      {uiOrigin && !alternateChatHost && onSurface && !cached.includes(currentProjectId) && (placed
+        ? box && <div className="pointer-events-auto absolute" style={box}><FrameSkeleton title={skeletonTitle} /></div>
+        : <FrameSkeleton title={skeletonTitle} />)}
     </div>
   );
 }

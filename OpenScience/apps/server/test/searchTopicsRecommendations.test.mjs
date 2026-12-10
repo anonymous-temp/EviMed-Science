@@ -104,7 +104,7 @@ test('a temporary failure serves only a real generation for at most 24 hours wit
   assert.equal((await f.service.ensureCurrent()).stale, true);
   assert.equal(await readFile(f.service.file, 'utf8'), bytes, 'a failure does not overwrite the last real generation');
   f.setNow('2026-10-31T08:00:01.000Z');
-  await assert.rejects(f.service.ensureCurrent(), error => error.code === 'evimed_search_topics_unavailable' && !error.message.includes('password'));
+  await assert.rejects(f.service.ensureCurrent(), error => error.code === 'evimed_search_topics_unavailable' && error.stage === 'topics_publication_failed' && !error.message.includes('password'));
 });
 
 test('an example source is never a recovery fallback and an empty real corpus is honestly empty', async t => {
@@ -217,5 +217,5 @@ test('the project route retries a publication race once and refuses examples or 
   await handler(req, res); assert.equal(reads, 2); assert.equal(body.data.recommendation.corpusVersion, '2');
   const example = createSearchTopicsRoutes({ store, ensureCurrent: async () => ({ generatedAt: NOW.toISOString(), corpusVersion: '1', stale: false }),
     runtimeManager: { searchTopicsFor: async () => ({ source: { kind: 'curated', isExample: true }, recommendation: null }) } });
-  await assert.rejects(example(req, res), { code: 'evimed_search_topics_unavailable' });
+  await assert.rejects(example(req, res), { code: 'evimed_search_topics_unavailable', stage: 'topics_generation_mismatch' });
 });

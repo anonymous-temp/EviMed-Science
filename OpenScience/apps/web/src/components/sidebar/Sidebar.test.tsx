@@ -102,6 +102,34 @@ beforeEach(() => {
 // 2026-10-07 audit B-02 and axe `region` (all 21 scans): the divider stood outside the landmark, and a collapsed sidebar —
 // 0 wide, clipped — kept 46 links and buttons in the tab order, the second Tab stop of every page on a phone.
 describe("Sidebar landmark and collapse", () => {
+  it("shows the current desktop category and retains its module entry between switches", async () => {
+    store.collapsed = true;
+    mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, features: { frontier: true }, projects: [] });
+    const view = (category: "workbench" | "knowledge" | "memory" | "account") => <MemoryRouter initialEntries={["/app/frontier"]}>
+      <Sidebar category={category} presentation="flyout" previewOpen />
+    </MemoryRouter>;
+    const rendered = render(view("workbench"));
+    const frontier = await screen.findByRole("link", { name: "前沿动态" });
+    expect(screen.getByRole("complementary", { name: "侧栏" })).toHaveStyle({ width: `${store.width}px` });
+    expect(screen.queryByRole("link", { name: "知识库" })).not.toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "侧栏" })).not.toHaveAttribute("inert");
+    rendered.rerender(view("knowledge"));
+    expect(screen.getByRole("link", { name: "知识库" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "记忆胶囊" })).not.toBeInTheDocument();
+    rendered.rerender(view("memory"));
+    expect(screen.getByRole("link", { name: "记忆胶囊" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "知识库" })).not.toBeInTheDocument();
+    expect(frontier).not.toBeVisible();
+    expect(frontier).toBeInTheDocument();
+    rendered.rerender(view("account"));
+    expect(screen.getByRole("link", { name: "设置" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: "技能与插件" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "知识库" })).not.toBeInTheDocument();
+    rendered.rerender(view("workbench"));
+    expect(screen.getByRole("link", { name: "前沿动态" })).toBe(frontier);
+    expect(frontier).not.toHaveAttribute("aria-expanded");
+  });
+
   it("is one landmark that holds everything of the sidebar, the divider too", async () => {
     renderSidebar();
     const landmark = await screen.findByRole("complementary", { name: "侧栏" });
@@ -166,6 +194,56 @@ describe("Sidebar navigation", () => {
     renderSidebar();
     await screen.findByRole("link", { name: "设置" });
     expect(screen.queryByRole("link", { name: "医学检索" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "证据专区" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "我的收藏" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the collections view under Knowledge Base without adding a standalone destination", async () => {
+    mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, features: { evimedSearch: true }, projects: [] });
+    renderSidebar("/app/files?view=collections&category=literature&page=2&detail=sealed-record");
+    await screen.findByRole("link", { name: "医学检索" });
+    const entry = screen.getByRole("link", { name: "知识库" });
+    expect(entry).toHaveAttribute("href", "/app/files");
+    expect(entry).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("navigation", { name: "工作台" })).toContainElement(entry);
+    expect(screen.queryByRole("link", { name: "我的收藏" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "个人" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "医学检索" }));
+    expect(entry).not.toHaveAttribute("aria-current");
+    await userEvent.click(entry);
+    expect(screen.getByTestId("location")).toHaveTextContent("/app/files");
+  });
+
+  it("keeps legacy source URLs without adding a separate sidebar destination", async () => {
+    mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, features: { evimedSearch: true }, projects: [] });
+    renderSidebar("/app/evidence-zone?zone=provider-zone");
+    await screen.findByRole("link", { name: "医学检索" });
+    expect(screen.queryByRole("link", { name: "证据专区" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "医学检索" })).not.toHaveAttribute("aria-current");
+  });
+
+  it.each([
+    "/app/frontier?view=all&province=JS&specialty=oncology",
+    "/app/frontier?view=zones",
+    "/app/frontier?view=zones&scope=factory",
+    "/app/frontier/zones/topic-1?tab=cards",
+    "/app/evidence-zone?zone=source-1",
+    "/app/frontier/items/story-one?from=selected",
+  ])("links directly to the Frontier feed from %s and leaves filtering to the page", async path => {
+    mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, features: { frontier: true }, projects: [] });
+    renderSidebar(path);
+    const workbench = screen.getByRole("navigation", { name: "工作台" });
+    const entry = await within(workbench).findByRole("link", { name: "前沿动态" });
+    expect(entry).toHaveAttribute("aria-current", "page");
+    expect(entry).toHaveAttribute("href", "/app/frontier");
+    expect(entry).not.toHaveAttribute("aria-expanded");
+    expect(entry).not.toHaveAttribute("aria-controls");
+    expect(within(workbench).queryByRole("navigation", { name: "前沿动态视图" })).not.toBeInTheDocument();
+    expect(within(workbench).queryByRole("button", { name: /前沿动态菜单|分类筛选/ })).not.toBeInTheDocument();
+    entry.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("location")).toHaveTextContent(/^\/app\/frontier$/);
+    expect(screen.getByTestId("query")).toBeEmptyDOMElement();
   });
 
   it("uses the global entry for New Conversation and the brand", async () => {
@@ -197,33 +275,30 @@ describe("Sidebar navigation", () => {
     await userEvent.click(screen.getByRole("link", { name: "设置" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/app/account");
   });
-  it("has no 科研工具 or 插件与技能 row; skills and plugins are reached from the settings gear", () => {
+  it("does not duplicate the skills and plugins rail entry in the workbench", () => {
     renderSidebar("/app/extensions/installed");
-    expect(screen.queryByRole("link", { name: "科研工具" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "插件与技能" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "设置" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "自动化" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "研究" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "工作台" })).queryByRole("link", { name: "技能与插件" })).not.toBeInTheDocument();
   });
 
-  it("shows a module's nested directory only while that module is current", async () => {
+  it("keeps Frontier views and search categories on their pages", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default", name: "我的研究" }, projects: [], features: { frontier: true, evimedSearch: true, memoryMap: true, knowledgePages: true } });
     const view = renderSidebar("/app/frontier?view=hot");
-    const nav = await screen.findByRole("navigation", { name: "前沿动态视图" });
-    expect(within(nav).getByRole("link", { name: "热榜" })).toHaveAttribute("aria-current", "page");
+    await screen.findByRole("link", { name: "前沿动态" });
+    expect(screen.queryByRole("navigation", { name: "前沿动态视图" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "医学检索类别" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "记忆胶囊的内容" })).not.toBeInTheDocument();
     view.unmount();
     renderSidebar("/app/search/drugs");
-    expect(await screen.findByRole("navigation", { name: "医学检索类别" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "医学检索" })).toHaveAttribute("aria-current", "page");
+    expect(screen.queryByRole("navigation", { name: "医学检索类别" })).not.toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "前沿动态视图" })).not.toBeInTheDocument();
   });
 
-  it("shows the knowledge and memory directories on their pages, with the offers from /api/me", async () => {
+  it("shows the memory directory on its page and leaves knowledge views to the page header", async () => {
     mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default", name: "我的研究" }, projects: [], features: { memoryMap: true, knowledgePages: true } });
     const view = renderSidebar("/app/files");
-    const nav = await screen.findByRole("navigation", { name: "知识库的内容" });
-    await waitFor(() => expect(within(nav).getAllByRole("link")).toHaveLength(4));
+    await screen.findByRole("link", { name: "知识库" });
+    expect(screen.queryByRole("navigation", { name: "知识库的内容" })).not.toBeInTheDocument();
     view.unmount();
     renderSidebar("/app/memory/overview");
     const memory = await screen.findByRole("navigation", { name: "记忆胶囊的内容" });
@@ -470,15 +545,14 @@ describe("Sidebar navigation", () => {
     expect(screen.queryByText("最近任务")).not.toBeInTheDocument();
   });
 
-  it("keeps the brand above navigation and the inbox beside account utilities", async () => {
+  it("keeps the brand above navigation and the inbox with account utilities", async () => {
     mocks.fetchInboxUnreadCount.mockResolvedValue({ unreadTotal: 2, safetyUnread: 0 });
     renderSidebar();
     expect(screen.getByRole("img", { name: "EviMed Science" })).toBeInTheDocument();
     const brand = screen.getByRole("link", { name: "EviMed Science 首页" });
     const navigation = screen.getByRole("navigation", { name: "工作台" });
     expect(brand.compareDocumentPosition(navigation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // One old notification did not earn a permanent navigation row; unread
-    // work earns a dot on the bell, and the count is in its name.
+    // The inbox shares the account menu and keeps the unread count in its name.
     const bell = await screen.findByRole("button", { name: "收件箱，2 条未读" });
     const settings = screen.getByRole("link", { name: "设置" });
     expect(bell.parentElement).toBe(settings.parentElement);
@@ -487,23 +561,22 @@ describe("Sidebar navigation", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/app/inbox");
   });
 
-  // Spec §20.6 and §8.3: a destination is a 36 px navigation item, the current
-  // one on accent-soft with aria-current; the bell is the sidebar's 36
-  // px icon button, the collapse button's twin. They were 32 px, one-offs
-  // the release walk counted as kinds of control on every page.
-  it("draws the destinations as 36 px navigation items and the bell as the sidebar's icon button", async () => {
+  // The native link fills its continuous 36px row;
+  // the brand header uses the smaller shared icon size while utilities stay 36px.
+  it("draws destinations as continuous navigation rows and uses shared icon sizes", async () => {
     renderSidebar("/app/autopilot");
     const current = screen.getByRole("link", { name: "定时任务" });
     expect(current).toHaveAttribute("aria-current", "page");
-    expect(current).toHaveClass("h-control", "rounded", "px-2", "gap-2", "text-ui", "bg-accent-soft");
+    expect(current).toHaveClass("h-control", "w-full", "rounded-card", "text-ui", "bg-surface-2");
     const other = screen.getByRole("link", { name: "知识库" });
     expect(other).not.toHaveAttribute("aria-current");
     expect(other).toHaveClass("h-control", "hover:bg-surface-2");
-    expect(other).not.toHaveClass("bg-accent-soft");
+    expect(other).not.toHaveClass("bg-surface");
 
     const bell = await screen.findByRole("button", { name: "收件箱" });
     const collapse = screen.getByRole("button", { name: "收起侧边栏" });
-    for (const button of [bell, collapse]) expect(button).toHaveClass("h-control", "w-9", "rounded");
+    expect(bell).toHaveClass("h-control", "w-full", "rounded-card");
+    expect(collapse).toHaveClass("h-sm", "w-7", "rounded");
   });
 });
 
@@ -556,5 +629,28 @@ it("groups destinations without changing their order or dropping the tools that 
   const destinations = within(nav).getAllByRole("link").map((link) => link.getAttribute("href"));
   expect(destinations.indexOf("/app/active-research")).toBeLessThan(destinations.indexOf("/app/files"));
   expect(destinations.indexOf("/app/files")).toBeLessThan(destinations.indexOf("/app/autopilot"));
-  expect(destinations.some((href) => href?.startsWith("/app/capabilities") || href?.startsWith("/app/extensions"))).toBe(false);
+  expect(destinations.some((href) => href?.startsWith("/app/capabilities"))).toBe(false);
+  expect(destinations).not.toContain("/app/extensions/installed");
+});
+
+it("nests VCR directories in the existing sidebar only within the offered module", async () => {
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, features: { vcr: true } });
+  renderSidebar("/app/virtual-research?area=virtual-population");
+  const nav = await screen.findByRole("navigation", { name: "虚拟临床研究工作区" });
+  expect(within(nav).getByRole("link", { name: "虚拟人群" })).toHaveAttribute("aria-current", "page");
+  expect(nav.parentElement?.closest("nav")).toBe(screen.getByRole("navigation", { name: "工作台" }));
+  expect(screen.getByRole("link", { name: "虚拟临床研究" })).toHaveAttribute("aria-current", "page");
+});
+it("does not display VCR directories when the feature is off", async () => {
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, features: { vcr: false } });
+  renderSidebar("/app/virtual-research/std_1/population");
+  await screen.findByRole("link", { name: "设置" });
+  expect(screen.queryByRole("navigation", { name: "虚拟临床研究工作区" })).not.toBeInTheDocument();
+});
+it("never infers a study for directories shown in a VCR project's general conversation", async () => {
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, features: { vcr: true } });
+  projectModule.current = "vcr";
+  renderSidebar("/app/chat/ses_1");
+  const nav = await screen.findByRole("navigation", { name: "虚拟临床研究工作区" });
+  expect(within(nav).getByRole("link", { name: "患者轨迹预测" })).toHaveAttribute("href", "/app/virtual-research?area=patient-trajectory");
 });

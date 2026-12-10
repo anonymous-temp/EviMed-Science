@@ -9,10 +9,10 @@ import { after, before, beforeEach, test } from "node:test";
 import { ControlPlaneDatabase } from "../src/controlPlaneDatabase.mjs";
 import { FRONTIER_FACT_KEYS } from "@evimed/domain";
 import { FRONTIER_FACT_RULES, FrontierIngest, whitelistFacts } from "../src/frontierIngest.mjs";
-import { frontierMetricFamilies } from "../src/frontierService.mjs";
+import { FrontierService, frontierDomainVocabulary, frontierMetricFamilies } from "../src/frontierService.mjs";
 import { migrateFrontier } from "../src/frontierPersistence.mjs";
 import { KnowledgePluginClient } from "../src/knowledgePluginClient.mjs";
-import { TEST_VOCABULARY, memoryPlugin, pluginEntry, pluginSource } from "./helpers/frontierFixtures.mjs";
+import { TEST_VOCABULARY, insertItem, memoryPlugin, pluginEntry, pluginSource } from "./helpers/frontierFixtures.mjs";
 
 const databaseUrl = process.env.OPEN_SCIENCE_TEST_POSTGRES_URL ?? "";
 if (databaseUrl) {
@@ -58,6 +58,39 @@ function ingestFor(plugin, overrides = {}) {
 
 const cursor = async () => Number((await database.query("SELECT value FROM evimed_frontier.meta WHERE key='plugin_cursor'")).rows[0].value);
 const states = async () => Object.fromEntries((await database.query("SELECT state, count(*)::integer AS n FROM evimed_frontier.entries GROUP BY state")).rows.map((row) => [row.state, row.n]));
+
+test("source province mirrors add, correct and remove the geography of existing items while invalidating cached lists", options, async () => {
+  const plugin = memoryPlugin({ sources: [pluginSource("local", { region: "CN" })] });
+  const ingest = ingestFor(plugin);
+  await ingest.mirrorSources();
+  const item = await insertItem(database, { sourceId: "local", title: "Provincial publication" });
+  const user = { id: "province-mirror-reader" };
+  await database.query("INSERT INTO evimed_control.users(id,name,auth_type) VALUES($1,'Province reader','development') ON CONFLICT DO NOTHING", [user.id]);
+  try {
+    const service = new FrontierService({ database, vocabulary: frontierDomainVocabulary(), config: { frontierEnabled: true, frontierAudience: "all" } });
+    const query = (province) => new URLSearchParams({ view: "all", province });
+    const before = await service.listItems(user, query("JS"));
+    assert.deepEqual(before.body.items, []);
+    plugin.sources[0].province = "JS";
+    await ingest.mirrorSources();
+    const added = await service.listItems(user, query("JS"), before.etag);
+    assert.equal(added.status, 200);
+    assert.equal(added.body.items[0].id, item.publicId);
+    assert.notEqual(added.body.version, before.body.version);
+    plugin.sources[0].province = "GD";
+    await ingest.mirrorSources();
+    assert.deepEqual((await service.listItems(user, query("JS"))).body.items, []);
+    assert.equal((await service.listItems(user, query("GD"))).body.items[0].id, item.publicId);
+    plugin.sources[0].province = undefined;
+    await ingest.mirrorSources();
+    assert.deepEqual((await service.listItems(user, query("GD"))).body.items, []);
+    assert.equal((await service.listItems(user, query(""))).body.items[0].id, item.publicId);
+    assert.equal((await database.query("SELECT province FROM evimed_frontier.sources WHERE id='local'")).rows[0].province, null);
+    assert.equal(Number((await database.query("SELECT count(*) FROM evimed_frontier.items")).rows[0].count), 1, "no article replay or duplication is needed");
+  } finally {
+    await database.query("DELETE FROM evimed_control.users WHERE id=$1", [user.id]);
+  }
+});
 
 test("a pull pages through the stream, one committed page at a time, and a second pull stores nothing twice", options, async () => {
   const plugin = memoryPlugin({ sources: [pluginSource("nejm"), pluginSource("lancet")],

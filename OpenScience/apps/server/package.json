@@ -30,6 +30,7 @@
     "ali-oss": "6.23.0",
     "es-module-lexer": "1.7.0",
     "fflate": "0.8.3",
+    "mysql2": "3.24.6",
     "openid-client": "6.8.4",
     "parse5": "8.0.1",
     "pg": "8.16.3",
@@ -39,9 +40,9 @@
     "ws": "8.23.0",
     "wuying-agentbay-sdk": "0.22.0",
     "yaml": "2.8.3",
+    "@evimed/research-plugin-runtime": "workspace:^0.1.0",
     "@evimed/patient-matching-core": "workspace:^0.1.0",
-    "@evimed/patient-matching-worker": "workspace:^0.1.0",
-    "@evimed/research-plugin-runtime": "workspace:^0.1.0"
+    "@evimed/patient-matching-worker": "workspace:^0.1.0"
   },
   "devDependencies": {
     "@types/ws": "8.18.1",

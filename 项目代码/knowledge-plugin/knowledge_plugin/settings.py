@@ -142,6 +142,9 @@ class Settings:
     social_registry_path: str | None = None          # default: social-sources.json beside the registry file
     media_dir: str | None = None                     # the media store's volume; unset = no media stored
     media_cap_mb: int = 3072
+    media_page_enrichment: bool = False              # explicit operator opt-in for original-page image extraction
+    media_daily: int = 120                         # original-page media reads, shared by the worker and bounded CLI
+    media_per_tick: int = 2
     crawl_enabled: bool = True
     # Automatic source discovery (discovery.py): on/off, the daily validation caps by line (``line=n,…`` over the
     # defaults), and how many article pages the outbound line reads a day.
@@ -216,6 +219,9 @@ class Settings:
             social_registry_path=_path(env, "KNOWLEDGE_PLUGIN_SOCIAL_REGISTRY"),
             media_dir=_path(env, "KNOWLEDGE_PLUGIN_MEDIA_DIR"),
             media_cap_mb=_int(env, "KNOWLEDGE_PLUGIN_MEDIA_CAP_MB", 3072, 16, 1_000_000),
+            media_page_enrichment=_bool(env, "KNOWLEDGE_PLUGIN_MEDIA_PAGE_ENRICHMENT", False),
+            media_daily=_int(env, "KNOWLEDGE_PLUGIN_MEDIA_DAILY", 120, 0, 1000),
+            media_per_tick=_int(env, "KNOWLEDGE_PLUGIN_MEDIA_PER_TICK", 2, 0, 8),
             crawl_enabled=_bool(env, "KNOWLEDGE_PLUGIN_CRAWL", True),
             discovery_enabled=_bool(env, "KNOWLEDGE_PLUGIN_DISCOVERY", True),
             discovery_caps=(env.get("KNOWLEDGE_PLUGIN_DISCOVERY_CAPS") or "").strip()[:500],

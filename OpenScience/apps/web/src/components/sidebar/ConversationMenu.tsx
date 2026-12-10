@@ -35,10 +35,11 @@ import { toast } from "@/lib/toast";
  * readable. Deleting is the word people use, so it is not undone; archiving
  * is.
  */
-export function ConversationMenu({ conversation, onRenamed, className }: {
+export function ConversationMenu({ conversation, onRenamed, className, overlayOwner }: {
   conversation: Conversation;
   onRenamed?: (run: WebAgentRun) => void;
   className?: string;
+  overlayOwner?: "sidebar";
 }) {
   const menuId = useId();
   const renameInput = useRef<HTMLInputElement>(null);
@@ -162,7 +163,7 @@ export function ConversationMenu({ conversation, onRenamed, className }: {
   return (
     <div className={className}>
       {showRecall && <MemoryRecallRecord runs={runs} onClose={() => setShowRecall(false)} />}
-      <LazyMenu label={`“${title}”的操作`} items={items} />
+      <LazyMenu label={`“${title}”的操作`} items={items} overlayOwner={overlayOwner} />
       {confirming === "stop" && (
         <ConfirmDialog
           title="停止这条对话？"

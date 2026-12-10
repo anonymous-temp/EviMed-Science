@@ -1128,3 +1128,43 @@ test("a scheduled delivery into a conversation bound to a specialist keeps its s
   assert.ok(scheduled);
   assert.match(scheduled.effectiveRouteReason, /:schedule$/, "the route is what tells the inbox that nobody watched this turn finish");
 });
+
+test("an orphaned historical native turn without turn/end settles as runtime_stopped when the live session is idle", async (t) => {
+  const nowMs = Date.parse("2026-12-07T08:30:00.000Z");
+  const oldTurnMs = Date.parse("2026-12-05T04:31:04.000Z");
+  const oldToolMs = Date.parse("2026-12-05T04:31:07.000Z");
+  const orphanedEvents = [
+    { type: "turn/start", seq: 1, time: oldTurnMs, data: { turn: 1 } },
+    { type: "user/message", seq: 2, time: oldTurnMs, data: { source: { kind: "user", rpcId: "orphan-req-1" }, content: [{ type: "text", text: "a's'p'l" }] } },
+    { type: "assistant/message", seq: 3, time: oldToolMs, data: { turn: 1, step: 1, message: { role: "assistant", content: [{ type: "reasoning", text: "Clarify." }] } } },
+    { type: "tool/call", seq: 4, time: oldToolMs, data: { turn: 1, step: 1, callId: "call_orphan_1", name: "ask_user_question", arguments: "{\"questions\":[]}" } },
+  ];
+
+  // Case 1: Dead historical turn (older than grace window + kernel reports idle) -> settles as runtime_stopped at its last observed time.
+  const idleFixture = await setup(t, orphanedEvents);
+  idleFixture.store.now = () => new Date(nowMs);
+  idleFixture.store.readSessionStatus = async () => "idle";
+  await idleFixture.adopt();
+  const [settled] = await idleFixture.runs();
+  assert.equal(settled.status, "failed");
+  assert.equal(settled.errorCode, "runtime_stopped");
+  assert.equal(settled.finishedAt, new Date(oldToolMs).toISOString());
+
+  // Case 2: Live busy turn without turn/end stays running even if older than grace window.
+  const busyFixture = await setup(t, orphanedEvents);
+  busyFixture.store.now = () => new Date(nowMs);
+  busyFixture.store.readSessionStatus = async () => "busy";
+  await busyFixture.adopt();
+  const [stillBusy] = await busyFixture.runs();
+  assert.equal(stillBusy.status, "running");
+
+  // Case 3: Brand-new turn inside the 60s grace window stays running even if status momentarily reads idle.
+  const freshTurnMs = nowMs - 10_000;
+  const freshEvents = orphanedEvents.map((event) => ({ ...event, time: freshTurnMs }));
+  const freshFixture = await setup(t, freshEvents);
+  freshFixture.store.now = () => new Date(nowMs);
+  freshFixture.store.readSessionStatus = async () => "idle";
+  await freshFixture.adopt();
+  const [stillFresh] = await freshFixture.runs();
+  assert.equal(stillFresh.status, "running");
+});

@@ -92,7 +92,7 @@ export class ConversationSourceDeletionService {
       return !prints?.size||independent?shown:{...shown,value:this.redactText(revision.value,prints)};
     }))};}));
   }
-  scopeKey(project) { const owner=project.sourceOwnerCreatedAt??project.accountCreatedAt,created=project.sourceProjectCreatedAt;
+  scopeKey(project) { const owner=project.sourceOwnerCreatedAt??project.accountCreatedAt,created=project.sourceProjectCreatedAt??project.projectCreatedAt;
     return typeof owner==='string'&&typeof created==='string'?JSON.stringify([project.userId,project.id,owner,created]):null; }
   knownDeleted(project,sessionId) { const key=this.scopeKey(project);return key!==null&&this.knownFences.get(key)?.has(sessionId)===true; }
   rememberFence(project,sessionIds) { const key=this.scopeKey(project);if(key===null)return;const known=this.knownFences.get(key)??new Set();for(const id of sessionIds)known.add(id);this.knownFences.set(key,known); }
@@ -140,7 +140,13 @@ export class ConversationSourceDeletionService {
   async projectValue(project, method, payload, value) {
     if(method==='$events') {
       const session=value?.agentId ?? (value?.type==='emit'&&String(value.event).startsWith('api-session/') ? value.args?.[0]?.sessionId??value.args?.[0] : null);
-      if(typeof session==='string'&&(this.knownDeleted(project,session)||await this.ledger.get(project,session)))return {forward:false};
+      if (typeof session === 'string' && this.knownDeleted(project, session)) return { forward: false };
+      // A fresh lookup per streamed event observes other replicas' deletions too.
+      // A remembered fence always takes the full path, including descendant discovery.
+      if (await this.ledger.hasProjectFences?.(project) === false && !this.knownFences.has(this.scopeKey(project))) {
+        return { forward: true, value };
+      }
+      if (typeof session === 'string' && await this.ledger.get(project, session)) return { forward: false };
     }
     await this.authorize(project, method, payload);
     const deleted = new Set(await this.ledger.deletedIds(project));

@@ -48,6 +48,8 @@ class Job:
     reactions: list[str]
     language: str
     indication: str | None = None
+    # The platform user who started the job; only they (or an operator) may read it.
+    owner_user_id: str | None = None
     status: JobStatus = "queued"
     progress: int = 0
     stage: str = "queued"
@@ -86,14 +88,16 @@ class JobStore:
         self._dir = jobs_dir
         self._capacity = capacity
 
-    def create(self, drug: str, reactions: list[str], language: str, indication: str | None) -> Job:
+    def create(self, drug: str, reactions: list[str], language: str, indication: str | None,
+               owner_user_id: str | None = None) -> Job:
         self._evict_oldest()
         job = Job(
-            id=uuid.uuid4().hex[:12],
+            id=uuid.uuid4().hex,
             drug=drug,
             reactions=reactions,
             language=language,
             indication=indication,
+            owner_user_id=owner_user_id,
         )
         self._jobs[job.id] = job
         return job

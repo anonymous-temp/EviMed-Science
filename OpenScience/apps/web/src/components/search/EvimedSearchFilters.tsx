@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Note } from "@/components/ui/Note";
 import { Section } from "@/components/ui/Section";
 import { YearRangeFilter } from "@/components/ui/YearRangeFilter";
+import { EvimedSearchLanguageFilter } from "@/components/search/EvimedSearchLanguageFilter";
 import { cn } from "@/lib/cn";
 import { evimedSearchFilterPatch } from "@/lib/evimedSearchFilters";
 import type { EvimedSearchCategory, EvimedSearchFacets, EvimedSearchFilters as SearchFilters } from "@/lib/evimedSearchClient";
@@ -112,15 +113,27 @@ export interface EvimedSearchFiltersProps {
   onChange(patch: Patch): void;
   onReset(): void;
   onRetry(): void;
+  /** The workbench supplies its own heading and reset controls. */
+  embedded?: boolean;
 }
 
-/** One narrow catalogue filter panel; its parent owns request state, URL and per-category memory. */
-export function EvimedSearchFilters({ category, query, filters, facets, loading, onChange, onReset, onRetry }: EvimedSearchFiltersProps) {
+/**
+ * Component: EvimedSearchFilters; owner: H; rules: DS21, DESIGN.md component adoption.
+ * Anatomy: Result-word search, source/language, year distribution, numeric ranges and complete facet groups.
+ * Variants: Standalone panel or embedded workbench without duplicate heading/reset controls.
+ * States: Retained range/word drafts, expanded options and scroll positions; host owns committed values.
+ * Hit area: Existing shared filters, range inputs and explicit apply/reset buttons.
+ * Keyboard: Native controls and independently scrollable expanded options; result words preserve IME.
+ * Long content: Facet choices wrap and scroll locally without dropping unavailable selected values.
+ * Theme: Shared type, border, surface and selection tokens.
+ * Responsive: One readable filter column in the retained overlay at every viewport.
+ * Verification: Filter and search route regressions cover the complete category-specific contracts.
+ */
+export function EvimedSearchFilters({ category, query, filters, facets, loading, onChange, onReset, onRetry, embedded = false }: EvimedSearchFiltersProps) {
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const scrollPositions = useRef(new Map<string, number>());
   const scholarly = category === "literature" || category === "guidelines";
   const groups = facets?.groups ?? [];
-  const language = groups.find((group) => group.key === "language");
   const source = groups.find((group) => group.key === "source");
   const panelKey = `${category}:${query}`;
   const change = (key: keyof SearchFilters, value: string | number | readonly string[] | null | undefined) => onChange(evimedSearchFilterPatch(key, value));
@@ -137,14 +150,12 @@ export function EvimedSearchFilters({ category, query, filters, facets, loading,
   };
   const facetGroups = groups.filter((group) => !["language", "source", "sort", "firstLevelDepartment"].includes(group.key));
   return <aside aria-label="检索筛选" className="min-w-0 space-y-4">
-    <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
+    {!embedded && <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
       <h2 className="text-ui font-semibold text-text">筛选</h2>
       <Button variant="text" size="sm" onClick={onReset}>清空筛选</Button>
-    </div>
+    </div>}
     <WithinResults key={`${panelKey}:${filters.words ?? ""}`} value={filters.words ?? ""} disabled={!query} onChange={(value) => change("words", value)} />
-    {scholarly && language && <FilterSelect label="语言" allLabel="不限语言" value={filters.language || null} options={language.options}
-      onChange={(value) => onChange({ ...evimedSearchFilterPatch("language", value), ...(value !== "en" ? { jcrPartition: null,
-        ...(["impact-high", "impact-low"].includes(filters.sort ?? "") ? { sort: null } : {}) } : {}) })} />}
+    {scholarly && <EvimedSearchLanguageFilter filters={filters} onChange={onChange} />}
     {!scholarly && source && <FilterSelect label={category === "drugs" ? "药品来源" : "试验来源"}
       allLabel={category === "drugs" ? "全部来源" : undefined} value={filters.source || (category === "trials" ? "0" : null)}
       options={source.options} onChange={changeSource} />}

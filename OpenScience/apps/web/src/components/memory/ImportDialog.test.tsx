@@ -1,3 +1,4 @@
+import { findContentStatus } from "@/test/contentStatus";
 // 「从其他 AI 导入」: the four steps of the dialog — the question to copy, the answer to paste, the statements to keep or leave, the save.
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -127,7 +128,7 @@ describe("an old archive as a file", () => {
     const { dialog } = open();
     await userEvent.click(within(dialog).getByRole("button", { name: "下一步" }));
     await userEvent.upload(within(dialog).getByLabelText("选择档案文件"), new File(["字".repeat(IMPORT_MAX_CHARS + 5)], "long.txt", { type: "text/plain" }));
-    expect(await within(dialog).findByRole("status")).toHaveTextContent("只读入了前面的部分");
+    expect(await findContentStatus(dialog)).toHaveTextContent("只读入了前面的部分");
   });
 
   it("reads an old Windows file in its GB encoding instead of filling the box with noise, and only the start of a huge one", async () => {

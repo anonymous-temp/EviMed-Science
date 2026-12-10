@@ -30,6 +30,15 @@ it("muting preserves identity and removes the selected filter", async () => {
   await waitFor(() => expect(client.addFrontierFollow).toHaveBeenCalledWith({ kind: "topic", key: "obesity", label: "肥胖研究", muted: true }));
   expect(select).toHaveBeenCalledWith(null);
 });
+it("keeps the agency homepage link and the follow selection separate", async () => {
+  client.listFrontierFollows.mockResolvedValue([{ ...followed, kind: "source", label: "法国 ANSM" }]);
+  const select = vi.fn();
+  render(<FrontierFollows selected={null} onSelect={select} onChanged={vi.fn()} />);
+  const home = await screen.findByRole("link", { name: "法国 ANSM 官网" });
+  expect(home.closest("button")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "法国 ANSM" }));
+  expect(select).toHaveBeenCalledWith(followed.id);
+});
 it("keeps a failed request visible with retry rather than showing an empty subscription list", async () => {
   client.listFrontierFollows.mockRejectedValueOnce(new Error("unavailable"));
   render(<FrontierFollows selected={null} onSelect={vi.fn()} onChanged={vi.fn()} />);
@@ -107,7 +116,8 @@ it("names the kind of each follow, and says where the reader's own and followed 
   const row = (await screen.findByRole("button", { name: "司美格鲁肽" })).closest("tr")!;
   expect(within(row).getByText("药物")).toBeInTheDocument();
   expect(within((screen.getByRole("button", { name: "FDA" })).closest("tr")!).getByText("来源")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "我的专区和关注的专区在“证据专区”里管理 ›" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=mine");
+  expect(screen.getByRole("link", { name: "证据专区" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=recommended");
+  expect(screen.getByRole("link", { name: "我的关注" })).toHaveAttribute("href", "/app/frontier?view=zones&scope=mine");
 });
 
 it("says 「还没有关注。」 when nothing is followed, whatever kind is missing", async () => {

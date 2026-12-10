@@ -8,23 +8,23 @@
   "start_url": "/app/chat",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f7f5ef",
-  "theme_color": "#f7f5ef",
+  "background_color": "#fcfcfc",
+  "theme_color": "#fcfcfc",
   "icons": [
     {
-      "src": "/icons/evimed-192.png?v=47bb46c1",
+      "src": "/icons/evimed-192.png?v=a68218bd",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/evimed-512.png?v=ffb7932b",
+      "src": "/icons/evimed-512.png?v=f45fc015",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/evimed-maskable-512.png?v=97dc63e5",
+      "src": "/icons/evimed-maskable-512.png?v=cf9135fc",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

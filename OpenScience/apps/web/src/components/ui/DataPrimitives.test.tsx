@@ -110,7 +110,7 @@ describe("StatTile", () => {
     const about = screen.getByRole("link", { name: "关于你 23，查看" });
     expect(about).toHaveAttribute("href", "/app/memory?tab=self");
     expect(about).toHaveTextContent("近 30 天 +11");
-    expect(about).toHaveClass("hover:bg-surface-2");
+    expect(about).toHaveClass("rounded", "hover:bg-surface-2");
     expect(about.querySelector("[data-stat-value]")).toHaveClass("text-text");
     expect(about.querySelector("[data-stat-value]")).not.toHaveClass("text-accent");
     expect(about.querySelector("a, button")).toBeNull();
@@ -335,7 +335,8 @@ describe("DataTable", () => {
     );
     const ours = document.querySelector("[data-rank-row='b']") as HTMLElement;
     expect(ours).toHaveAttribute("data-row-ours");
-    expect(ours).toHaveClass("bg-accent-soft");
+    expect(ours).not.toHaveClass("bg-accent-soft");
+    expect(ours.parentElement).toHaveClass("data-table-rows");
     expect(document.querySelector("[data-rank-row='a']")).not.toHaveAttribute("data-row-ours");
   });
 
@@ -362,8 +363,7 @@ describe("DataTable", () => {
       expect(last).not.toHaveClass("left-0");
       const [plain, ours] = within(table).getAllByRole("rowheader");
       expect(plain).toHaveClass("sticky", "left-0", "bg-bg");
-      expect(ours, "our own row's frozen cell is the accent ground, opaque").toHaveClass("sticky", "left-0", "bg-accent-soft");
-      expect(ours).not.toHaveClass("bg-bg");
+      expect(ours, "the frozen cell also covers what scrolls beneath the corners of the highlight").toHaveClass("sticky", "left-0", "bg-bg");
       // The other cells scroll.
       for (const cell of within(table).getAllByRole("cell")) expect(cell).not.toHaveClass("sticky");
     });

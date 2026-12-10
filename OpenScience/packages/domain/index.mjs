@@ -1290,7 +1290,7 @@ export {
 // memoryNeverKept — retention texts and the opt-in safety section contract the native engine's
 // type templates and the legacy extraction's instruction both state.
 export { MEMORY_DECIDE_TEXT, MEMORY_NEVER_KEPT_TEXT, MEMORY_SAFETY_NOTES_ANCHOR, MEMORY_SAFETY_NOTES_TEXT } from './src/memoryNeverKept.mjs'
-// frontierVocabulary — 68 exports: the frontier feed's closed vocabularies
+// frontierVocabulary — the frontier feed's closed vocabularies
 // (lane, source type, evidence type, specialty, flag, health, egress, access, and since contract 1.5.0 channel, platform
 // and author role —
 // the enums of the knowledge-source plugin's contract), their Chinese labels,
@@ -1298,6 +1298,8 @@ export { MEMORY_DECIDE_TEXT, MEMORY_NEVER_KEPT_TEXT, MEMORY_SAFETY_NOTES_ANCHOR,
 // evidence type, the authority score, the heat arithmetic the hot list states
 // (with its 「热度怎么算」 text) and the masthead title list.
 export {
+  FRONTIER_PROVINCES,
+  FRONTIER_PROVINCE_LABELS_ZH,
   FRONTIER_ACCESSES,
   FRONTIER_ACCESS_LABELS_ZH,
   FRONTIER_AUTHOR_ROLES,

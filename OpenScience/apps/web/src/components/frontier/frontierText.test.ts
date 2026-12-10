@@ -60,6 +60,7 @@ describe("Beijing time, whatever the browser's zone is", () => {
     expect(stamp("2026-10-25T11:00:00Z", justAfterMidnight)).toBe("10月25日 19:00");
     const [today] = groupByDay([frontierItem({ id: "a", timelineAt: "2026-10-25T16:30:00Z" })]);
     expect(dayHeading(today, false, justAfterMidnight)).toBe("今天 · 10月26日 周一");
+    expect(dayHeading(today, false, Date.parse("2027-01-01T00:00:00Z"))).toBe("2026年10月26日 周一");
     expect(dayHeading(today, false, Date.parse("2026-10-25T15:00:00Z"))).toBe("10月26日 周一");
   });
 
@@ -281,6 +282,30 @@ describe("a trend line", () => {
 
   it("draws a flat line in the middle", () => {
     expect(sparkline(points([5, 5]), 96, 28)!.path).toBe("M2 14 L94 14");
+  });
+
+  it("spaces preserved readings by their actual time rather than their position in the array", () => {
+    const readings = [
+      { at: at(22, 0), heat: 10 },
+      { at: at(22, 1), heat: 20 },
+      { at: at(22, 4), heat: 30 },
+    ];
+    expect(sparkline(readings, 96, 28)!.path).toBe("M2 26 L25 14 L94 2");
+  });
+
+  it("keeps a collection outage at its actual width without connecting across it", () => {
+    const readings = [
+      { at: at(22, 0), heat: 10 },
+      { at: at(22, 1), heat: 20 },
+      { at: at(22, 3), heat: null },
+      { at: at(22, 5), heat: 30 },
+      { at: at(22, 6), heat: 40 },
+    ];
+    expect(sparkline(readings, 96, 28)!.path).toBe("M2 26 L17.3 18 M78.7 10 L94 2");
+  });
+
+  it("does not turn two readings at the same instant into a time trend", () => {
+    expect(sparkline([{ at: at(22, 1), heat: 10 }, { at: at(22, 1), heat: 20 }], 96, 28)).toBeNull();
   });
 
   // §11.2: a gap is shown, never joined over. The missing reading keeps its place on the time axis and the line is two segments.

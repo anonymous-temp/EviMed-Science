@@ -94,7 +94,7 @@ it("switches with two tabs, 全部 and 未读 with its count — the views of th
   await waitFor(() => expect(api.listInbox).toHaveBeenLastCalledWith({ unread: true }));
 });
 
-it("draws a notice as a row: unread dot, title, one line of what happened, and the time", async () => {
+it("draws a notice as a row: unread envelope, title, one line of what happened, and the time", async () => {
   serve({ items: [runNotice({ id: "row", createdAt: yesterdayNoon })], nextCursor: null });
   open();
   const link = await screen.findByRole("link", { name: /中医药治疗儿童疳证的 Meta 分析检索 已完成/ });
@@ -102,6 +102,10 @@ it("draws a notice as a row: unread dot, title, one line of what happened, and t
   expect(within(row).getByText("报告和 6 个文件已在对话里")).toBeInTheDocument();
   expect(row.querySelector("time")).toHaveAttribute("datetime", yesterdayNoon);
   expect(row.querySelector("time")).toHaveTextContent(formatRelativeTime(yesterdayNoon));
+  expect(row.querySelector(".lucide-clock")).not.toBeNull();
+  expect(row.querySelector(".lucide-mail")?.parentElement).toHaveClass("bg-info-soft", "text-info");
+  expect(link).toHaveClass("font-semibold");
+  expect(within(row).getByRole("checkbox", { name: /选择：中医药/ })).toBeInTheDocument();
   expect(within(row).getByText("（未读）")).toHaveClass("sr-only");
   // No card around it and no buttons under it.
   expect(row.className).not.toMatch(/(^|\s)border(\s|$)/);
@@ -195,6 +199,10 @@ it("offers 「标为已读」 on the row, including one that carries actions", a
   expect(api.announceInboxChanged).toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "标为已读" })).not.toBeInTheDocument();
   expect(screen.queryByText("（未读）")).not.toBeInTheDocument();
+  const row = screen.getByRole("link", { name: notice.title }).closest("li")!;
+  expect(row.querySelector(".lucide-mail-open")?.parentElement).toHaveClass("bg-surface-2", "text-text-3");
+  expect(row.querySelector(".lucide-mail")).toBeNull();
+  expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
 });
 
 it("keeps a failed 「标为已读」 retryable and says why", async () => {
@@ -317,7 +325,7 @@ it("opens a notice that points nowhere in place, whole, and reads it", async () 
   open();
   const title = await screen.findByRole("button", { name: /飞书机器人已绑定到你的账号/ });
   expect(title).toHaveAttribute("aria-expanded", "false");
-  expect(screen.getByText("绑定的飞书身份：张三。 如果不是你本人扫的码，点「解除绑定」。")).toHaveClass("truncate");
+  expect(screen.getByText("绑定的飞书身份：张三。 如果不是你本人扫的码，点「解除绑定」。")).toHaveClass("line-clamp-2");
   await userEvent.click(title);
   expect(title).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByText("如果不是你本人扫的码，点「解除绑定」。")).toBeInTheDocument();
@@ -555,9 +563,16 @@ it("keeps an unread clinical-safety finding above everything, and only it", asyn
   open();
   const pinned = await screen.findByRole("heading", { name: /需要优先查看 · 未读 1 条/ });
   const section = pinned.closest("section")!;
-  expect(within(section).getByText("〈研究〉：有 1 处用药安全提示")).toBeInTheDocument();
+  const safetyTitle = within(section).getByText("〈研究〉：有 1 处用药安全提示");
+  expect(safetyTitle).toBeInTheDocument();
+  const safetyRow = safetyTitle.closest("li")!;
+  expect(safetyRow.querySelector(".lucide-shield-alert")?.parentElement).toHaveClass("bg-danger-soft", "text-danger");
+  expect(safetyRow.querySelector(".lucide-mail")).toBeNull();
   expect(within(section).queryByText("今天的审阅")).not.toBeInTheDocument();
   expect(pinned.compareDocumentPosition(screen.getByText("今天的审阅")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const sheet = section.closest<HTMLElement>('[data-inbox-sheet="messages"]')!;
+  expect(within(sheet).getByText("今天的审阅")).toBeInTheDocument();
+  expect(sheet.querySelectorAll('[data-inbox-sheet]')).toHaveLength(0);
 });
 
 // The list route orders by notice type, so fifty briefings come before a safety notice written as a plain notify: the
@@ -751,5 +766,105 @@ describe("the inbox's composition", () => {
     await screen.findByRole("list", { name: "消息" });
     const facts = expectComposed(container, { tablists: 1, stepRail: false, toolbar: true });
     expect(facts.toolbars[0].compareDocumentPosition(screen.getByRole("list", { name: "消息" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("moves multi-select batch actions into a bottom dock outside the sticky toolbar and keeps page composition valid", async () => {
+    const a = runNotice({ id: "a", title: "第一条通知", createdAt: at(1) });
+    const b = runNotice({ id: "b", title: "第二条通知", createdAt: at(2) });
+    serve({ items: [a, b], nextCursor: null, unreadTotal: 2 });
+    vi.mocked(api.markInboxRead).mockImplementation(async (id) => ({ ...(id === "a" ? a : b), readAt: at(0), revision: 2 }));
+    const { container } = open();
+    expect(screen.queryByRole("region", { name: "批量标为已读" })).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole("checkbox", { name: "选择：第一条通知" }));
+    const dock = await screen.findByRole("region", { name: "批量标为已读" });
+    expect(container.querySelector("[data-toolbar]")?.contains(dock)).toBe(false);
+    expect(within(dock).getByText("已选 1 条")).toBeInTheDocument();
+    expectComposed(container, { tablists: 1, stepRail: false, toolbar: true });
+
+    await userEvent.click(within(dock).getByRole("button", { name: "全选已加载的 2 条" }));
+    expect(within(dock).getByText("已选 2 条")).toBeInTheDocument();
+    await userEvent.click(within(dock).getByRole("button", { name: "所选标为已读" }));
+    await waitFor(() => expect(api.markInboxRead).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "批量标为已读" })).not.toBeInTheDocument());
+  });
+
+  it("prunes stale batch selections when a background refresh marks an item read", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const a = runNotice({ id: "a", title: "待刷新的第一条", createdAt: at(1) });
+      const b = runNotice({ id: "b", title: "待刷新的第二条", createdAt: at(2) });
+      serve({ items: [a, b], nextCursor: null, unreadTotal: 2 });
+      open();
+      fireEvent.click(await screen.findByRole("checkbox", { name: "选择：待刷新的第一条" }));
+      expect(await screen.findByText("已选 1 条")).toBeInTheDocument();
+
+      serve({ items: [{ ...a, readAt: at(0), revision: 2 }, b], nextCursor: null, unreadTotal: 1 });
+      await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+      await waitFor(() => expect(screen.queryByRole("region", { name: "批量标为已读" })).not.toBeInTheDocument());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores a stale readOnOpen completion after switching filters and helps load more on an empty filtered page", async () => {
+    const delayed = runNotice({ id: "stale-open", title: "慢请求消息", createdAt: at(1) });
+    let resolveRead!: (value: api.InboxItem) => void;
+    vi.mocked(api.markInboxRead).mockImplementation(() => new Promise((resolve) => { resolveRead = resolve; }));
+    vi.mocked(api.listInbox).mockImplementation(async (args) => {
+      if (args?.severity === "safety") return { items: [], nextCursor: null, unreadTotal: 0 };
+      if (args?.unread) return { items: [delayed], nextCursor: null, unreadTotal: 1 };
+      return {
+        items: [
+          delayed,
+          { ...review, id: "sys-1", title: "系统提醒", source: { type: "system", id: "sys_1" }, readAt: at(1) },
+        ],
+        nextCursor: null,
+        unreadTotal: 1,
+      };
+    });
+
+    open();
+    expect(await screen.findByText("系统提醒")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /^未读\s*1$/ }));
+    const link = await screen.findByRole("link", { name: /慢请求消息/ });
+    link.addEventListener("click", (event) => event.preventDefault());
+    await userEvent.click(link);
+    await userEvent.click(screen.getByRole("tab", { name: "全部" }));
+    await act(async () => { resolveRead({ ...delayed, readAt: at(0), revision: 2 }); });
+    const restLink = await screen.findByRole("link", { name: /慢请求消息/ });
+    expect(within(restLink.closest("li")!).getByText("（未读）")).toBeInTheDocument();
+  });
+
+  it("shows source tags in mixed-source lists and prompts to load more when a selected source has no matches on loaded pages", async () => {
+    const olderDigest = { ...review, id: "d2", title: "第二页简报", source: { type: "digest" as const, id: "digest-2" }, readAt: at(5) };
+    vi.mocked(api.listInbox).mockImplementation(async (args) => {
+      if (args?.severity === "safety") return { items: [], nextCursor: null, unreadTotal: 0 };
+      if (args?.cursor === "p2") return { items: [olderDigest], nextCursor: null };
+      return {
+        items: [
+          runNotice({ id: "r1", title: "研究消息一", readAt: at(1) }),
+          { ...review, id: "d1", title: "简报一", source: { type: "digest", id: "digest-1" }, readAt: at(1) },
+        ],
+        nextCursor: "p2",
+      };
+    });
+    const first = open();
+    const list = await screen.findByRole("list", { name: "消息" });
+    expect(within(list).getByText("研究运行")).toBeInTheDocument();
+    expect(within(list).getByText("简报")).toBeInTheDocument();
+    first.unmount();
+
+    const filterOnlyRunOnPage1 = runNotice({ id: "only-run", title: "页一仅研究", readAt: at(1) });
+    vi.mocked(api.listInbox).mockImplementation(async (args) => {
+      if (args?.severity === "safety") return { items: [], nextCursor: null, unreadTotal: 0 };
+      if (args?.unread && args?.cursor === "p2") return { items: [olderDigest], nextCursor: null };
+      if (args?.unread) return { items: [filterOnlyRunOnPage1], nextCursor: "p2" };
+      return { items: [], nextCursor: null };
+    });
+    open("?filter=unread&source=digest");
+    expect(await screen.findByText(/当前已加载消息中暂无此来源/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "显示更多" }));
+    expect(await screen.findByText("第二页简报")).toBeInTheDocument();
   });
 });

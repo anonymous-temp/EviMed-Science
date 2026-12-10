@@ -35,6 +35,6 @@ it('an unresolved reference is not mislabeled as a slow write', () => {
   expect(screen.queryByRole('button', { name: '忘记选中的内容' })).not.toBeInTheDocument();
   const dismiss = screen.getByRole('button', { name: '保留记忆，关闭此项' });
   expect(dismiss).toBeEnabled();
-  expect(dismiss).toHaveClass('bg-surface-2');
+  expect(dismiss).toHaveAttribute('data-variant', 'secondary');
   expect(dismiss).toHaveAttribute('data-action-kind', 'set');
 });

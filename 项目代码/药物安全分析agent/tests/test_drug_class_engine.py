@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from safety_agent.api.app import create_app
+from tests.auth_support import headers, make_auth
 from safety_agent.api.service import ServiceContext
 from safety_agent.core.config import Settings
 from safety_agent.drug_classes import ClassAnalysisEngine
@@ -225,7 +226,7 @@ def test_class_rest_api_lists_definitions_and_runs_frozen_analysis(tmp_path):
         faers_snapshot=_snapshot(),
         jobs_dir=tmp_path,
     )
-    with TestClient(create_app(service=service, enable_ws=False)) as client:
+    with TestClient(create_app(service=service, enable_ws=False, auth=make_auth()), headers=headers()) as client:
         listing = client.get("/api/v1/adr/classes")
         assert listing.status_code == 200
         assert "sglt2i" in {item["id"] for item in listing.json()["classes"]}
@@ -260,7 +261,7 @@ def test_class_rest_api_bounds_reaction_workload(tmp_path):
         faers_snapshot=_snapshot(),
         jobs_dir=tmp_path,
     )
-    with TestClient(create_app(service=service, enable_ws=False)) as client:
+    with TestClient(create_app(service=service, enable_ws=False, auth=make_auth()), headers=headers()) as client:
         too_many = client.post(
             "/api/v1/adr/classes/analyze",
             json={"class_id": "sglt2i", "reactions": [f"pt-{i}" for i in range(21)]},

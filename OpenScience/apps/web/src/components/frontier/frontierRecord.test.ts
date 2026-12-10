@@ -3,10 +3,7 @@ import { frontierItem } from "./__fixtures__/frontierItems";
 import {
   TOP_THINGS,
   archiveEntryName,
-  archiveMonths,
-  dayInMonth,
   issuedStamp,
-  monthKey,
   monthLabel,
   recordMoment,
   sectionsBelow,
@@ -16,31 +13,10 @@ import {
 const entry = (day: string, itemCount = 10) => ({ day, title: null, itemCount, generatedAt: null });
 
 describe("the archive by month", () => {
-  it("cuts the issues into months, newest month first, each month's issues in the order given", () => {
-    const months = archiveMonths([entry("2026-10-27"), entry("2026-10-26"), entry("2026-09-30"), entry("2026-09-02"), entry("2026-08-31")]);
-    expect(months.map((month) => [month.key, month.label, month.entries.map((issue) => issue.day)])).toEqual([
-      ["2026-10", "2026年10月", ["2026-10-27", "2026-10-26"]],
-      ["2026-09", "2026年9月", ["2026-09-30", "2026-09-02"]],
-      ["2026-08", "2026年8月", ["2026-08-31"]],
-    ]);
-  });
-
-  it("puts the months in order whatever order the issues arrive in, and a year apart is two months", () => {
-    expect(archiveMonths([entry("2025-12-31"), entry("2026-01-01"), entry("2026-12-31")]).map((month) => month.label)).toEqual(["2026年12月", "2026年1月", "2025年12月"]);
-  });
-
-  it("leaves out a row whose day cannot be read rather than file it under a wrong month", () => {
-    expect(archiveMonths([entry("not-a-day"), entry("2026-10-27")]).flatMap((month) => month.entries.map((issue) => issue.day))).toEqual(["2026-10-27"]);
-    expect(archiveMonths([])).toEqual([]);
-  });
-
-  it("names a month, a day inside it and a row for a screen reader", () => {
-    expect(monthKey("2026-10-27")).toBe("2026-10");
-    expect(monthKey("2026-1-7")).toBeNull();
+  it("names a calendar month and a published issue for a screen reader", () => {
     expect(monthLabel("2026-09")).toBe("2026年9月");
-    expect(dayInMonth("2026-10-26")).toBe("26日 周一");
-    expect(archiveEntryName(entry("2026-10-26", 12))).toBe("10月26日 周一，12 条");
-    expect(archiveEntryName(entry("2026-10-26", 0))).toBe("10月26日 周一");
+    expect(archiveEntryName(entry("2026-10-26", 12))).toBe("2026年10月26日 周一，12 条");
+    expect(archiveEntryName(entry("2026-10-26", 0))).toBe("2026年10月26日 周一");
   });
 });
 

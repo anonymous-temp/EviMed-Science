@@ -46,7 +46,7 @@ describe("the EviMed mark", () => {
   });
 
   it("is what the sidebar and the login page draw", () => {
-    for (const shell of ["components/sidebar/Sidebar.tsx", "app/routes/LoginPage.tsx"]) {
+    for (const shell of ["components/sidebar/Sidebar.tsx", "components/sidebar/SidebarRail.tsx", "app/routes/LoginPage.tsx"]) {
       const text = readFileSync(join(SRC, shell), "utf8");
       expect(text, shell).toMatch(/import \{ EviMedMark \} from "@\/components\/brand\/EviMedMark";/);
       expect(text, shell).toMatch(/<EviMedMark\b/);

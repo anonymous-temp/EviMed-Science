@@ -7,9 +7,9 @@ import {
   type EvimedSearchFacets, type EvimedSearchResult, type EvimedSearchItem,
 } from "./evimedSearchClient";
 
-import { parseEvimedSearchFilters, writeEvimedSearchFilters, EVIMED_SEARCH_FILTER_KEYS } from "./evimedSearchFilters";
+import { parseEvimedSearchFilters, writeEvimedSearchFilters, EVIMED_SEARCH_FILTER_KEYS, EVIMED_SEARCH_DEFAULT_SORT } from "./evimedSearchFilters";
 
-type Resource<T> = { key: string; status: "loading" } | { key: string; status: "success"; data: T }
+type Resource<T> = { key: string; status: "loading"; startedAt?: number } | { key: string; status: "success"; data: T }
   | { key: string; status: "error"; error: EvimedSearchFailure };
 type Entry<T> = { data: T; expiresAt: number };
 type View = { query: string; search: string; draft: string };
@@ -40,7 +40,7 @@ export function useEvimedSearchState() {
   const search = params.toString();
   const filters = useMemo(() => parseEvimedSearchFilters(category, new URLSearchParams(search)), [category, search]);
   const language = filters.language ?? "";
-  const sort = filters.sort ?? "comprehensive";
+  const sort = filters.sort ?? EVIMED_SEARCH_DEFAULT_SORT;
   const source = filters.source ?? "";
   const scholarly = category === "literature" || category === "guidelines";
   const navigation = new URLSearchParams();
@@ -94,6 +94,7 @@ export function useEvimedSearchState() {
     : detailState.key === requestKey ? detailState : { key: requestKey, status: "loading" };
   const result = state.status === "success" ? state.data : null;
   const busy = Boolean(query) && state.status === "loading";
+  const searchStartedAt = busy && state.status === "loading" ? state.startedAt ?? null : null;
 
   const facetRequestKey = `${facetKey}:${facetRevision}`;
   const facetHit = store.query === query ? cached(store.facets, facetKey) : undefined;
@@ -122,7 +123,7 @@ export function useEvimedSearchState() {
     if (store.query !== query) clearRound(query);
     const previous = store.views.get(category);
     const editing = !query && editingDraft.current?.category === category ? editingDraft.current : null;
-    // The category is switched by the sidebar's directory, a plain link (2026-11-08): arriving at another category with the same
+    // When switching categories, arriving at another category with the same
     // keyword, the page it was left at (its filters and page) comes back, and before the first search the typed draft goes along.
     redirecting.current = false;
     const left = lastView.current;
@@ -204,7 +205,7 @@ export function useEvimedSearchState() {
         store.lists.delete(listKey); store.lists.set(listKey, entry);
         setListState({ key: requestKey, status: "success", data: hit });
       } else {
-        setListState({ key: requestKey, status: "loading" });
+        setListState({ key: requestKey, status: "loading", startedAt: Date.now() });
         searchEvimed(category, { query, page, pageSize: PAGE_SIZE, filters }, controller.signal).then(data => {
           if (!current()) return;
           remember(store.lists, listKey, data);
@@ -360,7 +361,7 @@ export function useEvimedSearchState() {
   return {
     selectedItems, selectItems, clearSelection: () => { store.selected.delete(selectionKey); setSelectionVersion(value => value + 1); }, updateCollected,
     rootRef, category, params: listParams, query, page, detailRef, language, sort, source, scholarly, filters, facets, facetsBusy,
-    draft, setDraft, composing, result, state, readerState, busy, update, submit, clearSearch, editSearch,
+    draft, setDraft, composing, result, state, readerState, busy, searchStartedAt, update, submit, clearSearch, editSearch,
     resetFilters: () => update(Object.fromEntries([...EVIMED_SEARCH_FILTER_KEYS, "page"].map(key => [key, null]))),
     retryFacets: () => { store.facets.delete(facetKey); setFacetRevision(value => value + 1); },
     retrySearch: () => refresh(false), retryCurrent: () => refresh(false),

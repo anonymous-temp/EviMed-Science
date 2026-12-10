@@ -1,11 +1,9 @@
 /**
  * The product's language pack for the kernel's browser application.
  *
- * The kernel ships `zh` and `en` and picks by the browser's `navigator` on a
- * non-loopback page, where the user cannot switch (the General settings row is
- * disabled in the hosted composition). A Chinese product face must not depend
- * on a browser preference, so this registers a private-use language
- * `zh-x-evimed` whose fallback is `zh` and selects it. Lookup walks the
+ * The frame bootstrap requests `zh-x-evimed` through the kernel's native
+ * locale bridge. The kernel starts in Chinese and activates the product
+ * language when this plugin registers it. Lookup walks the
  * fallback chain per key (`zh-x-evimed → zh → en`, then the `common`
  * namespace), so every string this pack does not name stays the kernel's own
  * Chinese. It uses the three-argument `register(ns, locale, dict)` form: the
@@ -65,7 +63,7 @@ export const EVIMED_DOCUMENT_LANG = 'zh-CN';
  *
  * @returns {Record<string, Record<string, string>>}
  */
-export function evimedDictionaries() {
+export function evimedDictionaries(generalHome = false) {
   return {
     conversation: {
       'detail.schedule.count': '{count} 个定时任务',
@@ -78,7 +76,7 @@ export function evimedDictionaries() {
       'tool.title.viewSchedule': '查看定时任务详情',
       'hero.headline': '今天想做点什么？',
       'hero.preview': '',
-      'placeholder.hero': '描述你的问题或任务…',
+      'placeholder.hero': generalHome ? '询问 EviMed' : '描述你的问题或任务…',
       'placeholder.default': '继续提问…',
       // Shown while the composer waits for its workspace; here the control
       // plane binds it, so there is nothing to choose.
@@ -248,7 +246,7 @@ export const EVIMED_DICTIONARIES = Object.freeze(Object.fromEntries(
 export function apply(ctx, _config, target = globalThis, _require = undefined, kit = undefined) {
   if (!kit || !kit.ours) return;
   const locale = ctx.locale;
-  if (!locale || typeof locale.addLanguage !== 'function' || typeof locale.register !== 'function' || typeof locale.setLocale !== 'function') return;
+  if (!locale || typeof locale.addLanguage !== 'function' || typeof locale.register !== 'function') return;
   const localeId = 'zh-x-evimed';
   const doc = target.document;
   // After every publish of the locale runtime — which is also when the
@@ -264,16 +262,13 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     } catch { /* the language still applies; only the attribute is missed */ }
   };
   try {
-    ctx.effect(() => locale.addLanguage({ id: localeId, label: '中文', fallback: 'zh' }), 'evimed-locale: language');
-    for (const [ns, dict] of Object.entries(evimedDictionaries())) {
+    for (const [ns, dict] of Object.entries(evimedDictionaries(!target.__EVIMED_FRAME__?.access))) {
       ctx.effect(() => locale.register(ns, localeId, dict), `evimed-locale: ${ns} dictionary`);
     }
     if (typeof locale.subscribe === 'function') ctx.effect(() => locale.subscribe(syncLang), 'evimed-locale: document language');
-    locale.setLocale(localeId);
+    ctx.effect(() => locale.addLanguage({ id: localeId, label: '中文', fallback: 'zh' }), 'evimed-locale: language');
     syncLang();
   } catch (error) {
-    // The pack is a refinement; the language is the requirement.
-    try { locale.setLocale('zh'); } catch { /* the kernel keeps its browser-derived choice */ }
     target.console?.warn?.('[evimed-locale] language pack unavailable:', error);
   }
 }

@@ -598,12 +598,12 @@ export class KnowledgeBaseIndex {
   /**
    * Answer one `kb_search`.
    * @param {{ userId: string, projectId: string, query: string, limit?: number, sourceIds?: string[] | null,
-   * includeLibrary?: boolean, acceptSource?: ((source:any)=>Promise<boolean>) | null }} request
+   * preferWholeDocuments?: boolean, includeLibrary?: boolean, acceptSource?: ((source:any)=>Promise<boolean>) | null }} request
    */
-  async search({ userId, projectId, query, limit = 8, sourceIds = null, includeLibrary = true, acceptSource = null }) {
+  async search({ userId, projectId, query, limit = 8, sourceIds = null, preferWholeDocuments = true, includeLibrary = true, acceptSource = null }) {
     this.counters.searches += 1;
     try {
-      return await this.#search({ userId, projectId, query, limit, sourceIds, includeLibrary, acceptSource });
+      return await this.#search({ userId, projectId, query, limit, sourceIds, preferWholeDocuments, includeLibrary, acceptSource });
     } catch (error) {
       this.counters.searchFailures += 1;
       throw error;
@@ -611,8 +611,8 @@ export class KnowledgeBaseIndex {
   }
 
   /** @param {{ userId: string, projectId: string, query: string, limit: number, sourceIds: string[] | null,
-   * includeLibrary: boolean, acceptSource: ((source:any)=>Promise<boolean>) | null }} request */
-  async #search({ userId, projectId, query, limit, sourceIds, includeLibrary, acceptSource }) {
+   * preferWholeDocuments: boolean, includeLibrary: boolean, acceptSource: ((source:any)=>Promise<boolean>) | null }} request */
+  async #search({ userId, projectId, query, limit, sourceIds, preferWholeDocuments, includeLibrary, acceptSource }) {
     const capabilities = await this.ready();
     const scope = await this.#scope(userId, projectId, sourceIds, { includeLibrary, acceptSource });
     const searchable = scope.filter((entry) => entry.searchable);
@@ -623,7 +623,7 @@ export class KnowledgeBaseIndex {
       return { mode: "empty", query, library, hits: [], waiting,
         note: waiting.length ? "No document in this knowledge base has finished parsing yet; the listed ones are still being processed." : "This knowledge base has no documents." };
     }
-    if (tokens < this.smallLibraryTokens) {
+    if (preferWholeDocuments && tokens < this.smallLibraryTokens) {
       this.counters.smallLibraryAnswers += 1;
       return { mode: "small-library", query, library, hits: [], waiting,
         files: searchable.map((entry) => ({ sourceId: entry.sourceId, title: entry.title, path: entry.path, tokens: entry.tokens,

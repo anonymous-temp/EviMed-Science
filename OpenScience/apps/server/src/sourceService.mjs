@@ -576,7 +576,7 @@ function snapshotFacts(value) {
  * @returns {{ title: string | null, snapshot: Record<string, any> | null, link: null | { url: string, finalUrl: string, site: string, fetchedAt: string, rendered: boolean, original: string | null } }}
  */
 function registrationFacts(input) {
-  const title = input.title == null || input.title === "" ? null : text(input.title, "source title", 300);
+  const title = input.title == null || input.title === "" ? null : text(input.title, "source title", 2000);
   const snapshot = input.snapshot == null ? null : snapshotFacts(input.snapshot);
   if (input.link == null) return { title, link: null, snapshot };
   const link = input.link;

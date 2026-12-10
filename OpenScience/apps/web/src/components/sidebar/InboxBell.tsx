@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
-import { Bell, ShieldAlert } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
+import { Mail, MailOpen, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { iconButtonClasses } from "@/components/ui/IconButton";
+import { sidebarIconSlot, sidebarRowClasses } from "./sidebarRow";
 import { fetchInboxUnreadCount, INBOX_CHANGED_EVENT, type InboxUnreadCount } from "@/lib/inboxClient";
 import { Tooltip } from "@/components/ui/Tooltip";
 
@@ -24,27 +24,33 @@ export function inboxBellLabel({ unreadTotal, safetyUnread }: InboxUnreadCount):
 }
 
 /**
- * The inbox's bell, and a small red dot when something is unread.
+ * The inbox's envelope, and a small red dot when something is unread.
  *
- * A dot, not a number (2026-09-23 plan §5.2): the count is on the inbox's own
- * 「未读 N」 filter and in the bell's accessible name; in the sidebar it was
- * one more figure competing with the conversations. The sidebar's icon button
- * (`iconButtonClasses`, 36 with a 16 px glyph — spec §8.3, §17.2), beside the
- * collapse button it matches; it was a hand-made 32 px box with a 20 px glyph.
- * The dot sits outside the glyph's top-right corner, overlapping it by 4 px at
- * most (§20.5).
+ * The labelled row carries the same alignment as the account destinations.
+ * The small dot stays with its icon and the accessible name includes the exact count.
  *
  * The count is the server's total, not a page length: it used to be
  * `items.length` of one 50-item page, so the badge saturated at 50 and 「99+」
  * could never render. Clinical-safety items are the one class allowed to
- * interrupt, so when any is unread the bell changes shape — a shield instead of
- * a bell — and says so in its name; the colour only repeats what the shape and
+ * interrupt, so when any is unread the entry changes shape — a shield instead of
+ * an envelope — and says so in its name; the colour only repeats what the shape and
  * the words already carry.
  *
  * A count that cannot be read is no badge, never an error in a sidebar.
+ *
+ * Anatomy: labelled account menu row, unread dot and polite arrival announcement.
+ * Variants: closed unread envelope, open read envelope and clinical-safety shield.
+ * States: the server count controls the icon, dot and accessible name.
+ * Hit area: full-width sidebar row, with a taller target on narrow screens.
+ * Keyboard: native button activation opens the existing inbox route.
+ * Long content: the complete count and safety share stay in the accessible name and tooltip.
+ * Theme: ordinary unread uses information ink/ground; clinical safety retains danger.
+ * Responsive: the same label and icon slot in the drawer and desktop panel.
+ * Verification: InboxBell.test.tsx; actual browser, touch and AT acceptance remain separate.
  */
 export function InboxBell() {
   const navigate = useNavigate();
+  const current = useLocation().pathname.startsWith("/app/inbox");
   const [count, setCount] = useState<InboxUnreadCount>({ unreadTotal: 0, safetyUnread: 0 });
   const [announcement, setAnnouncement] = useState("");
   const previous = useRef<number | null>(null);
@@ -82,7 +88,7 @@ export function InboxBell() {
 
   const unread = count.unreadTotal;
   const safety = count.safetyUnread > 0;
-  const Icon = safety ? ShieldAlert : Bell;
+  const Icon = safety ? ShieldAlert : unread > 0 ? Mail : MailOpen;
   return (
     <>
       <Tooltip content={inboxBellLabel(count)} kind="label">
@@ -91,15 +97,14 @@ export function InboxBell() {
           onClick={() => navigate("/app/inbox")}
           aria-label={inboxBellLabel(count)}
           data-safety={safety || undefined}
-          className={iconButtonClasses({ className: cn("relative ml-auto", safety && "text-danger hover:text-danger") })}
+          aria-current={current ? "page" : undefined}
+          className={sidebarRowClasses(current)}
         >
-          <Icon size={16} aria-hidden="true" />
-          {unread > 0 && (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-unread ring-2 ring-surface-1"
-            />
-          )}
+          <span className={cn(sidebarIconSlot, "relative rounded", safety ? "bg-danger-soft text-danger" : unread ? "bg-info-soft text-info" : "text-text-2")}>
+            <Icon size={16} aria-hidden="true" />
+            {unread > 0 && <span aria-hidden="true" className="pointer-events-none absolute -right-0.5 -top-0.5 size-2 rounded-full bg-unread ring-2 ring-surface" />}
+          </span>
+          <span>收件箱</span>
         </button>
       </Tooltip>
       <span className="sr-only" aria-live="polite">{announcement}</span>

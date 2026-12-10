@@ -101,7 +101,11 @@ def run(arguments: list[str], timeout: int = 240) -> dict:
     node = shutil.which("node")
     if not node:
         raise KitError("node is not on PATH")
-    done = subprocess.run([node, str(find_cli()), *arguments], capture_output=True, text=True, timeout=timeout)
+    # The CLI has its own shorter default. Give it the caller's existing
+    # budget, leaving time for cleanup before the outer process deadline.
+    cli_timeout_ms = max(1, int(timeout * 1000) - 5000)
+    done = subprocess.run([node, str(find_cli()), *arguments, "--timeout-ms", str(cli_timeout_ms)],
+                          capture_output=True, text=True, timeout=timeout)
     text = (done.stdout or done.stderr).strip()
     try:
         result = json.loads(text.splitlines()[-1]) if text else {}

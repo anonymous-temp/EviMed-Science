@@ -1,3 +1,4 @@
+import { findContentStatus, queryContentStatus } from "@/test/contentStatus";
 // The strip a conversation shows when its last run went without a data source
 // (2026-10-04): it names the source, opens the credential form in place, and —
 // once saved — posts one follow-up turn into the same conversation. What these
@@ -57,7 +58,7 @@ describe("when the strip speaks", () => {
   it("does not offer continuation when the server has not advertised it", async () => {
     mocks.fetchWebConnectors.mockResolvedValue([connector("umls", "UMLS", "user")]);
     mount(run({ availableActions: [] }));
-    await screen.findByRole("status");
+    await findContentStatus();
     expect(screen.queryByRole("button", { name: "继续" })).not.toBeInTheDocument();
   });
   it("names the source a finished run went without, with 去配置 and no 继续 yet", async () => {
@@ -65,7 +66,7 @@ describe("when the strip speaks", () => {
     expect(await screen.findByText("UMLS 还没有配置，相关部分已跳过。")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "去配置" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "继续" })).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveAttribute("data-connector-need");
+    expect(queryContentStatus()).toHaveAttribute("data-connector-need");
   });
 
   it("says it for a run that ended with nothing to hand over, because its only path needed the source", async () => {
@@ -165,7 +166,7 @@ describe("继续", () => {
     expect(text).toBe(continuationText(["UMLS"]));
     expect(dispatchId).toMatch(/^web-[0-9a-f]{32}$/);
     expect(line).toBe("answer");
-    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    await waitFor(() => expect(queryContentStatus()).not.toBeInTheDocument());
     expect(announced).toHaveBeenCalled();
     window.removeEventListener("evimed:runs-changed", announced);
   });
@@ -211,7 +212,7 @@ describe("关闭提示", () => {
     const user = userEvent.setup();
     const first = mount(run());
     await user.click(await screen.findByRole("button", { name: "关闭提示" }));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(queryContentStatus()).not.toBeInTheDocument();
     first.unmount();
     // The same run, remounted: still away.
     const again = mount(run());
@@ -219,6 +220,6 @@ describe("关闭提示", () => {
     again.unmount();
     // A later run that left a source out is a new thing to say.
     mount(run({ id: "run-9" }));
-    expect(within(await screen.findByRole("status")).getByText("UMLS 还没有配置，相关部分已跳过。")).toBeInTheDocument();
+    expect(within(await findContentStatus()).getByText("UMLS 还没有配置，相关部分已跳过。")).toBeInTheDocument();
   });
 });

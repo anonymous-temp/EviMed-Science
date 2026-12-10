@@ -12,12 +12,12 @@ function unsavedWords(reason: unknown): string {
 /**
  * Component: Switch; owner: H; rules: DS21, DESIGN.md component adoption.
  * Anatomy: named switch track and linked inline failure.
- * Variants: label beside track or accessible name only.
+ * Variants: label beside track or accessible name only; opt-in gold favorite tone.
  * States: optimistic flip locks pending; known rejection rolls back; ambiguous result waits.
  * Hit area: track inside named button.
  * Keyboard: native Space and Enter activate once.
  * Long content: caller label may wrap outside the track.
- * Theme: semantic accent and neutral track.
+ * Theme: semantic accent or explicit gold favorite identity and neutral track; focus stays the shared brand color.
  * Responsive: shrinks only outside the fixed track.
  * Verification: Switch.test.tsx; touch/AT remain separate.
  */
@@ -32,6 +32,7 @@ export function Switch({
   error,
   reconciliationKey,
   errorMessage,
+  tone,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void | Promise<unknown>;
@@ -46,6 +47,8 @@ export function Switch({
   /** Print the label before the switch (a page-header switch such as 「记忆」). */
   showLabel?: boolean;
   className?: string;
+  /** Gold identifies saved-item filters; ordinary preferences retain the accent. */
+  tone?: "favorite";
 }) {
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -84,6 +87,7 @@ export function Switch({
       onClick={() => { void activate(); }}
       className={cn(
         "group inline-flex shrink-0 items-center gap-2 text-ui text-text-2 outline-none disabled:cursor-not-allowed disabled:opacity-disabled",
+        shown && tone === "favorite" && "text-favorite",
         className,
       )}
     >
@@ -92,7 +96,7 @@ export function Switch({
         aria-hidden="true"
         className={cn(
           "relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-fast",
-          shown ? "bg-accent" : "bg-border-control",
+          shown ? tone === "favorite" ? "bg-favorite" : "bg-accent" : "bg-border-control",
         )}
       >
         <span

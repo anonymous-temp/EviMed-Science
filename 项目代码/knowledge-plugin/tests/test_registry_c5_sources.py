@@ -85,9 +85,24 @@ def test_every_row_of_the_batch_is_on_with_its_reason_and_was_read_by_the_rule_i
         assert entry["robotsAllowed"] is True and entry["honestIdentityRead"] is True, sid
 
 
-def test_a_row_the_research_held_back_is_not_in_the_registry(rows, record):
+def test_held_back_rows_stay_out_except_documented_provincial_readmissions(rows, record):
     held = {row["id"] for row in record["heldBack"]}
-    assert len(held) == 34 and not held & set(rows)
+    # The province expansion retains six official sections omitted only because
+    # their provinces already had another list. Their historical read remains
+    # distinct from a fresh live acceptance; every other held row stays out.
+    readmitted = {
+        "cn-bj-mpa-tz", "cn-sh-mpa-ylqx", "cn-hb-mpa-dt",
+        "cn-hb-mpa-zlgg", "cn-hn-mpa-dt", "cn-yn-mpa-gsgg",
+    }
+    overrides = read("overrides.json")
+    assert len(held) == 34 and held & set(rows) == readmitted
+    assert {sid for sid, value in overrides.items() if isinstance(value, dict) and "_why_readmitted_20261113" in value} == readmitted
+    for entry in record["heldBack"]:
+        if entry["id"] in readmitted:
+            row = rows[entry["id"]]
+            assert entry["status"] == "yes" and entry["reason"] == "second list for a province already covered by the main set"
+            assert row["region"] == "CN" and row["source_type"] == "regulator" and row["province"]
+            assert overrides[entry["id"]]["_why_readmitted_20261113"]
     # read and verified, then left out because production's discovery already polls the same feed
     assert {row["id"] for row in record["heldBack"] if row["status"] == "duplicate"} == {"dk-dkma-news", "pharmaphorum-news"}
 

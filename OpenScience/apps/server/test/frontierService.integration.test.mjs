@@ -64,6 +64,222 @@ function serviceFor({ config: configOverrides = {}, ...overrides } = {}) {
 /** @param {Record<string, string>} values */
 const params = (values = {}) => new URLSearchParams(values);
 
+test("guest item detail respects publication and keeps reader state private", options, async () => {
+  const visible = await insertItem(database, { title: "Public guest detail" });
+  const withdrawn = await insertItem(database, { title: "Withdrawn guest detail" });
+  const disabled = await insertItem(database, { sourceId: "lancet", title: "Disabled source detail" });
+  await database.query("UPDATE evimed_frontier.items SET state='withdrawn' WHERE id=$1", [withdrawn.id]);
+  await database.query("UPDATE evimed_frontier.sources SET enabled=false WHERE id='lancet'");
+  let zoneReads = 0;
+  const service = serviceFor();
+  service.zonesForItem = async () => { zoneReads += 1; return [{ id: "private-zone", title: "Private zone" }]; };
+  await service.setItemState(reader, visible.publicId, "star");
+  const guest = await service.getItem(null, visible.publicId);
+  assert.equal(guest.body.item.titleRaw, "Public guest detail");
+  assert.deepEqual(guest.body.item.state, { starred: false, hidden: false, read: false });
+  assert.deepEqual(guest.body.item.zones, []);
+  assert.equal(Object.hasOwn(guest.body.item, "editorDiagnostics"), false);
+  assert.equal(zoneReads, 0);
+  assert.equal((await service.getItem(null, visible.publicId, guest.etag)).status, 304);
+  const personal = await service.getItem(reader, visible.publicId, guest.etag);
+  assert.equal(personal.status, 200);
+  assert.notEqual(personal.etag, guest.etag);
+  assert.equal(personal.body.item.state.starred, true);
+  assert.equal(personal.body.item.zones[0].id, "private-zone");
+  assert.equal(zoneReads, 1);
+  await assert.rejects(service.getItem(null, withdrawn.publicId), { status: 404, code: "frontier_item_not_found" });
+  await assert.rejects(service.getItem(null, disabled.publicId), { status: 404, code: "frontier_item_not_found" });
+});
+
+test("guest lists return published cards without reader state or model calls", options, async () => {
+  const item = await insertItem(database, { title: "Published guest article" });
+  const privateItem = await insertItem(database, { title: "Withdrawn guest article" });
+  await database.query("UPDATE evimed_frontier.items SET state='withdrawn' WHERE id=$1", [privateItem.id]);
+  let embeddings = 0;
+  let impressions = 0;
+  const service = serviceFor({
+    embedder: { configured: true, async embedQuery() { embeddings += 1; throw new Error("Guest search must stay local"); } },
+    interactions: { async serve() { impressions += 1; return "test-list"; } },
+  });
+  await service.setItemState(reader, item.publicId, "star");
+  const query = params({ view: "all" });
+  const guest = await service.listItems(null, query);
+  const signedIn = await service.listItems(reader, query, guest.etag);
+  assert.equal(signedIn.status, 200);
+  assert.notEqual(signedIn.etag, guest.etag);
+  assert.equal(signedIn.body.items[0].state.starred, true);
+  assert.deepEqual(guest.body.items.map(({ id, state }) => [id, state]), [[item.publicId, { starred: false, hidden: false, read: false }]]);
+  assert.equal(guest.body.listId, null);
+  const found = await service.listItems(null, params({ view: "all", q: "guest" }));
+  assert.equal(found.body.mode, "keyword");
+  assert.deepEqual(found.body.items.map(({ id }) => id), [item.publicId]);
+  assert.equal(Object.hasOwn(found.body.items[0], "editorDiagnostics"), false);
+  assert.equal(embeddings, 0);
+  assert.equal(impressions, 1);
+  await assert.rejects(service.listItems(null, params({ starred: "1" })), { status: 401 });
+});
+
+test("saved items survive a muted source without exposing withdrawn or disabled content", options, async () => {
+  const muted = await insertItem(database, { sourceId: "nejm", title: "Saved before muting" });
+  const withdrawn = await insertItem(database, { sourceId: "nejm", title: "Withdrawn saved item" });
+  const disabled = await insertItem(database, { sourceId: "lancet", title: "Disabled source saved item" });
+  const service = serviceFor();
+  for (const item of [muted, withdrawn, disabled]) await service.setItemState(reader, item.publicId, "star");
+  await service.createFollow(reader, { kind: "source", key: "nejm", muted: true });
+  await database.query("UPDATE evimed_frontier.items SET state='withdrawn' WHERE id=$1", [withdrawn.id]);
+  await database.query("UPDATE evimed_frontier.sources SET enabled=false WHERE id='lancet'");
+  const ordinary = await service.listItems(reader, params({ view: "all" }));
+  const saved = await service.listItems(reader, params({ view: "all", starred: "1" }));
+  assert.ok(!ordinary.body.items.some(item => item.id === muted.publicId));
+  assert.deepEqual(saved.body.items.map(item => item.id), [muted.publicId]);
+  const otherSaved = await service.listItems(other, params({ view: "all", starred: "1" }));
+  assert.deepEqual(otherSaved.body.items, []);
+});
+
+test("feeds page articles by date regardless of thumbnails and retain search and safety order", options, async () => {
+  const fixtures = [
+    { media: [{ id: "a".repeat(64), kind: "image" }], at: "2026-09-20T03:00:00Z" },
+    { media: [{ id: "b".repeat(64) }], at: "2026-09-21T04:00:00Z" },
+    { media: [{ id: "bad" }, { id: "c".repeat(64), kind: "video-poster" }], at: "2026-09-21T04:00:00Z" },
+    { media: [{ id: "d".repeat(64), kind: "video" }], at: "2026-09-21T05:00:00Z" },
+    { media: [{ id: "bad" }, [{ id: "e".repeat(64) }], { id: "f".repeat(64), kind: ["image"] }], at: "2026-09-22T01:00:00Z" },
+    { media: [], at: "2026-09-22T02:00:00Z" },
+  ];
+  const ids = [];
+  for (const [index, { media, at }] of fixtures.entries()) {
+    const item = await insertItem(database, { title: `Notice article ${index}`, timelineAt: at, publishedAt: at, selected: true, safetyAlert: true });
+    await database.query("UPDATE evimed_frontier.items SET media=$1::jsonb WHERE id=$2", [JSON.stringify(media), item.id]);
+    ids.push(item.publicId);
+  }
+  const service = serviceFor();
+  const newestFirst = [...ids].reverse();
+  const follow = await service.createFollow(reader, { kind: "source", key: "nejm", label: "NEJM" });
+  for (const scope of [{ view: "selected" }, { view: "all", by: "published" }, { view: "all", follow: follow.follow.id }]) {
+    let cursor;
+    const seen = [];
+    do {
+      const page = await service.listItems(reader, params({ ...scope, limit: "2", ...(cursor ? { cursor } : {}) }));
+      seen.push(...page.body.items);
+      cursor = page.body.nextCursor;
+      assert.ok(seen.length <= fixtures.length);
+    } while (cursor);
+    assert.deepEqual(seen.map((item) => item.id), newestFirst);
+    assert.deepEqual(seen.map((item) => Boolean(item.thumb)), [false, false, false, true, true, true]);
+  }
+  const page = await service.listItems(reader, params({ view: "all" }));
+  const legacy = await service.listItems(reader, params({ view: "all", hasImage: "1" }));
+  assert.deepEqual(legacy.body.items.map((item) => item.id), newestFirst);
+  assert.equal(legacy.etag, page.etag);
+  for (const query of [{ sort: "time" }, { q: "Notice", sort: "time" }, { safety: "1" }]) {
+    const result = await service.listItems(reader, params({ view: "all", ...query }), page.etag);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.items.map((item) => item.id), newestFirst);
+  }
+  const followedTopic = await service.createFollow(reader, { kind: "topic", key: "Notice", label: "Notices" });
+  const topic = await service.listItems(reader, params({ view: "all", follow: followedTopic.follow.id }));
+  const search = await service.listItems(reader, params({ view: "all", q: "Notice" }));
+  assert.deepEqual(topic.body.items.map(item => item.id), search.body.items.map(item => item.id), "implicit topic search uses relevance, not media order");
+});
+
+test("province lists use the publisher's explicit Chinese geography, preserve chronology and exclude national or unknown sources", options, async () => {
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='JS' WHERE id='nejm'");
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='ZJ' WHERE id='lancet'");
+  await database.query("UPDATE evimed_frontier.sources SET region='US', province='JS' WHERE id='fda'");
+  await insertSource(database, "national", { name: "江苏新闻全国发布" });
+  await database.query("UPDATE evimed_frontier.sources SET region='CN' WHERE id='national'");
+  await insertItem(database, { sourceId: "nejm", title: "Older province update", timelineAt: "2026-09-20T00:00:00Z" });
+  await insertItem(database, { sourceId: "nejm", title: "Newest province update", timelineAt: "2026-09-22T03:00:00Z" });
+  await insertItem(database, { sourceId: "lancet", title: "Other province update" });
+  await insertItem(database, { sourceId: "national", title: "江苏省 national update" });
+  await insertItem(database, { sourceId: "fda", title: "江苏省 overseas update" });
+  const service = serviceFor();
+  const titles = (answer) => answer.body.items.map((item) => item.titleRaw);
+  const js = await service.listItems(reader, params({ view: "all", province: "JS" }));
+  assert.deepEqual(titles(js), ["Newest province update", "Older province update"]);
+  assert.deepEqual(js.body.items.map(({ source }) => [source.province, source.provinceLabel]), [["JS", "江苏"], ["JS", "江苏"]]);
+  const detail = await service.getItem(reader, js.body.items[0].id);
+  assert.deepEqual([detail.body.item.source.province, detail.body.item.source.provinceLabel], ["JS", "江苏"]);
+  const zj = await service.listItems(reader, params({ view: "all", province: "ZJ" }), js.etag);
+  assert.equal(zj.status, 200, "a province change cannot reuse another province's entity tag");
+  assert.deepEqual(titles(zj), ["Other province update"], "cached lists do not cross province scopes");
+  assert.equal((await service.listItems(reader, params({ view: "all" }))).body.items.length, 5);
+  assert.deepEqual(titles(await service.listItems(reader, params({ view: "all", province: "JS", window: "24h" }))), ["Newest province update"]);
+  assert.deepEqual(titles(await service.listItems(reader, params({ view: "all", province: "GD" }))), []);
+  const sources = (await service.sources(reader)).sources;
+  assert.deepEqual([sources.find((source) => source.id === "nejm").province, sources.find((source) => source.id === "nejm").provinceLabel], ["JS", "江苏"]);
+  assert.equal(sources.find((source) => source.id === "national").province, null);
+  assert.equal(sources.find((source) => source.id === "fda").province, null);
+});
+
+test("the source directory filters by publisher province without crossing audience or province caches", options, async () => {
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='JS' WHERE id='nejm'");
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='ZJ' WHERE id='lancet'");
+  await database.query("UPDATE evimed_frontier.sources SET region='US', province='JS' WHERE id='fda'");
+  await insertSource(database, "national");
+  await insertSource(database, "js-hidden");
+  await insertSource(database, "js-retired");
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='JS', enabled=false WHERE id='js-hidden'");
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province='JS', retired_at=now() WHERE id='js-retired'");
+  const service = serviceFor();
+  const list = (user, province) => service.sources(user, params({ province }));
+  const js = await list(reader, "JS");
+  assert.deepEqual(js.sources.map(({ id }) => id), ["nejm"]);
+  assert.equal(js.counts.total, 2, "counts include disabled sources but exclude retired sources within the province");
+  assert.equal(js.counts.enabled, 1);
+  assert.deepEqual((await list(reader, "ZJ")).sources.map(({ id }) => id), ["lancet"]);
+  assert.deepEqual((await list(operator, "JS")).sources.map(({ id }) => id).sort(), ["js-hidden", "js-retired", "nejm"]);
+  assert.deepEqual((await list(reader, "GD")).sources, []);
+  assert.deepEqual((await list(reader, "JS")).sources.map(({ id }) => id), ["nejm"]);
+  assert.ok((await service.sources(reader)).sources.some(({ id }) => id === "national"));
+  await assert.rejects(list(reader, "ZZ"), { status: 400, code: "frontier_query_invalid" });
+});
+
+test("province scopes bind list and search cursors, rankings and time-sort caches", options, async () => {
+  await database.query("UPDATE evimed_frontier.sources SET region='CN', province=CASE id WHEN 'nejm' THEN 'JS' ELSE 'ZJ' END");
+  for (const [sourceId, title, timelineAt] of [
+    ["nejm", "Provincial oldest JS", "2026-09-21T01:00:00Z"],
+    ["nejm", "Provincial newest JS", "2026-09-22T03:00:00Z"],
+    ["lancet", "Provincial update ZJ", "2026-09-22T02:00:00Z"],
+  ]) await insertItem(database, { sourceId, title, timelineAt });
+  const service = serviceFor();
+  const first = await service.listItems(reader, params({ view: "all", province: "JS", limit: "1" }));
+  assert.ok(first.body.nextCursor);
+  assert.equal(first.body.items[0].titleRaw, "Provincial newest JS");
+  const next = await service.listItems(reader, params({ view: "all", province: "JS", limit: "1", cursor: first.body.nextCursor }));
+  assert.equal(next.body.items[0].titleRaw, "Provincial oldest JS");
+  for (const province of ["ZJ", ""]) await assert.rejects(service.listItems(reader, params({ view: "all", province, limit: "1", cursor: first.body.nextCursor })), { code: "invalid_cursor" });
+  for (const sort of ["relevance", "time"]) {
+    const js = await service.listItems(reader, params({ view: "all", province: "JS", q: "Provincial", sort, limit: "1" }));
+    assert.match(js.body.items[0].titleRaw, /JS$/);
+    assert.ok(js.body.nextCursor);
+    const zj = await service.listItems(reader, params({ view: "all", province: "ZJ", q: "Provincial", sort }));
+    assert.deepEqual(zj.body.items.map((item) => item.titleRaw), ["Provincial update ZJ"]);
+    await assert.rejects(service.listItems(reader, params({ view: "all", province: "ZJ", q: "Provincial", sort, cursor: js.body.nextCursor })), { code: "invalid_cursor" });
+  }
+  const followed = await service.createFollow(reader, { kind: "source", key: "nejm", label: "Province publisher" });
+  assert.equal((await service.listItems(reader, params({ view: "all", province: "JS", follow: followed.follow.id }))).body.items.length, 2);
+  assert.equal((await service.listItems(reader, params({ view: "all", province: "ZJ", follow: followed.follow.id }))).body.items.length, 0);
+});
+
+test("policy lists and search stay within genre across lanes, pagination and shared caches", options, async () => {
+  const first = await insertItem(database, { title: "Notice first policy", lane: "regulatory", timelineAt: "2026-09-22T03:00:00Z" });
+  const second = await insertItem(database, { title: "Notice other lane policy", lane: "public-health", timelineAt: "2026-09-22T02:00:00Z" });
+  const approval = await insertItem(database, { title: "Notice regulatory approval", lane: "regulatory", timelineAt: "2026-09-22T00:00:00Z" });
+  await database.query("UPDATE evimed_frontier.items SET genre = CASE WHEN id = $1 THEN 'approval' ELSE 'policy' END", [approval.id]);
+  const service = serviceFor();
+  const titles = (page) => page.body.items.map(item => item.titleRaw);
+  const firstPage = await service.listItems(reader, params({ view: "all", genre: "policy", limit: "1" }));
+  assert.deepEqual(titles(firstPage), ["Notice first policy"]);
+  const cursor = firstPage.body.nextCursor;
+  const secondPage = await service.listItems(reader, params({ view: "all", genre: "policy", limit: "1", cursor }));
+  assert.deepEqual(titles(secondPage), ["Notice other lane policy"]);
+  await assert.rejects(service.listItems(reader, params({ view: "all", limit: "1", cursor })), { code: "invalid_cursor" });
+  for (const genre of ["policy", "approval", "policy"]) {
+    const search = await service.listItems(reader, params({ view: "all", genre, q: "Notice", sort: "time" }));
+    assert.deepEqual(search.body.items.map(item => item.id), genre === "policy" ? [first.publicId, second.publicId] : [approval.publicId]);
+  }
+});
+
 test("c3-select: a card carries 「可能改变实践」 only once it was admitted, and an item of a stream is named for its journal", options, async () => {
   await insertSource(database, "pubmed-core", { name: "PubMed 检索流 · 核心临床期刊", access: "eutils-query", owner_entity: "U.S. National Library of Medicine" });
   const admitted = await insertItem(database, { selected: true, timelineAt: "2026-09-22T03:00:00Z", title: "Approval with a label", scores: { authority: 24, impact: 20, novelty: 12, relevance: 12 } });
@@ -119,7 +335,8 @@ test("the selected view lists selected, published items of enabled sources, newe
   assert.deepEqual(card.alsoReportedBy, [{ sourceId: "lancet", sourceName: "The Lancet", url: "https://lancet.example.org/1" }],
     "the primary source never reports itself");
   assert.equal(card.alsoReportedCount, 1);
-  assert.deepEqual(card.source, { id: "nejm", name: "NEJM Journal", homepage: "https://nejm.example.org/", platformProduced: false, followable: true });
+  assert.deepEqual(card.source, { id: "nejm", name: "NEJM Journal", homepage: "https://nejm.example.org/", platformProduced: false,
+    province: null, provinceLabel: null, followable: true });
   assert.deepEqual(card.state, { starred: false, hidden: false, read: false });
   assert.equal(card.selectedRule, "threshold");
   assert.equal(card.timelineAt, "2026-09-22T03:00:00.000Z");
@@ -146,7 +363,7 @@ test("filters: lane, specialty, window and the published axis", options, async (
   }
 });
 
-test("keyset pages cover the list once, and a cursor from another list or version is refused", options, async () => {
+test("keyset pages cover the list once, reject different scopes and continue after a content change", options, async () => {
   for (let index = 0; index < 5; index += 1) {
     await insertItem(database, { title: `Row ${index}`, timelineAt: `2026-09-22T0${index}:00:00Z` });
   }
@@ -168,9 +385,78 @@ test("keyset pages cover the list once, and a cursor from another list or versio
   await assert.rejects(service.listItems(reader, params({ view: "all", lane: "evidence", limit: "2", cursor: next })), { code: "invalid_cursor" });
   await assert.rejects(service.listItems(reader, params({ view: "all", limit: "2", cursor: "not-a-cursor" })), { code: "invalid_cursor" });
   await database.transaction((client) => bumpFrontierVersion(client));
-  await assert.rejects(service.listItems(reader, params({ view: "all", limit: "2", cursor: next })), { code: "invalid_cursor" },
-    "a list that changed under the reader sends them back to page one");
-  assert.ok(service.counters.invalidCursors >= 5);
+  const continued = await service.listItems(reader, params({ view: "all", limit: "2", cursor: next }));
+  assert.deepEqual(continued.body.items.map(item => item.titleRaw), ["Row 2", "Row 1"]);
+  assert.ok(service.counters.invalidCursors >= 4);
+});
+
+test("timeline pages continue through content changes with the same filters", options, async () => {
+  const service = serviceFor();
+  for (const [title, timelineAt] of [["old", "2026-09-20T00:00:00.001Z"], ["tie first", "2026-09-21T00:00:00.123Z"],
+    ["tie second", "2026-09-21T00:00:00.123Z"], ["new", "2026-09-22T00:00:00.999Z"]]) {
+    await insertItem(database, { title, timelineAt, selected: true });
+  }
+  const scope = { view: "selected", by: "timeline", sort: "time", limit: "1" };
+  const first = await service.listItems(reader, params(scope));
+  assert.deepEqual(first.body.items.map(item => item.titleRaw), ["new"]);
+  await service.setItemState(reader, first.body.items[0].id, "read");
+  await insertItem(database, { title: "newer arrival", timelineAt: "2026-09-22T01:00:00.000Z", selected: true });
+  await database.transaction(client => bumpFrontierVersion(client));
+  let cursor = first.body.nextCursor;
+  const seen = [];
+  do {
+    const next = await service.listItems(reader, params({ ...scope, cursor }));
+    seen.push(...next.body.items.map(item => item.titleRaw));
+    cursor = next.body.nextCursor;
+  } while (cursor);
+  assert.deepEqual(seen, ["tie second", "tie first", "old"], "the live keyset stays below the first page and preserves same-millisecond ties");
+  assert.deepEqual((await service.listItems(reader, params(scope))).body.items.map(item => item.titleRaw), ["newer arrival"]);
+
+  for (const change of [{ view: "all" }, { by: "published" }, { lane: "regulatory" }, { q: "new", sort: "time" }]) {
+    await assert.rejects(service.listItems(reader, params({ ...scope, ...change, cursor: first.body.nextCursor })), { code: "invalid_cursor" });
+  }
+  assert.equal((await service.listItems(other, params({ ...scope, cursor: first.body.nextCursor }))).body.items[0].titleRaw, "tie second",
+    "an unpersonalized public page and its cursor can be shared");
+  const decoded = JSON.parse(Buffer.from(first.body.nextCursor, "base64url").toString());
+  for (const change of [{ v: 999999 }, { v: -1 }, { v: "0" }, { t: "2026-02-30T00:00:00.000Z" },
+    { id: "9223372036854775808" }, { image: true }, { image: false }, { o: 1 }]) {
+    const forged = Buffer.from(JSON.stringify({ ...decoded, ...change })).toString("base64url");
+    await assert.rejects(service.listItems(reader, params({ ...scope, cursor: forged })), { code: "invalid_cursor" });
+  }
+  const follow = await service.createFollow(reader, { kind: "source", key: "nejm", label: "NEJM" });
+  const followedScope = { ...scope, follow: follow.follow.id };
+  const followed = await service.listItems(reader, params(followedScope));
+  await assert.rejects(service.listItems(other, params({ ...followedScope, cursor: followed.body.nextCursor })), { code: "frontier_follow_not_found" });
+  await service.createFollow(reader, { kind: "topic", key: "another", label: "Another" });
+  await assert.rejects(service.listItems(reader, params({ ...followedScope, cursor: followed.body.nextCursor })), { code: "invalid_cursor" },
+    "a change in reader state invalidates a reader-bound follow cursor");
+});
+
+test("personal filter cursors are tied to their reader and personal state", options, async () => {
+  const service = serviceFor();
+  const items = [];
+  for (let index = 0; index < 3; index++) items.push(await insertItem(database, { title: `Personal ${index}`, selected: true }));
+  for (const item of items) {
+    await service.setItemState(reader, item.publicId, "star");
+    await service.setItemState(other, item.publicId, "star");
+  }
+  const scope = { view: "selected", starred: "1", limit: "1" };
+  const first = await service.listItems(reader, params(scope));
+  assert.ok(first.body.nextCursor);
+  await assert.rejects(service.listItems(other, params({ ...scope, cursor: first.body.nextCursor })), { code: "invalid_cursor" });
+  await service.setItemState(reader, items[0].publicId, "read");
+  await assert.rejects(service.listItems(reader, params({ ...scope, cursor: first.body.nextCursor })), { code: "invalid_cursor" });
+});
+
+test("content changes still invalidate search and published-axis cursors", options, async () => {
+  for (let index = 0; index < 3; index++) await insertItem(database, { title: `Notice ${index}`, selected: true });
+  const service = serviceFor();
+  for (const scope of [{ view: "all", q: "Notice", sort: "time" }, { view: "all", by: "published", sort: "time" }]) {
+    const first = await service.listItems(reader, params({ ...scope, limit: "1" }));
+    assert.ok(first.body.nextCursor);
+    await database.transaction(client => bumpFrontierVersion(client));
+    await assert.rejects(service.listItems(reader, params({ ...scope, limit: "1", cursor: first.body.nextCursor })), { code: "invalid_cursor" });
+  }
 });
 
 test("an unchanged list is a 304 without a list query; a reader's own change or new content moves the tag", options, async () => {
@@ -217,11 +503,14 @@ test("an unchanged list is a 304 without a list query; a reader's own change or 
 });
 
 test("public pages come from the in-process cache until the content version moves", options, async () => {
-  await insertItem(database, { selected: true, title: "Cached" });
+  const item = await insertItem(database, { selected: true, title: "Cached" });
   const service = serviceFor();
   await service.listItems(reader, params());
   await service.listItems(other, params());
   assert.equal(service.counters.cacheHits, 1, "the second reader's page came from the cache");
+  await service.setItemState(reader, item.publicId, "star");
+  assert.equal((await service.listItems(reader, params())).body.items[0].state.starred, true);
+  assert.equal(service.counters.cacheHits, 2, "a reader mark overlays the shared public page");
   await insertItem(database, { selected: true, title: "Fresh", timelineAt: "2026-09-22T03:59:00Z" });
   // Written without a version bump: the cache (rightly) does not see it.
   assert.deepEqual((await service.listItems(reader, params())).body.items.map((item) => item.titleRaw), ["Cached"]);
@@ -444,7 +733,7 @@ test("the sources page reads the mirror, maps unknown health to degraded, and na
   const odd = listing.sources.find((source) => source.id === "odd");
   assert.deepEqual([odd.health, odd.healthLabel], ["degraded", "退化"]);
   assert.deepEqual(Object.keys(odd).sort(), ["access", "displayName", "egress", "enabled", "entries7d", "health", "healthLabel", "homepage", "id", "lane",
-    "laneLabel", "lastNewEntryAt", "lastOkAt", "launchTier", "name", "retired", "selected30d", "sourceType", "sourceTypeLabel"]);
+    "laneLabel", "lastNewEntryAt", "lastOkAt", "launchTier", "name", "province", "provinceLabel", "retired", "selected30d", "sourceType", "sourceTypeLabel"]);
 });
 
 test("the sources list names each feed and its institution, with its selected items of the last 30 days", options, async () => {

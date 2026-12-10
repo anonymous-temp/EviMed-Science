@@ -384,6 +384,11 @@ const ON_THE_DISPATCH_PATH = "recall runs before a run starts; longer holds ever
 const FALLBACK_RULES = {
   // Explicit operator endpoint enables only the receipt/controller release-gate profile.
   OPEN_SCIENCE_RELEASE_GATE_MODEL_GATEWAY_INTERNAL_URL: ["deployment", "url"],
+  // EviMed's optional authentication overlay chooses the deployed account service and
+  // its existing session cookie. These are deployment identities, not global defaults.
+  OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL: ["deployment", "url"],
+  OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL: ["deployment", "url"],
+  OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME: ["deployment", "cookie name"],
   OPEN_SCIENCE_RUNTIME_PIDS_LIMIT: ["gte", "runtimePidsLimit", "256 killed three runs with fork(): EAGAIN"],
   OPEN_SCIENCE_RUNTIME_MEMORY_LIMIT: ["gte", "runtimeMemoryLimit", "4g OOM-killed the kernel on 2026-08-26"],
   OPEN_SCIENCE_MEMORY_EXTRACTION_TIMEOUT_MS: ["gte", "memoryExtractionTimeoutMs", "30 s aborted a deep run's extraction on 2026-09-19"],

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ warm: vi.fn(), list: vi.fn() }));
-vi.mock("@/lib/apiClient", () => ({ warmWebRuntime: mocks.warm, listRuntimeUiPreload: mocks.list }));
+vi.mock("@/lib/apiClient", () => ({ warmWebRuntime: mocks.warm, listRuntimeUiPreload: mocks.list, getWebProjectId: () => "default" }));
 vi.mock("@/app/routes/FrontierPage", () => ({}));
 vi.mock("@/app/routes/KnowledgePage", () => ({}));
 vi.mock("@/app/routes/MemoryHubPage", () => ({}));
@@ -28,8 +28,8 @@ describe("the shell's head start", () => {
     expect(mocks.warm).toHaveBeenCalledWith(undefined, { speculative: true });
   });
 
-  it("leaves a module's conversation to start its own runtime", () => {
-    window.history.pushState({}, "", "/app/geo/g1/chat/s1");
+  it.each(["/app/chat?project=default", "/app/chat/s1", "/app/geo/g1/chat/s1"])("leaves %s to start its own runtime", path => {
+    window.history.pushState({}, "", path);
     startShellHeadStart();
     expect(mocks.warm).not.toHaveBeenCalled();
   });

@@ -1,7 +1,17 @@
 """
 FastAPI application for Medical Review Service
 """
-from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Depends, Form, WebSocket, WebSocketDisconnect
+import sys
+from pathlib import Path as _Path
+
+try:
+    import evimed_service_kit  # noqa: F401
+except ImportError:  # a checkout: the kit sits beside the services, in 项目代码/service-kit
+    sys.path.insert(0, str(_Path(__file__).resolve().parents[3] / "service-kit"))
+
+from evimed_service_kit import FetchRefused, Principal, ServiceAuth, allowed_hosts_from_env, fetch_bytes
+from evimed_service_kit.web import audit, authenticate_websocket, cors_options, ensure_owner, install, require
+from fastapi import FastAPI, File, UploadFile, HTTPException, BackgroundTasks, Depends, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -38,6 +48,82 @@ load_dotenv()
 
 AGENT_TYPE        = "paper-review"
 AGENT_TYPE_REVIEW = "paper-review"
+
+# Upper bound on one uploaded manuscript, in bytes (default 50 MiB).
+MAX_UPLOAD_BYTES = int(os.getenv("REVIEW_MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))
+_ALLOWED_MANUSCRIPT_SUFFIXES = {".pdf", ".docx", ".txt"}
+
+
+def _safe_upload_name(name, fallback: str = "manuscript.pdf") -> str:
+    """Reduce a client- or record-supplied file name to one plain component.
+
+    The name is only ever used as the last segment of a path under a directory
+    this service created, so directory separators, drive prefixes, ``..`` and
+    control characters are stripped; anything left empty becomes ``fallback``.
+    """
+    if not isinstance(name, str):
+        return fallback
+    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+    base = "".join(ch for ch in base if ch.isprintable() and ch not in ':*?"<>|').strip().lstrip(".")
+    if not base or base in {".", ".."}:
+        return fallback
+    if len(base) > 200:
+        # Shorten the stem, never the extension the format check reads.
+        stem, suffix = os.path.splitext(base)
+        suffix = suffix[:16]
+        base = stem[: 200 - len(suffix)] + suffix
+    return base
+
+
+def _job_temp_dir(manuscript_path):
+    """The per-job directory a manuscript was saved in, or None.
+
+    Only a directory directly under ``<tmp>/medical_review`` is returned, so a
+    cleanup can never remove the shared base directory or anything outside it.
+    """
+    try:
+        base = (Path(tempfile.gettempdir()) / "medical_review").resolve()
+        parent = Path(str(manuscript_path)).resolve().parent
+    except (OSError, ValueError, TypeError):
+        return None
+    return parent if parent.parent == base else None
+
+
+# The service calls its own REST API to submit and follow a job started over a
+# WebSocket. Configurable rather than a hard-coded port, and always with the
+# caller's access token so the job is theirs and the same checks apply.
+SELF_BASE_URL = os.getenv("REVIEW_SELF_URL", "http://127.0.0.1:6009").rstrip("/")
+
+
+def _bearer(token: str | None) -> dict:
+    return {"Authorization": f"Bearer {token}"} if token else {}
+
+
+async def _followed_job_status(job_id: str) -> dict:
+    """The status of a job this process runs, read from the job store directly.
+
+    A WebSocket session follows the job it started for up to 20 minutes, longer
+    than an access token lives, so following it through the REST API with the
+    token would start failing part-way; the session already owns the job.
+    """
+    if not job_id or not await job_store.exists(job_id):
+        return {"status": JobStatus.FAILED.value}
+    state = await job_store.get(job_id)
+    return {"status": state.status.value, "progress_percentage": state.progress_percentage}
+
+
+async def _followed_job_report(job_id: str) -> str:
+    state = await job_store.get(job_id) if job_id and await job_store.exists(job_id) else None
+    return (state.final_reports.get("report") or "") if state is not None else ""
+
+
+async def _download_manuscript(url: str) -> bytes:
+    """A client-named manuscript URL, fetched only from the file hosts the operator allowed
+    (EVIMED_FETCH_ALLOWED_HOSTS), bounded like an upload. Raises FetchRefused with a safe message."""
+    body, _content_type = await asyncio.to_thread(
+        fetch_bytes, url, allowed_hosts_from_env(), max_bytes=MAX_UPLOAD_BYTES, timeout=60.0,
+    )
+    return body
 # Legacy upstream-platform gateway. Both settings come from the environment
 # only; with either one empty the outbound WebSocket loop does nothing.
 JAVA_WS_URL    = os.getenv("JAVA_WS_URL", "").strip()
@@ -136,13 +222,18 @@ async def _get_java_token() -> str:
 
 async def _download_paper_from_ids(file_ids: list, user_token: str = "") -> tuple:
     """从 MongoDB share_search_file 集合查询文件信息并下载，返回 (tmp_path, filename)"""
-    import aiohttp
     from bson import ObjectId
 
     if not file_ids:
         return "", ""
 
     file_id = file_ids[0]
+    # The id comes from a client message. Anything but a plain string (for
+    # example {"$ne": null}) would be read by MongoDB as a query operator and
+    # match some other user's file record.
+    if not isinstance(file_id, str) or not file_id.strip():
+        logger.warning("Rejected non-string file id from client message")
+        return "", ""
 
     try:
         # 使用全局连接池单例，避免每次查询重建连接
@@ -169,21 +260,24 @@ async def _download_paper_from_ids(file_ids: list, user_token: str = "") -> tupl
             return "", ""
 
         # 优先用 originalFileName，再用 fileName
-        filename = doc.get("originalFileName") or doc.get("fileName") or f"manuscript_{file_id[:8]}"
+        filename = _safe_upload_name(
+            doc.get("originalFileName") or doc.get("fileName"),
+            fallback=f"manuscript_{_safe_upload_name(file_id[:8], 'file')}",
+        )
         ext = os.path.splitext(filename)[1].lower()
         if ext not in {".pdf", ".docx", ".txt"}:
             filename = filename + ".pdf"
 
         logger.info(f"从 MongoDB 获取文件: id={file_id}, url={file_url}, filename={filename}")
 
-        # 下载文件
-        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=60)) as s:
-            async with s.get(file_url) as resp:
-                if resp.status != 200:
-                    logger.error(f"文件下载失败: status={resp.status}, url={file_url}")
-                    return "", ""
-                file_content = await resp.read()
-                content_type = resp.headers.get("Content-Type", "").lower()
+        # 下载文件：只允许运维配置的文件服务主机（EVIMED_FETCH_ALLOWED_HOSTS），大小与上传同限
+        try:
+            file_content, content_type = await asyncio.to_thread(
+                fetch_bytes, file_url, allowed_hosts_from_env(), max_bytes=MAX_UPLOAD_BYTES, timeout=60.0,
+            )
+        except FetchRefused as refused:
+            logger.error(f"文件下载被拒绝: {refused}")
+            return "", ""
 
         # 根据 Content-Type 修正扩展名
         if ext not in {".pdf", ".docx", ".txt"}:
@@ -195,7 +289,7 @@ async def _download_paper_from_ids(file_ids: list, user_token: str = "") -> tupl
             ext = next((v for k, v in ct_map.items() if k in content_type), ".pdf")
             filename = os.path.splitext(filename)[0] + ext
 
-        tmp_path = os.path.join(tempfile.gettempdir(), f"review_{file_id[:8]}_{filename}")
+        tmp_path = os.path.join(tempfile.gettempdir(), f"review_{uuid.uuid4().hex}_{filename}")
         with open(tmp_path, "wb") as f:
             f.write(file_content)
 
@@ -336,10 +430,14 @@ async def _handle_session(
                 with open(tmp_path, "rb") as f:
                     async with httpx.AsyncClient(timeout=30.0) as client:
                         submit_resp = await client.post(
-                            "http://localhost:6009/api/v1/review/submit",
+                            f"{SELF_BASE_URL}/api/v1/review/submit",
                             files={"file": (file_name, f, "application/octet-stream")},
                             data={"use_ocr": "false", "is_review_article": "true"},
+                            headers=_bearer(msg_user_token),
                         )
+                if submit_resp.status_code != 200:
+                    logger.warning("review submit refused", status=submit_resp.status_code)
+                    raise RuntimeError(f"review submit refused (HTTP {submit_resp.status_code})")
                 job_data = submit_resp.json()
                 job_id_review = job_data.get("job_id", "")
 
@@ -401,9 +499,7 @@ async def _handle_session(
 
                 for _ in range(400):  # 最多等待 20 分钟（400 × 3s）
                     await asyncio.sleep(3)
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        status_resp = await client.get(f"http://localhost:6009/api/v1/review/{job_id_review}/status")
-                    status_data = status_resp.json()
+                    status_data = await _followed_job_status(job_id_review)
                     current_status = status_data.get("status", "PENDING")
 
                     if current_status == "FAILED":
@@ -437,14 +533,7 @@ async def _handle_session(
                         if display_stage in _STAGE_PLAN_TITLES:
                             await _close_stage_h(display_stage)
 
-                        async with httpx.AsyncClient(timeout=30.0) as client:
-                            author_resp = await client.get(f"http://localhost:6009/api/v1/review/{job_id_review}/report/author")
-
-                        if author_resp.status_code != 200:
-                            logger.error(f"获取报告失败: status={author_resp.status_code}, body={author_resp.text[:200]}", job_id=job_id_review)
-                            raise RuntimeError(f"报告获取失败(HTTP {author_resp.status_code}): {author_resp.text[:200]}")
-
-                        full_report = author_resp.json().get("content", "")
+                        full_report = await _followed_job_report(job_id_review)
                         if not full_report:
                             logger.error(f"报告内容为空: job_id={job_id_review}")
                             raise RuntimeError("报告内容为空，请重试")
@@ -506,7 +595,7 @@ async def _handle_session(
                     "id": message_id, "parentId": session_id,
                     "content": {
                         "clazz": "agent", "type": "stream",
-                        "data": {"type": "text", "delta": f"⚠️ 处理错误：{str(e)}", "isFinished": True},
+                        "data": {"type": "text", "delta": "⚠️ 处理出错，请稍后重试。", "isFinished": True},
                     },
                 })
                 await send_msg({
@@ -694,14 +783,12 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # Configure appropriately for production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS for a bearer-token API: EVIMED_CORS_ALLOW_ORIGINS (or any origin), never credentials.
+app.add_middleware(CORSMiddleware, **cors_options())
+
+# Unified access: every route but / and /health needs the platform's access token
+# (项目代码/service-kit); every operation and refusal goes to the audit trail.
+AUTH = install(app, ServiceAuth.from_env("peer-review"))
 
 # Setup Prometheus metrics
 setup_metrics(app)
@@ -874,10 +961,12 @@ async def health_check():
 
 @app.post("/api/v1/review/submit", response_model=JobSubmitResponse)
 async def submit_review(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     use_ocr: bool = Form(False),
-    is_review_article: bool = Form(True)
+    is_review_article: bool = Form(True),
+    principal: Principal = Depends(require("peer-review.submit")),
 ):
     """
     Submit a manuscript for automated review.
@@ -901,10 +990,14 @@ async def submit_review(
     REQUEST_COUNT.labels(method="POST", endpoint="/api/v1/review/submit", status="202").inc()
 
     # Validate file format
-    allowed_formats = ['.pdf', '.docx', '.txt']
-    file_ext = Path(file.filename).suffix.lower()
+    allowed_formats = sorted(_ALLOWED_MANUSCRIPT_SUFFIXES)
+    # The client's file name is untrusted: reduce it to one path component so
+    # "../x.pdf" or "/etc/x.pdf" cannot place the upload (and the later
+    # rmtree of its parent directory) outside this job's directory.
+    safe_name = _safe_upload_name(file.filename)
+    file_ext = Path(safe_name).suffix.lower()
 
-    if file_ext not in allowed_formats:
+    if file_ext not in _ALLOWED_MANUSCRIPT_SUFFIXES:
         raise HTTPException(
             status_code=400,
             detail=f"Unsupported file format: {file_ext}. Allowed: {', '.join(allowed_formats)}"
@@ -916,11 +1009,15 @@ async def submit_review(
     # Save uploaded file to temp location
     temp_dir = Path(tempfile.gettempdir()) / "medical_review" / job_id
     temp_dir.mkdir(parents=True, exist_ok=True)
-    file_path = temp_dir / file.filename
+    file_path = temp_dir / safe_name
 
     try:
-        # Save file
-        content = await file.read()
+        # Save file, refusing anything over the configured size.
+        content = await file.read(MAX_UPLOAD_BYTES + 1)
+        if len(content) > MAX_UPLOAD_BYTES:
+            import shutil
+            shutil.rmtree(temp_dir, ignore_errors=True)
+            raise HTTPException(status_code=413, detail="Uploaded file is too large.")
         with open(file_path, "wb") as f:
             f.write(content)
 
@@ -929,7 +1026,8 @@ async def submit_review(
             job_id=job_id,
             manuscript_path=str(file_path),
             status=JobStatus.PENDING,
-            is_review_article=is_review_article
+            is_review_article=is_review_article,
+            owner_user_id=principal.user_id,
         )
         await job_store.set(job_id, job_state)
 
@@ -952,19 +1050,54 @@ async def submit_review(
             file_name=file.filename
         )
 
+        audit(request, principal, "peer-review.job.submit", "success", status_code=200, resource_type="job",
+              resource_id=job_id, detail={"bytes": len(content), "format": file_ext, "reviewArticle": bool(is_review_article)})
         return JobSubmitResponse(
             job_id=job_id,
             status="accepted",
             message="Manuscript submitted successfully. Check job status with job_id."
         )
 
+    except HTTPException as error:
+        audit(request, principal, "peer-review.job.submit", "failed", status_code=error.status_code, resource_type="job", resource_id=job_id)
+        raise
     except Exception as e:
         logger.error(f"Failed to submit job {job_id}", job_id=job_id, error=str(e))
-        raise HTTPException(status_code=500, detail=f"Failed to process upload: {str(e)}")
+        audit(request, principal, "peer-review.job.submit", "failed", status_code=500, resource_type="job",
+              resource_id=job_id, detail={"error": type(e).__name__})
+        # The exception text stays in the log: it can name paths and hosts.
+        raise HTTPException(status_code=500, detail="Failed to process upload.")
+
+
+async def _owned_job(request: Request, principal: Principal, job_id: str, *, any_permission: str = "jobs.read.any") -> ReviewState:
+    """The job, when it exists and the caller owns it (or may act on anyone's); otherwise 404."""
+    if not await job_store.exists(job_id):
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    job_state = await job_store.get(job_id)
+    ensure_owner(request, principal, getattr(job_state, "owner_user_id", None), any_permission=any_permission,
+                 resource_type="job", resource_id=job_id)
+    return job_state
+
+
+async def _report(request: Request, principal: Principal, job_id: str, report_kind: str) -> dict:
+    job_state = await _owned_job(request, principal, job_id)
+    if job_state.status != JobStatus.COMPLETED:
+        raise HTTPException(status_code=400, detail=f"Job not completed. Current status: {job_state.status.value}")
+    report = job_state.final_reports.get("report")
+    if not report:
+        raise HTTPException(status_code=404, detail="Report not available")
+    audit(request, principal, "peer-review.report.read", "success", status_code=200, resource_type="job",
+          resource_id=job_id, detail={"report": report_kind})
+    return {
+        "job_id": job_id,
+        "report_type": "review",
+        "content": report,
+        "generated_at": job_state.updated_at.isoformat()
+    }
 
 
 @app.get("/api/v1/review/{job_id}/status", response_model=JobStatusResponse)
-async def get_job_status(job_id: str):
+async def get_job_status(job_id: str, request: Request, principal: Principal = Depends(require("peer-review.read"))):
     """
     Get status of a review job.
 
@@ -976,10 +1109,7 @@ async def get_job_status(job_id: str):
     """
     REQUEST_COUNT.labels(method="GET", endpoint="/api/v1/review/status", status="200").inc()
 
-    if not await job_store.exists(job_id):
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-
-    job_state = await job_store.get(job_id)
+    job_state = await _owned_job(request, principal, job_id)
 
     return JobStatusResponse(
         job_id=job_id,
@@ -992,61 +1122,25 @@ async def get_job_status(job_id: str):
 
 
 @app.get("/api/v1/review/{job_id}/report/author")
-async def get_author_report(job_id: str):
+async def get_author_report(job_id: str, request: Request, principal: Principal = Depends(require("peer-review.read"))):
     """
     Get review report for completed review.
     """
     REQUEST_COUNT.labels(method="GET", endpoint="/api/v1/review/report/author", status="200").inc()
-
-    if not await job_store.exists(job_id):
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-
-    job_state = await job_store.get(job_id)
-
-    if job_state.status != JobStatus.COMPLETED:
-        raise HTTPException(status_code=400, detail=f"Job not completed. Current status: {job_state.status.value}")
-
-    report = job_state.final_reports.get("report")
-    if not report:
-        raise HTTPException(status_code=404, detail="Report not available")
-
-    return {
-        "job_id": job_id,
-        "report_type": "review",
-        "content": report,
-        "generated_at": job_state.updated_at.isoformat()
-    }
+    return await _report(request, principal, job_id, "author")
 
 
 @app.get("/api/v1/review/{job_id}/report/editor")
-async def get_editor_report(job_id: str):
+async def get_editor_report(job_id: str, request: Request, principal: Principal = Depends(require("peer-review.read"))):
     """
     Get review report (same as author report, kept for compatibility).
     """
     REQUEST_COUNT.labels(method="GET", endpoint="/api/v1/review/report/editor", status="200").inc()
-
-    if not await job_store.exists(job_id):
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-
-    job_state = await job_store.get(job_id)
-
-    if job_state.status != JobStatus.COMPLETED:
-        raise HTTPException(status_code=400, detail=f"Job not completed. Current status: {job_state.status.value}")
-
-    report = job_state.final_reports.get("report")
-    if not report:
-        raise HTTPException(status_code=404, detail="Report not available")
-
-    return {
-        "job_id": job_id,
-        "report_type": "review",
-        "content": report,
-        "generated_at": job_state.updated_at.isoformat()
-    }
+    return await _report(request, principal, job_id, "editor")
 
 
 @app.get("/api/v1/checklists")
-async def list_checklists():
+async def list_checklists(principal: Principal = Depends(require("peer-review.read"))):
     """
     List all available checklists.
 
@@ -1082,7 +1176,7 @@ async def list_checklists():
 
 
 @app.delete("/api/v1/review/{job_id}")
-async def delete_job(job_id: str):
+async def delete_job(job_id: str, request: Request, principal: Principal = Depends(require("peer-review.delete"))):
     """
     Delete a review job and associated data.
 
@@ -1094,26 +1188,23 @@ async def delete_job(job_id: str):
     """
     REQUEST_COUNT.labels(method="DELETE", endpoint="/api/v1/review", status="200").inc()
 
-    if not await job_store.exists(job_id):
-        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
-
+    job_state = await _owned_job(request, principal, job_id, any_permission="jobs.delete.any")
     # Clean up temp files（带重试）
-    job_state = await job_store.get(job_id)
     import shutil
     for attempt in range(3):
         try:
-            temp_dir = Path(job_state.manuscript_path).parent
-            if temp_dir.exists():
+            temp_dir = _job_temp_dir(job_state.manuscript_path)
+            if temp_dir is not None and temp_dir.exists():
                 shutil.rmtree(temp_dir)
             break
         except Exception as e:
             if attempt == 2:
                 logger.warning(f"Failed to clean up temp files for job {job_id} after 3 attempts", error=str(e))
 
-    # Remove from store
+    # Remove from store. ACTIVE_JOBS is not touched here: the job's own task
+    # decrements it when it ends, and doing it here too drove the gauge negative.
     await job_store.delete(job_id)
-
-    ACTIVE_JOBS.dec()
+    audit(request, principal, "peer-review.job.delete", "success", status_code=200, resource_type="job", resource_id=job_id)
 
     return {
         "job_id": job_id,
@@ -1425,8 +1516,8 @@ async def process_review_job(job_id: str, file_path: str, use_ocr: bool = False,
             # 任务结束（成功或失败）后清理临时文件
             try:
                 import shutil
-                temp_dir = Path(file_path).parent
-                if temp_dir.exists() and temp_dir.name != "medical_review":
+                temp_dir = _job_temp_dir(file_path)
+                if temp_dir is not None and temp_dir.exists():
                     shutil.rmtree(temp_dir, ignore_errors=True)
             except Exception as cleanup_err:
                 logger.warning(f"Temp file cleanup error for job {job_id}: {cleanup_err}")
@@ -1450,8 +1541,11 @@ async def websocket_review_endpoint(websocket: WebSocket):
         await websocket.send_text(json.dumps(payload, ensure_ascii=False))
 
     try:
-        # 1. 等待认证消息
+        # 1. 认证：第一条消息携带平台登录后签发的访问令牌 {"type": "auth", "token": "..."}
         raw_auth = await websocket.receive_text()
+        principal = await authenticate_websocket(websocket, raw_auth, "peer-review.submit", "peer-review.read")
+        if principal is None:
+            return  # told why and closed by authenticate_websocket
 
         # 2. 回复认证成功 + 创建会话
         await send_msg({
@@ -1566,14 +1660,33 @@ async def websocket_review_endpoint(websocket: WebSocket):
                         continue
                 else:
                     # 从fileInfo中的URL下载文件
-                    file_info = file_info_list[0]
-                    file_name = file_info.get("name", "manuscript.pdf")
+                    file_info = file_info_list[0] if isinstance(file_info_list[0], dict) else {}
+                    file_name = _safe_upload_name(file_info.get("name"))
                     file_url = file_info.get("url", "")
 
-                    # 从URL下载文件（文件已通过前端上传到API服务器）
-                    async with httpx.AsyncClient(timeout=60.0) as client:
-                        file_resp = await client.get(file_url)
-                        file_content = file_resp.content
+                    # 从URL下载文件：只允许运维配置的文件服务主机（EVIMED_FETCH_ALLOWED_HOSTS）
+                    try:
+                        file_content = await _download_manuscript(file_url)
+                    except FetchRefused as refused:
+                        audit(websocket, principal, "peer-review.manuscript.fetch", "denied", detail={"reason": str(refused)})
+                        await send_msg({
+                            "senderType": "backend",
+                            "id": message_id,
+                            "parentId": session_id,
+                            "agentType": AGENT_TYPE_REVIEW,
+                            "content": {
+                                "type": "stream",
+                                "data": {"type": "text", "delta": f"⚠️ {refused}", "isFinished": True},
+                            },
+                        })
+                        await send_msg({
+                            "senderType": "backend",
+                            "id": message_id,
+                            "parentId": session_id,
+                            "agentType": AGENT_TYPE_REVIEW,
+                            "content": {"type": "text_finish", "data": {}},
+                        })
+                        continue
 
                     # 保存到临时文件
                     ext = os.path.splitext(file_name)[1].lower() or ".pdf"
@@ -1585,10 +1698,14 @@ async def websocket_review_endpoint(websocket: WebSocket):
                 with open(tmp_path, "rb") as f:
                     async with httpx.AsyncClient(timeout=30.0) as client:
                         submit_resp = await client.post(
-                            "http://localhost:6009/api/v1/review/submit",
+                            f"{SELF_BASE_URL}/api/v1/review/submit",
                             files={"file": (file_name, f, "application/octet-stream")},
                             data={"use_ocr": "false", "is_review_article": "true"},
+                            headers=_bearer(principal.token),
                         )
+                if submit_resp.status_code != 200:
+                    logger.warning("review submit refused", status=submit_resp.status_code)
+                    raise RuntimeError(f"review submit refused (HTTP {submit_resp.status_code})")
                 job_data = submit_resp.json()
                 job_id = job_data.get("job_id", "")
 
@@ -1667,9 +1784,7 @@ async def websocket_review_endpoint(websocket: WebSocket):
 
                 for _ in range(400):  # 最多等待 20 分钟（400 × 3s）
                     await asyncio.sleep(3)
-                    async with httpx.AsyncClient(timeout=10.0) as client:
-                        status_resp = await client.get(f"http://localhost:6009/api/v1/review/{job_id}/status")
-                    status_data = status_resp.json()
+                    status_data = await _followed_job_status(job_id)
                     current_status = status_data.get("status", "PENDING")
 
                     if current_status == "FAILED":
@@ -1705,13 +1820,7 @@ async def websocket_review_endpoint(websocket: WebSocket):
                         if display_stage in _STAGE_PLAN_TITLES:
                             await _close_stage_ws(display_stage)
 
-                        async with httpx.AsyncClient(timeout=30.0) as client:
-                            author_resp = await client.get(f"http://localhost:6009/api/v1/review/{job_id}/report/author")
-
-                        if author_resp.status_code != 200:
-                            raise RuntimeError(f"报告获取失败(HTTP {author_resp.status_code}): {author_resp.text[:200]}")
-
-                        full_report = author_resp.json().get("content", "")
+                        full_report = await _followed_job_report(job_id)
                         if not full_report:
                             raise RuntimeError("报告内容为空，请重试")
 
@@ -1777,7 +1886,7 @@ async def websocket_review_endpoint(websocket: WebSocket):
                     "agentType": AGENT_TYPE_REVIEW,
                     "content": {
                         "type": "stream",
-                        "data": {"type": "text", "delta": f"⚠️ 处理错误：{str(e)}", "isFinished": True},
+                        "data": {"type": "text", "delta": "⚠️ 处理出错，请稍后重试。", "isFinished": True},
                     },
                 })
                 await send_msg({

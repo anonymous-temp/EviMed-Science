@@ -90,6 +90,8 @@ test("a congress is found by its keywords and by its code with its year in eithe
   assert.equal(chest.some((pattern) => new RegExp(pattern, "i").test("CHEST 2026 abstracts")), true);
   const ama = frontierCongressPatterns(frontierCongressById("aha-2026"));
   assert.equal(ama.some((pattern) => new RegExp(pattern, "i").test("Aha! a new finding")), false);
+  const cds = frontierCongressPatterns(frontierCongressById("cds-2026"));
+  assert.equal(cds.some((pattern) => new RegExp(pattern, "i").test("在中华医学会第二十八次糖尿病学术会议上公布")), true);
 });
 
 test("the tracker's counters are metrics: records by kind, fields refused by reason, recaps by outcome", async () => {

@@ -147,6 +147,16 @@ describe("conversation binding", () => {
     expect(mocks.putWebResearchSession).not.toHaveBeenCalled();
   });
 
+  it("clears a bound tool into a fresh unrecorded session so the next pick binds in-place", async () => {
+    mocks.listWebResearchSessions.mockResolvedValue([
+      { sessionId: "web-bound", mode: "specialist", agentId: "peer-review", agentVersion: "1.0.0" },
+    ]);
+    const cleared = await bindConversationCapability("web-bound", null);
+    expect(cleared.rebound).toBe(true);
+    expect(cleared.sessionId).not.toBe("web-bound");
+    expect(mocks.putWebResearchSession).not.toHaveBeenCalled();
+  });
+
   it("starts a clean conversation when the control plane refuses the change", async () => {
     mocks.listWebResearchSessions.mockResolvedValue([]);
     mocks.putWebResearchSession

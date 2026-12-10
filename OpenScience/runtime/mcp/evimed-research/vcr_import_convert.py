@@ -807,20 +807,11 @@ class FhirImport:
     def _documentreference(self, item: dict, patient: str, counter: Counter) -> None:
         """A note: the inline plain text (or base64 of it) of its attachments is one document of the person. A URL alone is listed as not read."""
         notes = self.coverage.notes
-        when = date_cell(item.get("date"), self.date_notices) if isinstance(item.get("date"), str) else ""
-        types = item.get("type") or []
-        _, type_code, type_display = first_coding(types[0]) if types and isinstance(types[0], dict) else ("", "", "")
-        klass = item.get("class") if isinstance(item.get("class"), dict) else {}
-        self.table("fhir_encounter").write([
-            cell(item.get("id")), patient, cell(klass.get("code")), type_code, type_display, cell(item.get("status")), begins, ends,
-        ])
-        counter["imported"] += 1
-        self.seen(patient, day(begins), day(ends))
-
-    def _documentreference(self, item: dict, patient: str, counter: Counter) -> None:
-        """A note: the inline plain text (or base64 of it) of its attachments is one document of the person. A URL alone is listed as not read."""
-        notes = self.coverage.notes
-        when = date_cell(item.get("date") or (item.get("context") or {}).get("period", {}).get("start") if isinstance(item.get("context"), dict) else item.get("date"), self.date_notices)
+        # `context.period` may be absent, null or not an object in a real export;
+        # reading `.get("start")` off a null period raised and ended the whole upload.
+        context = item.get("context") if isinstance(item.get("context"), dict) else {}
+        period = context.get("period") if isinstance(context.get("period"), dict) else {}
+        when = date_cell(item.get("date") or period.get("start"), self.date_notices)
         types = item.get("type") if isinstance(item.get("type"), dict) else {}
         _, _, title = first_coding(types)
         contents = [entry for entry in (item.get("content") or []) if isinstance(entry, dict)]

@@ -83,7 +83,7 @@ test("the runtime's own token names the account, and the answer is the page's ow
 
   const defaults = await call({});
   assert.equal(defaults.status, 200);
-  assert.deepEqual(service.calls[1].params, { view: "selected", window: "30d", limit: "8" },
+  assert.deepEqual(service.calls[1].params, { view: "selected", window: "30d", limit: "8", sort: "time" },
     "no query lists the newest picks of the last thirty days, eight of them");
   assert.deepEqual(defaults.body.data.query, { q: null, lane: null, specialty: null, window: "30d", mode: "selected", limit: 8 });
 });

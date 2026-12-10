@@ -138,6 +138,25 @@ test('pending deletion refreshes the trusted transitive managed closure before l
 });
 
 import { RunEventHub } from '../src/runEventStream.mjs';
+test('each streamed event sees fresh deletion state and never passes on an unavailable check', async () => {
+  const f = fixture();
+  const project = { ...f.project, sourceOwnerCreatedAt: 'account-incarnation', sourceProjectCreatedAt: 'project-incarnation' };
+  const event = { agentId: 'a', type: 'delta' };
+  const ledger = f.service.ledger;
+  let checks = 0;
+  ledger.hasProjectFences = async () => { checks++; return f.rows.size > 0; };
+  ledger.deletedIds = async () => [...f.rows.values()].flatMap(r => r.sessionIds);
+  const projectEvent = () => f.service.projectValue(project, '$events', {}, event);
+  assert.deepEqual(await projectEvent(), { forward: true, value: event });
+  f.rows.set('fence', { sessionIds: ['a'] });
+  assert.deepEqual(await projectEvent(), { forward: false });
+  assert.equal(checks, 2);
+  ledger.hasProjectFences = async () => { throw new Error('database unavailable'); };
+  await assert.rejects(projectEvent, /database unavailable/);
+  f.service.rememberFence(project, ['a']);
+  assert.deepEqual(await projectEvent(), { forward: false });
+});
+
 test('source stream revocation clears replay, closes current readers and suppresses late source events only',()=>{
   const hub=new RunEventHub();let closed=0;const received=[];
   hub.publish('a','run/event',{text:'private A'});hub.channel('a').subscribe({write:value=>received.push(value),close:()=>closed++});

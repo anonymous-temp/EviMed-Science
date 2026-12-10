@@ -66,6 +66,7 @@ import { createModuleEvolutionPolicies } from "./moduleEvolutionPolicies.mjs";
  */
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   FRONTIER_CRAWL_PLATFORMS,
   FRONTIER_ITEM_FLAGS,
@@ -1606,6 +1607,7 @@ export class FrontierPipeline {
       const item = (await client.query("SELECT * FROM evimed_frontier.items WHERE id = $1 FOR UPDATE", [earlier.itemId])).rows[0];
       const previous = (await client.query("SELECT title_raw, summary_raw FROM evimed_frontier.entries WHERE id = $1", [earlier.entryId])).rows[0];
       const moved = previous?.title_raw !== entry.title_raw || (previous?.summary_raw ?? null) !== (entry.summary_raw ?? null);
+      const mediaChanged = !isDeepStrictEqual(Array.isArray(item.media) ? item.media : [], Array.isArray(entry.media) ? entry.media : []);
       // A revision that brings a picture the post did not have makes a post whose pictures were tried and held no words claimable again.
       if (frontierCrawlPost(entry.platform)) {
         const had = new Set((Array.isArray(item.media) ? item.media : []).map((/** @type {any} */ picture) => String(picture?.id ?? "")));
@@ -1635,7 +1637,8 @@ export class FrontierPipeline {
       await client.query(`UPDATE evimed_frontier.entries SET state = 'merged', state_reason = 'superseded', hold_until = NULL,
           lease_owner = NULL, lease_until = NULL WHERE id = $1 AND state IN ('received', 'held', 'promoted')`, [earlier.entryId]);
       await client.query("UPDATE evimed_frontier.entries SET item_id = $2 WHERE id = $1", [entry.id, item.id]);
-      if (item.state === "published" && moved) await bumpFrontierVersion(client);
+      // A source image is visible as soon as this revision commits, before the asynchronous text step can finish.
+      if (item.state === "published" && (moved || mediaChanged)) await bumpFrontierVersion(client);
     });
     await this.#textStep({ ...entry, item_id: earlier.itemId }, earlier.itemId, source, context);
   }

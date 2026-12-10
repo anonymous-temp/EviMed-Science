@@ -31,7 +31,7 @@
  *
  * @module @evimed/design-tokens/kernel
  */
-import { COLOR_RAMPS, FONT_STACKS, FONT_WEIGHTS, TYPE_SCALE, colorRole } from './index.mjs'
+import { COLOR_RAMPS, FONT_STACKS, FONT_WEIGHTS, HOME_COLOR_ROLES, TYPE_SCALE, colorRole } from './index.mjs'
 
 /**
  * @returns {Record<string, { light: string, dark: string }>}
@@ -69,15 +69,15 @@ export function kernelThemeTokens() {
     '--dsw-alias-button-info-hover': both(brand[700]),
     '--dsw-alias-link': role('link'),
     '--dsw-alias-state-business-primary': role('accent'),
-    '--dsw-alias-state-business-tertiary': both(brand[100], brand[900]),
+    '--dsw-alias-state-business-tertiary': role('accent-soft'),
     '--dsw-alias-markdown-citation': role('accent'),
-    '--dsw-alias-bg-multi-select': both(brand[100], brand[900]),
-    '--dsw-alias-interactive-bg-hover-accent': both(brand[100], brand[900]),
+    '--dsw-alias-bg-multi-select': role('accent-soft'),
+    '--dsw-alias-interactive-bg-hover-accent': role('accent-soft'),
     // Surfaces: the canvas, then the layers.
     '--dsw-alias-bg-base': role('bg'),
     '--dsw-alias-bg-layer-1': role('surface-1'),
     '--dsw-alias-bg-layer-2': role('surface-2'),
-    '--dsw-alias-bg-layer-3': both(n[150], dark['border-faint']),
+    '--dsw-alias-bg-layer-3': role('surface-3'),
     '--dsw-alias-bg-module-platform': role('surface-2'),
     '--dsw-alias-bg-overlay': both(n[200], dark.border),
     '--dsw-specific-menu': role('surface'),
@@ -88,12 +88,19 @@ export function kernelThemeTokens() {
     '--dsw-specific-tip': role('surface-2'),
     // The two sidebars are the same grey.
     '--dsw-specific-sidebar-fill': role('surface-1'),
-    '--dsw-specific-sidebar-nav-item-active': both(brand[100], brand[900]),
+    '--dsw-specific-sidebar-nav-item-active': role('accent-soft'),
     '--dsw-specific-sidebar-nav-item-hover': role('surface-2'),
     // Its one reader is the 「推荐」 badge of a question card, whose text is
     // the send button's fill; a light chip is the only ground that carries it
     // in both schemes; the frame contract suite measures the pair.
     '--dsw-specific-sidebar-nav-item-active-accent': both(brand[100]),
+    // Consumer-owned CSS variables are supported by overrideTokens too.
+    // These theme our native category decorations without borrowing or
+    // impersonating any upstream --dsw-* identity.
+    '--evimed-category-research-soft': role('category-research-soft'),
+    '--evimed-category-resources-soft': role('category-resources-soft'),
+    '--evimed-category-work-soft': role('category-work-soft'),
+    ...Object.fromEntries(Object.keys(HOME_COLOR_ROLES).map(name => [`--evimed-${name}`, role(name)])),
     // Text. Secondary and tertiary each sit one step darker than the kernel's
     // own reading of them, so every text token but the caption clears 4.5:1 on
     // every light surface, and tertiary equals the shell's own `text-3`.

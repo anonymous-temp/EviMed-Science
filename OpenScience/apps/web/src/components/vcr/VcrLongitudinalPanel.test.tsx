@@ -1,3 +1,4 @@
+import { findContentStatus } from "@/test/contentStatus";
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,7 +57,7 @@ it('imports against the selected history, displays partial acceptance and reads 
   const file = new File(['{}'], 'prediction.json', { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ schema: 1, historyId: 'unselected' }) });
   await user.upload(screen.getByLabelText('选择预测结果文件'), file);
-  expect(await screen.findByRole('status')).toHaveTextContent('39 条预测，1 条需补充或更正');
+  expect(await findContentStatus()).toHaveTextContent('39 条预测，1 条需补充或更正');
   expect(network.productRequest).toHaveBeenCalledWith('/vcr/studies/one/longitudinal/predictions', 'POST', { schema: 1, historyId: 'history-1' });
   await waitFor(() => expect(network.productRequest).toHaveBeenCalledTimes(3));
 });
@@ -101,7 +102,7 @@ it('imports external trial predictions without a patient history', async () => {
   const file = new File(['{}'], 'trial.json', { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ comparisons: [] }) });
   await user.upload(screen.getByLabelText('选择试验预测文件'), file);
-  expect(await screen.findByRole('status')).toHaveTextContent('已导入 3 条试验预测，其中 2 条已对应到证据');
+  expect(await findContentStatus()).toHaveTextContent('已导入 3 条试验预测，其中 2 条已对应到证据');
   expect(network.productRequest).toHaveBeenCalledWith('/vcr/studies/one/longitudinal/benchmarks', 'POST', { comparisons: [] });
 });
 
@@ -151,7 +152,7 @@ it('imports multiple endpoints in one file and keeps partial component results d
   const file = new File(['{}'], 'panel.json', { type: 'application/json' });
   Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ predictions: [] }) });
   await user.upload(screen.getByLabelText('选择预测结果文件'), file);
-  expect(await screen.findByRole('status')).toHaveTextContent('2 个终点的 80 条预测，1 个终点需更正');
+  expect(await findContentStatus()).toHaveTextContent('2 个终点的 80 条预测，1 个终点需更正');
   await waitFor(() => expect(screen.getByLabelText('预测版本')).toHaveValue(component.id));
 });
 

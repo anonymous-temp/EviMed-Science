@@ -142,6 +142,7 @@ class ReviewState(BaseModel):
     # Job identification
     job_id: str = Field(..., description="Unique job identifier")
     manuscript_path: str = Field(..., description="Path to original manuscript file")
+    owner_user_id: Optional[str] = Field(default=None, description="Platform user who submitted the job; only they (or an operator) may read it")
     created_at: datetime = Field(default_factory=datetime.now)
     updated_at: datetime = Field(default_factory=datetime.now)
 

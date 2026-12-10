@@ -111,11 +111,15 @@ export async function bindConversationCapability(
   const bound = current ? await conversationCapability(current) : null;
   const wanted = agent?.agentId ?? null;
   if (bound === wanted && current) return { sessionId: current, rebound: false };
-  const target = current && bound === null && wanted !== null ? current : newResearchSessionId();
+  // Clearing a specialist opens an unrecorded blank conversation (matching a
+  // fresh home) instead of locking the new session to `open-domain`, so picking
+  // another workflow next binds in-place without a 409 identity conflict.
+  if (!agent) return { sessionId: newResearchSessionId(), rebound: true };
+  const target = current && bound === null ? current : newResearchSessionId();
   try {
     await putWebResearchSession(
       target,
-      agent ? { mode: "specialist", agentId: agent.agentId, agentVersion: agent.agentVersion } : { mode: "open-domain" },
+      { mode: "specialist", agentId: agent.agentId, agentVersion: agent.agentVersion },
     );
     return { sessionId: target, rebound: target !== current };
   } catch (error) {
@@ -125,7 +129,7 @@ export async function bindConversationCapability(
     const fresh = newResearchSessionId();
     await putWebResearchSession(
       fresh,
-      agent ? { mode: "specialist", agentId: agent.agentId, agentVersion: agent.agentVersion } : { mode: "open-domain" },
+      { mode: "specialist", agentId: agent.agentId, agentVersion: agent.agentVersion },
     );
     return { sessionId: fresh, rebound: true };
   }

@@ -28,6 +28,7 @@ import { StateScreen } from "@/components/ui/StateScreen";
 import { Tag } from "@/components/ui/Tag";
 import { FrontierCard } from "@/components/frontier/FrontierCard";
 import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
+import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
 import { FrontierOffPage } from "@/components/frontier/FrontierStates";
 import { EXTERNAL, INLINE_ACTION, ago, topicAskDraft } from "@/components/frontier/frontierText";
 
@@ -53,6 +54,16 @@ const articlePath = (id: string) => `/app/frontier/items/${encodeURIComponent(id
  * event in one line with where it was said; the 「AI 概览」 — one paragraph written only from the topic's items, each fact marked
  * with the item it came from, each mark opening that item — then the items themselves, the feed's own cards, grouped 各方报道 ·
  * 研究证据 · 背景资料. The way back returns to the list where the reader was.
+ *
+ * Anatomy: Topic photograph, attributed context, cited overview and grouped discovery cards.
+ * Variants: Available topic with optional overview; empty topic retains its next action.
+ * States: Loading, unavailable, missing, retryable failure and loaded content.
+ * Hit area: Existing research action, citation links and card actions.
+ * Keyboard: Native links/buttons follow source and role order.
+ * Long content: Overview retains citation anchors; card titles wrap and summaries clamp.
+ * Theme: White editorial cards and violet overview surface, with labelled theme photography.
+ * Responsive: Collections adapt from one to three columns inside PageShell.
+ * Verification: FrontierTopicPage tests and local route screenshots.
  */
 export function FrontierTopicPage() {
   const feature = useFrontierFeature();
@@ -108,7 +119,7 @@ function TopicView({ topicId, ready }: { topicId: string; ready: boolean }) {
 }
 
 /** The page's column, its way back (to the list the reader came from, at the place they left) and its one-line header. */
-function TopicFrame({ title, actions, facts, children }: { title: string; actions?: ReactNode; facts?: ReactNode; children: ReactNode }) {
+function TopicFrame({ title, actions, facts, cover, children }: { title: string; actions?: ReactNode; facts?: ReactNode; cover?: ReactNode; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const origin = (location.state as { frontierOrigin?: string } | null)?.frontierOrigin;
@@ -118,7 +129,9 @@ function TopicFrame({ title, actions, facts, children }: { title: string; action
       title={title}
       documentTitle={`${title} · 前沿动态`}
       titleVariant="document"
-      width="read"
+      width="page"
+      eyebrow={cover}
+      className="[&_h1]:text-balance [&_h1]:text-heading"
       back={(
         <nav aria-label="返回">
           <Link to={fromReader ? origin! : "/app/frontier?view=hot"} onClick={fromReader ? (event) => { event.preventDefault(); navigate(-1); } : undefined}
@@ -151,6 +164,7 @@ function TopicBody({ page, onItem }: { page: FrontierTopicPageData; onItem: (ite
   return (
     <TopicFrame
       title={topic.title}
+      cover={<FrontierDetailCover identity={topic.id} lane={items[0]?.item.lane} thumb={items[0]?.item.thumb} />}
       actions={(
         <Button variant="secondary" onClick={ask}>就此提问</Button>
       )}
@@ -172,8 +186,8 @@ function TopicBody({ page, onItem }: { page: FrontierTopicPageData; onItem: (ite
           if (rows.length === 0) return null;
           return (
             <Section key={role} title={title} count={rows.length} className="mt-0">
-              <ul aria-label={title}>
-                {rows.map(({ item }) => <FrontierCard key={item.id} item={item} onStar={() => void update(item, "star")} onHide={() => void update(item, "hide")} />)}
+              <ul aria-label={title} className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {rows.map(({ item }) => <FrontierCard key={item.id} layout="discovery" item={item} onStar={() => void update(item, "star")} onHide={() => void update(item, "hide")} />)}
               </ul>
             </Section>
           );
@@ -192,7 +206,7 @@ function TopicBody({ page, onItem }: { page: FrontierTopicPageData; onItem: (ite
 function TopicPeg({ peg }: { peg: NonNullable<FrontierTopicSummary["peg"]> }) {
   const where = [peg.source.name, peg.source.date].filter(Boolean).join(" · ");
   return (
-    <figure className="max-w-measure border-l-2 border-border pl-4">
+    <figure className="max-w-measure-body rounded-panel bg-surface p-5">
       <blockquote data-prose="" className="text-ui text-text">{peg.text}</blockquote>
       {where && (
         <figcaption className="mt-1 text-caption text-text-3">
@@ -237,7 +251,7 @@ function TopicOverview({ topic }: { topic: FrontierTopicSummary }) {
   const parts = overviewParts(overview.text, overview.refs);
   const cited = overview.refs.filter((ref) => parts.includes(ref));
   return (
-    <section aria-label="AI 概览">
+    <section aria-label="AI 概览" className="rounded-panel bg-ai-soft p-5 sm:p-6">
       <h2 className="mb-3 text-caption text-accent">AI 概览</h2>
       <p data-prose="" className="max-w-measure-body whitespace-pre-line break-words text-reading text-text">
         {/* A citation is an inline link like the source line's: an inline-block one measured as a control of its own (the

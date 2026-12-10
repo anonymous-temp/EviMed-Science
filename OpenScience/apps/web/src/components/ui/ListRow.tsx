@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpRight, ChevronDown, ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { cn } from "@/lib/cn";
+import "./listRow.css";
 
 /**
  * A list of like things — notices, memories, sources, schedules, projects —
@@ -51,8 +52,8 @@ import { cn } from "@/lib/cn";
  */
 /**
  * Component: List; owner: H; rules: DS21, DESIGN.md component adoption.
- * Anatomy: Named ul containing caller list items.
- * Variants: Optional divided rows.
+ * Anatomy: Named ul or ol containing caller list items.
+ * Variants: Optional divided and ordered rows.
  * States: Static list; children own loading/selection.
  * Hit area: No built-in action target; supplied child controls own their geometry.
  * Keyboard: No focus stop or key handler added; child controls keep native semantics.
@@ -64,22 +65,25 @@ import { cn } from "@/lib/cn";
 export function List({
   label,
   divided = false,
+  ordered = false,
   className,
   children,
-}: {
+  ...attributes
+}: Omit<HTMLAttributes<HTMLOListElement | HTMLUListElement>, "aria-label"> & {
   /** The list's accessible name, when the heading above it does not give one. */
   label?: string;
   /** Hairlines between rows; otherwise spacing alone separates them. */
   divided?: boolean;
+  /** Rankings retain ordered-list semantics without duplicating the list recipe. */
+  ordered?: boolean;
   className?: string;
   children: ReactNode;
 }) {
+  const Element = ordered ? "ol" : "ul";
   return (
-    // A divided list's rule is each row's top border, and a row's 8 px corner
-    // bent both ends of it; rows between rules are square.
-    <ul aria-label={label} className={cn("flex flex-col", divided && "divide-y divide-border [&>li]:rounded-none", className)}>
+    <Element {...attributes} aria-label={label} className={cn("flex flex-col", divided && "list-row-dividers", className)}>
       {children}
-    </ul>
+    </Element>
   );
 }
 
@@ -310,7 +314,8 @@ export function ListRow({
   return (
     <li
       className={cn(
-        "relative flex items-start gap-3 rounded px-2 py-3",
+        // Keep the row's elevated controls above its stretched title but below page-level sticky chrome.
+        "relative isolate flex items-start gap-3 rounded px-2 py-3",
         selected ? "bg-accent-soft" : rowInteractive && "hover:bg-surface-2",
         columns?.length && "max-sm:flex-wrap",
         className,

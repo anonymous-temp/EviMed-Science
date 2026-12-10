@@ -157,7 +157,7 @@ test("the specialist credential audit reads a pydantic env= binding as well as a
 });
 
 test("compose hands research-topic the NCBI key its settings read", async () => {
-  const compose = await readFile(path.join(repoRoot, "deploy/web/docker-compose.yml"), "utf8");
+  const compose = (await readFile(path.join(repoRoot, "deploy/web/docker-compose.yml"), "utf8")).replaceAll("\r\n", "\n");
   const topic = compose.match(/\n  evimed-research-topic-agent:\n(?<body>[\s\S]*?)(?=\n  [a-z][\w-]+:\n|\nvolumes:)/)?.groups?.body;
   const bibliometric = compose.match(/\n  evimed-bibliometric-agent:\n(?<body>[\s\S]*?)(?=\n  [a-z][\w-]+:\n|\nvolumes:)/)?.groups?.body;
   assert.ok(topic && bibliometric, "specialist services are absent from the production compose file");
@@ -170,8 +170,8 @@ test("compose hands research-topic the NCBI key its settings read", async () => 
 
 test("the controller audit accepts only validated internal endpoints in a reconstructed launch plan", async () => {
   const { controllerLaunchPlanIsScoped } = await import("../../../scripts/ops/audit-hosted-compliance.mjs");
-  const controller = await readFile(new URL("../src/runtimeControllerServer.mjs", import.meta.url), "utf8");
-  const manager = await readFile(new URL("../src/runtimeManager.mjs", import.meta.url), "utf8");
+  const controller = (await readFile(new URL("../src/runtimeControllerServer.mjs", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
+  const manager = (await readFile(new URL("../src/runtimeManager.mjs", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
   assert.equal(controllerLaunchPlanIsScoped(controller, manager), true);
   const call = "buildRuntimeLaunchPlan(config, project, port, { modelGatewayProfile: payload.modelGatewayProfile ?? \"\", contextGeneration, capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, memoryGatewayUrl, attendancePublicKey, geoSkills, pluginConfig, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [],\n      patientMatchingGeneration: matching, personalSkillGeneration: personal?.reference ?? null, personalSkillImageId: personal?.identity.baseRuntimeImageDigest ?? null, extensionGeneration: extension?.reference ?? null, extensionImageId: extension?.identity.baseRuntimeImageDigest ?? null })";
   const guard = controller.match(/    if \(\s*typeof capsuleGatewayUrl[\s\S]*?\n    \}/)?.[0];

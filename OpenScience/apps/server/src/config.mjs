@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { adaptiveCapacitySettings } from "./runtimeHostCapacity.mjs";
 import { defaultDeepSeekModel, supportedDeepSeekModels } from "./modelGateway.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -218,6 +219,94 @@ function readSecretFile(file, codePrefix, { allowGroupRead = false } = {}) {
   }
 }
 
+/** Validate MySQL read-only connection fields (shared between 0600 file and direct env config). @param {unknown} value */
+export function validateEvidenceCardMysqlConfig(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { value: null, error: "evidence_card_mysql_config_invalid" };
+  }
+  const obj = /** @type {Record<string, any>} */ (value);
+  const rawPort = obj.port === undefined || obj.port === null || obj.port === "" ? 3306 : Number(obj.port);
+  const host = typeof obj.host === "string" ? obj.host.trim() : "";
+  const user = typeof obj.user === "string" ? obj.user.trim() : "";
+  const password = typeof obj.password === "string" ? obj.password : "";
+  const database = typeof obj.database === "string" ? obj.database.trim() : "";
+  if (!host || host.length > 255 || /[\s/]/.test(host)
+    || !Number.isInteger(rawPort) || rawPort < 1 || rawPort > 65535
+    || !user || user.length > 128
+    || !password
+    || !/^[a-zA-Z0-9_]{1,64}$/.test(database)) {
+    return { value: null, error: "evidence_card_mysql_config_invalid" };
+  }
+  return { value: { host, port: rawPort, user, password, database }, error: null };
+}
+
+/** Read the operator-owned card database connection without accepting driver options from the file. @param {string} file */
+export function readEvidenceCardMysqlSecret(file) {
+  const loaded = readSecretFile(file, "evidence_card_mysql");
+  if (loaded.error) return { value: null, error: loaded.error };
+  try {
+    const parsed = JSON.parse(loaded.value);
+    const validated = validateEvidenceCardMysqlConfig(parsed);
+    if (!validated.value) return { value: null, error: "evidence_card_mysql_file_invalid" };
+    return validated;
+  } catch {
+    return { value: null, error: "evidence_card_mysql_file_invalid" };
+  }
+}
+
+/** Validate legacy Java sync account config (shared between 0600 file and direct env config). @param {unknown} value */
+export function validateEvidenceZoneSyncAccountConfig(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  const obj = /** @type {Record<string, any>} */ (value);
+  const apiBaseUrl = typeof obj.apiBaseUrl === "string" ? obj.apiBaseUrl.trim() : "";
+  const token = typeof obj.token === "string" ? obj.token.trim() : "";
+  const loginUrl = typeof obj.loginUrl === "string" ? obj.loginUrl.trim() : "";
+  const username = typeof obj.username === "string" ? obj.username.trim() : "";
+  const password = typeof obj.password === "string" ? obj.password : "";
+  const defaultImagePath = typeof obj.defaultImagePath === "string" ? obj.defaultImagePath.trim() : "";
+  const generatePictureUrl = typeof obj.generatePictureUrl === "string" ? obj.generatePictureUrl.trim() : "";
+  const generatePicture = obj.generatePicture !== false;
+  const hasToken = token.length > 0;
+  const hasLogin = Boolean(loginUrl && username && password);
+  if (!hasToken && !hasLogin) {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  try {
+    for (const candidateUrl of [apiBaseUrl, loginUrl, generatePictureUrl].filter(Boolean)) {
+      const parsed = new URL(candidateUrl);
+      if (!["http:", "https:"].includes(parsed.protocol)) {
+        return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+      }
+    }
+  } catch {
+    return { value: null, error: "evidence_zone_sync_account_config_invalid" };
+  }
+  return {
+    value: { apiBaseUrl, token, loginUrl, username, password, defaultImagePath, generatePictureUrl, generatePicture },
+    error: null,
+  };
+}
+
+/**
+ * Read the official service account credentials used by the background evidence-zone sync worker
+ * to call the legacy Java `topic/create` API. Supports either a static `token` or `loginUrl + username + password`.
+ * @param {string} file
+ */
+export function readEvidenceZoneSyncAccountSecret(file) {
+  const loaded = readSecretFile(file, "evidence_zone_sync_account");
+  if (loaded.error) return { value: null, error: loaded.error };
+  try {
+    const parsed = JSON.parse(loaded.value);
+    const validated = validateEvidenceZoneSyncAccountConfig(parsed);
+    if (!validated.value) return { value: null, error: "evidence_zone_sync_account_file_invalid" };
+    return validated;
+  } catch {
+    return { value: null, error: "evidence_zone_sync_account_file_invalid" };
+  }
+}
+
 function operatorMetricsSecret(overrides) {
   if (Object.hasOwn(overrides, "operatorMetricsToken")) {
     return { value: overrides.operatorMetricsToken ?? "", source: "override", error: null };
@@ -256,6 +345,62 @@ function configuredSecret(overrides, {
     return { ...loaded, source: "file" };
   }
   return { value: direct, source: direct ? "environment" : "none", error: null };
+}
+
+/** @param {unknown} raw @param {number} fallback @param {number} max */
+function positiveIntegerSetting(raw, fallback, max) {
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : fallback;
+}
+
+/**
+ * Unified access for the platform's services (serviceAccess.mjs): the Ed25519
+ * key access tokens are signed with, the services' credential digests, the role
+ * policy, the token lifetime and the audit retention. Every part is optional:
+ * without a signing key the token routes answer 503 by name and nothing else
+ * changes.
+ * @param {Record<string, any>} overrides
+ */
+function serviceAuthConfig(overrides) {
+  const signing = configuredSecret(overrides, {
+    overrideValue: "serviceTokenSigningKey",
+    overrideFile: "serviceTokenSigningKeyFile",
+    valueEnv: "OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY",
+    fileEnv: "OPEN_SCIENCE_SERVICE_TOKEN_SIGNING_KEY_FILE",
+    codePrefix: "service_token_signing_key",
+  });
+  const clients = configuredSecret(overrides, {
+    overrideValue: "serviceClients",
+    overrideFile: "serviceClientsFile",
+    valueEnv: "OPEN_SCIENCE_SERVICE_CLIENTS",
+    fileEnv: "OPEN_SCIENCE_SERVICE_CLIENTS_FILE",
+    codePrefix: "service_clients",
+  });
+  /** @type {unknown} */
+  let policy;
+  let policyError = null;
+  const policyFile = overrides.servicePolicyFile ?? process.env.OPEN_SCIENCE_SERVICE_POLICY_FILE ?? "";
+  if (Object.hasOwn(overrides, "servicePolicy")) {
+    policy = overrides.servicePolicy;
+  } else if (policyFile) {
+    try {
+      policy = JSON.parse(fs.readFileSync(policyFile, "utf8"));
+    } catch {
+      policyError = "service_policy_file_unavailable";
+    }
+  }
+  const ttl = Number(overrides.serviceTokenTtlSeconds ?? process.env.OPEN_SCIENCE_SERVICE_TOKEN_TTL_SECONDS ?? 900);
+  const retention = Number(overrides.serviceAuditRetentionDays ?? process.env.OPEN_SCIENCE_SERVICE_AUDIT_RETENTION_DAYS ?? 400);
+  return {
+    signingKey: signing.value,
+    signingKeyError: signing.error,
+    clients: clients.value,
+    clientsError: clients.error,
+    policy,
+    policyError,
+    ttlSeconds: Number.isSafeInteger(ttl) ? ttl : 900,
+    auditRetentionDays: Number.isSafeInteger(retention) && retention >= 0 ? retention : 400,
+  };
 }
 
 function preferredFileSecret(overrides, {
@@ -851,8 +996,33 @@ function memorySharingSettings(overrides, frontierEnabled) {
     // (`evidenceZoneMembership.mjs`): a bound on the model spend one reader can cause, not an opinion about the word. 0 judges none again.
     evidenceZoneFeedbackRejudgesPerHour: integer("evidenceZoneFeedbackRejudgesPerHour", "OPEN_SCIENCE_EVIDENCE_ZONE_FEEDBACK_REJUDGES_PER_HOUR", 20, 0, 1000),
     // Where a zone's evidence cards come from (owner 2026-10-29: the platform writes none; a team interface will supply them).
-    // `none` shows no cards; `external` reads the interface once it exists.
+    // `none` shows no cards; `external` reads a configured supplier.
     evidenceCardProvider: evidenceCardProvider(overrides.evidenceCardProvider ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER),
+    evidenceCardMysqlCredentialsFile: overrides.evidenceCardMysqlCredentialsFile ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE ?? "",
+    evidenceCardMysqlHost: String(overrides.evidenceCardMysqlHost ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_HOST ?? "").trim(),
+    evidenceCardMysqlPort: integer("evidenceCardMysqlPort", "OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PORT", 3306, 1, 65535),
+    evidenceCardMysqlUser: String(overrides.evidenceCardMysqlUser ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_USER ?? "").trim(),
+    evidenceCardMysqlPassword: String(overrides.evidenceCardMysqlPassword ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_PASSWORD ?? ""),
+    evidenceCardMysqlDatabase: String(overrides.evidenceCardMysqlDatabase ?? process.env.OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_DATABASE ?? "").trim(),
+    // Bidirectional public evidence-zone sync (PG <-> legacy Java API / read-only MySQL). Opt-in by default.
+    evidenceZoneSyncEnabled: frontierEnabled && (overrides.evidenceZoneSyncEnabled ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ENABLED", false)),
+    evidenceZoneSyncAccountFile: overrides.evidenceZoneSyncAccountFile ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_ACCOUNT_FILE ?? "",
+    evidenceZoneSyncApiBaseUrl: String(overrides.evidenceZoneSyncApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_API_BASE_URL ?? "").trim(),
+    evidenceZoneSyncToken: String(overrides.evidenceZoneSyncToken ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_TOKEN ?? "").trim(),
+    evidenceZoneSyncLoginUrl: String(overrides.evidenceZoneSyncLoginUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_LOGIN_URL ?? "").trim(),
+    evidenceZoneSyncUsername: String(overrides.evidenceZoneSyncUsername ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_USERNAME ?? "").trim(),
+    evidenceZoneSyncPassword: String(overrides.evidenceZoneSyncPassword ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_PASSWORD ?? ""),
+    evidenceZoneSyncDefaultImagePath: String(overrides.evidenceZoneSyncDefaultImagePath ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_DEFAULT_IMAGE_PATH ?? "").trim(),
+    evidenceZoneSyncGeneratePictureUrl: String(overrides.evidenceZoneSyncGeneratePictureUrl ?? process.env.OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE_URL ?? "").trim(),
+    evidenceZoneSyncGeneratePicture: overrides.evidenceZoneSyncGeneratePicture ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_GENERATE_PICTURE", true),
+    evidenceZoneSyncIntervalMs: integer("evidenceZoneSyncIntervalMs", "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERVAL_MS", 300_000, 10_000, 86_400_000),
+    evidenceZoneSyncInternalToken: configuredSecret(overrides, {
+      overrideValue: "evidenceZoneSyncInternalToken",
+      overrideFile: "evidenceZoneSyncInternalTokenFile",
+      valueEnv: "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN",
+      fileEnv: "OPEN_SCIENCE_EVIDENCE_ZONE_SYNC_INTERNAL_TOKEN_FILE",
+      codePrefix: "evidence_zone_sync_internal_token",
+    }).value,
     evidenceZoneSubscriptionEnabled: frontierEnabled && (overrides.evidenceZoneSubscriptionEnabled ?? boolEnv("OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_ENABLED", false)),
     evidenceZoneSubscriptionMaxPerProject: integer("evidenceZoneSubscriptionMaxPerProject", "OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_PER_PROJECT", 5, 1, 20),
     evidenceZoneSubscriptionMaxItems: integer("evidenceZoneSubscriptionMaxItems", "OPEN_SCIENCE_EVIDENCE_ZONE_SUBSCRIPTION_MAX_ITEMS", 6, 1, 30),
@@ -2157,6 +2327,12 @@ export function loadConfig(overrides = {}) {
   // container on this host behind the runtime controller; `agentbay` is one
   // Alibaba AgentBay cloud session per project, reached over its session link.
   const runtimeProvider = String(overrides.runtimeProvider ?? process.env.OPEN_SCIENCE_RUNTIME_PROVIDER ?? "docker").trim().toLowerCase();
+  const runtimeCapacityMode = String(overrides.runtimeCapacityMode ?? process.env.OPEN_SCIENCE_RUNTIME_CAPACITY_MODE ?? "fixed").trim().toLowerCase();
+  if (!["fixed", "adaptive"].includes(runtimeCapacityMode)) throw new Error("OPEN_SCIENCE_RUNTIME_CAPACITY_MODE must be fixed or adaptive.");
+  if (runtimeCapacityMode === "adaptive" && (runtimeMode !== "kernel" || runtimeProvider !== "docker" ||
+      (overrides.runtimeSandboxMode ?? process.env.OPEN_SCIENCE_RUNTIME_SANDBOX_MODE ?? "host") !== "docker")) {
+    throw new Error("Adaptive runtime capacity requires the Docker kernel sandbox.");
+  }
   if (!["docker", "agentbay"].includes(runtimeProvider)) {
     throw new Error(`OPEN_SCIENCE_RUNTIME_PROVIDER must be "docker" or "agentbay", got "${runtimeProvider}".`);
   }
@@ -2299,8 +2475,12 @@ export function loadConfig(overrides = {}) {
     // run together. Under `local` with this on, the operator accounts keep
     // signing in with a password while the shell's researchers arrive through
     // EviMed; flipping the whole mode would have locked the operators out of
-    // the deployment they run.
-    evimedAuthEnabled: overrides.evimedAuthEnabled ?? boolEnv("OPEN_SCIENCE_EVIMED_AUTH_ENABLED", authMode === "evimed"),
+    // the deployment they run. The `evimed` mode turns it on whatever the switch
+    // says (as host-preflight already reads it): with .env's documented `=0`
+    // under that mode nobody could sign in, which is why the evimed overlay
+    // used to pin the switch to a literal .env could not move.
+    evimedAuthEnabled: overrides.evimedAuthEnabled ?? (authMode === "evimed" || boolEnv("OPEN_SCIENCE_EVIMED_AUTH_ENABLED", false)),
+    evimedCredentialCookieName: overrides.evimedCredentialCookieName ?? process.env.OPEN_SCIENCE_EVIMED_CREDENTIAL_COOKIE_NAME,
     // The EviMed endpoint that turns that credential into an identity. Empty
     // means the mode cannot be used, which readiness says by name rather than
     // leaving every sign-in to fail at the first call.
@@ -2311,6 +2491,11 @@ export function loadConfig(overrides = {}) {
     // fixed paths under this base, on the same origin as identity introspection.
     evimedAccountApiBaseUrl: String(
       overrides.evimedAccountApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL ?? "",
+    ).trim(),
+    // The team's Python regeneration service is distinct from account/search APIs.
+    // Only its fixed process-batch path receives the current account credential.
+    evimedEvidenceFactoryApiBaseUrl: String(
+      overrides.evimedEvidenceFactoryApiBaseUrl ?? process.env.OPEN_SCIENCE_EVIMED_EVIDENCE_FACTORY_API_BASE_URL ?? "",
     ).trim(),
     // Verification codes the team's SMS sends for one phone number in a window (register, reset and login all count), so that the
     // number of someone else's phone cannot be flooded through this adapter: the per-IP auth limit is shared with every other sign-in and
@@ -2395,6 +2580,12 @@ export function loadConfig(overrides = {}) {
       overrides.commandRateLimitMaxRequests ?? process.env.OPEN_SCIENCE_COMMAND_RATE_LIMIT_MAX_REQUESTS ?? 120,
     ),
     trustProxy: overrides.trustProxy ?? boolEnv("OPEN_SCIENCE_TRUST_PROXY", false),
+    // How many proxies of ours stand in front of this server, counted from it
+    // outward: the client address is the X-Forwarded-For entry that many places
+    // from the right (server.mjs `clientAddress`). 1 is the bundled Caddy or the
+    // host nginx alone.
+    trustedProxyHops: positiveIntegerSetting(overrides.trustedProxyHops ?? process.env.OPEN_SCIENCE_TRUSTED_PROXY_HOPS, 1, 8),
+    serviceAuth: serviceAuthConfig(overrides),
     maxConcurrentCommands: Number(overrides.maxConcurrentCommands ?? process.env.OPEN_SCIENCE_MAX_CONCURRENT_COMMANDS ?? 8),
     maxConcurrentTasks: Number(overrides.maxConcurrentTasks ?? process.env.OPEN_SCIENCE_MAX_CONCURRENT_TASKS ?? 2),
     maxConcurrentTasksPerProject: Number(
@@ -2514,7 +2705,9 @@ export function loadConfig(overrides = {}) {
     ),
     // rt: an AgentBay session costs this host nothing, so its provider's
     // default is the plan's 100 (Pro allows 200 sessions); Docker keeps 8.
-    maxRunningRuntimes: Number(overrides.maxRunningRuntimes ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES ?? (runtimeProvider === "agentbay" ? 100 : 8)),
+    runtimeCapacityMode,
+    ...(runtimeCapacityMode === "adaptive" ? adaptiveCapacitySettings(overrides) : {}),
+    maxRunningRuntimes: runtimeCapacityMode === "adaptive" ? null : Number(overrides.maxRunningRuntimes ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES ?? (runtimeProvider === "agentbay" ? 100 : 8)),
     // Spend caps, in the price list's currency, per account. Zero means no
     // cap, which is the default: a limit nobody chose is a limit that fires at
     // the worst moment, and until the deployment has seen a month of real
@@ -2534,7 +2727,7 @@ export function loadConfig(overrides = {}) {
       ?? process.env.OPEN_SCIENCE_MODEL_GATEWAY_RESERVATION_MAX_OUTPUT_TOKENS
       ?? 65_536,
     ),
-    maxRunningRuntimesPerUser: Number(
+    maxRunningRuntimesPerUser: runtimeCapacityMode === "adaptive" ? null : Number(
       overrides.maxRunningRuntimesPerUser ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER ?? (runtimeProvider === "agentbay" ? 2 : 4),
     ),
     runtimeMode,
@@ -2865,6 +3058,7 @@ export function loadConfig(overrides = {}) {
       overrides.saasProfileUnconfigured ?? process.env.OPEN_SCIENCE_SAAS_PROFILE_UNCONFIGURED ?? "",
     requireMaterialsProject:
       overrides.requireMaterialsProject ?? boolEnv("OPEN_SCIENCE_REQUIRE_MATERIALS_PROJECT", true),
+    aiReactEvidenceEnabled: overrides.aiReactEvidenceEnabled ?? boolEnv("OPEN_SCIENCE_AI_REACT_EVIDENCE_ENABLED", false),
     publicSourceCredentials: Object.fromEntries(
       Object.entries(publicSourceCredentialSecrets).map(([profile, secret]) => [profile, secret.value]),
     ),
@@ -3692,6 +3886,25 @@ export function loadConfig(overrides = {}) {
       dingtalk: overrides.channelEnabled?.dingtalk ?? boolEnv("OPEN_SCIENCE_CHANNEL_DINGTALK_ENABLED", false),
       wecom: overrides.channelEnabled?.wecom ?? boolEnv("OPEN_SCIENCE_CHANNEL_WECOM_ENABLED", false),
     }),
+    // Product user feedback automatic email forwarding (defaults to liupeng@sentumhealth.com).
+    userFeedbackEmail: Object.freeze((() => {
+      const rawPort = overrides.userFeedbackEmail?.smtpPort ?? process.env.OPEN_SCIENCE_SMTP_PORT;
+      const parsedPort = rawPort !== undefined && rawPort !== "" ? Number(rawPort) : Number.NaN;
+      const smtpSecure = overrides.userFeedbackEmail?.smtpSecure
+        ?? (process.env.OPEN_SCIENCE_SMTP_SECURE !== undefined && process.env.OPEN_SCIENCE_SMTP_SECURE !== ""
+          ? boolEnv("OPEN_SCIENCE_SMTP_SECURE", true)
+          : (Number.isSafeInteger(parsedPort) ? parsedPort === 465 : true));
+      const smtpPort = Number.isSafeInteger(parsedPort) && parsedPort > 0 ? parsedPort : (smtpSecure ? 465 : 587);
+      return {
+        toEmail: String(overrides.userFeedbackEmail?.toEmail ?? process.env.OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL ?? "liupeng@sentumhealth.com").trim(),
+        smtpHost: String(overrides.userFeedbackEmail?.smtpHost ?? process.env.OPEN_SCIENCE_SMTP_HOST ?? "").trim(),
+        smtpPort,
+        smtpSecure,
+        smtpUser: String(overrides.userFeedbackEmail?.smtpUser ?? process.env.OPEN_SCIENCE_SMTP_USER ?? "").trim(),
+        smtpPass: String(overrides.userFeedbackEmail?.smtpPass ?? process.env.OPEN_SCIENCE_SMTP_PASS ?? ""),
+        from: String(overrides.userFeedbackEmail?.from ?? process.env.OPEN_SCIENCE_SMTP_FROM ?? "").trim(),
+      };
+    })()),
     // Bearer device tokens for a non-browser client (the own app, reserved).
     // Off: the API accepts only the browser session cookie, as it always has,
     // and the Authorization header is never read.

@@ -49,7 +49,7 @@ export function GroupHeader({ children }: { children: ReactNode }) {
  */
 export function GroupSection({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <section>
+    <section data-memory-group="">
       <GroupHeader>{title}</GroupHeader>
       <div>{children}</div>
     </section>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link, useLocation } from "react-router";
-import { FileText, MessageSquareText, MoreHorizontal, RefreshCw, Sparkles, Star } from "lucide-react";
+import { ArrowUpRight, MessageSquareText, MoreHorizontal, RefreshCw, Star } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   fetchFrontierAbstractZh,
@@ -27,6 +27,7 @@ import { Toolbar } from "@/components/ui/Toolbar";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cardFacts } from "./frontierFacts";
 import { FrontierLightbox } from "./FrontierLightbox";
+import { FrontierSourceAvatar } from "./FrontierSourceAvatar";
 import { rememberFrontierPosition, useFrontierOrigin } from "./frontierReadingState";
 import { zonePath } from "./zoneLinks";
 import {
@@ -57,11 +58,11 @@ import {
  * lead set a size above the text as AIHOT sets it, an 「AI 解读」 where the material supported one (deleted 2026-10-27, below), and a full text with its sections;
  * 2026-10-23 the right column of actions and notes, a text that reads its addresses, lists and quotes, and a reading size).
  * The shapes follow AIHOT's `routes/item.tsx` and `features/item/*` (MIT). The type is EviMed's, set again on 2026-10-26 (owner:
- * 「字体大小 间距啥的都再处理处理」 — the three AI blocks were 20, 16 and 18 px side by side on a wide screen): the title in the sans at 24 / 600,
- * balanced; the lead at 18 and the 要点 at 16 at every width, all at 1.8 and in one 640 px measure (about 36 characters); the
- * interface at 14 and every block's label at 12, all 400 — a block is named by its colour, not a weight. The text itself is a view of
+ * 「字体大小 间距啥的都再处理处理」 — the three AI blocks were 20, 16 and 18 px side by side on a wide screen). The compact reader
+ * (owner, 2026-11-13) uses a balanced sans title at 20 / 600 and lead/points/text at 14 / 1.625 in one 640 px measure; section
+ * headings and AI-brief field labels use 14 / 600, while source/date metadata and rail labels use 12 / 400. The text itself is a view of
  * its own (owner, 2026-10-26: 「查看正文，在右上角地方啥的就行了，不要再弄到 AI 解读的下边去了」): the second option of the toolbar's
- * switch swaps the AI blocks for the whole text, at 16 and 18 from 1280 px, with one 600 in it — the run-in heading of a
+ * switch swaps the AI blocks for the whole text, at the same 14 px on every width, with semibold section headings and a 600 run-in heading of a
  * structured abstract's paragraph (「Background:」), as a journal sets it. On 2026-10-27 (owner, after the box of five controls in the
  * column's corner and a 「就此提问」 list under it) the actions became one toolbar row under the title, the right column starts at 推荐理由,
  * and the questions are the chips of 「继续追问」 at the article's end; and 「AI 解读」 was deleted with its pipeline step and its field of
@@ -94,13 +95,45 @@ function hostOf(url: string): string {
  * the platform's own (「在小红书查看原帖」). It opens the address the title's record names, in a new tab, and is read by the page's tracking
  * as the original opened. It replaces the toolbar's 「打开原文」 button, the bar's, and the 「阅读来源」 line an item with no Chinese title had over
  * its text; how a text was made is never said here (G5, 2026-10-25).
+ * Anatomy: Original-source link in a quiet rounded footer surface.
+ * Variants: Platform-aware original-post or original-article label.
+ * States: Supplied source URL; no extra request or mutation.
+ * Hit area: Native external link with shared inline target.
+ * Keyboard: Native link activation.
+ * Long content: Label remains readable and can wrap.
+ * Theme: Neutral footer surface and blue link.
+ * Responsive: Surface fills the reading column.
+ * Verification: FrontierArticlePage source-link tests.
  */
-export function ReaderOriginal({ item, className }: { item: Pick<FrontierItem, "platform" | "url">; className?: string }) {
+export function ReaderOriginal({ item, standalone = false, className }: {
+  item: Pick<FrontierItem, "platform" | "url"> & { source?: { name: string } };
+  standalone?: boolean;
+  className?: string;
+}) {
+  if (standalone) {
+    const host = shortUrl(item.url);
+    return (
+      <Note className={cn("max-w-measure-body rounded-panel border border-faint bg-surface-1 p-5", className)} action={
+        <span className="flex flex-wrap items-center gap-3">
+          <a href={item.url} {...EXTERNAL} className={cn(INLINE_ACTION, "group/orig gap-1.5 rounded-control border border-border bg-surface px-3 py-1.5 font-semibold text-link hover:border-accent")}>
+            <span>{originalLinkLabel(item)}</span>
+            <ArrowUpRight size={16} aria-hidden="true" className="shrink-0 transition-transform duration-fast group-hover/orig:translate-x-0.5 group-hover/orig:-translate-y-0.5" />
+          </a>
+          {host && <span className="text-caption text-text-3">{host}</span>}
+        </span>
+      }>
+        该条动态为外部来源快讯{item.source?.name ? `（${item.source.name}）` : ""}，当前未收录全文正文。你可以直接前往原始页面阅读，或点击“让 AI 深入研究”展开溯源分析。
+      </Note>
+    );
+  }
+  const host = hostOf(item.url);
   return (
-    <p className={className}>
-      <a href={item.url} {...EXTERNAL} className={cn(INLINE_ACTION, "-ml-1.5 px-1.5 text-link")}>
-        {originalLinkLabel(item)}<span aria-hidden="true"> ↗</span>
+    <p data-reader-original="" className={cn("flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-1 px-4 py-3 transition-colors duration-fast hover:border-border-control", className)}>
+      <a href={item.url} {...EXTERNAL} className={cn(INLINE_ACTION, "group/orig -ml-1.5 gap-1.5 px-1.5 font-semibold text-link")}>
+        <span>{originalLinkLabel(item)}</span>
+        <ArrowUpRight size={16} aria-hidden="true" className="shrink-0 transition-transform duration-fast group-hover/orig:translate-x-0.5 group-hover/orig:-translate-y-0.5" />
       </a>
+      {host && <span className="text-caption text-text-3">{host}</span>}
     </p>
   );
 }
@@ -149,10 +182,11 @@ export function useReaderLanguage(): [ReaderLanguage, (language: ReaderLanguage)
 
 /* ------------------------------------------------------------------ blocks */
 
-/** A block's name: 12 / 400 in the secondary grey (the lead's in the accent), as every block of the reader names itself. */
-const LABEL = "text-caption text-text-3";
+/** Section headings share the prose size; the rail's auxiliary labels stay compact and clearly anchored. */
+const SECTION_LABEL = "text-ui font-semibold text-title-ink";
+const RAIL_LABEL = "text-caption text-text-2";
 
-function Block({ label, labelClassName, labelHidden = false, aside, ruled = false, className, children }: {
+function Block({ label, labelClassName, labelHidden = false, aside, ruled = false, dataAttr, className, children }: {
   label: ReactNode;
   labelClassName?: string;
   /**
@@ -163,15 +197,16 @@ function Block({ label, labelClassName, labelHidden = false, aside, ruled = fals
   aside?: ReactNode;
   /** A hairline above it, where the block starts a new part of the page. */
   ruled?: boolean;
+  dataAttr?: "lead";
   className?: string;
   children: ReactNode;
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn(ruled && "border-t border-border pt-4", className)}>
+    <section aria-labelledby={id} data-reader-lead={dataAttr === "lead" ? "" : undefined} className={cn(ruled && "border-t border-border pt-5", className)}>
       {labelHidden && !aside ? <h2 id={id} className="sr-only">{label}</h2> : (
         <div className="mb-3 flex min-h-sm flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <h2 id={id} className={labelClassName ?? LABEL}>{label}</h2>
+          <h2 id={id} className={labelClassName ?? SECTION_LABEL}>{label}</h2>
           {aside}
         </div>
       )}
@@ -184,6 +219,15 @@ function Block({ label, labelClassName, labelHidden = false, aside, ruled = fals
  * The line over the text: who said it — the account for a post, the institution for anything else, with an article's own author —
  * its handle, the platform, when, and how long ago; then what the item is (a safety alert, EviMed's own, its evidence type, a
  * retraction or a preprint), as the card says it.
+ * Anatomy: Displayed publisher/avatar, author/date metadata and source-status labels.
+ * Variants: Publisher or social account identity, with optional practice and evidence labels.
+ * States: Metadata reflects the supplied article and source precision.
+ * Hit area: Noninteractive identity and static labels.
+ * Keyboard: No new focus stop.
+ * Long content: Metadata wraps without hiding source/status information.
+ * Theme: Neutral source identity with semantic safety and practice labels.
+ * Responsive: Metadata wraps beside the fixed identity tile.
+ * Verification: FrontierArticlePage byline tests and source-avatar tests.
  */
 export function ReaderByline({ item, className }: { item: FrontierItem; className?: string }) {
   const social = isSocialItem(item);
@@ -212,7 +256,8 @@ export function ReaderByline({ item, className }: { item: FrontierItem; classNam
     ...flags.filter((flag) => flag.key !== "retracted").map((flag) => <span key={flag.key}>{flag.label}</span>),
   ];
   return (
-    <div className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-ui text-text-3", className)}>
+    <div className={cn("flex flex-wrap items-center gap-x-1.5 gap-y-1 text-caption text-text-3", className)}>
+      <FrontierSourceAvatar source={item.source} name={name} size="md" className="mr-1" />
       {item.safetyAlert && <Tag tone="safety">安全警示</Tag>}
       {flags.filter((flag) => flag.key === "retracted").map((flag) => <Tag key={flag.key} tone="safety">{flag.label}</Tag>)}
       {parts.map((part, index) => (
@@ -243,18 +288,28 @@ export function bylineEvidence(item: FrontierItem): string | null {
 }
 
 /** The name of a block the model wrote (「速读」, 「AI 要点」): in the accent, where every other block names itself in grey. */
-const AI_LABEL = "text-caption text-accent";
+const AI_LABEL = "text-ui font-semibold text-accent";
+const BRIEF_LABEL = AI_LABEL;
 
 /**
- * 「速读」 (「AI 导读」 until 2026-10-31, owner): one paragraph, answer first, a size above the 要点 (18 at every width, at 1.8) — the first
+ * 「速读」 (「AI 导读」 until 2026-10-31, owner): one paragraph, answer first, at the same 14 px / 1.625 as the points — the first
  * thing read, and plainly not the article. It is the default view of the page; the 要点 under it says it was machine-written.
+ * Anatomy: Labelled lead paragraph in a rounded AI annotation surface.
+ * Variants: Visible label or accessible label when the selected tab already names the lead.
+ * States: Supplied lead only; no invented fallback paragraph.
+ * Hit area: Reading text, no controls.
+ * Keyboard: No additional focus stop.
+ * Long content: Preserved paragraphs wrap at the reading measure.
+ * Theme: Violet annotation ground with neutral body text.
+ * Responsive: Shared inset adapts to narrow reading columns.
+ * Verification: FrontierArticlePage written/text-view tests.
  */
 export function ReaderLead({ text, className, named = false }: { text: string; className?: string; named?: boolean }) {
   // `named`: the toolbar's 「速读」 tab already names this view right above it (owner, 2026-10-27: the same words twice read as two things),
   // so the heading is for a screen reader only and has no row.
   return (
-    <Block label="速读" labelClassName={AI_LABEL} labelHidden={named} className={className}>
-      <p data-prose="" className="max-w-measure-body whitespace-pre-line break-words text-pretty text-reading-lg text-text">{text}</p>
+    <Block label="速读" labelClassName={AI_LABEL} labelHidden={named} dataAttr="lead" className={cn("rounded-panel bg-ai-soft p-5 sm:p-6", className)}>
+      <p data-prose="" className="max-w-measure-body whitespace-pre-line break-words text-pretty text-ui leading-relaxed text-text">{text}</p>
     </Block>
   );
 }
@@ -265,8 +320,8 @@ const articlePath = (id: string) => `/app/frontier/items/${encodeURIComponent(id
  * 「AI 要点」 (ct-write 2026-10-24; a soft panel since 2026-10-27, owner: the old one was a table of ruled rows with the label in a
  * column of its own and the words beside it): under the 速读, the item's facts as the fields its genre is read by — a paper's 研究问题,
  * 设计与对象, 主要结果, 安全性, 局限; a policy's 发文机关与文号, 核心内容, 适用对象, 时间节点; a deal's 事件, 交易与金额, 资产与阶段.
- * One rounded panel on the page's one grey step (`surface-1`, no border), the fields stacked — the label as a caption over its words
- * at the reading size, a faint rule between two fields — with a few items as compact bullets whose marks are the accent, and the numbers
+ * One rounded panel on the page's one grey step (`surface-1`, no border), the fields stacked — the semibold label over its words
+ * at 14 px with relaxed leading, accented semibold labels and a faint rule between two fields — with a few items as compact bullets whose marks are the accent, and the numbers
  * tabular. The source's own words (作者结论, 推荐意见, 警示原文 …) close the panel as a quotation with a thin rule at its left, the
  * original as written and its Chinese under it; a reading of another report opens with 「解读的研究」, which is that report's article.
  */
@@ -281,14 +336,14 @@ export function ReaderBrief({ brief, item, className }: { brief: FrontierBrief; 
   const fields = Boolean(brief.about) || points.length > 0;
   return (
     <Block label="AI 要点" labelClassName={AI_LABEL} className={className}>
-      <div data-prose="" className="max-w-measure-body rounded-card bg-surface-1 px-5">
+      <div data-prose="" data-reader-brief="" className="max-w-measure-body rounded-card bg-surface-1 px-5 sm:px-6">
         {/* One rule for the page (owner, 2026-10-27; the walk counts border kinds): the panel's dividers are the hairline the right
             column's blocks and the ruled sections use, and the quote has no rule of its own — its label sets it apart. */}
         <dl className="divide-y divide-border">
           {brief.about && (
             <div className="py-4">
-              <dt className={LABEL}>解读的研究</dt>
-              <dd className="mt-1 min-w-0 break-words text-reading tabular-nums text-text">
+              <dt className={BRIEF_LABEL}>解读的研究</dt>
+              <dd className="mt-1 min-w-0 break-words text-ui leading-relaxed tabular-nums text-text">
                 <Link to={articlePath(brief.about.publicId)} state={state} className="rounded text-link hover:underline">《{brief.about.title}》</Link>
                 {subject?.text && <p className="mt-1 text-text-2">{subject.text}</p>}
               </dd>
@@ -296,8 +351,8 @@ export function ReaderBrief({ brief, item, className }: { brief: FrontierBrief; 
           )}
           {points.map((point) => (
             <div key={point.key} className="py-4">
-              <dt className={LABEL}>{point.label}</dt>
-              <dd className="mt-1 min-w-0 break-words text-reading tabular-nums text-text">
+              <dt className={BRIEF_LABEL}>{point.label}</dt>
+              <dd className="mt-1 min-w-0 break-words text-ui leading-relaxed tabular-nums text-text">
                 {point.text ?? (point.items.length === 1 ? point.items[0] : (
                   <ul className="list-disc space-y-1 pl-5 marker:text-accent">{point.items.map((entry, index) => <li key={index}>{entry}</li>)}</ul>
                 ))}
@@ -307,9 +362,9 @@ export function ReaderBrief({ brief, item, className }: { brief: FrontierBrief; 
         </dl>
         {brief.quote && (
           <figure className={cn("py-4", fields && "border-t border-border")}>
-            <figcaption className={LABEL}>{brief.quote.label}</figcaption>
-            <blockquote lang={quoteLang} className="mt-1 break-words text-reading text-text-2">{brief.quote.text}</blockquote>
-            {brief.quote.zh && <p className="mt-1 break-words text-reading text-text-2">{brief.quote.zh}</p>}
+            <figcaption className={BRIEF_LABEL}>{brief.quote.label}</figcaption>
+            <blockquote lang={quoteLang} className="mt-1 break-words text-ui leading-relaxed text-text-2">{brief.quote.text}</blockquote>
+            {brief.quote.zh && <p className="mt-1 break-words text-ui leading-relaxed text-text-2">{brief.quote.zh}</p>}
           </figure>
         )}
       </div>
@@ -500,12 +555,12 @@ export function ReaderText({ kind, text, lang, language, onLanguage, ownUrl, idP
       {translated && !text.complete && text.original && (
         <Note className="mb-4" action={<Button variant="text" size="sm" onClick={() => onLanguage("original")}>看原文</Button>}>译文尚不完整</Note>
       )}
-      <div data-prose="" lang={textLang} className="max-w-measure-body space-y-5 text-pretty text-reading text-text xl:text-reading-lg">
+      <div data-prose="" lang={textLang} className="max-w-measure-body space-y-5 text-pretty text-ui leading-relaxed text-text">
         {blocks.map((part, index) => {
           if (part.kind === "heading") {
             const id = idPrefix ? sectionId(idPrefix, headings) : undefined;
             headings += 1;
-            return <h3 key={index} id={id} className="break-words pt-4 text-section text-text first:pt-0 xl:text-heading">{part.text}</h3>;
+            return <h3 key={index} id={id} className="break-words pt-5 text-body font-semibold text-title-ink first:pt-0">{part.text}</h3>;
           }
           if (part.kind === "list") {
             const items = part.items.map((item, at) => <li key={at} className="break-words pl-1"><Linked text={item} /></li>);
@@ -514,7 +569,7 @@ export function ReaderText({ kind, text, lang, language, onLanguage, ownUrl, idP
               : <ul key={index} className="list-disc space-y-1.5 pl-6">{items}</ul>;
           }
           if (part.kind === "quote") {
-            return <blockquote key={index} className="whitespace-pre-line break-words border-l-2 border-border pl-4 text-text-2"><Linked text={part.text} /></blockquote>;
+            return <blockquote key={index} className="whitespace-pre-line break-words rounded-r-card border-l-2 border-accent bg-surface-1 py-2.5 pl-4 pr-4 text-text-2"><Linked text={part.text} /></blockquote>;
           }
           if (part.kind === "source") {
             return (
@@ -651,21 +706,22 @@ export function ReaderQuote({ quoted, platform, language, className }: {
   const zh = language === "original" ? null : quoted.translation;
   return (
     <figure className={cn("rounded-card border border-border px-4 py-3.5", className)}>
-      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-ui text-text-3">
+      <figcaption className="flex flex-wrap items-baseline gap-x-1.5 text-caption text-text-3">
         <span>引用</span>
         <span className="text-text">{quoted.author.name}</span>
         {quoted.author.handle && <span>@{quoted.author.handle}</span>}
       </figcaption>
-      <blockquote className="mt-2 whitespace-pre-line break-words text-ui text-text-2">{zh ?? quoted.text}</blockquote>
+      <blockquote className="mt-2 whitespace-pre-line break-words text-ui leading-relaxed text-text-2">{zh ?? quoted.text}</blockquote>
       {zh && (
         <details className="mt-2">
           <summary className="cursor-pointer select-none rounded text-caption text-text-3 hover:text-text">原文</summary>
-          <p className="mt-1.5 whitespace-pre-line break-words text-ui text-text-3">{quoted.text}</p>
+          <p className="mt-1.5 whitespace-pre-line break-words text-ui leading-relaxed text-text-3">{quoted.text}</p>
         </details>
       )}
       {quoted.url && (
-        <a href={quoted.url} {...EXTERNAL} className={cn(INLINE_ACTION, "-ml-1.5 mt-2 px-1.5 text-link")}>
-          {platform === "x" ? "在 X 查看被引用的帖子" : "查看引用的原文"}<span aria-hidden="true"> ↗</span>
+        <a href={quoted.url} {...EXTERNAL} className={cn(INLINE_ACTION, "group/orig -ml-1.5 mt-2 gap-1 px-1.5 text-link")}>
+          <span>{platform === "x" ? "在 X 查看被引用的帖子" : "查看引用的原文"}</span>
+          <ArrowUpRight size={16} aria-hidden="true" className="shrink-0 transition-transform duration-fast group-hover/orig:translate-x-0.5 group-hover/orig:-translate-y-0.5" />
         </a>
       )}
     </figure>
@@ -677,6 +733,15 @@ export function ReaderQuote({ quoted, platform, language, className }: {
  * published it and the site, then what the card left out of a paper — its journal, authors, impact factor, the trial — as one list of
  * facts, then the free full text and the other institutions that reported it. The way to the original is not here: it is the one link at
  * the article's foot (`ReaderOriginal`), so the page has no second way out.
+ * Anatomy: Publisher identity, source host, article facts and optional full-text/report links.
+ * Variants: Social account or journal identity; source facts remain optional.
+ * States: Supplied facts only, with no assumed publication details.
+ * Hit area: Existing full-text link and report menu.
+ * Keyboard: Native links and shared menu behavior.
+ * Long content: Source names and metadata wrap in the rail.
+ * Theme: Neutral white rail tile and authentic publisher icon when known.
+ * Responsive: Tile becomes part of the article footer on narrow screens.
+ * Verification: FrontierArticlePage provenance tests.
  */
 export function ReaderProvenance({ item, reports }: {
   item: FrontierItemDetail;
@@ -690,12 +755,17 @@ export function ReaderProvenance({ item, reports }: {
   const also = item.alsoReportedCount;
   return (
     <RailBlock label="出处">
-      <p className="break-words text-ui text-text-2">{name}</p>
-      {host && host.toLowerCase() !== name.toLowerCase() && <p className="break-words text-caption text-text-3">{host}</p>}
-      {facts.length > 0 && <FactList className="mt-2" rows={facts.map((fact) => ({ label: fact.label, value: fact.text }))} />}
+      <div className="flex items-center gap-2"><FrontierSourceAvatar source={item.source} name={name} /><p className="min-w-0 break-words text-caption text-text">{name}</p></div>
+      {host && host.toLowerCase() !== name.toLowerCase() && <p className="mt-1 break-words text-caption text-text-3">{host}</p>}
+      {facts.length > 0 && <FactList className="mt-2 [&_dd]:text-caption" rows={facts.map((fact) => ({ label: fact.label, value: fact.text }))} />}
       {(pdf || also > 0) && (
         <div className="-ml-1.5 mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui">
-          {pdf && <a href={pdf} {...EXTERNAL} className={cn(INLINE_ACTION, "px-1.5 text-link")}>免费全文<span aria-hidden="true"> ↗</span></a>}
+          {pdf && (
+            <a href={pdf} {...EXTERNAL} className={cn(INLINE_ACTION, "group/orig gap-1 px-1.5 text-link")}>
+              <span>免费全文</span>
+              <ArrowUpRight size={16} aria-hidden="true" className="shrink-0 transition-transform duration-fast group-hover/orig:translate-x-0.5 group-hover/orig:-translate-y-0.5" />
+            </a>
+          )}
           {also > 0 && (
             <Menu label={`另有 ${also} 家报道`} align="start" items={reports}>
               <button type="button" className={cn(INLINE_ACTION, "px-1.5 text-text-3 hover:text-text")}>另有 {also} 家报道 ›</button>
@@ -768,10 +838,9 @@ const hasVerdict = (item: FrontierItemDetail) => !item.sameEvent && Boolean(item
 function RailBlock({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (
-    // The column's first block stands on the back row's line: no rule over it (the actions that used to head the column are the toolbar's).
-    <section aria-labelledby={id} className="border-t border-border pt-3.5 first:border-t-0 first:pt-0">
-      <h2 id={id} className={LABEL}>{label}</h2>
-      <div className="mt-2.5">{children}</div>
+    <section aria-labelledby={id} data-frontier-rail-block="" className="min-w-0 rounded-panel bg-surface p-4 sm:p-5">
+      <h2 id={id} className={RAIL_LABEL}>{label}</h2>
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
@@ -788,13 +857,22 @@ const feedBy = (name: "specialty" | "tag", value: string) => `/app/frontier?view
  * is in, at most three, each opening its page), then 专科 and 标签, each a
  * link to the feed narrowed to it, and 本文目录 while the text is open and has three sections or more. An item whose occurrence was
  * selected through another report has no 推荐理由: the line over its text sends the reader to that one.
+ * Anatomy: Rounded recommendation, provenance, related-zone, tag and outline tiles.
+ * Variants: Wide aside or narrow inline stack, with only supplied blocks shown.
+ * States: Source-backed recommendation and score state, with no new loading layer.
+ * Hit area: Shared score, source, zone, filter and outline controls.
+ * Keyboard: Existing links and controls retain their native behavior.
+ * Long content: Paragraphs and source labels wrap within each tile.
+ * Theme: White neutral tiles with gold collection and violet AI identities supplied by primitives.
+ * Responsive: One compact stack in either placement.
+ * Verification: FrontierArticlePage recommendation and outline tests.
  */
 export function ReaderNotes({ item, reports, outline }: { item: FrontierItemDetail; reports: MenuEntry[]; outline?: ReactNode }) {
   const verdict = hasVerdict(item);
   const band = scoreBand(item);
   const parts = scoreBreakdown(item);
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
       {verdict && (
         <RailBlock label={item.reason ? "推荐理由" : SCORE_LABEL}>
           <div className="flex flex-wrap items-center gap-2">
@@ -803,9 +881,9 @@ export function ReaderNotes({ item, reports, outline }: { item: FrontierItemDeta
             )}
             {band && item.score !== null && <ScorePill label={SCORE_LABEL} value={item.score} tier={band} />}
           </div>
-          {parts.length > 0 && <ScoreBars parts={parts} className="mt-3" />}
-          {item.reason && <p className="mt-3 text-ui text-text-2">{item.reason}</p>}
-          {item.practice && <p className="mt-3 text-ui text-text-2"><span className="font-semibold text-text">{PRACTICE_LABEL}</span>：{item.practice.reason}</p>}
+          {parts.length > 0 && <ScoreBars parts={parts} className="mt-3.5" />}
+          {item.reason && <p className={cn("mt-3.5 text-ui leading-relaxed text-text-2", parts.length > 0 && "border-t border-border pt-3")}>{item.reason}</p>}
+          {item.practice && <p className="mt-3 text-ui leading-relaxed text-text-2"><span className="font-semibold text-text">{PRACTICE_LABEL}</span>：{item.practice.reason}</p>}
         </RailBlock>
       )}
       <ReaderProvenance item={item} reports={reports} />
@@ -852,6 +930,17 @@ export interface ReaderViewSwitch {
  * The reader's ☆ and ⋯, at the right of the title's row with 「深入研究」 after them (owner, 2026-10-31: they were the toolbar's, with a
  * 「打开原文」 button beside the 「查看正文」 switch). The reasons of 「不感兴趣」 open under ⋯. The way to the original is not here: it is at the
  * foot of the article (`ReaderOriginal`).
+ *
+ * Component: ReaderActions; owner: H; rules: DS21 article actions.
+ * Anatomy: Favorite icon and overflow menu in the title row.
+ * Variants: Caller-supplied article and menu entries.
+ * States: Saved state is supplied; callbacks own writes.
+ * Hit area: Shared IconButton geometry.
+ * Keyboard: Native buttons, Tooltip and Menu contracts.
+ * Long content: Full action names remain in accessible labels.
+ * Theme: Gold saved star on a soft gold surface; unselected controls stay neutral.
+ * Responsive: Intrinsic compact action group.
+ * Verification: FrontierPage.test.tsx covers saved state and rollback; browser/AT remain separate.
  */
 export function ReaderActions({ item, more, onStar }: {
   item: FrontierItem;
@@ -860,7 +949,7 @@ export function ReaderActions({ item, more, onStar }: {
 }) {
   const starred = item.state.starred;
   return (
-    <div role="group" aria-label="文章操作" className="flex items-center gap-1">
+    <div role="group" aria-label="文章操作" data-frontier-reader-actions="" className="flex items-center gap-1">
       <IconButton icon={Star} label="收藏" aria-pressed={starred} className={starred ? "text-accent [&_svg]:fill-current" : undefined} onClick={onStar} />
       <Menu label="更多操作" items={more}><IconButton icon={MoreHorizontal} label="更多操作" /></Menu>
     </div>
@@ -873,7 +962,7 @@ export function ReaderActions({ item, more, onStar }: {
  */
 export function ReaderResearch({ onResearch }: { onResearch: () => void }) {
   return (
-    <Button variant="primary" actionKind="draft" onClick={onResearch}>
+    <Button variant="primary" actionKind="draft" className="shrink-0 whitespace-nowrap" onClick={onResearch}>
       <MessageSquareText size={16} aria-hidden="true" /><span className="truncate">让 AI 深入研究</span>
     </Button>
   );
@@ -952,16 +1041,26 @@ function useReadingDown(anchor: RefObject<HTMLElement | null>): boolean {
 const BAR_TOOL = "flex flex-col items-center justify-center gap-0.5 rounded text-caption text-text-2 outline-none transition-colors duration-fast hover:text-text";
 
 /**
- * Below 1024 px the article's own bar at the window's bottom (AIHOT `ReaderTools`, MIT): 收藏, the switch to the text (「正文」, then
- * 「速读」) where there is one, 深入研究 and ⋯. The way to the original is the link at the article's foot, as on a wide screen (owner,
+ * Below 1024 px the article's own bar at the window's bottom (AIHOT `ReaderTools`, MIT): 收藏, 深入研究 and ⋯. Reading views stay in the
+ * page's top band. The way to the original is the link at the article's foot, as on a wide screen (owner,
  * 2026-10-31). It steps aside while the reader scrolls down through the text and comes back on the way up and at either end.
+ *
+ * Component: ReaderBar; owner: H; rules: DS21 responsive article actions.
+ * Anatomy: Fixed reading toolbar with favorite, research and overflow actions.
+ * Variants: Three equal-width actions, with the article's supplied menu entries.
+ * States: Saved state comes from the article; scroll direction controls visibility.
+ * Hit area: Shared full-height toolbar cells.
+ * Keyboard: Native buttons and Menu traversal.
+ * Long content: Short action labels remain paired with icons.
+ * Theme: Gold saved star and soft gold ground; other controls retain semantic neutral styling.
+ * Responsive: Safe-area bottom padding and reading-width alignment.
+ * Verification: FrontierPage.test.tsx covers reading actions; live scrolling/touch remain separate.
  */
-export function ReaderBar({ item, more, onStar, onResearch, view }: {
+export function ReaderBar({ item, more, onStar, onResearch }: {
   item: FrontierItem;
   more: MenuEntry[];
   onStar: () => void;
   onResearch: () => void;
-  view?: ReaderViewSwitch | null;
 }) {
   const bar = useRef<HTMLElement>(null);
   const hidden = useReadingDown(bar);
@@ -970,20 +1069,16 @@ export function ReaderBar({ item, more, onStar, onResearch, view }: {
     <nav
       ref={bar}
       aria-label="阅读工具"
+      data-frontier-reader-bar=""
       className={cn(
         "fixed inset-x-0 bottom-0 z-sticky border-t border-border bg-surface pb-[max(0.25rem,env(safe-area-inset-bottom))] transition-transform duration-base ease-standard",
         hidden && "translate-y-full",
       )}
     >
-      <section aria-label="文章操作" className={cn("mx-auto grid h-14 max-w-read px-2", view ? "grid-cols-4" : "grid-cols-3")}>
+      <section aria-label="文章操作" className="mx-auto grid h-14 max-w-read grid-cols-3 px-2">
         <button type="button" aria-pressed={starred} onClick={onStar} className={cn(BAR_TOOL, starred && "text-accent [&_svg]:fill-current")}>
           <Star size={20} aria-hidden="true" />{starred ? "已收藏" : "收藏"}
         </button>
-        {view && (
-          <button type="button" onClick={view.onToggle} className={BAR_TOOL}>
-            {view.text ? <Sparkles size={20} aria-hidden="true" /> : <FileText size={20} aria-hidden="true" />}{view.text ? "速读" : view.label}
-          </button>
-        )}
         <button type="button" onClick={onResearch} className={BAR_TOOL}>
           <MessageSquareText size={20} aria-hidden="true" />深入研究
         </button>

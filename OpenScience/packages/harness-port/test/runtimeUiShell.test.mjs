@@ -50,6 +50,16 @@ test('the left column, the three brand slots and the hero workspace picker are o
   assert.match(mark, /var\(--dsw-specific-brand-ink/, 'the mark follows the theme layer rather than a literal colour');
   // Not the deepseek ramp: under direction A its 500 step is the working line's grey.
   assert.doesNotMatch(mark, /deepseek-500/);
+  const hero = renderStatic(occupants['conversation.hero.brand.mark'].component, { className: 'hero-mark' });
+  assert.match(hero, /data-evimed-home-brand=""/);
+  assert.match(hero, /data-evimed-home-brand-tile=""/);
+  assert.match(hero, /EviMed Science/);
+  assert.match(hero, /我能帮你做些什么？/);
+  f.target.__EVIMED_FRAME__.displayName = '王栋';
+  assert.match(renderStatic(occupants['conversation.hero.brand.mark'].component), /王栋，我能帮你做些什么？/);
+  assert.match(hero, /width="36"/);
+  assert.match(hero, /class="hero-mark"/);
+  assert.doesNotMatch(hero, /<(input|textarea|button)\b/, 'the hero brand never replaces a native input or control');
   assert.equal(renderStatic(occupants['sidebar.brand.name'].component), '<span style="font-weight:600">EviMed</span>');
   // An occupant that renders nothing is how a popup slot and a column are withdrawn.
   assert.equal(renderStatic(occupants['conversation.hero.workspace'].component), '');
@@ -82,10 +92,10 @@ test('the stylesheet removes the left column, keeps the right panel resizable, a
   assert.doesNotMatch(css, /添加附件|Add attachment/, 'the paperclip is not hidden');
   // One hosted permission preset: the access-mode chip chooses nothing.
   assert.ok(css.includes('button[aria-label^="访问模式"],button[aria-label^="Access mode"]{display:none'));
-  // The reading width is the kernel's formula, not a width a stray drag set.
+  // Both tabs use the same reading width, not a width a stray drag set.
   // Pinned on the element that defines the variable, found by the kernel's
   // own data attribute; the embedded body keeps its narrower formula.
-  assert.ok(css.includes('[data-conversation-content]:not([class*="_embeddedBody"]){--dsh-chat-content-width:clamp(680px,calc(var(--dsh-conversation-column-width,0px) * .64),920px) !important}'));
+  assert.ok(css.includes('[data-conversation-content]:not([class*="_embeddedBody"]){--dsh-chat-content-width:clamp(740px,calc(var(--dsh-conversation-column-width,0px) * .76),1160px) !important}'));
   // No rule names a CSS-module hash: those change with every client build.
   // A suffix (`[class$="_x"]`) or substring (`[class*="_x"]`) of a module's
   // local name is what the kernel keeps; `.<6 chars>_name` is a build's.
@@ -96,7 +106,7 @@ test('the stylesheet removes the left column, keeps the right panel resizable, a
   // second seat is where the role cards sit — and not the composer's editable,
   // which carries the same label while it waits for a workspace.
   assert.match(css, /button\[aria-label="选择工作区"\],button\[aria-label="Choose workspace"\]\{display:none/);
-  assert.doesNotMatch(css, /_heroWorkspaceRow/);
+  assert.doesNotMatch(css, /_heroWorkspaceRow[^}]*display:none/);
   assert.equal(sheets[0].attributes['data-evimed-kernel'], GEOMETRY_KERNEL_PIN);
   assert.ok(shellStylesheet(GEOMETRY_KERNEL_PIN).startsWith(`/* evimed-shell: selectors read against dsh-client ${GEOMETRY_KERNEL_PIN} */`));
 });

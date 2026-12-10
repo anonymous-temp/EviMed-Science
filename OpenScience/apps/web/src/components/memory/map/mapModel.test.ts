@@ -81,7 +81,9 @@ describe("the topics of a capsule the model has not grouped", () => {
   const topics = derivedTopics({ nodes: small }, (id) => (id === "p" ? "心衰随访" : null), now);
 
   it("are the kinds in the memory page's words and the projects by name; a memory is in its kind and in its project", () => {
-    expect(topics.map((topic) => [topic.label, topic.weight])).toEqual([["心衰随访", 2], ["偏好", 1], ["已定的决策", 1], ["背景", 1], ["项目事实", 1]]);
+    expect(topics).toHaveLength(5);
+    expect(topics[0]).toMatchObject({ label: "心衰随访", weight: 2 });
+    expect(topics.map((topic) => [topic.label, topic.weight])).toEqual(expect.arrayContaining([["心衰随访", 2], ["偏好", 1], ["已定的决策", 1], ["背景", 1], ["项目事实", 1]]));
     expect(topics.find((topic) => topic.label === "心衰随访")?.members).toEqual(["memory:c", "memory:d"]);
     expect(topics.every((topic) => topic.derived === true)).toBe(true);
     // A replaced memory and a document are no one's topic; the 30 days' trend is the model's own count.

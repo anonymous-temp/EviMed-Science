@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { shellSources, sourceStrings as strings, walk } from "@/test/sourceStrings";
+import { shellSources, sourceStrings as strings, walk, sourceRelative as relative } from "@/test/sourceStrings";
 
 /**
  * Every amount on screen is in 灵豆 (one 灵豆 is one CNY; design reference §15.1,

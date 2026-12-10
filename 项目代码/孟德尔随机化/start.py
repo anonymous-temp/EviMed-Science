@@ -123,7 +123,6 @@ def _validate_opengwas_token(token: str) -> tuple[bool, str]:
 
 async def _get_java_token() -> str:
     """从 Java token 接口获取 Python Agent token（轮询直到成功）"""
-    import aiohttp
     attempt = 0
     while True:
         attempt += 1

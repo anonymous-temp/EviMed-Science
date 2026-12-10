@@ -5,7 +5,7 @@ export type Theme = "light" | "dark" | "system";
 
 const THEME_KEY = "ai4s.theme";
 const SIDEBAR_WIDTH_KEY = "ai4s.sidebar.width";
-const SIDEBAR_COLLAPSED_KEY = "ai4s.sidebar.collapsed";
+const SIDEBAR_PINNED_KEY = "ai4s.sidebar.pinned.v2";
 const INSPECTOR_WIDTH_KEY = "ai4s.inspector.width";
 const SINGLE_KEY_SHORTCUTS_KEY = "ai4s.shortcuts.single";
 
@@ -13,14 +13,14 @@ function sidebarIsDrawer(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(SIDEBAR_DRAWER_QUERY).matches;
 }
 
-/** Whether the reader left the sidebar column closed (an absent key is the default: open). */
+/** The rail is the default; a deliberate pin in this navigation generation keeps the full column open. */
 function storedSidebarCollapsed(): boolean {
-  return typeof window !== "undefined" && window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  return typeof window === "undefined" || window.localStorage.getItem(SIDEBAR_PINNED_KEY) !== "1";
 }
 
 export const SIDEBAR_MIN = 184;
 export const SIDEBAR_MAX = 340;
-const SIDEBAR_DEFAULT = 232;
+const SIDEBAR_DEFAULT = 284;
 
 export const INSPECTOR_MIN = 360;
 export const INSPECTOR_MAX = 960;
@@ -123,7 +123,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   // drawer to the same browser at desktop width as a closed column (live walk 2026-10-10, L-13).
   setSidebarCollapsed: (sidebarCollapsed) => {
     if (typeof window !== "undefined" && !sidebarIsDrawer())
-      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarCollapsed ? "1" : "0");
+      window.localStorage.setItem(SIDEBAR_PINNED_KEY, sidebarCollapsed ? "0" : "1");
     set({ sidebarCollapsed });
   },
   toggleSidebar: () => get().setSidebarCollapsed(!get().sidebarCollapsed),

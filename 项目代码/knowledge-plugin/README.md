@@ -17,6 +17,11 @@ kept byte-identical by a test while this lives in the monorepo). Paths: `/v1/man
 `POST` answers 501).
 Bearer token from a file; errors are `{code, message, retryable, details?}`.
 
+Chinese provincial sources include the publishing organization's `province` code in source
+responses, alongside `region: CN`. Use `GET /v1/sources?province=JS` to list Jiangsu sources.
+National sources omit `province`. The entry stream identifies its publisher with `source_id`.
+The code-to-name mapping lives in `knowledge_plugin/provinces.py`.
+
 ## Run it locally
 
 ```bash
@@ -89,7 +94,53 @@ The image: `docker build --build-arg PYTHON_BASE_IMAGE=… --build-arg PIP_INDEX
 | `KNOWLEDGE_PLUGIN_SOCIAL_CRAWL_KEY_FILE` / `KNOWLEDGE_PLUGIN_SOCIAL_CRAWL_ALLOW_PLAINTEXT` | unset / `false` | rotating Bearer key file for `/api/jobs`; explicitly enable plaintext only for an approved HTTP collector endpoint |
 | `KNOWLEDGE_PLUGIN_SOCIAL_CRAWL_DAILY` / `KNOWLEDGE_PLUGIN_SOCIAL_CRAWL_TIMEOUT_S` | `120` / `150` | crawler requests a day, spread evenly; one request's deadline |
 | `KNOWLEDGE_PLUGIN_MEDIA_DIR` / `KNOWLEDGE_PLUGIN_MEDIA_CAP_MB` | unset / `3072` | the media store's writable volume and its cap (least recently served evicted first); unset = no images stored |
+| `KNOWLEDGE_PLUGIN_MEDIA_PAGE_ENRICHMENT` | `false` | operator opt-in for extracting images from original article HTML and queuing missing original-page images on `/text`; record-supplied RSS/API images are independent |
+| `KNOWLEDGE_PLUGIN_MEDIA_DAILY` / `KNOWLEDGE_PLUGIN_MEDIA_PER_TICK` | `120` / `2` | media recovery jobs per Shanghai day and per minute; `0` disables that path; shared by the worker and the exact-entry CLI |
 | `KNOWLEDGE_PLUGIN_SOCIAL_REGISTRY` | `social-sources.json` beside the registry | the social sources' registry file |
+
+WeChat entries keep the supplied article cover first, followed by images from `article_detail`'s original HTML
+(`content_multi_text`, falling back to `content`). Only WeChat image CDN addresses are admitted; the existing protected
+media store downloads and validates their bytes. Duplicate URLs and identical images are collapsed, with at most eight
+images per entry. Subscription reads, submitted WeChat links and requested text refreshes share this path; refreshes that
+add images redeliver the entry so the platform sees them. No extra provider call is made just to collect pictures.
+An already-stored WeChat article without images can also use the cover returned by the next ordinary `post_history`
+response; its text is not bought again. RSS/Atom readers retain image `media:content`, Atom `content[type^="image/"][src]`, image enclosures,
+`media:thumbnail`, and images inside that item's own HTML. Explicit API image fields use the same internal candidates.
+For Crossref-indexed journals with configured publisher feeds, the poll also reads those feeds through the existing
+abstract cache. It accepts pictures from a matching DOI or JMIR's publisher article URL naming its DOI e-locator.
+The same publisher-record match is available to exact entry backfills.
+The poll registers these exact-record URLs in `entry_media_jobs.record_media`; the worker downloads only those images,
+validates and deduplicates their bytes through `MediaStore`, and redelivers the existing entry. No image URL is inferred
+from its title or borrowed from another record. Small supplied thumbnails keep their supplied resolution.
+Ordinary news-page reads retrieve article text without extracting Open Graph, JSON-LD or body images. Original-page
+image enrichment is off by default. An operator may enable `KNOWLEDGE_PLUGIN_MEDIA_PAGE_ENRICHMENT=true` to retain
+declared previews and images inside one known CMS article body from that same text response, and to let `/text` queue
+an exact entry whose images are missing. Site logos, QR codes, explicitly small icons and recommendations are excluded.
+The flag does not disable images supplied by the same RSS/API record or WeChat's existing provider response.
+
+Missing images are independent from cached text. The media worker processes record-supplied images normally; queued
+original-page scans wait unless the page-enrichment flag is enabled. It makes no model or paid-provider calls.
+The durable `entry_media_jobs` ledger has fenced leases, at most three attempts, bounded backoff, and terminal
+`no-image`/`blocked` outcomes. Images are
+merged into `Entry.media` and redelivered through the existing revision/seq path; text, facts and their timestamps stay intact.
+It never scans the entire retained stream. The initial queue is empty, and the worker does nothing without a media directory.
+
+For an existing published selection, provide its exact plugin entry IDs (one per line; at most 100). Inspect first or apply:
+
+```bash
+python -m knowledge_plugin media-backfill --from-records --entry-file /tmp/entry-ids.txt
+python -m knowledge_plugin media-backfill --from-records --entry-file /tmp/entry-ids.txt --apply
+```
+
+Repeated `--entry <entry_id>` arguments also work. `--from-records` reads the source feed/API and matches each exact
+entry identity; it does not scan article pages. The older page scanner requires the explicit `--original-pages` option.
+Only targets with no stored media are recovered this way; older page-derived images are not relabelled as feed/API images.
+The CLI handles only the specified list with four concurrent reads and a 120-second deadline per entry, sharing the
+worker's daily cap. Interrupted leases expire and can be resumed by repeating
+the command. Ordinary repetition skips completed/no-image/blocked checks; an explicit `--retry --apply` reopens only those
+failed/no-image/blocked checks in the same bounded list, without overriding a live lease. HTTP challenges and robots refusals
+are recorded, never bypassed. Research Square figures come only from that article's visible `figure` files in its public
+page state, bound to its `rs-` identity; manuscript covers and unrelated figures are never substitutes.
 
 ## Daily medical subscription discovery
 

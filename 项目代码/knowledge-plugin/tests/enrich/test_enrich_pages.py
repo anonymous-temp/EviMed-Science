@@ -159,6 +159,17 @@ def test_extraction_prefers_the_cms_body_over_the_page_frame():
     assert text.startswith("新华社北京9月20日电") and text.endswith("营造良好氛围。")
 
 
+@pytest.mark.parametrize("prefix", ["First paragraph\nSecond paragraph", "x" * 201])
+def test_extraction_keeps_substantive_text_before_the_cms_body(monkeypatch, prefix):
+    from knowledge_plugin.enrich import page
+
+    body = "Article body. " * 30
+    extracted = f"{prefix}\n{body}"
+    monkeypatch.setattr(page, "extracted_text", lambda *_: extracted)
+    monkeypatch.setattr(page, "container_text", lambda *_: body)
+    assert page.main_text("unused") == extracted
+
+
 def test_endpoints_come_from_the_core_settings():
     settings = Settings(database_url="postgresql://unused")
     endpoints = Endpoints.from_settings(settings)
@@ -187,9 +198,11 @@ class ShellFetcher:
     def __init__(self, pages: dict[str, bytes]) -> None:
         self.pages = pages
         self.calls: list[tuple[str, bool]] = []
+        self.user_agents: list[str | None] = []
 
-    async def fetch(self, spec, **_):
+    async def fetch(self, spec, *, user_agent_override=None, **_):
         self.calls.append((spec.url, spec.api))
+        self.user_agents.append(user_agent_override)
         assert spec.url in self.pages, f"unexpected request {spec.url}"
         return FetchResult(request=spec, final_url=spec.url, status=200, headers={"content-type": "text/html"},
                            body=self.pages[spec.url], fetched_at=NOW)
@@ -220,6 +233,16 @@ async def test_a_meta_refresh_shell_is_followed_once_to_an_allowed_host():
     assert result.body_text.startswith("CHP records case of severe paediatric influenza infection") and len(result.body_text) > 300
     assert "Issued at HKT 19:25" in result.body_text
     assert result.notes == ["page_meta_refresh"]
+
+
+async def test_body_enrichment_keeps_the_source_user_agent_on_a_meta_refresh():
+    fetcher = ShellFetcher(chp_pages())
+    row = chp_row(["info.gov.hk", "www.chp.gov.hk"])
+    agent = "ExampleBrowser/1.0"
+    row["source_config"].update(random_user_agent=True, user_agents=[agent])
+    result = await enrich(row, fetcher, None, now=NOW)
+    assert result.status == "available"
+    assert fetcher.user_agents == [agent, agent]
 
 
 async def test_a_meta_refresh_to_a_host_the_source_does_not_name_is_not_followed():

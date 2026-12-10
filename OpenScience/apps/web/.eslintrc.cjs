@@ -56,7 +56,7 @@ const tokenRules = [
   // slash is written `\x2F` because an esquery regex literal cannot contain
   // one.
   ...banned(
-    "/(^|[\\s:])(bg|text|border|ring|outline|divide|placeholder|decoration|fill|stroke|from|to|via|shadow|caret)-(bg|surface|surface-1|surface-2|surface-3|scrim|border|border-hairline|border-faint|border-control|faint|strong|text|text-2|text-3|title-ink|brand-ink|muted|accent|accent-fg|accent-soft|accent-strong|accent-pressed|link|warn|warn-soft|warn-strong|ok|ok-soft|error|error-fg|danger|danger-soft|danger-strong|info|info-soft|verify-ok|verify-pending|highlight|focus|focus-input|badge|badge-fg|text-graphic|border-light|member-from|member-to|chart-own|chart-grid|chart-axis|chart-band|chart-target|dot-[a-z]+)\\x2F\\d+/",
+    "/(^|[\\s:])(bg|text|border|ring|outline|divide|placeholder|decoration|fill|stroke|from|to|via|shadow|caret)-(bg|surface|surface-1|surface-2|surface-3|scrim|border|border-hairline|border-faint|border-control|faint|strong|text|text-2|text-3|title-ink|brand-ink|muted|accent|accent-fg|accent-soft|accent-strong|accent-pressed|link|warn|warn-soft|warn-strong|ok|ok-soft|error|error-fg|danger|danger-soft|danger-strong|info|info-soft|verify-ok|verify-pending|highlight|focus|focus-input|badge|badge-fg|text-graphic|border-light|member-from|member-to|category-research|category-research-soft|category-resources|category-resources-soft|category-work|category-work-soft|favorite|favorite-soft|favorite-fill|ai|ai-soft|heat|heat-soft|home-canvas|home-rail|home-control|home-ink|home-muted|home-edge|home-hover|home-switch|chart-own|chart-grid|chart-axis|chart-band|chart-target|dot-[a-z]+)\\x2F\\d+/",
     "An opacity modifier on a design-token colour generates no CSS (the tokens are var() colours). Use a solid token or its -soft / -strong partner from src/index.css.",
   ),
   ...banned(
@@ -259,7 +259,8 @@ module.exports = {
   parser: "@typescript-eslint/parser",
   parserOptions: { ecmaVersion: "latest", sourceType: "module" },
   plugins: ["react-hooks", "react-refresh", "jsx-a11y"],
-  ignorePatterns: ["dist", "src-tauri", ".eslintrc.cjs", "vite.config.ts"],
+  // Official theme compiler output is checked by theme:check, including its declarations.
+  ignorePatterns: ["dist", "src-tauri", ".eslintrc.cjs", "vite.config.ts", "src/app/theme/generated"],
   rules: {
     "react-hooks/rules-of-hooks": "error",
     "react-hooks/exhaustive-deps": "warn",

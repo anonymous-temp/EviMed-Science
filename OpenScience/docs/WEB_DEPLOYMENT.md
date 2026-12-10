@@ -568,6 +568,65 @@ identity does not reappear on the next restart; configure a new
 bootstrap username or restore/create another login user before expecting
 readiness to pass again.
 
+## Existing EviMed Accounts
+
+Use the EviMed account service when admitting existing EviMed users. It verifies
+their current password or SMS code and provisions an individual Science identity
+from the verified EviMed user id. Existing users do not register again or reset
+their passwords. Registration and recovery use the same upstream account service;
+Science does not copy its password database.
+
+`UserProfileInfoVO` confirms `userId` is a string, `userName` is the nickname,
+and `loginName` is the login account. The adapter uses that nickname unless it
+is phone-shaped; login/contact fields, `accountName` and wallet/profile-progress
+fields are not imported into the authentication identity. The original
+`sys_user.user_id` is a BIGINT, so keep the profile's string representation.
+The adapter also preserves legacy unquoted integer tokens exactly
+and accepts `userId` or `user_id`; it refuses an already rounded numeric identity
+instead of assigning another account. Explicit original `status=1` or
+`del_flag=2` / `delFlag=2` profiles are refused. The supplied VO omits these flags,
+so their enforcement remains the original account service's responsibility.
+Database column names alone do not establish
+the profile response shape or the `password`/`salt` algorithm; validate a redacted
+success response and an ordinary account before claiming real login acceptance.
+
+Persist these non-secret settings in the deployment's `.env` before preflight:
+
+```dotenv
+OPEN_SCIENCE_AUTH_MODE=evimed
+OPEN_SCIENCE_DEV_AUTH=false
+OPEN_SCIENCE_SELF_REGISTRATION_ENABLED=false
+OPEN_SCIENCE_EVIMED_AUTH_ENABLED=true
+OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL=https://www.evimed.com/api-evimed/
+OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL=https://www.evimed.com/api-evimed/system/v2/profile/info
+```
+
+Apply the EviMed overlay last:
+
+```bash
+docker compose --env-file deploy/web/.env \
+  -f deploy/web/docker-compose.yml \
+  -f deploy/web/docker-compose.evimed-auth.yml \
+  --profile tls up -d --no-build --pull never open-science-web
+```
+
+The final overlay selects `OPEN_SCIENCE_AUTH_MODE=evimed`, enables the account
+adapter and clears local bootstrap credentials. Do not apply the local-auth
+overlay after it. `/api/auth/methods` must report `mode: "evimed"` and the EviMed
+account routes; `/api/auth/login` and local registration must remain disabled.
+The default upstream is `https://www.evimed.com/api-evimed/`, with identity read
+from `system/v2/profile/info`. Override both URLs together for another EviMed
+installation; the adapter requires their HTTPS origins to agree.
+
+For a manually managed container, persist the same environment settings in the
+deployment's environment file before recreating only the web container. Back up
+its private configuration and retain a rollback container. Switching login mode
+does not revoke existing local sessions: revoke the retired demo account's browser
+sessions during cutover, preserving its account and research data. Verify the
+ordinary EviMed account's password login, identity and private project boundary,
+and test SMS only with its owner's participation. A successful page response or
+mock account test does not establish real upstream login acceptance.
+
 ## Production Local Authentication
 
 Local password mode is intended only for a controlled single-node pilot. Keep

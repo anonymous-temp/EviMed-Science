@@ -311,6 +311,24 @@
       "agentRows": [],
       "skills": [],
       "toolSets": []
+    },
+    "evidence-cards": {
+      "publisher": "EviMed Science",
+      "kind": "platform",
+      "group": "conversation",
+      "title": "证据卡片制作",
+      "icon": "Layers",
+      "use": "输入医学主题，自动挖掘线索、质检评分并生成多平台证据卡片。",
+      "does": "围绕医学主题发起批量证据卡片任务，实时查看线索发现与卡片生成进度，预览 EviMed、微信、小红书、知乎、百家号等七种平台文案与配图，并支持审核发布与单卡重新生成。",
+      "how": "点击进入证据卡片制作工作台，输入医学主题发起生成，首张卡片产出后自动分屏展示，也可在待审核列表中核对发布或填写建议重新生成。",
+      "control": { "kind": "none" },
+      "opens": { "kind": "page", "to": "/app/evidence-cards" },
+      "gate": { "config": "evidenceCardsAvailable", "requireConfigured": true },
+      "bundles": [],
+      "rows": [],
+      "agentRows": [],
+      "skills": [],
+      "toolSets": []
     }
   },
   "plumbing": {

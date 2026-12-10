@@ -95,7 +95,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 function setViewportWidth(width: number) {
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: width >= 1180 && query === "(min-width: 1180px)" }));
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: width >= 1180 && query === "(min-width: 1180px)", media: query, onchange: null, addEventListener: vi.fn(), removeEventListener: vi.fn(), addListener: vi.fn(), removeListener: vi.fn(), dispatchEvent: vi.fn() }));
 }
 
 describe.each([{ width: 1440, collapse: "收起对话" }, { width: 390, collapse: "回到结果" }])("GEO drawer handoff at $width px", ({ width, collapse }) => {

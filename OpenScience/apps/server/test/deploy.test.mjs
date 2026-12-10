@@ -924,6 +924,13 @@ test("the production nginx site answers 404 for the internal gateways, and for a
   const upstream = (text) => /proxy_pass http:\/\/127\.0\.0\.1:(\d+);/.exec(text)?.[1];
   const runtimeUi = await readFile(path.join(repoRoot, "deploy/web/nginx/evimed-runtime-ui.conf"), "utf8");
   assert.ok(upstream(runtimeUi) && upstream(tls) && upstream(runtimeUi) !== upstream(tls), "the runtime UI site does not front the web API");
+
+  // Like the Caddyfile, both sites replace a browser-supplied X-Forwarded-For rather than append to it: the API keys its
+  // login and request rate limits on that address.
+  for (const site of [conf, runtimeUi]) {
+    assert.match(site, /proxy_set_header X-Forwarded-For \$remote_addr;/);
+    assert.doesNotMatch(site, /\$proxy_add_x_forwarded_for/);
+  }
 });
 
 test("web compose includes a buildable runtime image profile with every download digest-pinned", async () => {
@@ -2772,6 +2779,11 @@ test("all copied runtime packages are checked for staleness and retained by the 
   const refreshed = delta.indexOf("node /usr/local/bin/evimed-research-bundles.mjs install --offline");
   assert.ok(refreshed > delta.indexOf("COPY packages/virtual-research-suite "));
   assert.ok(refreshed < delta.indexOf("node /usr/local/bin/evimed-profile-seed.mjs seal"), "native receipt refresh must precede sealing");
+  const firstProfileInstall = delta.indexOf("dsh plugin --profile evimed-runtime add --offline");
+  assert.ok(firstProfileInstall < refreshed, "the existing research tarballs are needed while pnpm resolves the profile");
+  assert.doesNotMatch(delta.slice(0, refreshed), /rm -rf [^\n]*\/opt\/evimed\/research-bundles(?:\s|$)/, "keep the old tarballs until the profile is refreshed");
+  assert.ok(delta.indexOf("rm -f /opt/evimed/research-bundles/manifest.json") > firstProfileInstall && delta.indexOf("rm -f /opt/evimed/research-bundles/manifest.json") < refreshed, "replace the old receipt after resolving the old profile");
+  assert.match(delta, /env -u XDG_CONFIG_HOME -u XDG_DATA_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME=\/root node \/usr\/local\/bin\/evimed-research-bundles\.mjs install --offline/, "offline installation must use the build-time pnpm metadata cache");
 });
 
 test("the delta puts back everything the full build copies into the socket tree it wipes", async () => {

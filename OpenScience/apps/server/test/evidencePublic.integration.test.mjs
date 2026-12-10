@@ -706,4 +706,3 @@ test("the migration is idempotent on a database that already holds earlier evide
   for (const table of ["evidence_topic_requests", "evidence_topic_request_votes", "evidence_topic_request_links"]) assert.equal(after.includes(table), false, `${table} is gone`);
   assert.equal(Number((await db.query("SELECT count(*) AS n FROM evimed_frontier.evidence_cards")).rows[0].n), 1);
 });
-

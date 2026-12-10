@@ -10,7 +10,17 @@ import json
 import re
 import os
 from datetime import datetime
-from fastapi import FastAPI, HTTPException, BackgroundTasks, Request
+import sys
+from pathlib import Path as _Path
+
+try:
+    import evimed_service_kit  # noqa: F401
+except ImportError:  # a checkout: the kit sits beside the services, in 项目代码/service-kit
+    sys.path.insert(0, str(_Path(__file__).resolve().parents[2] / "service-kit"))
+
+from evimed_service_kit import Principal, ServiceAuth
+from evimed_service_kit.web import audit, cors_options, ensure_owner, install, require
+from fastapi import Depends, FastAPI, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from contextlib import asynccontextmanager
@@ -763,7 +773,7 @@ async def _handle_session(
                     "content": {
                         "clazz": "agent",
                         "type": "stream",
-                        "data": {"type": "text", "delta": f"⚠️ 处理过程中发生错误：{str(e)}", "inprogress": True, "isFinished": True},
+                        "data": {"type": "text", "delta": "⚠️ 处理过程中发生错误，请稍后重试。", "inprogress": True, "isFinished": True},
                     },
                 })
 
@@ -912,14 +922,28 @@ app = FastAPI(
 # ── HTTP 流式接口（新增，不影响原有 WebSocket 服务）──
 app.include_router(http_stream_router)
 
-# CORS配置 - 允许所有来源
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# CORS for a bearer-token API: EVIMED_CORS_ALLOW_ORIGINS (or any origin), never credentials.
+app.add_middleware(CORSMiddleware, **cors_options())
+
+# Unified access: every route but / and /health needs the platform's access token
+# (项目代码/service-kit); a task is its creator's; every operation is recorded.
+AUTH = install(app, ServiceAuth.from_env("topic-selection"))
+
+
+def _owned_task(http_request: Request, principal: Principal, task_id: str):
+    """The task, when it exists and the caller owns it (or may read anyone's); otherwise 404."""
+    task = task_service.tasks.get(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="任务不存在")
+    ensure_owner(http_request, principal, getattr(task, "owner_user_id", None), any_permission="jobs.read.any",
+                 resource_type="task", resource_id=task_id)
+    return task
+
+
+def _internal_error(where: str) -> HTTPException:
+    """A 500 that names nothing internal: the exception itself goes to the log."""
+    logger.exception("%s failed", where)
+    return HTTPException(status_code=500, detail="服务内部错误，请稍后重试。")
 
 
 @app.get("/")
@@ -948,7 +972,8 @@ async def health_check():
 # ==================== V5.0: 阶段一 - 检索与规划 ====================
 
 @app.post("/api/v1/analysis/start")
-async def start_analysis(request: SubmitAnalysisRequest):
+async def start_analysis(request: SubmitAnalysisRequest, http_request: Request,
+                         principal: Principal = Depends(require("topic-selection.run"))):
     """
     V5.0: 开始分析 - 阶段一：检索与规划
 
@@ -974,8 +999,10 @@ async def start_analysis(request: SubmitAnalysisRequest):
         # 创建任务
         task = await task_service.create_task(
             input_text=request.input_text,
-            options=request.options
+            options=request.options,
+            owner_user_id=principal.user_id,
         )
+        audit(http_request, principal, "topic-selection.task.start", "success", resource_type="task", resource_id=task.task_id)
 
         # 执行阶段一：检索与规划
         blueprint = await task_service.start_retrieval_and_planning(task.task_id)
@@ -1000,18 +1027,19 @@ async def start_analysis(request: SubmitAnalysisRequest):
             message="分析蓝图已生成，请确认是否继续执行"
         )
 
-    except Exception as e:
-        logger.exception("分析启动失败")
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("分析启动")
 
 
 @app.get("/api/v1/analysis/blueprint/{task_id}", response_model=AnalysisBlueprintResponse)
-async def get_analysis_blueprint(task_id: str):
+async def get_analysis_blueprint(task_id: str, http_request: Request,
+                                 principal: Principal = Depends(require("topic-selection.read"))):
     """
     V5.0: 获取分析蓝图
 
     获取已生成的分析蓝图，包括检索结果统计、计划模块列表等
     """
+    _owned_task(http_request, principal, task_id)
     try:
         blueprint = await task_service.get_analysis_blueprint(task_id)
         if not blueprint:
@@ -1025,19 +1053,23 @@ async def get_analysis_blueprint(task_id: str):
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 # ==================== V5.0: 阶段二 - 逐步分析 ====================
 
 @app.post("/api/v1/analysis/confirm", response_model=ConfirmPlanResponse)
-async def confirm_analysis_plan(request: ConfirmPlanRequest):
+async def confirm_analysis_plan(request: ConfirmPlanRequest, http_request: Request,
+                                principal: Principal = Depends(require("topic-selection.run"))):
     """
     V5.0: 确认分析计划
 
     用户确认执行分析计划，可以选择跳过某些模块
     """
+    _owned_task(http_request, principal, request.task_id)
+    audit(http_request, principal, "topic-selection.plan.confirm", "success", resource_type="task", resource_id=request.task_id,
+          detail={"confirmed": bool(request.confirmed)})
     try:
         result = await task_service.confirm_analysis_plan(
             task_id=request.task_id,
@@ -1062,19 +1094,23 @@ async def confirm_analysis_plan(request: ConfirmPlanRequest):
 
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 @app.post("/api/v1/analysis/execute-next", response_model=ExecuteModuleResponse)
-async def execute_next_module(task_id: str):
+async def execute_next_module(task_id: str, http_request: Request,
+                              principal: Principal = Depends(require("topic-selection.run"))):
     """
     V5.0: 执行下一个分析模块
 
     按照计划顺序执行下一个模块，返回模块分析结果
     """
+    _owned_task(http_request, principal, task_id)
     try:
         result = await task_service.execute_next_module(task_id)
+        audit(http_request, principal, "topic-selection.module.execute", "success", resource_type="task", resource_id=task_id,
+              detail={"module": str(result.get("module_id", ""))[:80]})
 
         return ExecuteModuleResponse(
             task_id=task_id,
@@ -1088,17 +1124,19 @@ async def execute_next_module(task_id: str):
 
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 @app.get("/api/v1/analysis/module/{task_id}/{module_id}", response_model=ModuleResultResponse)
-async def get_module_result(task_id: str, module_id: str):
+async def get_module_result(task_id: str, module_id: str, http_request: Request,
+                            principal: Principal = Depends(require("topic-selection.read"))):
     """
     V5.0: 获取模块分析结果
 
     获取特定模块的完整分析结果，包括图表和论据支撑
     """
+    _owned_task(http_request, principal, task_id)
     try:
         output = await task_service.get_module_result(task_id, module_id)
         if not output:
@@ -1116,17 +1154,19 @@ async def get_module_result(task_id: str, module_id: str):
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 @app.get("/api/v1/analysis/charts/{task_id}")
-async def get_all_charts(task_id: str):
+async def get_all_charts(task_id: str, http_request: Request,
+                         principal: Principal = Depends(require("topic-selection.read"))):
     """
     V5.0: 获取所有分析图表
 
     返回所有已执行模块生成的图表列表
     """
+    _owned_task(http_request, principal, task_id)
     try:
         charts = await task_service.get_all_charts(task_id)
         return {
@@ -1134,39 +1174,39 @@ async def get_all_charts(task_id: str):
             "charts": charts
         }
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 @app.get("/api/v1/analysis/chart-image/{task_id}/{chart_path:path}")
-async def get_chart_image(task_id: str, chart_path: str):
+async def get_chart_image(task_id: str, chart_path: str, http_request: Request,
+                          principal: Principal = Depends(require("topic-selection.read"))):
     """
     V5.0: 获取图表图片
 
-    返回指定路径的图表图片文件
+    返回指定任务自己生成的图表图片文件。所有任务的图表放在同一个目录里，
+    所以只认这个任务的模块输出里登记过的图表，不能凭文件名取走别人的。
     """
+    task = _owned_task(http_request, principal, task_id)
     try:
-        import os
-        from pathlib import Path
-
-        full_path = os.path.join("/tmp/research_topic_charts", chart_path)
-
-        # 安全校验：防止路径遍历
-        allowed_dir = Path("/tmp/research_topic_charts").resolve()
-        requested_path = Path(full_path).resolve()
-
+        allowed_dir = _Path("/tmp/research_topic_charts").resolve()
+        requested_path = (allowed_dir / chart_path).resolve()
         if not requested_path.is_relative_to(allowed_dir):
             raise HTTPException(status_code=403, detail="非法路径")
 
-        if not os.path.exists(full_path):
+        own_charts = set()
+        for output in task.module_outputs.values():
+            for chart in output.charts:
+                own_charts.add(_Path(chart.path).resolve())
+        if requested_path not in own_charts or not requested_path.is_file():
             raise HTTPException(status_code=404, detail="图表不存在")
 
-        return FileResponse(full_path, media_type="image/png")
+        return FileResponse(str(requested_path), media_type="image/png")
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("图表读取")
 
 
 # ==================== 向后兼容的API ====================
@@ -1174,7 +1214,9 @@ async def get_chart_image(task_id: str, chart_path: str):
 @app.post("/api/v1/analysis/submit", response_model=SubmitAnalysisResponse)
 async def submit_analysis(
     request: SubmitAnalysisRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
+    http_request: Request,
+    principal: Principal = Depends(require("topic-selection.run")),
 ):
     """提交分析任务 - 向后兼容（后台完整执行）"""
     # 输入校验
@@ -1191,10 +1233,12 @@ async def submit_analysis(
     try:
         task = await task_service.create_task(
             input_text=request.input_text,
-            options=request.options
+            options=request.options,
+            owner_user_id=principal.user_id,
         )
 
         background_tasks.add_task(task_service.process_task, task.task_id)
+        audit(http_request, principal, "topic-selection.task.submit", "success", resource_type="task", resource_id=task.task_id)
 
         return SubmitAnalysisResponse(
             status="accepted",
@@ -1203,17 +1247,19 @@ async def submit_analysis(
             estimated_completion_time_seconds=300
         )
 
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("任务提交")
 
 
 @app.get("/api/v1/analysis/status/{task_id}", response_model=TaskStatusResponse)
-async def get_task_status(task_id: str):
+async def get_task_status(task_id: str, http_request: Request,
+                          principal: Principal = Depends(require("topic-selection.read"))):
     """
     查询任务状态 - V5.0增强
 
     获取指定任务的当前执行状态、阶段和进度。
     """
+    _owned_task(http_request, principal, task_id)
     status = await task_service.get_task_status(task_id)
 
     if not status:
@@ -1228,16 +1274,14 @@ async def get_task_status(task_id: str):
 
 
 @app.get("/api/v1/analysis/report/{task_id}", response_model=ReportResponse)
-async def get_analysis_report(task_id: str):
+async def get_analysis_report(task_id: str, http_request: Request,
+                              principal: Principal = Depends(require("topic-selection.read"))):
     """
     获取分析报告
 
     获取指定任务生成的完整分析报告。
     """
-    task = await task_service.get_task(task_id)
-
-    if not task:
-        raise HTTPException(status_code=404, detail="任务不存在")
+    task = _owned_task(http_request, principal, task_id)
 
     if task.status == "processing":
         return ReportResponse(
@@ -1247,12 +1291,12 @@ async def get_analysis_report(task_id: str):
         )
 
     if task.status == "failed":
-        raise HTTPException(
-            status_code=500,
-            detail=f"任务执行失败: {task.error_message}"
-        )
+        # The stored error can carry internal detail; the log has it.
+        logger.warning("report requested for failed task %s: %s", task_id, task.error_message)
+        raise HTTPException(status_code=500, detail="任务执行失败，请重新提交。")
 
     report_data = await task_service.get_task_report(task_id)
+    audit(http_request, principal, "topic-selection.report.read", "success", resource_type="task", resource_id=task_id)
 
     return ReportResponse(
         task_id=task_id,
@@ -1262,7 +1306,8 @@ async def get_analysis_report(task_id: str):
 
 
 @app.post("/api/v1/analysis/quick")
-async def quick_analysis(request: SubmitAnalysisRequest):
+async def quick_analysis(request: SubmitAnalysisRequest, http_request: Request,
+                         principal: Principal = Depends(require("topic-selection.run"))):
     """快速分析（同步接口）- 向后兼容"""
     # 输入校验
     validation_error = task_service.validate_input(request.input_text)
@@ -1278,18 +1323,19 @@ async def quick_analysis(request: SubmitAnalysisRequest):
     try:
         task = await task_service.create_task(
             input_text=request.input_text,
-            options=request.options
+            options=request.options,
+            owner_user_id=principal.user_id,
         )
 
         completed_task = await task_service.process_task(task.task_id)
 
         if completed_task.status == "failed":
-            raise HTTPException(
-                status_code=500,
-                detail=f"分析失败: {completed_task.error_message}"
-            )
+            logger.warning("quick analysis %s failed: %s", task.task_id, completed_task.error_message)
+            audit(http_request, principal, "topic-selection.task.quick", "failed", resource_type="task", resource_id=task.task_id)
+            raise HTTPException(status_code=500, detail="分析失败，请稍后重试。")
 
         report_data = await task_service.get_task_report(task.task_id)
+        audit(http_request, principal, "topic-selection.task.quick", "success", resource_type="task", resource_id=task.task_id)
 
         return {
             "status": "success",
@@ -1299,19 +1345,21 @@ async def quick_analysis(request: SubmitAnalysisRequest):
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 # ==================== V5.0: 辅助接口 ====================
 
 @app.get("/api/v1/analysis/execution-sequence/{task_id}")
-async def get_execution_sequence(task_id: str):
+async def get_execution_sequence(task_id: str, http_request: Request,
+                                 principal: Principal = Depends(require("topic-selection.read"))):
     """
     V5.0: 获取执行序列
 
     返回计划的模块执行顺序
     """
+    _owned_task(http_request, principal, task_id)
     try:
         task = await task_service.get_task(task_id)
         if not task or not task.execution_plan:
@@ -1331,8 +1379,8 @@ async def get_execution_sequence(task_id: str):
 
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except Exception:
+        raise _internal_error("请求处理")
 
 
 if __name__ == "__main__":

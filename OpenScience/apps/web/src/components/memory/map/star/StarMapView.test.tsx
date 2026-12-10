@@ -126,6 +126,26 @@ describe("the memory ring's card", () => {
     await waitFor(() => expect(onUnavailable).toHaveBeenCalled());
     quiet.mockRestore();
   });
+
+  it("shows the cosmic local preview overlay when a cell is selected and returns to overview on dismiss or Escape", async () => {
+    const onDismiss = vi.fn();
+    render(
+      <StarMapView
+        layoutDoc={{ nodes: NODES, edges: [], truncated: { nodes: 0, edges: 0 }, events: [] }}
+        narrowed={{ nodes: NODES, edges: [], hits: new Set(), narrowed: false }}
+        selected="memory:a"
+        actions={{ onOpen: vi.fn(), onFocus: vi.fn() }}
+        overlay={<div>局部放大记忆详情</div>}
+        onDismiss={onDismiss}
+        onUnavailable={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("局部放大记忆详情")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "返回全景" }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Escape}");
+    expect(onDismiss).toHaveBeenCalledTimes(2);
+  });
 });
 
 

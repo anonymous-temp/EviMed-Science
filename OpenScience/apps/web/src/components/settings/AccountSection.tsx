@@ -116,6 +116,7 @@ export function AccountSection() {
       {readError && <InlineAlert onRetry={() => setReadAttempt(attempt => attempt + 1)}>{readError}</InlineAlert>}
       <Panel title="账户">
         <PanelRow label="用户名" control={account ? account.name || account.id : readError ? "读取失败" : "正在读取"} />
+        <PanelRow label="会员与灵豆" description="管理会员权益、充值、订单和发票。" control={<Button variant="secondary" onClick={() => navigate("/app/membership")}>会员中心</Button>} />
         <PasswordRow />
         <PanelRow
           label="退出登录"

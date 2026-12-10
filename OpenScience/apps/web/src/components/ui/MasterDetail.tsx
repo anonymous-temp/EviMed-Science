@@ -44,7 +44,7 @@ type Collapse =
 
 /**
  * Component: MasterDetail; owner: H; rules: DS21, DESIGN.md component adoption.
- * Anatomy: Named list/detail regions with measured container and optional Drawer.
+ * Anatomy: Optional shared header, named list/detail regions, measured container and optional Drawer.
  * Variants: Narrow drawer or swap; configurable list width/detail minimum.
  * States: Selected chooses narrow detail; ResizeObserver chooses split.
  * Hit area: Child controls own targets; Drawer supplies close.
@@ -55,6 +55,7 @@ type Collapse =
  * Verification: MasterDetail.test.tsx; /__gallery is visual evidence; real AT/touch and browser reflow require manual checks.
  */
 export function MasterDetail({
+  header,
   list,
   detail,
   selected,
@@ -69,6 +70,8 @@ export function MasterDetail({
   children,
   ...collapse
 }: {
+  /** A shared heading/navigation band; receives the same measured layout as the two regions. */
+  header?: Region;
   list: Region;
   detail: Region;
   /** A record is chosen. Beside the list it only decides what the detail is; below it, whether the page shows it. */
@@ -113,14 +116,8 @@ export function MasterDetail({
   const state: MasterDetailState = { split };
   const draw = (region: Region) => (typeof region === "function" ? region(state) : region);
   const mode: MasterDetailMode = split ? "split" : "single";
-
-  return (
-    <div
-      ref={root}
-      data-master-detail={mode}
-      {...(modeAttribute ? { [modeAttribute]: mode } : {})}
-      className={cn("flex h-full min-h-0 bg-bg", className)}
-    >
+  const band = header ? draw(header) : null;
+  const panes = <>
       {showList && (
         <section
           key="list"
@@ -137,6 +134,17 @@ export function MasterDetail({
           {draw(detail)}
         </section>
       )}
+  </>;
+
+  return (
+    <div
+      ref={root}
+      data-master-detail={mode}
+      {...(modeAttribute ? { [modeAttribute]: mode } : {})}
+      className={cn("flex h-full min-h-0 bg-bg", band && "flex-col", className)}
+    >
+      {band}
+      {band ? <div className="flex min-h-0 flex-1">{panes}</div> : panes}
       {drawer && <Drawer title={collapse.detailTitle ?? detailLabel} onClose={collapse.onCloseDetail ?? (() => undefined)}>{draw(detail)}</Drawer>}
       {children}
     </div>

@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PageShell, type PageWidth } from "./PageShell";
@@ -14,6 +14,19 @@ function column(width?: PageWidth) {
 }
 
 describe("PageShell", () => {
+  it("retains main content, drafts and focus when an independently loaded aside appears or disappears", () => {
+    const { rerender } = render(<PageShell title="研究"><input aria-label="研究笔记" defaultValue="草稿" /></PageShell>);
+    const input = screen.getByRole("textbox", { name: "研究笔记" });
+    input.focus();
+    rerender(<PageShell title="研究" aside={<p>参考资料</p>}><input aria-label="研究笔记" defaultValue="草稿" /></PageShell>);
+    expect(screen.getByRole("textbox", { name: "研究笔记" })).toBe(input);
+    expect(input).toHaveFocus();
+    rerender(<PageShell title="研究"><input aria-label="研究笔记" defaultValue="草稿" /></PageShell>);
+    expect(screen.getByRole("textbox", { name: "研究笔记" })).toBe(input);
+    expect(input).toHaveValue("草稿");
+    expect(input).toHaveFocus();
+  });
+
   it("keeps common secondary actions directly available when the actual content column has room", () => {
     const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1100);
     try {
@@ -164,7 +177,7 @@ describe("PageShell slots", () => {
     // Held at the top of the scroll container: the band is no longer wholly inside the root shrunk by a pixel.
     const scrollPast = (container: HTMLElement) => {
       act(() => {
-        callback?.([{ intersectionRatio: 0.97, boundingClientRect: { top: 0 }, rootBounds: { top: 1 } } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+        callback?.([{ intersectionRatio: 0.97, boundingClientRect: { top: 0, bottom: 0 }, rootBounds: { top: 1 } } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
       });
       return container.querySelector("[data-page-chrome]") as HTMLElement;
     };
@@ -183,6 +196,159 @@ describe("PageShell slots", () => {
       const { container } = render(<PageShell title="页" tabs={tabs}><p>x</p></PageShell>);
       expect(scrollPast(container).className).not.toContain("after:opacity-0");
     });
+
+    it("floats the opted-in return action outside the scroll viewport and returns focus to the title", () => {
+      stub();
+      vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
+        matches: query === "(prefers-reduced-motion: reduce)",
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => false),
+      })));
+      const { container } = render(<PageShell title="精选动态" fullWidthStickyChrome backToTop
+        contextBar={<input aria-label="搜索" />}>动态列表</PageShell>);
+      const scroll = container.querySelector<HTMLElement>("[data-page-scroll]")!;
+      scroll.scrollTo = vi.fn();
+      expect(screen.queryByRole("button", { name: "回到顶部" })).not.toBeInTheDocument();
+      scrollPast(container);
+      const action = screen.getByRole("button", { name: "回到顶部" });
+      expect(scroll).not.toContainElement(action);
+      fireEvent.click(action);
+      expect(scroll.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: "auto" });
+      expect(screen.getByRole("heading", { name: "精选动态", level: 1 })).toHaveFocus();
+      act(() => {
+        callback?.([{ intersectionRatio: 1, boundingClientRect: { top: 24 }, rootBounds: { top: 0 } } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+      expect(screen.queryByRole("button", { name: "回到顶部" })).not.toBeInTheDocument();
+    });
+
+    it("measures opt-in full-width chrome against its scroll viewport and shares its stuck state with the context", () => {
+      stub();
+      let available = 1180;
+      const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function(this: HTMLElement) {
+        return this.hasAttribute("data-page-scroll") ? available : 0;
+      });
+      const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function(this: HTMLElement) {
+        return this.hasAttribute("data-page-chrome") ? 56 : 0;
+      });
+      const sizes: { publish: () => void; observe: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn> }[] = [];
+      vi.stubGlobal("ResizeObserver", class {
+        observe = vi.fn(); disconnect = vi.fn();
+        constructor(publish: () => void) { sizes.push({ publish, observe: this.observe, disconnect: this.disconnect }); }
+      });
+      try {
+        const { container, rerender, unmount } = render(<PageShell title="动态" fullWidthStickyChrome
+          contextBar={stuck => <button>{stuck ? "紧凑警示" : "展开警示"}</button>}><input aria-label="草稿" defaultValue="保留" /></PageShell>);
+        const scroll = container.querySelector<HTMLElement>("[data-page-scroll]")!;
+        const band = container.querySelector<HTMLElement>("[data-page-chrome]")!;
+        const input = screen.getByRole("textbox", { name: "草稿" });
+        const observer = sizes.find(size => size.observe.mock.calls.some(([element]) => element === scroll))!;
+        expect(observer).toBeDefined();
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("1180px");
+        expect(scroll.style.getPropertyValue("--page-chrome-h")).toBe("56px");
+        expect(band).not.toHaveAttribute("data-stuck");
+        expect(band.className).not.toContain("after:opacity-0");
+        expect(screen.getByRole("button", { name: "展开警示" })).toBeInTheDocument();
+        available = 940;
+        act(() => observer.publish());
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("940px");
+        expect(scrollPast(container)).toHaveAttribute("data-stuck");
+        expect(screen.getByRole("button", { name: "紧凑警示" })).toBeInTheDocument();
+        expect(screen.getByRole("textbox", { name: "草稿" })).toBe(input);
+        rerender(<PageShell title="动态" contextBar={<button>普通上下文</button>}><input aria-label="草稿" defaultValue="保留" /></PageShell>);
+        expect(container.querySelector("[data-page-chrome]")).toBe(band);
+        expect(band).not.toHaveAttribute("data-full-width-sticky-chrome");
+        expect(band.className).toContain("after:opacity-0");
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("");
+        expect(scroll.style.getPropertyValue("--page-chrome-h")).toBe("56px");
+        expect(observer.disconnect).toHaveBeenCalledOnce();
+        unmount();
+      } finally { width.mockRestore(); height.mockRestore(); }
+    });
+
+    it("updates full-width viewport measurement on window resize without ResizeObserver and releases it on unmount", () => {
+      vi.stubGlobal("ResizeObserver", undefined);
+      let available = 800;
+      const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function(this: HTMLElement) {
+        return this.hasAttribute("data-page-scroll") ? available : 0;
+      });
+      try {
+        const { container, unmount } = render(<PageShell title="动态" fullWidthStickyChrome contextBar={<p>内容</p>}>结果</PageShell>);
+        const scroll = container.querySelector<HTMLElement>("[data-page-scroll]")!;
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("800px");
+        available = 390;
+        act(() => { window.dispatchEvent(new Event("resize")); });
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("390px");
+        unmount();
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("");
+        act(() => { window.dispatchEvent(new Event("resize")); });
+        expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("");
+      } finally { width.mockRestore(); }
+    });
+
+    it("keeps one stationary sticky threshold while full-width chrome compacts or resizes", () => {
+      let observed: Element | undefined;
+      const intersections: IntersectionObserverInit[] = [];
+      vi.stubGlobal("IntersectionObserver", class {
+        constructor(cb: IntersectionObserverCallback, options: IntersectionObserverInit) { callback = cb; intersections.push(options); }
+        observe(element: Element) { observed = element; }
+        disconnect() {}
+      });
+      let publish = () => {};
+      vi.stubGlobal("ResizeObserver", class {
+        constructor(measure: () => void) { publish = measure; }
+        observe() {}
+        disconnect() {}
+      });
+      let chromeHeight = 120;
+      const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function(this: HTMLElement) {
+        return this.hasAttribute("data-page-chrome") ? chromeHeight : 0;
+      });
+      const emit = (bottom: number, ratio: number) => act(() => {
+        callback?.([{ target: observed, intersectionRatio: ratio, boundingClientRect: { top: bottom - 1, bottom }, rootBounds: { top: 0 } } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+      });
+      try {
+        const { container, rerender } = render(<PageShell title="动态" width="wide" fullWidthStickyChrome
+          contextBar={stuck => <span>{stuck ? "紧凑警示" : "展开警示"}</span>}>结果</PageShell>);
+        const scroll = container.querySelector<HTMLElement>("[data-page-scroll]")!;
+        const band = container.querySelector<HTMLElement>("[data-page-chrome]")!;
+        const anchor = container.querySelector("[data-page-chrome-anchor]");
+        expect(observed).toBe(anchor);
+        expect(anchor).not.toBe(band);
+        expect(intersections.at(-1)).toMatchObject({ root: scroll, rootMargin: "0px", threshold: [1] });
+        expect(scroll).toHaveClass("[overflow-anchor:none]");
+        expect(container.querySelector(".mx-auto")).toHaveClass("min-[1440px]:max-w-wide-max");
+        expect(band.className).not.toContain("data-[stuck]:bg-surface");
+        emit(1, 1);
+        expect(band).not.toHaveAttribute("data-stuck");
+        scroll.scrollTop = 160;
+        emit(0, 0);
+        expect(screen.getByText("紧凑警示")).toBeInTheDocument();
+        chromeHeight = 48;
+        for (let round = 0; round < 3; round++) {
+          act(() => publish());
+          emit(0, 0);
+          expect(band).toHaveAttribute("data-stuck");
+          expect(scroll.style.getPropertyValue("--page-chrome-h")).toBe("48px");
+          expect(scroll.scrollTop).toBe(160);
+        }
+        emit(1, 1);
+        chromeHeight = 120;
+        act(() => publish());
+        emit(1, 1);
+        expect(band).not.toHaveAttribute("data-stuck");
+        expect(screen.getByText("展开警示")).toBeInTheDocument();
+        rerender(<PageShell title="动态" width="wide" contextBar={<span>普通上下文</span>}>结果</PageShell>);
+        expect(observed).toBe(band);
+        expect(container.querySelector("[data-page-chrome-anchor]")).toBeNull();
+        expect(scroll).not.toHaveClass("[overflow-anchor:none]");
+        expect(container.querySelector(".mx-auto")).not.toHaveClass("min-[1440px]:max-w-wide-max");
+      } finally { height.mockRestore(); }
+    });
   });
 
   it("warns, in development, that a page has one row of views: tabs and a toolbar's views are both set", () => {
@@ -190,6 +356,56 @@ describe("PageShell slots", () => {
     render(<PageShell title="页" tabs={tabs} toolbar={{ views: { label: "视图", items: [{ value: "a", label: "A" }], value: "a", onChange: () => {} } }}><p>x</p></PageShell>);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("one view-switch row"));
     warn.mockRestore();
+  });
+});
+
+describe("PageShell secondary navigation", () => {
+  const navigation = { label: "专区导航", items: [{ value: "recommended", label: "推荐" }, { value: "library", label: "卡片库" }], value: "library", onChange: () => {} };
+  const tabs = { label: "动态视图", items: [{ value: "zones", label: "证据专区" }], value: "zones", onChange: () => {}, panelId: "zone-panel" };
+  const toolbar = { label: "专区筛选与搜索", search: { label: "搜索", value: "", onChange: () => {}, placeholder: "搜索" } };
+
+  it("keeps primary tabs above a separate rail and the scoped toolbar before its body", () => {
+    const { container } = render(<PageShell title="前沿动态" tabs={tabs} toolbar={toolbar} navigation={navigation}><p>专区列表</p></PageShell>);
+    const nav = screen.getByRole("navigation", { name: "专区导航" });
+    const band = container.querySelector("[data-page-chrome]")!;
+    const controls = container.querySelector<HTMLElement>("[data-toolbar]")!;
+    const body = container.querySelector("[data-page-body]")!;
+    expect(band).toContainElement(screen.getByRole("tablist", { name: "动态视图" }));
+    expect(band).not.toContainElement(nav);
+    expect(controls).not.toContainElement(nav);
+    expect(body).not.toContainElement(controls);
+    expect(controls.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll("[data-page-body]")).toHaveLength(1);
+    expect(screen.getAllByRole("tablist")).toHaveLength(1);
+    expect(body).toHaveAttribute("aria-labelledby", "zone-panel-tab-zones");
+  });
+
+  it("folds navigation by the available column width and leaves the full body available", () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+    try {
+      const { container } = render(<PageShell title="前沿动态" tabs={tabs} toolbar={toolbar} navigation={navigation}><p>专区列表</p></PageShell>);
+      const trigger = screen.getByRole("button", { name: "专区导航：卡片库" });
+      expect(container.querySelector("[data-page-chrome]")).toContainElement(trigger);
+      expect(container.querySelector("[data-page-navigation=rail]")).toBeNull();
+      expect(screen.getByText("专区列表")).toBeVisible();
+      expect(container.querySelectorAll("[data-toolbar]")).toHaveLength(1);
+    } finally { width.mockRestore(); }
+  });
+
+  it("accounts for primary and scoped sticky rows in scroll padding, and cleans up when navigation disappears", () => {
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function(this: HTMLElement) {
+      return this.hasAttribute("data-page-chrome") ? 40 : this.hasAttribute("data-page-section-controls") ? 52 : 0;
+    });
+    try {
+      const { container, rerender } = render(<PageShell title="前沿动态" tabs={tabs} toolbar={toolbar} navigation={navigation}><p>专区列表</p></PageShell>);
+      const scroller = container.querySelector("[data-page-scroll]") as HTMLElement;
+      expect(scroller.style.getPropertyValue("--page-primary-chrome-h")).toBe("40px");
+      expect(scroller.style.getPropertyValue("--page-chrome-h")).toBe("92px");
+      rerender(<PageShell title="前沿动态" tabs={tabs} toolbar={toolbar}><p>普通动态</p></PageShell>);
+      expect(scroller.style.getPropertyValue("--page-primary-chrome-h")).toBe("");
+      expect(scroller.style.getPropertyValue("--page-chrome-h")).toBe("40px");
+      expect(container.querySelector("[data-page-chrome]")).toContainElement(container.querySelector("[data-toolbar]"));
+    } finally { height.mockRestore(); }
   });
 });
 
@@ -249,6 +465,51 @@ it("preserves child drafts, DOM identity and scroll position while the dock togg
     expect(input.value).toBe('未发送的修改');
     expect(container.querySelector('[data-page-scroll]')).toBe(scroll);
     expect(scroll.scrollTop).toBe(120);
+  }
+});
+
+it("expands full-width sticky chrome with an aside column and reveals stickyActions only while stuck", () => {
+  let callback: IntersectionObserverCallback | undefined;
+  let observed: Element | undefined;
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(cb: IntersectionObserverCallback) { callback = cb; }
+    observe(element: Element) { observed = element; }
+    disconnect() {}
+  });
+  const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function(this: HTMLElement) {
+    return this.hasAttribute("data-page-scroll") ? 1320 : 0;
+  });
+  try {
+    const { container } = render(
+      <PageShell
+        title="文章"
+        fullWidthStickyChrome
+        toolbar={{ label: "阅读视图", views: { label: "切换", items: [{ value: "ai", label: "速读" }, { value: "text", label: "正文" }], value: "ai", onChange: () => {} } }}
+        stickyLeading={<button type="button" aria-label="返回前沿动态">‹</button>}
+        stickyActions={<button type="button">吸顶研究</button>}
+        aside={<div>右侧栏</div>}
+        asideLabel="侧栏"
+      >
+        <p>正文内容</p>
+      </PageShell>,
+    );
+    const scroll = container.querySelector<HTMLElement>("[data-page-scroll]")!;
+    const band = container.querySelector<HTMLElement>("[data-page-chrome]")!;
+    const aside = screen.getByRole("complementary", { name: "侧栏" });
+    expect(scroll.style.getPropertyValue("--page-scroll-width")).toBe("1320px");
+    expect(band).toHaveAttribute("data-full-width-sticky-chrome");
+    expect(aside.className).toContain("lg:top-[calc(var(--page-chrome-h,0px)+1rem)]");
+    expect(screen.queryByRole("button", { name: "返回前沿动态" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "吸顶研究" })).not.toBeInTheDocument();
+    act(() => {
+      callback?.([{ target: observed, intersectionRatio: 0, boundingClientRect: { top: -10, bottom: -9 }, rootBounds: { top: 0 } } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    });
+    expect(band).toHaveAttribute("data-stuck");
+    expect(screen.getByRole("button", { name: "返回前沿动态" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "吸顶研究" })).toBeInTheDocument();
+  } finally {
+    width.mockRestore();
+    vi.unstubAllGlobals();
   }
 });
 

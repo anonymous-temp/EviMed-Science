@@ -135,11 +135,11 @@ export const EVIDENCE_ZONE_WEEKLY_INSTRUCTIONS = [
 /**
  * @param {{ database: any, editor?: any, membership?: any, zones: { ready: () => Promise<void>, bump: (client: any) => Promise<void> },
  *   budget?: (() => Promise<{ state: string }>) | null, config?: Record<string, any>, now?: () => Date, publisherUserId: string,
- *   seedPerCall?: number }} options
+ *   seedPerCall?: number, dedup?: { check: (input: any) => Promise<any> } | null, syncStore?: any }} options
  *   `editor` a `FrontierEditor` (`available`, `callJson`); `zones` the `EvidenceZoneService`; `membership` the zones' data plane
  *   (`resolveKeywords`, `preview`, `afterSave`); `publisherUserId` the platform account the official zones belong to.
  */
-export function createEvidenceZonePlanner({ database, editor = null, membership = null, zones, budget = null, config = {}, now = () => new Date(), publisherUserId, seedPerCall = SEED_ZONES_PER_CALL }) {
+export function createEvidenceZonePlanner({ database, editor = null, membership = null, zones, budget = null, config = {}, now = () => new Date(), publisherUserId, seedPerCall = SEED_ZONES_PER_CALL, dedup = null, syncStore = null }) {
   const seedCount = Number.isSafeInteger(config.evidenceZoneSeedCount) ? config.evidenceZoneSeedCount : EVIDENCE_ZONE_LIMITS.platformSeed;
   const dimension = Number(config.kbEmbeddingDimension) || 1024;
   const counters = { ticks: 0, seedCalls: 0, seeded: 0, seedDropped: 0, weeklyRuns: 0, weeklyCalls: 0, actionsProposed: 0, actionsApplied: 0, actionsRefused: 0, failures: 0, skippedBudget: 0 };
@@ -292,16 +292,53 @@ export function createEvidenceZonePlanner({ database, editor = null, membership 
    * @returns {Promise<{ made: string[], dropped: Array<{ title: string, reason: string }> }>}
    */
   async function makeOfficialZones(entries, { room, reason, detail = {} }) {
-    /** @type {Array<{ slug: unknown, title: string, definition: import("@evimed/domain").EvidenceZoneDefinition, perWeek: number | null }>} */
+    /** @type {Array<{ slug: unknown, title: string, definition: import("@evimed/domain").EvidenceZoneDefinition, perWeek: number | null, matchedMysqlTopicId: string | null, matchedMysqlTitle: string }>} */
     const drafts = [];
     /** @type {Array<{ title: string, reason: string }>} */
     const dropped = [];
     for (const entry of entries) {
       const scope = isRecord(entry?.draft) ? String(/** @type {any} */ (entry.draft).title ?? "") : "";
       const result = await prepared(entry?.draft, scope);
-      if (result.refused || !result.definition) dropped.push({ title: scope, reason: result.refused ?? "draft_unreadable" });
-      else drafts.push({ slug: entry.slug, title: /** @type {string} */ (result.title), definition: result.definition, perWeek: result.perWeek ?? null });
+      if (result.refused || !result.definition) {
+        dropped.push({ title: scope, reason: result.refused ?? "draft_unreadable" });
+        continue;
+      }
+      /** @type {string | null} */
+      let matchedMysqlTopicId = null;
+      let matchedMysqlTitle = "";
+      if (dedup) {
+        try {
+          const dup = await dedup.check({
+            title: /** @type {string} */ (result.title),
+            keywords: result.definition.keywords,
+          });
+          if (dup?.level === "exact") {
+            if (dup.exactMatch?.pgZoneId) {
+              dropped.push({ title: /** @type {string} */ (result.title), reason: "duplicate" });
+              continue;
+            }
+            if (dup.exactMatch?.mysqlTopicId) {
+              // Legacy MySQL already has this exact public topic: create the PG twin and bind directly without re-creating in MySQL.
+              matchedMysqlTopicId = String(dup.exactMatch.mysqlTopicId);
+              matchedMysqlTitle = String(dup.exactMatch.title ?? result.title);
+            }
+          } else if (dup?.level === "semantic") {
+            dropped.push({ title: /** @type {string} */ (result.title), reason: "semantic_duplicate" });
+            continue;
+          }
+        } catch { /* dedup failure never blocks planner from creating valid PG zones */ }
+      }
+      drafts.push({
+        slug: entry.slug,
+        title: /** @type {string} */ (result.title),
+        definition: result.definition,
+        perWeek: result.perWeek ?? null,
+        matchedMysqlTopicId,
+        matchedMysqlTitle,
+      });
     }
+    /** @type {Array<{ id: string, title: string, matchedMysqlTopicId: string | null, matchedMysqlTitle: string }>} */
+    const createdMeta = [];
     const made = await database.transaction(async (/** @type {any} */ client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [LOCK]);
       const standing = (await client.query("SELECT title, definition FROM evimed_frontier.evidence_zones WHERE kind = 'official' AND lifecycle <> 'none'")).rows;
@@ -327,13 +364,33 @@ export function createEvidenceZonePlanner({ database, editor = null, membership 
         titles.add(fold(zone.title));
         keywordSets.push(labels);
         ids.push(id);
+        createdMeta.push({ id, title: zone.title, matchedMysqlTopicId: zone.matchedMysqlTopicId, matchedMysqlTitle: zone.matchedMysqlTitle });
         left -= 1;
       }
       if (ids.length) await zones.bump(client);
       return ids;
     });
-    for (const id of made) {
-      if (membership?.afterSave) Promise.resolve().then(() => membership.afterSave(id)).catch(() => {});
+    for (const meta of createdMeta) {
+      if (syncStore) {
+        try {
+          if (meta.matchedMysqlTopicId && typeof syncStore.upsertSyncedPair === "function") {
+            await syncStore.upsertSyncedPair({
+              pgZoneId: meta.id,
+              mysqlTopicId: meta.matchedMysqlTopicId,
+              pgTitle: meta.title,
+              mysqlTitle: meta.matchedMysqlTitle || meta.title,
+              origin: "pg_planner",
+            });
+          } else if (typeof syncStore.enqueuePendingMysql === "function") {
+            await syncStore.enqueuePendingMysql({
+              pgZoneId: meta.id,
+              pgTitle: meta.title,
+              origin: "pg_planner",
+            });
+          }
+        } catch { /* sync queue write is best-effort; worker also reconciles unmapped official zones */ }
+      }
+      if (membership?.afterSave) Promise.resolve().then(() => membership.afterSave(meta.id)).catch(() => {});
     }
     return { made, dropped };
   }

@@ -428,8 +428,8 @@ describe("what waits for the lead's word", () => {
     expect(within(note).queryByRole("button", { name: "确认预算" })).toBeNull();
     const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
     const confirm = within(header).getByRole("button", { name: "确认预算" });
-    expect(confirm.className).toMatch(/bg-accent/);
-    expect(document.querySelectorAll("main .bg-accent, [data-page-header] .bg-accent")).toHaveLength(1);
+    expect(confirm).toHaveAttribute("data-variant", "primary");
+    expect(document.querySelectorAll('main [data-variant="primary"], main .bg-accent, [data-page-header] [data-variant="primary"], [data-page-header] .bg-accent')).toHaveLength(1);
     // The figure opens what it counts: the same dialog.
     await userEvent.click(within(note).getByRole("button", { name: "1 项计算等待预算确认" }));
     expect(await screen.findByRole("dialog", { name: "计算预算" })).toBeInTheDocument();
@@ -440,8 +440,8 @@ describe("what waits for the lead's word", () => {
     await heading();
     const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
     const next = within(header).queryByRole("button", { name: /^(下一步|接着做|重新做)：/ });
-    if (next) expect(next.className).not.toMatch(/bg-accent/);
-    expect(header.querySelectorAll(".bg-accent")).toHaveLength(1);
+    if (next) expect(next).not.toHaveAttribute("data-variant", "primary");
+    expect(header.querySelectorAll('[data-variant="primary"], .bg-accent')).toHaveLength(1);
   });
 
   it("is not said to a reader who cannot confirm it: there is nothing for them to press and the sentence is the lead's", async () => {

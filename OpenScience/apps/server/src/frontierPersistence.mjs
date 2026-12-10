@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { EVIDENCE_ZONE_SQL, EVIDENCE_ZONE_TOPICS_SQL } from "./evidenceZonePersistence.mjs";
+import { EVIDENCE_CARD_MATCHES_SQL } from "./evidenceCardMatchPersistence.mjs";
 import { FRONTIER_EVENT_READING_SQL } from "./frontierEventReading.mjs";
 import { FRONTIER_INTERACTIONS_SQL } from "./frontierInteractions.mjs";
 import { frontierTagSeedRows, tagKey } from "./frontierTags.mjs";
@@ -130,6 +131,9 @@ CREATE INDEX IF NOT EXISTS frontier_sources_lane_idx ON evimed_frontier.sources 
 -- Contract 1.3.0 (flywheel F09, 2026-10-05): the source's content is the platform's own. A label the cards show and the
 -- reason an item of such a source is never independent corroboration of another's; scoring never reads it.
 ALTER TABLE evimed_frontier.sources ADD COLUMN IF NOT EXISTS platform_produced boolean NOT NULL DEFAULT false;
+-- Publisher geography is source metadata. Existing items read it through their source join.
+ALTER TABLE evimed_frontier.sources ADD COLUMN IF NOT EXISTS province text;
+CREATE INDEX IF NOT EXISTS frontier_sources_province_idx ON evimed_frontier.sources (province) WHERE region = 'CN' AND province IS NOT NULL;
 -- fr-sources 2026-10-22
 -- The plugin's own switch as the mirror last read it (frontierIngest.mirrorSources): enabled takes it whenever it
 -- changes and keeps the platform's display switch otherwise; null until the first mirror that reads it.
@@ -1084,6 +1088,7 @@ export async function migrateFrontier(database, { dimension }) {
     await backfillTimelineRule(client);
     await client.query(EVIDENCE_ZONE_SQL);
     await client.query(EVIDENCE_ZONE_TOPICS_SQL);
+    await client.query(EVIDENCE_CARD_MATCHES_SQL);
     const trigramVersion = await ensureExtension(client, "pg_trgm");
     if (trigramVersion) {
       await client.query(`CREATE INDEX IF NOT EXISTS frontier_items_title_trgm_idx

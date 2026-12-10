@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
+import { Link } from "react-router";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { Disclosure } from "@/components/ui/Disclosure";
 import { Drawer } from "@/components/ui/Drawer";
 import { Input } from "@/components/ui/Input";
@@ -106,6 +107,18 @@ export function CitationDrawer({ item, citation, projectName, groupTitle, onClos
  * several abilities, and — for the research tool set — the tools by group, one sentence each, in the reader's words and never
  * a tool's name. Nothing says that it is always on, how many tools there are or what version it is.
  */
+/**
+ * Component: InventoryDrawer; owner: H; rules: DS21, DESIGN.md component adoption.
+ * Anatomy: Plugin purpose, usage, optional controls and explicit page launch.
+ * Variants: Read-only inventory entries and host-supplied configuration controls.
+ * States: Host owns availability and saved settings; opening details never launches a feature.
+ * Hit area: Shared controls; a separate launch link opens the declared page.
+ * Keyboard: Drawer owns focus trap, Escape and opener restoration; launch retains native link semantics.
+ * Long content: Plugin descriptions and tool groups wrap inside the drawer's own scroll area.
+ * Theme: Shared type, surface and neutral action tokens.
+ * Responsive: Shared Drawer adapts to the viewport and keeps scrolling local.
+ * Verification: Extension page regressions and real-browser description/launch checks.
+ */
 export function InventoryDrawer({ item, groupTitle, tools, onClose, controls }: {
   item: InventoryItem;
   groupTitle: string;
@@ -121,6 +134,9 @@ export function InventoryDrawer({ item, groupTitle, tools, onClose, controls }: 
         {controls && <div className="rounded-card bg-surface-1 p-4">{controls}</div>}
         <DrawerSection title="它会做什么"><p className="text-ui text-text">{item.does}</p></DrawerSection>
         <DrawerSection title="怎么用"><p className="text-ui text-text">{item.how}</p></DrawerSection>
+        {item.opens.kind === "page" && <div>
+          <Link to={item.opens.to} className={buttonClasses({ variant: "secondary" })}>开始使用</Link>
+        </div>}
         {item.parts && item.parts.length > 0 && (
           <DrawerSection title="包括">
             <dl className="flex flex-col gap-3">

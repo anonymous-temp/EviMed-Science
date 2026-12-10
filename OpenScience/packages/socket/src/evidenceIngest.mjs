@@ -80,6 +80,7 @@ function queryOf(args) {
     if (typeof value === 'string' && value.trim()) return value.trim()
   }
   const pmids = args?.pmids
+  if (Array.isArray(args?.identifiers) && args.identifiers.length === 2) return args.identifiers.join(', ')
   if (Array.isArray(pmids) && pmids.length) return `pmids: ${pmids.map(String).join(', ')}`
   if (typeof pmids === 'string' && pmids.trim()) return `pmids: ${pmids.trim()}`
   return ''

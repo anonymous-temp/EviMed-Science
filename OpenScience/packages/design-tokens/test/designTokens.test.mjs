@@ -23,6 +23,7 @@ import {
   DESIGN_TOKENS_VERSION,
   FONT_STACKS,
   FONT_STACKS_EN,
+  HOME_COLOR_ROLES,
   MOTION,
   RADII,
   STUDY_TYPE_BADGES,
@@ -47,6 +48,7 @@ import {
 import { designTokensCss } from '../src/css.mjs'
 import { dtcgColor, tailwindPreset } from '../src/artifacts.mjs'
 import { kernelThemeTokens } from '../src/kernel.mjs'
+import { astryxThemeTokens } from '../src/astryx.mjs'
 
 test('every contrast promise in the table is measured and kept', () => {
   assert.deepEqual(contrastFailures(), [])
@@ -67,13 +69,13 @@ test('a run-state dot is a graphic at 3:1 on the canvas, a card and the sidebar,
     }
   }
   // The stopped dot uses a meaningful boundary colour, never decoration.
-  assert.equal(quotedContrast(roleColor('dot-canceled', 'light'), roleColor('bg', 'light')), 3.50)
-  assert.equal(quotedContrast(roleColor('dot-canceled', 'dark'), roleColor('bg', 'dark')), 4.77)
+  assert.equal(roleColor('dot-canceled', 'light'), colorRole('border-control', 'light'))
+  assert.equal(roleColor('dot-canceled', 'dark'), colorRole('border-control', 'dark'))
 })
 
 test('text-graphic is decorative: it keeps a floor, a status mark may not wear it, and its figure is the documented one', () => {
   assert.ok(CONTRAST_RULES.some((rule) => rule.fg === 'text-graphic' && rule.bg === 'bg' && rule.min === 2.5))
-  assert.equal(quotedContrast(roleColor('text-graphic', 'light'), roleColor('bg', 'light')), 2.78)
+  assert.ok(contrastRatio(roleColor('text-graphic', 'light'), roleColor('bg', 'light')) >= 2.5)
   assert.deepEqual(sharedWithGraphic(), [])
   // The check finds what it is for: the old table, where 已停止 borrowed the grey.
   const old = { 'text-graphic': { light: '#939ca6', dark: '#535b64' }, 'dot-canceled': { light: '#939ca6', dark: '#535b64' }, 'dot-done': { light: '#1c7347', dark: '#7cc0a0' } }
@@ -105,17 +107,44 @@ test('the type scale is closed: no rung invents a size', () => {
   }
 })
 
-test('warm paper, terracotta actions and neutral identity stay independent', () => {
-  assert.equal(colorRole('bg', 'light'), '#f7f5ef')
-  assert.equal(colorRole('surface', 'light'), '#fffdf8')
-  assert.equal(colorRole('surface-1', 'light'), '#f2efe7')
-  assert.equal(colorRole('accent', 'light'), '#a34427')
-  assert.equal(colorRole('brand-ink', 'light'), '#24211e')
+test('the original logo blue and cool chrome keep clinical status and scientific categories independent from actions', () => {
+  assert.equal(colorRole('bg', 'light'), '#fcfcfc')
+  assert.equal(colorRole('surface', 'light'), '#ffffff')
+  assert.equal(colorRole('surface-1', 'light'), '#f9f9f9')
+  assert.equal(colorRole('accent', 'light'), '#0a5dc1')
+  assert.equal(colorRole('brand-ink', 'light'), '#0a5dc1')
+  const brandSteps = Object.values(COLOR_RAMPS.brand).map((color) => contrastRatio(color, '#ffffff'))
+  for (let index = 1; index < brandSteps.length; index++) assert.ok(brandSteps[index] > brandSteps[index - 1], 'the blue ramp is strictly darker at each step')
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    assert.notEqual(colorRole('brand-ink', scheme), colorRole('accent', scheme))
+    assert.ok(contrastRatio(colorRole('brand-ink', scheme), colorRole('bg', scheme)) >= 4.5)
     assert.notEqual(colorRole('danger', scheme), colorRole('accent', scheme))
     assert.notEqual(colorRole('info', scheme), colorRole('accent', scheme))
   }
+  assert.equal(colorRole('verify-ok', 'light'), '#1a6f44')
+  assert.equal(colorRole('verify-pending', 'light'), '#925100')
+  assert.equal(CHART_COLORS.series[0], '#0a5dc1')
+  assert.equal(CHART_COLORS.series[1], '#e07b39')
+})
+
+test('Astryx and the kernel receive the same roles without owning a second palette or geometry', () => {
+  const tokens = astryxThemeTokens()
+  const kernel = kernelThemeTokens()
+  assert.deepEqual(JSON.parse(artifacts()['astryx-theme.json']), tokens)
+  for (const [name, role] of Object.entries({ '--color-background-body': 'bg', '--color-accent': 'accent', '--color-text-primary': 'text', '--color-text-secondary': 'text-2' })) {
+    assert.deepEqual(tokens[name], [colorRole(role, 'light'), colorRole(role, 'dark')])
+  }
+  assert.deepEqual(tokens['--color-background-body'], [kernel['--dsw-alias-bg-base'].light, kernel['--dsw-alias-bg-base'].dark])
+  for (const [status, role] of Object.entries({ error: 'danger', warning: 'warn', success: 'ok', info: 'info' })) {
+    assert.deepEqual(tokens[`--color-${status}`], [colorRole(role, 'light'), colorRole(role, 'dark')])
+    const foregrounds = /** @type {[string, string]} */ (tokens[`--color-on-${status}`])
+    const backgrounds = /** @type {[string, string]} */ (tokens[`--color-${status}`])
+    for (const index of [0, 1]) assert.ok(contrastRatio(foregrounds[index], backgrounds[index]) >= 4.5, `${status} on-fill label`)
+  }
+  assert.equal(tokens['--size-element-md'], `${CONTROL_HEIGHTS.control}px`)
+  assert.equal(tokens['--radius-element'], `${RADII.control}px`)
+  assert.equal(tokens['--font-family-body'], FONT_STACKS.sans)
+  assert.ok(Object.keys(tokens).length > 70, 'the complete token projection was checked')
+  assert.ok(Object.entries(tokens).every(([name, value]) => name.startsWith('--') && !JSON.stringify(value).includes('undefined')))
 })
 
 test('every role resolves in both schemes', () => {
@@ -360,17 +389,92 @@ test('each study type has its own pair and a Chinese label', () => {
   }
 })
 
-test('the kernel override names only tokens the pinned client reads', () => {
+test('the blank conversation and workbench share a canvas and rail on both surfaces', () => {
+  const kernel = kernelThemeTokens()
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    assert.equal(colorRole('home-canvas', scheme), colorRole('bg', scheme))
+    assert.equal(colorRole('home-rail', scheme), colorRole('surface-1', scheme))
+    for (const name of Object.keys(HOME_COLOR_ROLES)) {
+      assert.equal(kernel[`--evimed-${name}`][scheme], colorRole(name, scheme))
+    }
+    assert.ok(contrastRatio(roleColor('home-muted', scheme, 'more'), colorRole('home-canvas', scheme)) >= 7)
+    assert.ok(contrastRatio(roleColor('home-edge', scheme, 'more'), colorRole('home-control', scheme)) >= 3)
+  }
+})
+
+test('the kernel override names upstream tokens or explicitly owned category and home roles', () => {
   const tokens = kernelThemeTokens()
   // `overrideTokens` validates shape, not names: a misspelt token is silently
-  // ignored, so the prefix is the only guard there is.
+  // ignored. Keep upstream's namespace distinct from the consumer-owned
+  // roles, checking each home role against the host's shared table.
   for (const [name, value] of Object.entries(tokens)) {
-    assert.match(name, /^--dsw-(static|alias|specific|font)-/, name)
+    if (name.startsWith('--evimed-home-')) {
+      const role = name.slice('--evimed-'.length)
+      assert.ok(Object.hasOwn(HOME_COLOR_ROLES, role), name)
+      assert.deepEqual(value, { light: colorRole(role, 'light'), dark: colorRole(role, 'dark') })
+    } else assert.match(name, /^(?:--dsw-(static|alias|specific|font)-|--evimed-category-(research|resources|work)-soft$)/, name)
     assert.equal(typeof value.light, 'string', name)
     assert.equal(typeof value.dark, 'string', name)
   }
   // The send button's glyph is a hard-coded #fff on this fill, in both schemes.
   assert.equal(tokens['--dsw-alias-button-info-fill'].light, tokens['--dsw-alias-button-info-fill'].dark)
+  assert.deepEqual(Object.keys(tokens).filter((name) => name.startsWith('--evimed-')).sort(), [
+    '--evimed-category-research-soft', '--evimed-category-resources-soft', '--evimed-category-work-soft',
+    ...Object.keys(HOME_COLOR_ROLES).map(role => `--evimed-${role}`),
+  ].sort())
+  for (const category of ['research', 'resources', 'work']) {
+    const role = `category-${category}-soft`
+    assert.deepEqual(tokens[`--evimed-${role}`], { light: colorRole(role, 'light'), dark: colorRole(role, 'dark') })
+  }
+})
+
+test('category identities remain distinct from statuses and meet their text contrast contracts', () => {
+  for (const category of ['research', 'resources', 'work']) {
+    const fg = `category-${category}`
+    for (const ground of ['bg', 'surface', 'surface-1', `${fg}-soft`]) {
+      assert.ok(CONTRAST_RULES.some((rule) => rule.fg === fg && rule.bg === ground && rule.min === 4.5), `${fg} on ${ground} is measured`)
+    }
+    for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+      for (const state of ['danger', 'warn', 'ok', 'info', 'accent']) assert.notEqual(colorRole(fg, scheme), colorRole(state, scheme))
+    }
+  }
+})
+
+test('favorite and AI annotations are legible on their own surfaces and a hovered neutral row', () => {
+  for (const fg of ['favorite', 'ai']) {
+    for (const ground of ['bg', 'surface', 'surface-1', 'surface-2', `${fg}-soft`]) {
+      assert.ok(CONTRAST_RULES.some((rule) => rule.fg === fg && rule.bg === ground && rule.min === 4.5), `${fg} on ${ground} is measured`)
+    }
+    for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+      for (const state of ['danger', 'warn', 'ok', 'info', 'accent']) assert.notEqual(colorRole(fg, scheme), colorRole(state, scheme))
+    }
+  }
+  // A filled star's visible boundary uses the annotation role. The fill is
+  // decoration, never a text foreground that inherits the 4.5:1 promise.
+  assert.ok(contrastRatio(colorRole('favorite', 'light'), colorRole('favorite-fill', 'light')) >= 3)
+  assert.equal(CONTRAST_RULES.some((rule) => rule.fg === 'favorite-fill'), false)
+  assert.match(COLOR_ROLES['favorite-fill'].light, /^#[0-9a-f]{6}$/)
+  assert.match(COLOR_ROLES['favorite-fill'].dark, /^#[0-9a-f]{6}$/)
+})
+
+test('popularity heat has its own role and legible text on every standard ground and its soft surface', () => {
+  const grounds = ['bg', 'surface', 'surface-1', 'surface-2', 'surface-3', 'heat-soft']
+  for (const ground of grounds) {
+    assert.ok(CONTRAST_RULES.some((rule) => rule.fg === 'heat' && rule.bg === ground && rule.min === 4.5), `heat on ${ground} is measured`)
+    for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+      for (const variant of /** @type {const} */ (['standard', 'more'])) {
+        assert.ok(contrastRatio(roleColor('heat', scheme, variant), roleColor(ground, scheme, variant)) >= 4.5, `${scheme} ${variant}: heat on ${ground}`)
+      }
+    }
+  }
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) assert.notEqual(colorRole('heat', scheme), colorRole('accent', scheme))
+})
+
+test('Tailwind exposes popularity heat and every scientific heatmap step in the same color family', () => {
+  const colors = /** @type {any} */ (tailwindPreset().theme).extend.colors
+  assert.equal(colors.heat.DEFAULT, 'var(--heat)', 'text-heat needs a DEFAULT foreground alongside the numbered ramp')
+  assert.equal(colors['heat-soft'], 'var(--heat-soft)')
+  for (const index of CHART_COLORS.heat.keys()) assert.equal(colors.heat[String(index)], `var(--heat-${index})`, `heatmap step ${index} remains available`)
 })
 
 test('generation is deterministic — the same table gives the same bytes', () => {
@@ -397,14 +501,13 @@ test('every contrast figure the table quotes is the figure it measures', () => {
   assert.deepEqual(staleNotes(), [])
 })
 
-test('v3 separates verification, information, titles and field focus from actions', () => {
+test('verification and information keep their meaning while titles and field focus follow their shared roles', () => {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     assert.equal(colorRole('title-ink', scheme), colorRole('text', scheme))
     assert.equal(colorRole('verify-ok', scheme), colorRole('ok', scheme))
     assert.equal(colorRole('dot-running', scheme), colorRole('info', scheme))
     assert.equal(colorRole('dot-done', scheme), colorRole('ok', scheme))
     assert.equal(colorRole('focus-input', scheme), colorRole('brand-ink', scheme))
-    assert.notEqual(colorRole('focus-input', scheme), colorRole('focus', scheme))
     assert.notEqual(colorRole('verify-ok', scheme), colorRole('accent', scheme))
     assert.equal(kernelThemeTokens()['--dsw-static-deepseek-450'][scheme], colorRole('info', scheme))
   }

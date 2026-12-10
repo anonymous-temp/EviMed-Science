@@ -648,6 +648,11 @@
     ],
     "ownership": "never",
     "moduleLoaderGlobal": "__ModuleLoader__",
+    "localeBootstrap": {
+      "global": "__DSH_LOCALE__",
+      "read": "{ languages: string[], preference: string | null }",
+      "onChange": "active locale id"
+    },
     "clientServices": [
       "sessions",
       "conversation",

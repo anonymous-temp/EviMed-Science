@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, type InputHTMLAttributes, type ReactNode } fr
 /**
  * Component: Checkbox; owner: H; rules: DS21, AT48/49.
  * Anatomy: native checkbox with linked label and feedback.
- * Variants: native controls with explicit labels.
+ * Variants: square controls with explicit labels; shape is shared with compact selection.
  * States: native checked/disabled, imperative mixed state, error and help.
  * Hit area: label includes a minimum 44px target.
  * Keyboard: native traversal and activation; composition is preserved.
  * Long content: labels and feedback retain text; no list scroller is added.
- * Theme: semantic surface, control border, text and error roles.
+ * Theme: shared square silhouette, semantic surface/accent/error roles and forced-colors native fallback.
  * Responsive: full available width; no fixed viewport dimensions.
  * Verification: InputPrimitives.test.tsx; InputPrimitivesGallery; manual AT review pending.
  */

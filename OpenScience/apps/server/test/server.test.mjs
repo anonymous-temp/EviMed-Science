@@ -2621,6 +2621,38 @@ test("trusted proxy rate limits validated forwarded clients independently", asyn
   );
 });
 
+test("a caller cannot pick its own rate-limit bucket through an appended forwarded chain", async () => {
+  // nginx's $proxy_add_x_forwarded_for keeps whatever the browser sent and
+  // appends the address it saw; only that last hop is the proxy's word.
+  await withApp(
+    async ({ base }) => {
+      const request = (forwarded) =>
+        fetch(`${base}/api/commands`, { headers: { "X-Forwarded-For": forwarded } });
+
+      assert.equal((await request("198.51.100.1, 203.0.113.20")).status, 200);
+      const spoofed = await request("198.51.100.2, 203.0.113.20");
+      assert.equal(spoofed.status, 429);
+      assert.equal((await spoofed.json()).code, "rate_limited");
+      assert.equal((await request("198.51.100.1, 203.0.113.21")).status, 200);
+    },
+    { trustProxy: true, rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 },
+  );
+});
+
+test("a two-proxy chain uses its trusted boundary and refuses a short chain", async () => {
+  await withApp(
+    async ({ base }) => {
+      const request = (forwarded) => fetch(`${base}/api/commands`, { headers: { "X-Forwarded-For": forwarded } });
+      assert.equal((await request("198.51.100.1, 203.0.113.20, 192.0.2.1")).status, 200);
+      assert.equal((await request("198.51.100.2, 203.0.113.20, 192.0.2.1")).status, 429);
+      assert.equal((await request("203.0.113.21, 192.0.2.1")).status, 200);
+      assert.equal((await request("198.51.100.3")).status, 200);
+      assert.equal((await request("198.51.100.4")).status, 429);
+    },
+    { trustProxy: true, trustedProxyHops: 2, rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 },
+  );
+});
+
 test("server-side approval policy is immutable through the hosted command API", async () => {
   await withApp(async ({ base }) => {
     let out = await command(base, "get_approval_mode");
@@ -6791,4 +6823,28 @@ test("the composed app answers the plugins page's inventory in the platform's ow
     assert.deepEqual(legacy.groups, data.groups);
     assert.deepEqual(legacy.engines, []);
   });
+});
+
+
+test('workspace upload returns server ownership ID and preserves upload on ledger failure', async () => {
+  const calls = [];
+  let fail = false;
+  const uploadOwnership = { recordWorkspace: async (project, upload) => {
+    calls.push({ user: project.userId, project: project.id, ...upload });
+    if (fail) throw Object.assign(new Error('database unavailable'), { code: 'ledger_down' });
+    return 'upload_trusted';
+  }, record: async () => {} };
+  await withApp(async ({ base }) => {
+    const send = () => fetch(`${base}/api/files/upload`, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ path: 'inputs/report.txt', data: 'data', fileId: 'client-forged', userId: 'attacker' }) });
+    let response = await send(); assert.equal(response.status, 200);
+    let data = (await response.json()).data;
+    assert.equal(data.path, 'inputs/report.txt'); assert.equal(data.fileId, 'upload_trusted');
+    assert.ok(calls[0].user); assert.notEqual(calls[0].user, 'attacker'); assert.equal(calls[0].project, 'default');
+    fail = true; response = await send(); assert.equal(response.status, 200); data = (await response.json()).data;
+    assert.equal(data.path, 'inputs/report.txt'); assert.equal(data.fileId, undefined);
+    assert.equal(data.ownershipWarning.code, 'upload_ownership_unavailable');
+    const file = await command(base, 'read_artifact', { path: 'inputs/report.txt' });
+    assert.equal(file.res.status, 200); assert.equal(file.json.data.data, 'data');
+  }, { uploadOwnership });
 });

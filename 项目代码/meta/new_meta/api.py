@@ -3,9 +3,19 @@ from __future__ import annotations
 
 import hmac
 import os
+import sys
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Security, status
+try:
+    import evimed_service_kit  # noqa: F401
+except ImportError:  # a checkout: the kit sits beside the services, in 项目代码/service-kit
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "service-kit"))
+
+try:
+    from evimed_service_kit import AccessError, ServiceAuth
+except ImportError:  # an image built without the kit (Dockerfile.evimed does not serve this router)
+    AccessError = ServiceAuth = None  # type: ignore[assignment,misc]
+from fastapi import APIRouter, HTTPException, Query, Request, Security, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
@@ -89,7 +99,68 @@ def require_api_token(
     return "api_client"
 
 
+_UNIFIED_AUTH: ServiceAuth | None = None
+
+
+def unified_auth() -> ServiceAuth | None:
+    """The platform's unified access (项目代码/service-kit), when this deployment configured a token key."""
+    global _UNIFIED_AUTH
+    if not (os.getenv("EVIMED_AUTH_PUBLIC_KEY_FILE") or os.getenv("EVIMED_AUTH_JWKS_URL") or os.getenv("EVIMED_AUTH_MODE") == "disabled"):
+        return None
+    if ServiceAuth is None:
+        # Configured for unified access but built without it: refuse to start
+        # rather than fall back to the shared token the operator meant to retire.
+        raise RuntimeError("EVIMED_AUTH_* is configured but evimed_service_kit (项目代码/service-kit) is not installed")
+    if _UNIFIED_AUTH is None:
+        _UNIFIED_AUTH = ServiceAuth.from_env("meta-analysis")
+    return _UNIFIED_AUTH
+
+
+def require_meta_access(permission: str):
+    """Who is calling, for one permission.
+
+    A signed-in user presents the platform's access token: their user id becomes
+    the identity recorded on what they adjudicate, and the call is written to the
+    central audit trail. ``METAAGENT_API_TOKEN`` stays accepted for machine
+    clients that predate unified access (identity ``api_client``), and is
+    recorded too when the trail is configured.
+    """
+
+    def dependency(
+        request: Request,
+        credentials: HTTPAuthorizationCredentials | None = Security(_BEARER),
+    ) -> str:
+        auth = unified_auth()
+        supplied = credentials.credentials if credentials is not None and credentials.scheme.lower() == "bearer" else ""
+        context = {
+            "client_ip": request.client.host if request.client else None,
+            "user_agent": request.headers.get("user-agent"),
+            "detail": {"method": request.method, "path": request.url.path, "permission": permission},
+        }
+        action = f"meta-analysis.{permission.split('.', 1)[1]}.call"
+        if auth is not None and supplied.count(".") == 2:
+            try:
+                principal = auth.authenticate(supplied)
+                auth.authorize(principal, permission)
+            except AccessError as error:
+                auth.record("meta-analysis.access.denied", "denied", status_code=error.status, **context)
+                raise HTTPException(status_code=error.status, detail=error.message, headers=error.headers or None) from None
+            auth.record(action, "success", principal=principal, **context)
+            return principal.user_id
+        if auth is not None and not os.getenv("METAAGENT_API_TOKEN", ""):
+            auth.record("meta-analysis.access.denied", "denied", status_code=401, **context)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Valid Bearer token required",
+                                headers={"WWW-Authenticate": "Bearer"})
+        identity = require_api_token(credentials)
+        if auth is not None:
+            auth.record(action, "success", actor_kind="service", **{**context, "detail": {**context["detail"], "client": identity}})
+        return identity
+
+    return dependency
+
+
 def create_api_router(output_root: str | Path) -> APIRouter:
+    unified_auth()  # a configuration that cannot work fails here, at startup, not on the first call
     root = Path(output_root).resolve()
     router = APIRouter(prefix="/api/v1", tags=["MetaAgent v1"])
 
@@ -100,7 +171,7 @@ def create_api_router(output_root: str | Path) -> APIRouter:
     )
     def project_status(
         project_dir: str = Query(min_length=1),
-        identity: str = Security(require_api_token),
+        identity: str = Security(require_meta_access("meta-analysis.read")),
     ) -> PhaseResult:
         project_path = _resolve_project_path(project_dir, root)
         project = Project("API status", resume_dir=project_path)
@@ -112,7 +183,7 @@ def create_api_router(output_root: str | Path) -> APIRouter:
     )
     def adjudicate_result_rob(
         request: ResultRoBAdjudicationRequest,
-        identity: str = Security(require_api_token),
+        identity: str = Security(require_meta_access("meta-analysis.adjudicate")),
     ) -> ResultRoBAdjudicationResponse:
         from new_meta.core.result_rob import save_result_rob_adjudication
         from new_meta.schemas.risk_of_bias import ResultRoBAssessment, RoBAssessmentStatus
@@ -154,7 +225,7 @@ def create_api_router(output_root: str | Path) -> APIRouter:
     @router.post("/projects/method-executions")
     def execute_method_plan(
         request: MethodExecutionRequest,
-        identity: str = Security(require_api_token),
+        identity: str = Security(require_meta_access("meta-analysis.adjudicate")),
     ) -> dict:
         from new_meta.core.method_executor import MethodExecutionBlocked, MethodExecutor
         from new_meta.core.primary_analysis_alignment import PrimaryAlignmentRequired
@@ -181,7 +252,7 @@ def create_api_router(output_root: str | Path) -> APIRouter:
     @router.post("/projects/analysis-set-adjudications")
     def adjudicate_analysis_set(
         request: AnalysisSetAdjudicationRequest,
-        identity: str = Security(require_api_token),
+        identity: str = Security(require_meta_access("meta-analysis.adjudicate")),
     ) -> dict:
         from new_meta.core.analysis_set import (
             AnalysisSetConflictError,
@@ -212,7 +283,7 @@ def create_api_router(output_root: str | Path) -> APIRouter:
     @router.post("/projects/method-certainty-adjudications")
     def adjudicate_method_certainty(
         request: MethodCertaintyAdjudicationRequest,
-        identity: str = Security(require_api_token),
+        identity: str = Security(require_meta_access("meta-analysis.adjudicate")),
     ) -> dict:
         from new_meta.core.method_certainty import (
             MethodCertaintyConflictError,

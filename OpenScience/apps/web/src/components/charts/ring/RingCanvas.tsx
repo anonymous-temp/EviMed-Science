@@ -23,7 +23,7 @@ export type RingDescribe = (hit: Exclude<RingHit, null>) => { title: string; fac
  * reason. The scene reads its colours and its light-or-ink drawing from the card once (`RingScene`), so a flip of the page's theme builds a
  * new one and hands it what the old one held.
  */
-export default function RingCanvas({ handle, spec, view, moving, frame, label, describe, onOpen, onLost }: {
+export default function RingCanvas({ handle, spec, view, moving, frame, label, describe, onOpen, onDismiss, onLost }: {
   handle: Ref<RingHandle>;
   spec: RingSpec;
   view: RingView;
@@ -33,6 +33,8 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
   label: string;
   describe: RingDescribe;
   onOpen: (hit: Exclude<RingHit, null>) => void;
+  /** Clicking empty space while zoomed in returns to the full ring. */
+  onDismiss?: () => void;
   onLost: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -41,8 +43,8 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
   // What the pointer is on, and not what was said of it then: the words are read again from the newest data on each render, so an
   // operation that ends under a still pointer says so, and a thing that left the picture takes its tooltip with it.
   const [hovered, setHovered] = useState<RingHit>(null);
-  const callbacks = useRef({ describe, onOpen, onLost });
-  useEffect(() => { callbacks.current = { describe, onOpen, onLost }; }, [describe, onOpen, onLost]);
+  const callbacks = useRef({ describe, onOpen, onDismiss, onLost });
+  useEffect(() => { callbacks.current = { describe, onOpen, onDismiss, onLost }; }, [describe, onOpen, onDismiss, onLost]);
   // What a scene built anew is handed: the newest of each, whichever theme it is built for.
   const held = useRef({ spec, view, moving, frame });
   useEffect(() => { held.current = { spec, view, moving, frame }; }, [spec, view, moving, frame]);
@@ -50,13 +52,24 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
 
   useEffect(() => {
     if (!host.current) return undefined;
-    const place = (x: number, y: number) => { if (tip.current) tip.current.style.transform = `translate(${Math.round(x + 14)}px, ${Math.round(y + 12)}px)`; };
+    const place = (x: number, y: number) => {
+      const box = host.current;
+      const el = tip.current;
+      if (!box || !el) return;
+      const pad = 12;
+      const tipW = el.offsetWidth || 220;
+      const tipH = el.offsetHeight || 56;
+      const left = x + 16 + tipW > box.clientWidth - pad ? Math.max(pad, x - tipW - 14) : Math.max(pad, x + 16);
+      const top = y + 14 + tipH > box.clientHeight - pad ? Math.max(pad, y - tipH - 12) : Math.max(pad, y + 14);
+      el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    };
     let made: RingScene;
     try {
       made = new RingScene(host.current, {
         onHover: (hit, x, y) => { setHovered(hit); place(x, y); },
         onMove: place,
         onOpen: (hit) => callbacks.current.onOpen(hit),
+        onDismiss: () => callbacks.current.onDismiss?.(),
         onLost: () => callbacks.current.onLost(),
         nameOf: (id) => callbacks.current.describe({ kind: "cell", id })?.title ?? "",
       });
@@ -85,13 +98,15 @@ export default function RingCanvas({ handle, spec, view, moving, frame, label, d
     pulse: (cellId, from) => scene.current?.pulse(cellId, from),
   }), []);
 
-  const said = hovered ? describe(hovered) : null;
+  // Suppress the small hover tooltip on the cell that is already zoomed in with its full cosmic preview card.
+  const sameAsZoomed = hovered?.kind === "cell" && view.selected === hovered.id;
+  const said = hovered && !sameAsZoomed ? describe(hovered) : null;
   return (
     <>
       <div ref={host} role="img" aria-label={label} className="absolute inset-0" />
       <div ref={tip} className="pointer-events-none absolute left-0 top-0 z-popover max-w-xs" aria-hidden="true">
         {said && (
-          <div className="rounded border border-faint bg-star-panel px-3 py-2 backdrop-blur-md">
+          <div className="rounded border border-faint bg-star-panel px-3 py-2 shadow-e2 backdrop-blur-md">
             <div className="text-ui text-text">{said.title}</div>
             {said.facts.length > 0 && <div className="mt-0.5 text-caption text-text-3">{said.facts.join(" · ")}</div>}
           </div>

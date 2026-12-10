@@ -208,6 +208,33 @@ async def test_sources_pages_and_filters(client):
     assert_error(await client.get("/v1/sources", params={"limit": "1001"}), 400, "invalid_params")
 
 
+async def test_province_sources_match_the_registry_across_pages(client):
+    expected = sorted(row.source.id for row in load_registry(ROOT / "registry" / "sources.json", {})
+                      if row.source.region == "CN" and row.source.province == "JS")
+    assert len(expected) > 2
+    actual = []
+    cursor = None
+    for _ in range(len(expected)):
+        params = {"province": "JS", "limit": "2"}
+        if cursor:
+            params["cursor"] = cursor
+        response = await client.get("/v1/sources", params=params)
+        assert response.status_code == 200
+        page = response.json()
+        assert_schema(page, "SourcePage")
+        assert all(source["region"] == "CN" and source["province"] == "JS" for source in page["sources"])
+        actual.extend(source["id"] for source in page["sources"])
+        cursor = page["next_cursor"]
+        if not cursor:
+            break
+    assert cursor is None
+    assert actual == expected
+    detail = await client.get(f"/v1/sources/{actual[0]}")
+    assert detail.status_code == 200 and detail.json()["province"] == "JS"
+    error = assert_error(await client.get("/v1/sources", params={"province": "ZZ"}), 400, "invalid_params")
+    assert error["details"]["field"] == "province"
+
+
 async def test_entries_stream(client):
     page = (await client.get("/v1/entries", params={"after": 0})).json()
     assert_schema(page, "EntryPage")

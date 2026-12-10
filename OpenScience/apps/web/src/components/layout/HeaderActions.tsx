@@ -9,7 +9,7 @@ import { ActionLink, Menu, type MenuEntry, type MenuItem } from '@/components/ui
 export type PageAction = { id: string; label: string; disabled?: boolean; loading?: boolean; destructive?: boolean; icon?: MenuItem['icon']; checked?: boolean; kind?: ButtonProps['actionKind']; toggle?: boolean } & (
   { to: string; state?: unknown; replace?: boolean; onSelect?: () => void } | { to?: never; onSelect(): void }
 );
-export type PagePrimaryAction = PageAction | { id: string; label: string; items: readonly MenuEntry[]; disabled?: boolean; loading?: boolean };
+export type PagePrimaryAction = PageAction | { id: string; label: string; icon?: MenuItem['icon']; items: readonly MenuEntry[]; disabled?: boolean; loading?: boolean };
 export interface PageActionPlan {
   primary?: PagePrimaryAction;
   secondary?: readonly PageAction[];
@@ -48,7 +48,7 @@ export function HeaderActions({ plan, density }: { plan: PageActionPlan; /** Par
   return <div ref={root} data-header-actions="" data-action-density={compact ? "compact" : "full"} className="flex min-w-0 max-w-full flex-col items-end gap-2">
     <div data-action-priority="" className="flex min-w-0 max-w-full items-center justify-end gap-2">
     {plan.primary && ('items' in plan.primary
-      ? <Menu label={plan.primary.label} items={plan.primary.items}><Button loading={plan.primary.loading} disabled={plan.primary.disabled}>{plan.primary.label}<ChevronDown size={16} aria-hidden="true" className="shrink-0" /></Button></Menu>
+      ? <Menu label={plan.primary.label} items={plan.primary.items}><Button loading={plan.primary.loading} disabled={plan.primary.disabled}>{plan.primary.icon && <plan.primary.icon size={16} aria-hidden="true" className="shrink-0" />}{plan.primary.label}<ChevronDown size={16} aria-hidden="true" className="shrink-0" /></Button></Menu>
       : renderAction(plan.primary, true))}
     {visible.map(action => renderAction(action))}
     {items.length > 0 && <Menu label={plan.overflowLabel ?? '更多操作'} items={items}><Button variant="text">{plan.overflowLabel ?? '更多操作'}</Button></Menu>}

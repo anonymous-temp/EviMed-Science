@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { createAiReactChatClient } from "./aiReactChatClient.mjs";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { connectorCredentialSpec, connectorMissingCode } from "@evimed/domain";
 import { DEEPSEEK_FETCH_RESERVE_MS, deepseekRenditionResult, webReadFallbackReason } from "./deepseekTools.mjs";
@@ -797,6 +798,16 @@ function validatedRequest(value) {
   if (value == null || typeof value !== "object" || Array.isArray(value)) {
     throw gatewayError(400, "public_source_gateway_body_invalid", "The public-source request must be an object.");
   }
+  if (value.mode === "evidence_answer") {
+    const question = typeof value.question === "string" ? value.question.trim() : "";
+    // eslint-disable-next-line no-control-regex -- allow tabs and newlines in a research question.
+    const invalidCharacters = typeof value.question === "string" && /[\x00-\x08\x0b-\x1f\x7f-\x9f]/u.test(value.question);
+    if (Object.keys(value).some(key => key !== "mode" && key !== "question") || !question ||
+      [...question].length > 2000 || invalidCharacters) {
+      throw gatewayError(400, "ai_react_question_invalid", "Supply one evidence question of up to 2000 characters.");
+    }
+    return { mode: "evidence_answer", question };
+  }
   if (value.sourceIntake !== undefined) return validatedSourceIntakeRequest(value);
   if (value.openAccessPdfDoi !== undefined) return validatedOpenAccessPdfRequest(value);
   if (value.webRead !== undefined) return validatedWebReadRequest(value);
@@ -1567,6 +1578,38 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
       if (request.mode !== "web-read" && request.mode !== "gene-expression-limit") {
         place = await projectLimit.enter(identity, controller.signal);
         if (!place) throw gatewayError(429, "public_source_gateway_project_busy", `This project already has ${projectLimit.concurrency} public-source requests under way and ${projectLimit.queue} waiting; let them finish first.`);
+      }
+      if (request.mode === "evidence_answer") {
+        if (!config.aiReactEvidenceEnabled || !config.publicSourceCredentials?.evimedEvidence) {
+          throw gatewayError(503, "ai_react_unconfigured", "Managed evidence answers are unavailable.");
+        }
+        clearTimeout(timeout);
+        timeout = arm(Math.min(150_000, Math.max(1000, Number(config.publicSourceDownloadTimeoutMs) || 150_000)));
+        const client = createAiReactChatClient({
+          endpoint: "https://www.evimed.com/api-evimed/ai-react/evidence/v1/chat/completions",
+          apiKey: config.publicSourceCredentials.evimedEvidence,
+          fetchImpl,
+        });
+        // DSH owns the conversation. Send only this question with an isolated upstream session.
+        let answer = "";
+        let references = [];
+        try {
+          for await (const event of client.streamTurn({ message: request.question, sessionId: randomUUID(), signal: controller.signal })) {
+            if (event.type === "text") answer += event.text;
+            if (event.type === "references") references = event.references;
+            if (answer.length > 512_000) throw gatewayError(502, "ai_react_response_too_large", "The evidence answer exceeded its size limit.");
+          }
+        } catch (error) {
+          if (controller.signal.reason?.name === "TimeoutError") {
+            throw gatewayError(504, "ai_react_timeout", "The evidence service timed out.");
+          }
+          throw error;
+        }
+        const body = Buffer.from(JSON.stringify({ answer, references, source: "evimed-ai-react" }));
+        if (body.length > 2 * 1024 * 1024) throw gatewayError(502, "ai_react_response_too_large", "The evidence answer exceeded its size limit.");
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "content-length": body.length, "cache-control": "no-store" });
+        res.end(body);
+        return;
       }
       if (request.mode === "open-access-pdf") {
         const captureContext = preparePdfCapture ? await preparePdfCapture(identity) : null;

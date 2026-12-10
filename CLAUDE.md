@@ -101,6 +101,8 @@ Ops/release gates (all in `package.json`): `audit:source-secrets`, `audit:hosted
 
 Working conventions (from `OpenScience/AGENTS.md`): design principles **simple, explicit, clear, complete**; UI baseline language Simplified Chinese with design tokens as single source of truth (ESLint bans new arbitrary values); append one line per real milestone to `OpenScience/PROGRESS.md` (`YYYY-MM-DD HH:MM · ...`, newest on top); avoid adding new Markdown docs unless asked; prefer minimal, verifiable changes.
 
+**Persistent UI direction (owner, 2026-11-17): use rounded corners throughout the product interface.** Visible surfaces, cards, panels, menus, controls and their hover/selection feedback use the shared radius tokens, including future features and revisions. Keep scientific plot axes, data geometry and meaningful glyph shapes intact; apply radii through owned components rather than a blanket CSS rule on every node. `OpenScience/AGENTS.md`, `OpenScience/DESIGN.md` and the current frontend design system own the detailed contract.
+
 ## 项目代码/ — Python AI agents
 
 Each agent is an independent Python project with its own `requirements.txt`, `start.py` (FastAPI/uvicorn entry for the platform-facing service), and `tests/`. Several have a CLI mode (`python -m ...`) for local runs. They mostly talk to **DeepSeek** (OpenAI-compatible API, V4 Flash/Pro two-tier routing) and write artifacts under their own `output/` or `outputs/`. Read each agent's own `README.md` / `CLAUDE.md` / `AGENTS.md` before changing it — this section is the orientation only.
@@ -486,7 +488,7 @@ The owner approved `docs/superpowers/plans/2026-11-04-memory-capsule-proving-pla
 
 ## Owner decisions adopted 2026-11-08
 
-- Modules whose pages have peer views (前沿动态, 医学检索, 知识库, 记忆胶囊) show them as nested second-level directories under their sidebar row while the module is current, as VCR and GEO do; the in-page view switchers they replace are removed and every old address still lands on its view.
+- Frontier uses the top navigation in OpenScience DS12 (精选 baseline approved 2026-12-02). Modules whose pages have peer views (医学检索, 知识库, 记忆胶囊) show them as nested second-level directories under their sidebar row while the module is current, as VCR and GEO do; the in-page view switchers they replace are removed and every old address still lands on its view.
 - 科研工具 is retired (no sidebar row; `/app/capabilities` goes to the assistant): the professional workflows are reached by asking in the conversation, where the classifier routes, or by `/<capability-id>`.
 - The plugin and skill market is retired: 「技能与插件」 shows only what is added and is managed from 设置; there is no 发现 catalogue and no sidebar row.
 

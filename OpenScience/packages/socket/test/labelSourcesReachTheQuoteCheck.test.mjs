@@ -16,6 +16,17 @@ import { sourceArtifactPaths } from '../src/runPolicy.mjs'
 const BASE = '.evimed-sources/drug-labels/455270100abc83b4/eeaa16ca'
 const context = { runId: 'run_label', now: '2026-09-29T00:00:00Z', digest: (/** @type {string} */ value) => `d${value.length}` }
 
+test('two full texts record the requested pair and only the markdown belonging to each article', () => {
+  const identifiers = ['PMC123456', 'PMC123457']
+  const sources = identifiers.map(id => ({ id, artifactPath: `.evimed-sources/${id}/abc/fulltext.md` }))
+  const records = evidenceFromOutcome({ name: 'mcp__evimed__open_access_full_text', args: { identifiers } }, {
+    status: 'completed', text: '', structured: { status: 'success', sources, artifacts: sources.map(source => source.artifactPath) },
+  }, context)
+  assert.deepEqual(records.map(({ sourceId, artifactPath, status }) => ({ sourceId, artifactPath, status })),
+    sources.map(({ id, artifactPath }) => ({ sourceId: id, artifactPath, status: 'ready' })))
+  assert.ok(records.every(record => record.query === identifiers.join(', ') && record.artifactPaths === undefined))
+})
+
 /** The label read as the research server answers it (server.py `_drug_label_read`). */
 const labelRead = {
   status: 'completed',

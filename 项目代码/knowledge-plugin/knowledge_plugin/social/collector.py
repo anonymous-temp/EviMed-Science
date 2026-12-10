@@ -7,8 +7,9 @@ Every read of a source ends the way a scheduler poll does: one row in the fetch 
 ``host-budget`` for a call the plugin itself declined — a daily cap, a paused provider —, the failure's outcome
 otherwise), and the source's state updated in the same transaction — next read, last success, the failure streak and
 health by the same rule (``policy.health_state``) — so ``/v1/sources`` and the hourly health re-check see these sources
-like any other. A post already stored is not bought again: posts are matched against the stream by their key before any
-media, article or body is fetched.
+like any other. A post already stored is not bought again: posts are matched against the stream by their key before an
+article or body is fetched. A missing WeChat cover may use the same post-history record's supplied URL through the
+leased media queue, without another provider call.
 
 A WeChat article's text that was not bought with the post is bought when the platform asks ``/text`` for it
 (``wechat_text``, called by the scheduler's text worker instead of the page reader; ``wechat`` module docstring, Bodies).
@@ -26,7 +27,7 @@ from psycopg.types.json import Jsonb
 from .. import policy
 from ..db import meta_get, meta_set
 from ..model import SUCCESS_OUTCOMES, EntryTextResult
-from ..normalize import Rejected, key_sha256, prepare
+from ..normalize import Rejected, entry_id_for, key_sha256, prepare
 from ..registry import source_from_row
 from ..store import StoreResult, insert_fetch, reliability_24h, store_entries
 from . import crawl as crawl_mod
@@ -309,13 +310,16 @@ class SocialCollector:
         known = await self._known(row["id"], [wechat_mod.external_key(post) for post in posts])
         first_contact = row["first_contact_at"] is None
         bodies, buying, entries = 0, True, []
+        known_covers = []
         for post in posts:
             key = wechat_mod.external_key(post)
-            if not key or key in known:
+            if not key:
                 continue
-            cover = None
-            if isinstance(post.get("cover_url"), str) and post["cover_url"].startswith(("http://", "https://")):
-                cover = await self.media.ensure(post["cover_url"].replace("http://", "https://", 1))
+            if key in known:
+                pictures = wechat_mod.pictures_of(None, cover_url=post.get("cover_url"))
+                if self.media.configured and pictures:
+                    known_covers.append((entry_id_for(row["id"], key), pictures))
+                continue
             detail = None
             if buying and self.bodies_wait(now) is not None:
                 buying = False
@@ -334,9 +338,18 @@ class SocialCollector:
                             self.paused[DAJIALA] = day_window(now)[1]
                     elif error.kind == "failed":
                         self._body_failed(now)   # the post is stored without it; its text is bought when asked for
-            entries.append(wechat_mod.build_entry(post, row, nickname or row["name"], now=now, cover=cover, detail=detail,
-                                                  alias=resolved.get("alias")))
+            entry = wechat_mod.build_entry(post, row, nickname or row["name"], now=now, cover=None, detail=detail,
+                                           alias=resolved.get("alias"))
+            if entry:
+                entry.media = await wechat_mod.stored_media(detail, self.media, cover_url=post.get("cover_url"))
+            entries.append(entry)
         result = await self._store(row, entries, now)
+        if known_covers:
+            from ..media_backfill import enqueue_record_media
+
+            async with self._pool.connection() as conn:
+                for entry_id, pictures in known_covers:
+                    await enqueue_record_media(conn, entry_id, pictures, now)
         via = " resolved=nickname" if resolved.get("via") == "nickname" and resolved.get("at") == now.isoformat() else ""
         await self._finish(row, now, outcome="ok" if posts else "empty", result=result, cursor=cursor, host=DAJIALA_HOST,
                            detail=f"bodies={bodies}{via}", requests=1 + bodies,
@@ -499,11 +512,12 @@ class SocialCollector:
         await self._paid_attempt(job)
         self.body_failures = 0
         body = wechat_mod.body_of(detail)
+        media = await wechat_mod.stored_media(detail, self.media, existing=job.get("media"))
         self.counters["wechat_text:ok" if body else "wechat_text:empty"] += 1
         if not body:
-            return EntryTextResult(status="unavailable", notes=["wechat_body_empty"])
+            return EntryTextResult(status="unavailable", notes=["wechat_body_empty"], media=media)
         return EntryTextResult(status="available", text_kind="full", body_text=body, body_excerpt=body,
-                               fetched_from="wechat", fetched_at=now)
+                               fetched_from="wechat", fetched_at=now, media=media)
 
     # ------------------------------------------------------------------ the six platforms
 

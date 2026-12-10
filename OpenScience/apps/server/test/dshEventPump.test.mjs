@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { DshMux } from "../src/dshMux.mjs";
-import { openRuntimeMux, RUNTIME_DOWNLINK_RECONNECT_MS, RuntimeEventPump, UNCLASSIFIED_TYPE_LIMIT } from "../src/dshEventPump.mjs";
+import { callRuntimeUnary, openRuntimeMux, RUNTIME_DOWNLINK_RECONNECT_MS, RuntimeEventPump, UNCLASSIFIED_TYPE_LIMIT } from "../src/dshEventPump.mjs";
 import { KERNEL_PLUMBING_EVENT_TYPES } from "../src/dshRuntimeAdapter.mjs";
 import { startMockDshRuntime } from "../src/mockDshRuntime.mjs";
 import { RunEventHub } from "../src/runEventStream.mjs";
@@ -1017,4 +1018,76 @@ test("a conversation recorded from the pinned kernel puts bookkeeping nowhere on
   // adds the background-job ledger beside each shell call and the inbox splices that carry a child's settlement.
   assert.ok(bookkeeping.length >= 5, "the first turn of the recording carries bookkeeping");
   for (const seq of bookkeeping) assert.ok(activity.includes(seq), `record ${seq} was a heartbeat`);
+});
+
+test("callRuntimeUnary accepts a session/list reply larger than 64 KiB while keeping small acks bounded", async (t) => {
+  const largeItems = Array.from({ length: 180 }, (_, index) => ({
+    sessionId: `web-${String(index).padStart(4, "0")}`,
+    blank: false,
+    title: `Historical research workflow session ${index} ${"x".repeat(450)}`,
+    projections: { asOfSeq: index + 1 },
+  }));
+  const largePayload = JSON.stringify({ result: { ok: true, value: { items: largeItems } } });
+  assert.ok(Buffer.byteLength(largePayload, "utf8") > 90 * 1024, "fixture must exceed the 64 KiB acknowledgement cap");
+
+  const oversizedAck = JSON.stringify({ result: { ok: true, value: { pad: "y".repeat(70 * 1024) } } });
+  const server = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/api/session/list") {
+      res.end(largePayload);
+      return;
+    }
+    res.end(oversizedAck);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const address = /** @type {import("node:net").AddressInfo} */ (server.address());
+  const runtime = { url: `http://127.0.0.1:${address.port}` };
+
+  const listed = await callRuntimeUnary(runtime, "session/list", { _request: {} });
+  assert.equal(listed.ok, true, "large session/list catalogue must not be dropped at 64 KiB");
+  assert.equal(listed.value.items.length, largeItems.length);
+
+  const ack = await callRuntimeUnary(runtime, "$events/result", { eventId: "e-1" });
+  assert.equal(ack.ok, false, "small acknowledgement methods still enforce the 64 KiB bound");
+  assert.equal(ack.error.code, "gateway/response_too_large");
+
+  const cappedList = await callRuntimeUnary(runtime, "session/list", { _request: {} }, { maxBytes: 1024 });
+  assert.equal(cappedList.ok, false, "explicit maxBytes overrides the catalogue default");
+  assert.equal(cappedList.error.code, "gateway/response_too_large");
+});
+
+test("the adoption sweep bounds concurrency across a backlog and accepts summaries keyed by id", async (t) => {
+  const runEvents = new RunEventHub();
+  const listed = Array.from({ length: 10 }, (_, index) => (
+    index === 0
+      ? { id: "s-id-only", blank: false, projections: { asOfSeq: 5 } }
+      : { sessionId: `s-backlog-${index}`, blank: false, projections: { asOfSeq: index + 10 } }
+  ));
+  let active = 0;
+  let peak = 0;
+  const adopted = [];
+  const pump = new RuntimeEventPump({
+    runEvents,
+    isDshKernel: true,
+    openMux: async () => new FakeMux(),
+    adoptIntervalMs: 10,
+    callUnary: async (_runtime, method) => (
+      method === "session/list" ? { ok: true, value: { items: listed } } : { ok: true, value: {} }
+    ),
+    adoptSession: async (_project, sessionId) => {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      adopted.push(sessionId);
+      active -= 1;
+      return { id: `run-for-${sessionId}`, sessionId, status: "succeeded" };
+    },
+  });
+  t.after(() => pump.closeAll());
+  pump.attach({ userId: "alice", id: "backlog-project" }, { url: "http://127.0.0.1:1" });
+
+  await waitFor(() => adopted.length === listed.length, "every backlog session to be adopted");
+  assert.ok(peak <= 4, `expected bounded adoption concurrency <= 4, got ${peak}`);
+  assert.ok(adopted.includes("s-id-only"), "summaries keyed by id are adopted too");
 });

@@ -230,10 +230,23 @@ async def test_wechat_resolves_from_the_verified_link_then_reads_by_id_and_buys_
     state = await source(pool, "wx-dxy-heart")
     assert state["cursor"]["resolved"]["ghid"] == "gh_real" and state["next_poll_at"] == NOW + timedelta(hours=12)
 
+    # A retained article from the earlier no-media deployment can use the next already-paid history record's cover.
+    # Its text is not bought again, and the media store may reuse bytes it already holds.
+    async with pool.connection() as conn:
+        await conn.execute("UPDATE evimed_knowledge.entries SET media = '[]'::jsonb WHERE entry_id = %s", (new["entry_id"],))
+
     later = NOW + timedelta(hours=12, minutes=1)
     collector._clock = lambda: later
     await collector.tick()
     assert history_calls[1] == {"ghid": "gh_real", "verifycode": ""} and len(details) == 3, "no resolution, no body bought again"
+    from knowledge_plugin.media_backfill import MediaBackfill
+
+    worker = MediaBackfill(social_settings, pool, fetcher, now=lambda: later)
+    assert (await worker.tick(entry_ids=[new["entry_id"]], limit=1))["states"] == {"complete": 1}
+    recovered = next(row for row in await entries(pool, "wx-dxy-heart") if row["entry_id"] == new["entry_id"])
+    assert recovered["revision"] == new["revision"] + 1 and recovered["media"] == new["media"]
+    assert recovered["body_text"] == new["body_text"] and len(details) == 3
+    assert (await worker.tick(entry_ids=[new["entry_id"]], limit=1))["processed"] == 0
     async with pool.connection() as conn:
         spent = await (await conn.execute(
             "SELECT round(sum(amount), 2) AS cny, count(*) AS calls FROM evimed_knowledge.provider_calls WHERE provider = 'dajiala'")).fetchone()

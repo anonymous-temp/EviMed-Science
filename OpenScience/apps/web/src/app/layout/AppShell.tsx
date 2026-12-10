@@ -9,10 +9,12 @@ import { isEmbeddedShell } from "@/app/layout/embed";
 import { SessionFrameHost } from "@/app/layout/SessionFrameHost";
 import { isComposingKey } from "@/lib/compositionKeys";
 import { useRouteFocus } from "@/app/layout/routeFocus";
-import { Sidebar } from "@/components/sidebar/Sidebar";
+import { SidebarHoverHost } from "@/components/sidebar/SidebarHoverHost";
 import { IconButton } from "@/components/ui/IconButton";
 import { ShortcutHelp } from "@/components/ui/ShortcutHelp";
 import { Toaster } from "@/components/ui/Toaster";
+import { EvidenceCardMiniWindow } from "@/components/evidence-cards/EvidenceCardMiniWindow";
+import { UserFeedbackWidget } from "@/components/feedback/UserFeedbackWidget";
 import { useProjectStore } from "@/lib/projects";
 import { SIDEBAR_DRAWER_QUERY } from "@/lib/sidebarLayout";
 import { useUiStore } from "@/lib/store";
@@ -34,6 +36,18 @@ function useDrawerLayout(): boolean {
   );
 }
 
+/**
+ * Component: AppShell; owner: B; rules: DS08, DS21, DESIGN.md component adoption.
+ * Anatomy: Host navigation, routed main area, persistent native frame and notification layers.
+ * Variants: Hosted shell or embedded content without host navigation.
+ * States: Session checking/authenticated/redirect; accepted routes own sidebar closure.
+ * Hit area: Shared sidebar controls and skip link; routed content owns its actions.
+ * Keyboard: Route focus and sidebar focus return; modal, handled and composing events keep their keys.
+ * Long content: Routed pages own reading measures and scrolling; the native frame keeps its boundary.
+ * Theme: The navigation sits on a solid ground. A rounded canvas and soft shadow lift the main area above it.
+ * Responsive: Hosted desktops frame the content. Mobile and embedded views use the full available area.
+ * Verification: AppShell focus, routing and frame tests; live modal/sidebar checks do not certify native AT behavior.
+ */
 export function AppShell() {
   const { sidebarCollapsed, setSidebarCollapsed } = useUiStore();
   const currentProjectId = useProjectStore((state) => state.currentId);
@@ -41,6 +55,7 @@ export function AppShell() {
   // The workbench section the address is in (`/app/<section>/…`): see the Suspense boundary below.
   const section = location.pathname.split("/")[2] ?? "";
   const onChat = isChatPath(location.pathname);
+  const [frameHomeVisible, setFrameHomeVisible] = useState(false);
   const generation = useSyncExternalStore(subscribeSessionBoundary, sessionGeneration, sessionGeneration);
   const [verifiedGeneration, setVerifiedGeneration] = useState(() => sessionGeneration());
   const [authState, setAuthState] = useState<"checking" | "authenticated" | "unauthenticated">("checking");
@@ -83,23 +98,24 @@ export function AppShell() {
 
   // A committed destination closes mobile navigation, including query-addressed module directories.
   // Modified clicks and blocked transitions do not change the current location.
-  const acceptedDestination = useRef({ pathname: location.pathname, search: location.search });
+  const acceptedDestination = useRef(location);
   useLayoutEffect(() => {
     const previous = acceptedDestination.current;
-    if (previous.pathname === location.pathname && previous.search === location.search) return;
-    acceptedDestination.current = { pathname: location.pathname, search: location.search };
-    if (!drawerLayout) return;
-    // A query-only change does not trigger route-heading focus; return sidebar focus to the expand control.
+    acceptedDestination.current = location;
+    if (previous.key === location.key || !drawerOpen) return;
+    // A same-path selection returns focus from the drawer without overriding a destination dialog.
     focusAfter.current = previous.pathname === location.pathname ? null : "route";
     setSidebarCollapsed(true);
-  }, [location.pathname, location.search, drawerLayout, setSidebarCollapsed]);
+  }, [location, drawerOpen, setSidebarCollapsed]);
 
-  // Cmd/Ctrl+B toggles the sidebar, matching the button's tooltip. An
+  // Cmd/Ctrl+B toggles the sidebar. An
   // embedded shell has no sidebar to toggle, and the key is the host's.
   useEffect(() => {
     if (embedded) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+        // An active modal owns its keys; opening the navigation behind it would steal focus beneath its scrim.
+        if (e.defaultPrevented || isComposingKey(e) || document.querySelector('[aria-modal="true"]')) return;
         e.preventDefault();
         // Opening it by key puts the reader in it; closing it leaves focus where the page has it unless it was in the sidebar.
         focusAfter.current = sidebarCollapsed ? "nav" : null;
@@ -115,7 +131,7 @@ export function AppShell() {
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || isComposingKey(event)) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isComposingKey(event) || document.querySelector('[aria-modal="true"]')) return;
       focusAfter.current = "expand";
       setSidebarCollapsed(true);
     };
@@ -135,11 +151,15 @@ export function AppShell() {
     if (embedded) return;
     if (sidebarCollapsed) {
       const inSidebar = document.activeElement instanceof Element && document.activeElement.closest("[data-sidebar]") !== null;
-      if (wanted !== "route" && (wanted === "expand" || inSidebar)) expandRef.current?.focus({ preventScroll: true });
+      if (wanted !== "route" && (wanted === "expand" || inSidebar)) {
+        const trigger = !drawerLayout ? document.querySelector<HTMLElement>("[data-sidebar-return-focus]") : null;
+        (trigger ?? expandRef.current)?.focus({ preventScroll: true });
+      }
     } else if (wanted === "nav") {
-      document.querySelector<HTMLElement>("[data-sidebar] nav a")?.focus({ preventScroll: true });
+      const destinations = document.querySelectorAll<HTMLElement>("[data-sidebar] nav a, [data-sidebar-body] a, [data-sidebar-body] button, [data-sidebar-body] input");
+      [...destinations].find(node => !node.closest("[hidden], [inert]"))?.focus({ preventScroll: true });
     }
-  }, [sidebarCollapsed, embedded]);
+  }, [sidebarCollapsed, embedded, drawerLayout]);
 
   useEffect(() => {
     const clearSession = (event: Event) => {
@@ -196,6 +216,7 @@ export function AppShell() {
   useRouteFocus(location.pathname, mainRef, authState === "authenticated" && !drawerOpen);
 
   const isMac = isMacPlatform();
+  const chatHome = !embedded && (location.pathname === "/app/home" || (onChat && currentProjectId === "default" && frameHomeVisible));
 
   if (authState === "checking" || (authState === "authenticated" && verifiedGeneration !== generation)) {
     return (
@@ -214,7 +235,7 @@ export function AppShell() {
     // `overflow-clip` after `overflow-hidden`: the shell never scrolls. A hidden root still can be scrolled by code, and
     // `scrollIntoView` does it whenever anything below the page's fold (a table's screen-reader caption) has lengthened it —
     // the sidebar and the page's header then leave the screen. Where `clip` is unknown (Safari before 16) it stays `hidden`.
-    <div key={generation} className="flex h-dvh w-screen overflow-hidden overflow-clip bg-bg text-text" data-embedded={embedded || undefined}>
+    <div key={generation} className={`flex h-dvh w-screen overflow-hidden overflow-clip bg-bg text-text${embedded ? "" : " workbench-shell"}`} data-home-mode={chatHome ? "chat" : undefined} data-embedded={embedded || undefined}>
       {/* The first thing Tab reaches on every page (spec §10.3, appendix E
           #3): invisible until focused, then top-left on the skip tier, above
           everything. It moves focus rather than the address — a `#main` hash
@@ -245,12 +266,12 @@ export function AppShell() {
               className="fixed inset-0 z-drawer rounded-none bg-scrim lg:hidden"
             />
           )}
-          <Sidebar />
+          <SidebarHoverHost drawerLayout={drawerLayout} expandRef={expandRef} onCollapse={closeSidebar} homeActive={chatHome} />
         </>
       )}
-      <main id="main" ref={mainRef} tabIndex={-1} inert={drawerOpen} className="flex min-w-0 flex-1 flex-col focus:outline-none">
+      <main id="main" ref={mainRef} tabIndex={-1} inert={drawerOpen} className="relative flex min-w-0 flex-1 flex-col focus:outline-none">
         <UnsavedRouteGuard />
-        {!embedded && sidebarCollapsed && (
+        {!embedded && drawerLayout && sidebarCollapsed && (
           <div className="relative z-sticky flex h-12 shrink-0 items-center pl-2">
             {/* The chrome's 36 px icon button: below `lg` this is the only
                 way off a page a phone was sent to. */}
@@ -277,7 +298,7 @@ export function AppShell() {
             * bell) is either account-wide or follows `currentId` itself.
             * On the conversation surface the route renders overlays only, so
             * it floats above the frame and lets pointer events through. */}
-          <div className={cn(onChat && "pointer-events-none absolute inset-0 z-sticky", !onChat && "h-full")}>
+          <div data-frontier-route={section === "frontier" ? "" : undefined} className={cn(onChat && "pointer-events-none absolute inset-0 z-sticky", !onChat && "h-full")}>
             {/* Keyed by the workbench section, never by a page's parameters. The router navigates inside a
               * transition, and a transition never hides content a boundary has already shown: with one boundary for
               * every page, a section whose chunk was slow left the previous one on screen with no sign the click was
@@ -298,12 +319,14 @@ export function AppShell() {
             * bar it is drawn under (WCAG 2.4.3; review §3.4). Positioned and later in the tree, it also paints over
             * the empty pane it is placed on. On the chat surface the route renders a title only and its overlay
             * layer keeps its own tier (`z-sticky`), so nothing changes there. */}
-          <SessionFrameHost />
+          <SessionFrameHost onHomeChange={setFrameHomeVisible} />
         </div>
       </main>
       {/* The shortcut sheet lists the sidebar's keys; an embedded shell has no
           sidebar, and its host owns the keyboard. */}
       {!embedded && <ShortcutHelp />}
+      {!embedded && <EvidenceCardMiniWindow />}
+      {!embedded && <UserFeedbackWidget />}
       <Toaster />
     </div>
   );
@@ -313,9 +336,9 @@ export function AppShell() {
  *  ellipsis (spec §13.7, appendix E #26). */
 function RouteFallback() {
   return (
-    <div className="flex h-full items-center justify-center bg-bg text-text-3" role="status" aria-live="polite">
+    <div className="flex h-full items-center justify-center gap-2 bg-transparent text-text-3" role="status" aria-live="polite">
       <Loader2 size={20} className="animate-spin" aria-hidden="true" />
-      <span className="ml-2 text-ui">正在载入</span>
+      <span className="text-ui">正在载入</span>
     </div>
   );
 }

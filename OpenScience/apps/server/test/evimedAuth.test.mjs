@@ -54,7 +54,7 @@ async function startEvimedUserEndpoint(answer) {
     });
     const { status = 200, body = {} } = reply;
     res.writeHead(status, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(body));
+    res.end(reply.raw ?? JSON.stringify(body));
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -64,7 +64,7 @@ async function startEvimedUserEndpoint(answer) {
   return {
     url: `http://127.0.0.1:${address.port}${introspectPath}`,
     requests,
-    /** @param {{ status?: number, body?: any }} next */
+    /** @param {{ status?: number, body?: any, raw?: string }} next */
     answerWith: (next) => { reply = next; },
     close: () => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve(undefined))),
   };
@@ -420,7 +420,7 @@ test("the identity reader accepts the envelope EviMed sends and refuses the rest
   assert.deepEqual(evimedIdentityOf({ code: "0", data: { id: "9" } }), { userId: "9", name: "EviMed User" });
   // EviMed registers by phone, so its login fields are commonly the number
   // itself. An account name is written into a user row, every ledger line and
-  // every export, so neither is ever taken as one.
+  // every export, so a phone-shaped nickname is not taken as one.
   assert.deepEqual(
     evimedIdentityOf({ code: 200, data: { userId: "9", userName: "13800000000", phone: "13800000000" } }),
     { userId: "9", name: "EviMed User" },
@@ -435,6 +435,60 @@ test("the identity reader accepts the envelope EviMed sends and refuses the rest
     { code: 200 },
   ]) {
     assert.equal(evimedIdentityOf(refused), null, `${JSON.stringify(refused)} is not an identity`);
+  }
+});
+
+test("BIGINT identity tokens stay exact and adjacent original users never share an account", async () => {
+  const first = "5773064745007712072";
+  const second = "5773064745007712073";
+  assert.equal(Number(first), Number(second), "the ordinary JSON Number conversion would collide");
+  const endpoint = await startEvimedUserEndpoint({ raw: `{"code":200,"data":{"userId":${first}}}` });
+  try {
+    await withApp(evimedOverrides(endpoint.url, { evimedIntrospectCacheTtlMs: 0 }), async ({ base, store }) => {
+      const one = await exchange(base, { token: `${shellCredential}-bigint-a` });
+      assert.equal(one.status, 200);
+      const user = (await one.json()).data.user;
+      assert.equal(await store.evimedUserIdOf(user.id), first);
+      endpoint.answerWith({ body: { code: 200, data: { userId: first } } });
+      const quoted = await exchange(base, { token: `${shellCredential}-quoted` });
+      assert.equal(quoted.status, 200);
+      assert.equal((await quoted.json()).data.user.id, user.id);
+      endpoint.answerWith({ raw: `{"code":200,"data":{"user_id":${second},"status":"0","del_flag":"0"}}` });
+      const two = await exchange(base, { token: `${shellCredential}-bigint-b` });
+      assert.equal(two.status, 200);
+      const other = (await two.json()).data.user;
+      assert.notEqual(other.id, user.id);
+      assert.equal(await store.evimedUserIdOf(other.id), second);
+      for (const flags of ['"status":"1"', '"del_flag":"2"', '"delFlag":2']) {
+        endpoint.answerWith({ raw: `{"code":200,"data":{"userId":${first},${flags}}}` });
+        const refused = await exchange(base, { token: `${shellCredential}-flags-${flags}` });
+        assert.equal(refused.status, 401);
+        assert.equal(cookieValue(refused, "os_session"), "");
+      }
+    });
+  } finally { await endpoint.close(); }
+});
+
+test("an already rounded or malformed identity is refused rather than repaired from another field", () => {
+  for (const userId of [Number("5773064745007712072"), 1.5, Infinity, "x".repeat(129), "user\0id"]) {
+    assert.equal(evimedIdentityOf({ code: 200, data: { userId, id: "fallback-user" } }), null);
+  }
+  assert.deepEqual(evimedIdentityOf({ code: 200, data: { user_id: "5773064745007712072", status: "0", del_flag: "0" } }), {
+    userId: "5773064745007712072", name: "EviMed User",
+  });
+});
+
+test("UserProfileInfoVO uses its string id and nickname without importing contact, login or wallet fields", () => {
+  const profile = {
+    userId: "5773064745007712072", userName: "研究用户", loginName: "legacy-login",
+    phonenumber: "13800000000", accountName: "Private account name", email: "private@example.test",
+    balance: "123.45", isPay: 1, profileProgress: 80, isProfileCompleted: false,
+  };
+  assert.deepEqual(evimedIdentityOf({ code: 200, data: profile }), { userId: profile.userId, name: "研究用户" });
+  for (const userName of ["", "13800000000", "+86 138-0000-0000", "(86)13800000000"]) {
+    assert.deepEqual(evimedIdentityOf({ code: 200, data: { ...profile, userName } }), {
+      userId: profile.userId, name: "EviMed User",
+    });
   }
 });
 

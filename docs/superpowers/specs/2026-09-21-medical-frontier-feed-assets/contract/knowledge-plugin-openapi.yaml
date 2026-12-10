@@ -128,6 +128,7 @@ paths:
       parameters:
         - { name: lane, in: query, schema: { $ref: "#/components/schemas/Lane" } }
         - { name: tier, in: query, schema: { $ref: "#/components/schemas/LaunchTier" } }
+        - { name: province, in: query, schema: { $ref: "#/components/schemas/Province" } }
         - { name: health, in: query, schema: { $ref: "#/components/schemas/Health_State" } }
         - { name: egress, in: query, schema: { $ref: "#/components/schemas/Egress" } }
         - { name: include_retired, in: query, schema: { type: boolean, default: false } }
@@ -782,6 +783,10 @@ components:
         retired: { type: integer, minimum: 0 }
         failed: { type: integer, minimum: 0 }
 
+    Province:
+      type: string
+      description: Province of the publishing organization for Chinese sources (region CN). BT denotes the Xinjiang Production and Construction Corps.
+      enum: [BJ, TJ, HE, SX, NM, LN, JL, HL, SH, JS, ZJ, AH, FJ, JX, SD, HA, HB, HN, GD, GX, HI, CQ, SC, GZ, YN, XZ, SN, GS, QH, NX, XJ, BT]
     Source:
       type: object
       required: [id, name, lane, source_type, access, egress, authority, launch_tier, enabled, health, owner_entity]
@@ -800,6 +805,7 @@ components:
         launch_tier: { $ref: "#/components/schemas/LaunchTier" }
         language: { type: string }
         region: { type: string }
+        province: { $ref: "#/components/schemas/Province" }
         cadence_s: { type: integer, description: "Current effective poll interval." }
         enabled: { type: boolean }
         retired_at: { type: [string, "null"], format: date-time }

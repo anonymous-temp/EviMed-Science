@@ -1,0 +1,11 @@
+services:
+  open-science-web:
+    environment:
+      OPEN_SCIENCE_AUTH_MODE: evimed
+      OPEN_SCIENCE_DEV_AUTH: "false"
+      OPEN_SCIENCE_SELF_REGISTRATION_ENABLED: "false"
+      OPEN_SCIENCE_BOOTSTRAP_USER: ""
+      OPEN_SCIENCE_BOOTSTRAP_PASSWORD: ""
+      OPEN_SCIENCE_BOOTSTRAP_PASSWORD_FILE: ""
+      OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL: ${OPEN_SCIENCE_EVIMED_ACCOUNT_API_BASE_URL:-https://www.evimed.com/api-evimed/}
+      OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL: ${OPEN_SCIENCE_EVIMED_USER_INTROSPECT_URL:-https://www.evimed.com/api-evimed/system/v2/profile/info}

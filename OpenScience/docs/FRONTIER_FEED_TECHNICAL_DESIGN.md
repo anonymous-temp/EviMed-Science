@@ -1016,6 +1016,7 @@ flowchart TB
 | `view` | `selected`（默认）、`all` |
 | `by` | `timeline`（默认）、`published` |
 | `lane`、`specialty` | 八个栏目之一、二十一个专科之一 |
+| `province` | Optional supported province code from the knowledge-plugin contract, such as `JS`; absent/empty is unrestricted. Matches the primary publishing source's explicit province only when its region is `CN`. Unknown codes return `400 frontier_query_invalid`; national and unclassified sources never match a selected province. Included in query, cursor and cache identity. |
 | `industryKind` | 行业动态的类别之一：`deal`、`financing`、`people`、`operations`、`pipeline`、`other`（c5-biz，2026-10-26）；意味着题材为 `industry`（条件里重述了题材，题材后来变了的条目带着旧类别也不会被读出）；列表之外的取值 400 `frontier_query_invalid`；是列表游标指纹、ETag 与三份缓存的一部分，游标不跨类别携带。网页的「筛选」只提供前五个，`other` 是条目有、列表不请求的类别 |
 | `window` | `24h`、`3d`、`7d`、`30d` |
 | `q` | ≤200 字符 |
@@ -1024,11 +1025,29 @@ flowchart TB
 | `follow` | `all` 或一个关注 id |
 | `cursor`、`limit` | 不透明游标 ≤1000 字符；1–50，默认 30 |
 
+Province filtering reads the ordinary published feed, not a new live-crawl endpoint. The source
+mirror preserves the plugin's optional `province` alongside `region`; older plugin responses
+leave it unknown. Province additions, corrections and removals increment the frontier content
+version so existing items and all list/search caches reflect the current publisher metadata.
+The plugin image must provide the new field and complete a normal source mirror before those
+records can match a province. Newly registered sources still follow ordinary collection,
+screening and publication; registration alone is not a published update.
+
+`GET /api/frontier/sources?province=JS` scopes the mirrored source directory and
+its counts to the publishing organization's province. It uses the same province
+validation as the article list and preserves reader/operator visibility. The
+directory cache is keyed by province and reader/operator scope. Article list and
+detail responses expose the primary source's `province` and `provinceLabel`.
+An older or national source has null geography. The plugin client's optional
+province filter applies only to scoped source reads. Full source reconciliation
+still pages the complete registry, including retired sources. Entry polling
+continues to use its existing cursor and parameters.
+
 **应答形状。** `{data: …}`，默认 `Cache-Control: no-store`。列表为 `{items[], nextCursor, version, mode: "list"|"keyword"|"hybrid"}`。每个 item 含：标题（中文，退回原文）、摘要、栏目、来源类型、证据类型与依据、专科、标记、实体（药物/试验/机构/疾病）、来源、链接/DOI/PMID/注册号、发布与时间线时间、是否选入与选入规则、安全警示、核验状态、`score`（安全警示为空）与 `scoreBand`、四维度的 `levels`（只有高中低，不给数字）、开放获取、`facts`（≤12）、`alsoReportedBy`（≤5 个机构）与总数、所属事件（仅当事件有多于一条报道）、读者自己的 `state`。
 
 **缓存。** `status`、`items`、`items/:id` 发 **弱 ETag**，`Cache-Control: private, no-cache`、`Vary: Cookie`，匹配 `If-None-Match` 时 **304** 无响应体。列表的 ETag 由 `<内容版本>.<读者状态版本>.<过滤条件哈希>` 组成（带 `window` 时再加一个分钟时钟）。服务器内还有 60 秒的进程内页面缓存（最多 500 项，内容版本变就清掉；收藏过滤、带关注的列表、以及任何有屏蔽关注的读者的列表都不缓存）。列表 ETag 里的过滤条件哈希包含账号和整个查询（含游标与页大小）。每次查询 `SET LOCAL statement_timeout = 5000`。
 
-**游标。** 键集分页，游标是 base64url 的 `{by, view, v, f, t, id}`：`v` 是内容版本，`f` 是过滤条件指纹（含读者键），排序 `(轴 DESC, id DESC)`。检索用偏移游标，偏移 1–10000。游标对应的轴、视图、过滤或内容版本不再匹配则返回 `400 invalid_cursor`，**客户端静默回到第一页**——这是刻意的：页面不是快照。已隐藏的 item 在共享页建好之后才被过滤，所以一页可能比 `limit` 短而 `nextCursor` 仍存在。
+**List cursors.** Non-search lists use time/id keysets and order by the requested date axis, newest first, regardless of images. A timeline may continue from its last time/id across content-version advances with the same filters and view; personal filters, follows, muted follows and zones also bind the reader and reader-state version. Public pages remain shared and reader marks are overlaid afterwards. It is a live traversal, not a snapshot: an item whose time or membership changes may move across the cursor. Published-axis lists and searches still reject a changed content version; search uses offsets from 1 to 10000 and retains its relevance/time choice, including topic follows. A mismatched scope, malformed cursor, legacy image-order cursor or future version returns `400 invalid_cursor`. Hidden items are removed after the public page is formed, so a page may be shorter than `limit` while `nextCursor` remains.
 
 **模块关闭或插件宕机时。** 关闭：全部 404、无后台循环、只有一个指标 `open_science_frontier_enabled 0`。插件宕机：读路径不依赖任何上游，`/status.plugin.state` 显示 `ok / degraded / unreachable / incompatible / unconfigured`；就绪检查把后三者当作**绿色上的警告**而不变红；管线、日报、周刊对已存的数据照常工作。
 
@@ -1200,7 +1219,7 @@ composer 的节拍：聚类 30 秒、热榜 10 分钟、综述 2 分钟、日报
 
 **页面**（`evidenceZoneReads.mjs`）。
 
-- 目录分“推荐 / 我的 / 大家建的”三个视图，推荐按专科、分组、专区三层排列。
+- The directory offers 推荐, 我创建的 (`owned`), 我的关注 (`mine`), 专区广场 (`library`) and 证据工厂. Created and Followed separately project the native personal directory and the original account lists; Followed and Square exclude account-owned zones. Recommended keeps the specialty → group → zone hierarchy. Legacy square personal scopes resolve to the corresponding independent destination.
 - 概览由代码按专区类型排列模块（领域包的 `EVIDENCE_ZONE_MODULE_ORDER`）：最新进展、证据卡片、重要更新、已获批药物、指南与共识、关键研究、安全信号、在研试验、医保与政策、产业动态、会议速递、多方报道、最新动态。空模块不出现。
 - 「动态」页签是专区内的完整列表；「证据卡片」页签只在有卡片时出现。
 

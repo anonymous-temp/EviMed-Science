@@ -156,7 +156,9 @@ async function captchaOf(payload, imageOf) {
     result[key] = await imageOf(value);
   }
   for (const key of ["blockX", "blockY", "canvasWidth", "canvasHeight", "blockWidth", "blockHeight"]) {
-    const value = data[key];
+    // EviMed's puzzle may return null for the initial horizontal position.
+    // Canvas draws that position at zero; keep the public contract numeric.
+    const value = key === "blockX" && data[key] === null ? 0 : data[key];
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 4096) throw failed();
     result[key] = value;
   }

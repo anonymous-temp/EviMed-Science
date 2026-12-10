@@ -19,6 +19,7 @@ import http from "node:http";
 import net from "node:net";
 import path from "node:path";
 import { loadConfig } from "./config.mjs";
+import { createHostCapacity } from "./runtimeHostCapacity.mjs";
 import { assertDockerDataVolumeSupport } from "./dockerMounts.mjs";
 import { backgroundRuntimeLimit, isInternalProjectOf } from "./internalProjects.mjs";
 import {
@@ -108,15 +109,19 @@ async function projectFromReference(config, value) {
 }
 
 function dockerInfo(config) {
+  const adaptive = config.runtimeCapacityMode === "adaptive";
   const result = spawnSync(
     config.runtimeContainerBin,
-    ["info", "--format", "{{.ServerVersion}}"],
+    ["info", "--format", adaptive ? "{{.ServerVersion}}|{{.CgroupDriver}}|{{.CgroupVersion}}" : "{{.ServerVersion}}"],
     { encoding: "utf8", timeout: 5_000 },
   );
   if (result.status !== 0) {
     throw controllerFailure(503, "runtime_docker_unavailable", "Docker is unavailable to the runtime controller.");
   }
-  const version = result.stdout.trim();
+  const [version, driver, hierarchy] = result.stdout.trim().split("|");
+  if (adaptive && (driver !== "systemd" || hierarchy !== "2")) {
+    throw controllerFailure(503, "runtime_controller_limits_invalid", "Adaptive capacity requires the Docker systemd driver and cgroup v2.");
+  }
   const major = Number(version.match(/^(\d+)/)?.[1]);
   if (!Number.isSafeInteger(major)) {
     throw controllerFailure(503, "runtime_docker_version_invalid", "Docker returned an invalid server version.");
@@ -357,6 +362,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
   const verifyGeneration = (project, reference) => verifyExtensionGeneration(config, project, reference, {assessmentAuthority});
   const runtimeChildren = new Map();
   const runtimeOwners = new Map();
+  const hostCapacity = config.runtimeCapacityMode === "adaptive" ? createHostCapacity(config, hooks.hostCapacity) : null;
   // The last words of each runtime container, kept past its own death. A
   // runtime is launched with `--rm`, so by the time anything notices it exited
   // the container is already reaped and `docker logs` has nothing to say; and
@@ -598,10 +604,17 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
     plan.extensionGeneration = extension;
     plan.patientMatchingGeneration = matching;
     if (plan.releaseProvenance) logUnverifiedRelease(project, plan.releaseProvenance);
-    await cleanupRuntime(project);
-    reserveRuntimeCapacity(project);
+    // Recheck before cleanup so a launch refused for host pressure cannot remove the
+    // project's existing container. A new reservation belongs to this attempt only.
+    const reservation = Symbol();
+    if (hostCapacity) {
+      dockerInfo(config);
+      hostCapacity.reserve(reservation);
+    }
     let child;
     try {
+      await cleanupRuntime(project);
+      if (!hostCapacity) reserveRuntimeCapacity(project);
       child = spawn(plan.command, plan.args, {
         cwd: plan.cwd,
         stdio: ["ignore", "pipe", "pipe"],
@@ -609,6 +622,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       });
     } catch (error) {
       runtimeOwners.delete(plan.containerName);
+      hostCapacity?.release(reservation);
       throw error;
     }
     runtimeChildren.set(plan.containerName, child);
@@ -626,6 +640,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
     child.stdout?.on("data", collect);
     child.stderr?.on("data", collect);
     child.once("exit", () => {
+      hostCapacity?.release(reservation);
       if (runtimeChildren.get(plan.containerName) === child) {
         runtimeChildren.delete(plan.containerName);
         runtimeOwners.delete(plan.containerName);
@@ -693,9 +708,11 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
         if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime selected projection could not be inspected.');
       }
     } catch (error) {
+      hostCapacity?.release(reservation);
       await cleanupRuntime(project).catch(() => {});
       throw error;
     }
+    hostCapacity?.launched(reservation);
     return { containerName: plan.containerName };
   }
 
@@ -754,7 +771,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       }
       if (req.method === "GET" && url.pathname === "/v1/health") {
         const docker = dockerInfo(config);
-        const limits = runtimeCapacityLimits(config);
+        const limits = hostCapacity ? { maxGlobal: null, maxPerUser: null } : runtimeCapacityLimits(config);
         // The manifest this controller was started with is our own evidence
         // about the release, not a condition of serving it. A missing or
         // unreadable one used to answer 503 here, and the control plane asks
@@ -773,6 +790,8 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
             releaseId: config.releaseId,
             releaseManifest,
             dockerMajor: docker.major,
+            runtimeCapacityMode: config.runtimeCapacityMode,
+            ...(hostCapacity ? { hostCapacity: hostCapacity.snapshot() } : {}),
             maxRunningRuntimes: limits.maxGlobal,
             maxRunningRuntimesPerUser: limits.maxPerUser,
             // Reported because both sides build the launch plan, and this

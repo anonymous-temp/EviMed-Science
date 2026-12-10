@@ -1,175 +1,219 @@
 {
   "--dsw-static-deepseek-500": {
-    "light": "#686157",
-    "dark": "#a99e8f"
+    "light": "#5f686f",
+    "dark": "#aebdce"
   },
   "--dsw-static-deepseek-200": {
-    "light": "#24211e",
-    "dark": "#f2eee6"
+    "light": "#1a1f25",
+    "dark": "#e3eaf3"
   },
   "--dsw-static-deepseek-450": {
     "light": "#18324d",
     "dark": "#9bbbd5"
   },
   "--dsw-static-deepseek-50": {
-    "light": "#fbefe8",
-    "dark": "#fbefe8"
+    "light": "#eef4fc",
+    "dark": "#eef4fc"
   },
   "--dsw-static-deepseek-100": {
-    "light": "#f6dfd1",
-    "dark": "#f6dfd1"
+    "light": "#dde9f9",
+    "dark": "#dde9f9"
   },
   "--dsw-static-deepseek-400": {
-    "light": "#d98c6b",
-    "dark": "#d98c6b"
+    "light": "#5f97e0",
+    "dark": "#5f97e0"
   },
   "--dsw-specific-brand-ink": {
-    "light": "#24211e",
-    "dark": "#f7f5ef"
+    "light": "#0a5dc1",
+    "dark": "#8fb5ea"
   },
   "--dsw-alias-button-info-fill": {
-    "light": "#a34427",
-    "dark": "#a34427"
+    "light": "#0a5dc1",
+    "dark": "#0a5dc1"
   },
   "--dsw-alias-button-info-hover": {
-    "light": "#8d3922",
-    "dark": "#8d3922"
+    "light": "#0a4da0",
+    "dark": "#0a4da0"
   },
   "--dsw-alias-link": {
-    "light": "#a34427",
-    "dark": "#d98c6b"
+    "light": "#0a5dc1",
+    "dark": "#5f97e0"
   },
   "--dsw-alias-state-business-primary": {
-    "light": "#a34427",
-    "dark": "#d98c6b"
+    "light": "#0a5dc1",
+    "dark": "#5f97e0"
   },
   "--dsw-alias-state-business-tertiary": {
-    "light": "#f6dfd1",
-    "dark": "#55281d"
+    "light": "#dde9f9",
+    "dark": "#0a1f3e"
   },
   "--dsw-alias-markdown-citation": {
-    "light": "#a34427",
-    "dark": "#d98c6b"
+    "light": "#0a5dc1",
+    "dark": "#5f97e0"
   },
   "--dsw-alias-bg-multi-select": {
-    "light": "#f6dfd1",
-    "dark": "#55281d"
+    "light": "#dde9f9",
+    "dark": "#0a1f3e"
   },
   "--dsw-alias-interactive-bg-hover-accent": {
-    "light": "#f6dfd1",
-    "dark": "#55281d"
+    "light": "#dde9f9",
+    "dark": "#0a1f3e"
   },
   "--dsw-alias-bg-base": {
-    "light": "#f7f5ef",
-    "dark": "#171512"
+    "light": "#fcfcfc",
+    "dark": "#0f1318"
   },
   "--dsw-alias-bg-layer-1": {
-    "light": "#f2efe7",
-    "dark": "#211e1a"
+    "light": "#f9f9f9",
+    "dark": "#161b21"
   },
   "--dsw-alias-bg-layer-2": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-alias-bg-layer-3": {
-    "light": "#e3ded3",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-alias-bg-module-platform": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-alias-bg-overlay": {
-    "light": "#d6d0c4",
-    "dark": "#342f29"
+    "light": "#ced3dd",
+    "dark": "#262d35"
   },
   "--dsw-specific-menu": {
-    "light": "#fffdf8",
-    "dark": "#211e1a"
+    "light": "#ffffff",
+    "dark": "#161b21"
   },
   "--dsw-specific-bubble": {
-    "light": "#fbefe8",
-    "dark": "#2a2621"
+    "light": "#eef4fc",
+    "dark": "#1e242b"
   },
   "--dsw-specific-bubble-highlight": {
-    "light": "#f6dfd1",
-    "dark": "#342f29"
+    "light": "#dde9f9",
+    "dark": "#262d35"
   },
   "--dsw-specific-input-major": {
-    "light": "#fffdf8",
-    "dark": "#211e1a"
+    "light": "#ffffff",
+    "dark": "#161b21"
   },
   "--dsw-specific-selector": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-specific-tip": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-specific-sidebar-fill": {
-    "light": "#f2efe7",
-    "dark": "#211e1a"
+    "light": "#f9f9f9",
+    "dark": "#161b21"
   },
   "--dsw-specific-sidebar-nav-item-active": {
-    "light": "#f6dfd1",
-    "dark": "#55281d"
+    "light": "#dde9f9",
+    "dark": "#0a1f3e"
   },
   "--dsw-specific-sidebar-nav-item-hover": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-specific-sidebar-nav-item-active-accent": {
-    "light": "#f6dfd1",
-    "dark": "#f6dfd1"
+    "light": "#dde9f9",
+    "dark": "#dde9f9"
+  },
+  "--evimed-category-research-soft": {
+    "light": "#f0ebfa",
+    "dark": "#29213d"
+  },
+  "--evimed-category-resources-soft": {
+    "light": "#e7f4f0",
+    "dark": "#16312e"
+  },
+  "--evimed-category-work-soft": {
+    "light": "#fbeee3",
+    "dark": "#36271d"
+  },
+  "--evimed-home-canvas": {
+    "light": "#fcfcfc",
+    "dark": "#0f1318"
+  },
+  "--evimed-home-rail": {
+    "light": "#f9f9f9",
+    "dark": "#161b21"
+  },
+  "--evimed-home-control": {
+    "light": "#ffffff",
+    "dark": "#161b21"
+  },
+  "--evimed-home-ink": {
+    "light": "#0d0d0d",
+    "dark": "#e3eaf3"
+  },
+  "--evimed-home-muted": {
+    "light": "#8f8f8f",
+    "dark": "#aebdce"
+  },
+  "--evimed-home-edge": {
+    "light": "#e9e9e9",
+    "dark": "#262d35"
+  },
+  "--evimed-home-hover": {
+    "light": "#ececec",
+    "dark": "#1e242b"
+  },
+  "--evimed-home-switch": {
+    "light": "#f4f4f4",
+    "dark": "#161b21"
   },
   "--dsw-alias-label-primary": {
-    "light": "#24211e",
-    "dark": "#f2eee6"
+    "light": "#1a1f25",
+    "dark": "#e3eaf3"
   },
   "--dsw-alias-label-secondary": {
-    "light": "#494239",
-    "dark": "#d1c8ba"
+    "light": "#3e454d",
+    "dark": "#c8d2df"
   },
   "--dsw-alias-label-tertiary": {
-    "light": "#686157",
-    "dark": "#a99e8f"
+    "light": "#5f686f",
+    "dark": "#aebdce"
   },
   "--dsw-alias-label-caption": {
-    "light": "#645c52",
-    "dark": "#686157"
+    "light": "#535b64",
+    "dark": "#5f686f"
   },
   "--dsw-alias-label-dimmed": {
-    "light": "#bcb5a9",
-    "dark": "#36302a"
+    "light": "#b9c1ce",
+    "dark": "#2a3037"
   },
   "--dsw-alias-label-primary-dimmed": {
-    "light": "#24211e",
-    "dark": "#d6d0c4"
+    "light": "#1a1f25",
+    "dark": "#ced3dd"
   },
   "--dsw-alias-label-primary-bluish": {
-    "light": "#55281d",
-    "dark": "#ebe7de"
+    "light": "#0e305f",
+    "dark": "#e8eaf0"
   },
   "--dsw-alias-border-l1": {
-    "light": "#ebe7de",
-    "dark": "#2a2621"
+    "light": "#e8eaf0",
+    "dark": "#1e242b"
   },
   "--dsw-alias-border-l2": {
-    "light": "#e3ded3",
-    "dark": "#342f29"
+    "light": "#dee1e8",
+    "dark": "#262d35"
   },
   "--dsw-alias-border-l2-darkmode-thin": {
-    "light": "#d6d0c4",
-    "dark": "#2a2621"
+    "light": "#ced3dd",
+    "dark": "#1e242b"
   },
   "--dsw-alias-border-l3": {
-    "light": "#bcb5a9",
-    "dark": "#36302a"
+    "light": "#b9c1ce",
+    "dark": "#2a3037"
   },
   "--dsw-alias-border-l4": {
-    "light": "#8c8173",
-    "dark": "#81766a"
+    "light": "#7a8693",
+    "dark": "#858e97"
   },
   "--dsw-alias-state-error-primary": {
     "light": "#ad2f45",

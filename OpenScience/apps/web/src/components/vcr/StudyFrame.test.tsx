@@ -130,7 +130,7 @@ it("offers result navigation and conversation without queued next-step actions",
 });
 
 describe("a tab's own primary action is the header's", () => {
-  const solid = (button: HTMLElement) => button.className.includes("bg-accent");
+  const solid = (button: HTMLElement) => button.dataset.variant === "primary" || button.className.includes("bg-accent");
   // The fixture study has computations waiting for the lead's word on the budget, which is the header's primary while it lasts: this one has no lead.
   const noLead = () => study((raw) => { raw.abilities = raw.abilities.filter((ability: string) => ability !== "manage_study"); });
   /** A tab that asks the frame for a primary of its own, as 试验 does until a design is chosen. */

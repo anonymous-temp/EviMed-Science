@@ -1,7 +1,6 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { ArrowLeft, BookOpen, ClipboardList, FlaskConical, Pill } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { ProgressRail } from "@/components/ui/ProgressRail";
 import type { EvimedSearchCategory } from "@/lib/evimedSearchClient";
 import "./evimedSearchTransition.css";
 
@@ -97,29 +96,60 @@ function DiscoveryField({ category }: { category: EvimedSearchCategory }) {
   </div>;
 }
 
-/** Only the actual request controls completion; the illustration is an indeterminate waiting state. */
-export function EvimedSearchTransition({ category, query, onEdit }: {
+/**
+ * Component: EvimedSearchTransition; owner: H; rules: DS21, stable conditional layout.
+ * Anatomy: Submitted query, decorative magnifier, live wait state, elapsed timer and edit action.
+ * Variants: Four medical categories share one pending request view.
+ * States: Preparing until dispatch, waiting while unresolved; the host alone settles success/error.
+ * Hit area: Shared edit button exits the wait and preserves the query.
+ * Keyboard: Native button; polite state announcements without per-second timer announcements.
+ * Long content: Query wraps within three lines; wait copy changes in a fixed-height slot.
+ * Theme: Shared semantic text, surface and information tokens; no progress percentages or invented stages.
+ * Responsive: Full-column scene with a compact, stable status area; reduced motion keeps the lens still.
+ * Verification: Transition clock tests and route request/cancel/cache tests; browser layout checks.
+ */
+export function EvimedSearchTransition({ category, query, startedAt, onEdit }: {
   category: EvimedSearchCategory;
   query: string;
+  /** Actual dispatch time from the active search request, never the component mount time. */
+  startedAt: number | null;
   onEdit(): void;
 }) {
   const heading = useId();
-  return <section aria-labelledby={heading} aria-busy="true" className="discovery-transition fade-in">
-    <div role="status" className="relative w-full text-center">
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (startedAt === null) return;
+    const update = () => setNow(Date.now());
+    update();
+    const timer = window.setInterval(update, 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", update); };
+  }, [startedAt]);
+  const seconds = startedAt === null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000));
+  const elapsed = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  const slow = seconds >= 12;
+  return <section aria-labelledby={heading} aria-busy="true" className="discovery-transition">
+    <div className="relative w-full text-center">
       <h2 id={heading} className="text-title font-semibold text-text">正在检索{CONTENT_NAMES[category]}</h2>
-      <p className="mx-auto mt-3 line-clamp-3 max-w-measure break-words text-body text-text-2">“{query}”</p>
+      <p className="discovery-query mx-auto mt-3 line-clamp-3 max-w-measure break-words text-body text-text-2">“{query}”</p>
     </div>
     <DiscoveryField category={category} />
-    <div className="w-full max-w-read px-2 md:px-8">
-      <ProgressRail label="查找流程" className="grid-cols-3 gap-x-3 rounded-none border-0 bg-transparent p-0 sm:grid-cols-3 lg:grid-cols-3 lg:gap-x-3" steps={[
-        { key: "query", name: "确认关键词", state: "done", note: "已确认" },
-        { key: "search", name: "执行检索", state: "active", note: "正在查找" },
-        { key: "results", name: "展示结果", state: "todo", note: "等待返回" },
-      ]} />
-    </div>
-    <div className="mt-6 flex flex-col items-center gap-3 sm:flex-row sm:gap-5">
-      <span className="flex items-center gap-2 text-caption text-text-3"><span className="discovery-running h-1.5 w-1.5 rounded-full bg-info" aria-hidden="true" />结果返回后自动展示</span>
-      <Button variant="text" onClick={onEdit}><ArrowLeft size={16} aria-hidden="true" />返回修改</Button>
+    <div className="discovery-feedback w-full max-w-md border-t border-border pt-4">
+      <div className="flex h-sm items-center justify-between gap-3">
+        <div role="status" aria-atomic="true" className="flex min-w-0 items-center gap-2 text-ui text-text">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-info" aria-hidden="true" />
+          {startedAt === null ? "正在发起检索" : slow ? "仍在等待检索结果" : "等待检索结果"}
+        </div>
+        <span role="timer" aria-live="off" className="w-28 shrink-0 text-right text-caption tabular-nums text-text-2">
+          已等待 {elapsed}
+        </span>
+      </div>
+      <p className="discovery-wait-note mt-2 text-caption text-text-2">
+        {slow ? "本次检索耗时较长，可以继续等待，也可以修改关键词。" : "结果返回后自动展示，无需重复提交。"}
+      </p>
+      <div className="mt-4 flex justify-center">
+        <Button variant="secondary" onClick={onEdit}><ArrowLeft size={16} aria-hidden="true" />取消并修改</Button>
+      </div>
     </div>
   </section>;
 }

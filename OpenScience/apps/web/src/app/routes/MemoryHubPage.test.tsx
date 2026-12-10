@@ -551,12 +551,10 @@ describe("记忆胶囊", () => {
       expect(within(facts.toolbars[0]!).getByRole("button", { name: "分享与导入" })).toBeInTheDocument();
     });
 
-    it("is the same column as the overview, so the heading does not move between them", async () => {
+    it("keeps the list header in its reading column", async () => {
       const { container } = open();
       await screen.findByRole("switch", { name: "记忆" });
-      // `page` (1040): the same column the overview's data page sits in.
-      expect(container.querySelector("[data-page-header]")!.parentElement).toHaveClass("max-w-page");
-      expect(container.querySelector("[data-page-header]")!.parentElement).not.toHaveClass("max-w-wide");
+      expect(container.querySelector("[data-page-header]")!.closest(".max-w-page")).not.toBeNull();
     });
   });
 

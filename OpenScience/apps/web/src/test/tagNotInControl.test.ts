@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { shellSources } from "./sourceStrings";
+import { shellSources, sourceRelative } from "./sourceStrings";
 
 /**
  * A tag is a label and is never part of a control (DESIGN.md rule 7; the walk's `tag-as-control`). The frontier's hot list drew its 「新」
@@ -46,8 +46,8 @@ describe("a Tag in a control", () => {
     const found = shellSources(root)
       .filter((path) => path.endsWith(".tsx"))
       // The gallery is the developer's page of the primitives, and draws a row's tag for what it looks like beside a title.
-      .filter((path) => !/routes\/GalleryPage\.tsx$/.test(path))
-      .flatMap((path) => tagsInControls(readFileSync(path, "utf8"), relative(root, path)));
+      .filter((path) => !/routes\/GalleryPage\.tsx$/.test(sourceRelative(root, path)))
+      .flatMap((path) => tagsInControls(readFileSync(path, "utf8"), sourceRelative(root, path)));
     expect(found).toEqual([]);
   });
 

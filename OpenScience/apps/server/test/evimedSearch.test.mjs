@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { createHash, webcrypto } from "node:crypto";
 import { createServer } from "node:http";
+import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -52,7 +54,8 @@ function provider() {
     if (reply) return reply(calls.at(-1));
     if (parsed.pathname.endsWith("/screen")) return json({ screenId: "synthetic-search-context" });
     return json({ total: 9, list: [{ id: "paper-1", title: "<b>Study</b>", genericNames: "<b>Study</b>", summary: "Evidence", year: 2026, authorAndStatus: [{ name: "Reader" }],
-      journal: "Journal", doi: "10.1234/test", url: "https://journal.example/study", pdfName: "label.pdf", source: "FDA" }] });
+      journal: "Journal", doi: "10.1234/test", url: "https://journal.example/study", pdfName: "label.pdf", source: "FDA",
+      studyType: "干预性研究", studyPhase: "其它", recruitmentStatus: "尚未开始" }] });
   };
   return { calls, fetchImpl, answerWith: next => { reply = next; } };
 }
@@ -152,10 +155,13 @@ test("four searches use the Vue screen and category contracts with bounded norma
       assert.equal(screen.body.searchType, searchType); assert.equal(screen.body.queryStr, "aspirin");
       assert.ok(search.path.endsWith(suffix)); assert.equal(search.init.headers.token, credential);
       assert.equal(search.init.headers.cookie, undefined); assert.equal(search.init.redirect, "error");
-      if (category === "literature") { assert.equal(search.body.type, 1); assert.deepEqual(search.body.language, [2]); assert.equal(search.body.sortBasis, 2); assert.equal(search.body.startYear, "2020"); }
+      if (category === "literature") { assert.equal(search.body.type, 3); assert.deepEqual(search.body.language, [2]); assert.equal(search.body.sortBasis, 2); assert.equal(search.body.startYear, "2020"); }
       if (category === "guidelines") { assert.equal(search.body.sortBy, 0); assert.equal(search.body.sort, 2); }
       if (category === "drugs") { assert.equal(search.init.method, "GET"); assert.equal(search.query.source, "FDA"); assert.equal(search.query.queryStr, "aspirin"); }
-      if (category === "trials") { assert.deepEqual(search.body.change, [1]); assert.equal(search.body.startRegistrationTime, "2020"); }
+      if (category === "trials") {
+        assert.deepEqual(search.body.change, [1]); assert.equal(search.body.startRegistrationTime, "2020");
+        assert.deepEqual(result.items[0].tags, ["研究类型：干预性研究", "研究阶段：其它", "招募状态：尚未开始"]);
+      }
     }
     await service.search(signed.req, responseHeaders(), "guidelines", { query: "aspirin", filters: { sort: "newest" } });
     assert.equal(upstream.calls.at(-1).body.sortBy, 1); assert.equal(upstream.calls.at(-1).body.sort, 0);
@@ -172,6 +178,312 @@ test("four searches use the Vue screen and category contracts with bounded norma
     assert.equal(upstream.calls.length, before);
   });
 });
+
+test("account collections use fixed paged GETs and preserve legacy display fields without creating a search", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const cases = [
+      ["literature", "/FineScreenController/getCollection", { articleId: "paper-legacy", wzbt: "<b>Original title</b>", abstractText: "Evidence", authorList: [{ authorName: "Reader" }], ysar: 2025, periodical: "Journal", articleType: "Review" }],
+      ["guidelines", "/archive-api/collectionGuides/get", { archiveId: "guide-legacy", guideName: "Original title", description: "Evidence", publishOrg: "Society", publishDate: "2025", documentType: "Guideline" }],
+      ["drugs", "/archive-api/collectionInstructions/get", { file_name: "label-legacy.pdf", title: "Original title", indications: "Evidence", database: "FDA", tradeName: "Trade name", updateTime: "2025" }],
+    ];
+    for (const [category, suffix, row] of cases) {
+      upstream.answerWith(() => json({ records: [{ ...row, collectionMark: 0, token: credential }, { id: "off-page", title: "Off page" }], total: "12" }));
+      const result = await service.collections(signed.req, responseHeaders(), category, { page: 2, pageSize: 1 });
+      assert.deepEqual({ category: result.category, query: result.query, page: result.page, pageSize: result.pageSize, total: result.total }, { category, query: "", page: 2, pageSize: 1, total: 12 });
+      assert.equal(result.items.length, 1); assert.equal(result.items[0].title, "Original title");
+      assert.equal(result.items[0].summary, "Evidence"); assert.equal(result.items[0].publishedAt, "2025");
+      assert.equal(result.items[0].collected, true); assert.ok(result.items[0].detailRef); assert.ok(result.items[0].actionRef);
+      if (category === "literature") {
+        assert.deepEqual(result.items[0].authors, ["Reader"]); assert.equal(result.items[0].subtitle, "Journal"); assert.deepEqual(result.items[0].tags, ["文献类型：Review"]);
+        assert.deepEqual(result.items[0].fieldLabels, { source: "期刊", subtitle: "期刊", publishedAt: "发表年份", summary: "摘要" });
+      }
+      if (category === "guidelines") {
+        assert.equal(result.items[0].subtitle, "Society"); assert.deepEqual(result.items[0].tags, ["指南类型：Guideline"]);
+        assert.deepEqual(result.items[0].fieldLabels, { subtitle: "发布机构", publishedAt: "发布日期", summary: "描述" });
+      }
+      if (category === "drugs") {
+        assert.equal(result.items[0].source, "FDA"); assert.equal(result.items[0].subtitle, "Trade name"); assert.deepEqual(result.items[0].tags, []);
+        assert.deepEqual(result.items[0].fieldLabels, { source: "数据库", subtitle: "商品名", publishedAt: "更新日期", summary: "适应症" });
+      }
+      const sent = upstream.calls.at(-1);
+      assert.ok(sent.path.endsWith(suffix)); assert.equal(sent.init.method, "GET"); assert.equal(sent.body, null);
+      assert.deepEqual(sent.query, { pageNum: "2", pageSize: "1" });
+      assert.equal(sent.init.headers.token, credential); assert.equal(sent.init.headers.client, "pc");
+      assert.equal(sent.init.headers.cookie, undefined); assert.equal(sent.init.redirect, "error");
+      assert.equal(JSON.stringify(result).includes(credential), false);
+    }
+    assert.equal(upstream.calls.length, cases.length);
+    upstream.answerWith(() => json({ list: [{ id: "echo", title: credential, url: `https://journal.example/${credential}` }], total: 1 }));
+    const redacted = await service.collections(signed.req, responseHeaders(), "literature", {});
+    assert.equal(redacted.items[0].title, "[redacted]"); assert.equal(redacted.items[0].url, null);
+    assert.deepEqual(upstream.calls.at(-1).query, { pageNum: "1", pageSize: "10" });
+    assert.equal(JSON.stringify(redacted).includes(credential), false);
+  });
+});
+
+test("result metadata follows selected fallback fields without turning registrations or revisions into publications", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const cases = [
+      ["literature", { journal: "Journal", year: 2026, abstract: "Evidence", typeShow: ["Review", "SCI"] },
+        { source: "期刊", subtitle: "期刊", publishedAt: "发表年份", summary: "摘要" }, ["标签：Review", "标签：SCI"], "2026"],
+      ["guidelines", { zdz: "Society", fbdate: "2026-02-01", nrjs: "Evidence", sourceType: "Consensus" },
+        { subtitle: "发布机构", publishedAt: "发布日期", summary: "内容简介" }, ["来源类型：Consensus"], "2026-02-01"],
+      ["drugs", { database: "FDA", tradeNames: " ", enterpriseName: "<b>Manufacturer</b>", year: 0, revisionDate: "2026-03-01", indication: "Evidence" },
+        { source: "数据库", subtitle: "生产企业", publishedAt: "修订日期", summary: "适应症" }, [], "2026-03-01"],
+      ["drugs", { country: "Japan", year: "0", approveDate: "2026-04-01" },
+        { subtitle: "国家/地区", publishedAt: "批准日期" }, [], "2026-04-01"],
+      ["trials", { registerNo: "ChiCTR-SYNTHETIC", registerDate: "2026-05-01", condition: "Evidence", recruitmentStatus: "尚未开始" },
+        { source: "注册号", subtitle: "注册号", publishedAt: "注册日期", summary: "相关疾病" }, ["招募状态：尚未开始"], "2026-05-01"],
+      ["trials", { primarySponsor: "Sponsor", date: "2026-06-01", studyType: "干预性研究" },
+        { subtitle: "主要申办方", publishedAt: "日期" }, ["研究类型：干预性研究"], "2026-06-01"],
+      ["literature", {}, {}, [], ""],
+    ];
+    for (const [category, row, labels, tags, date] of cases) {
+      upstream.answerWith(call => call.path.endsWith("/screen") ? json({ screenId: "screen" })
+        : json({ list: [{ id: "record", title: "Original title", ...row }], total: 1 }));
+      const result = await service.search(signed.req, responseHeaders(), category, { query: "evidence" });
+      const item = result.items[0];
+      assert.equal(item.title, "Original title"); assert.equal(item.publishedAt, date);
+      assert.deepEqual(item.fieldLabels, labels); assert.deepEqual(item.tags, tags);
+      if (row.enterpriseName) assert.equal(item.subtitle, "Manufacturer");
+      if (row.condition) assert.equal(item.summary, "Evidence");
+    }
+  });
+});
+
+test("collection pagination admits only bounded pages and rejects missing totals or malformed lists", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    for (const body of [null, [], { query: "x" }, { filters: {} }, { url: "https://other.invalid" }, { page: 0 }, { page: 1001 }, { page: "1" }, { page: 1.5 }, { pageSize: 0 }, { pageSize: 51 }, { pageSize: null }]) {
+      await assert.rejects(service.collections(signed.req, responseHeaders(), "literature", body), { code: "evimed_search_invalid_input" });
+    }
+    for (const category of ["trials", "other"]) await assert.rejects(service.collections(signed.req, responseHeaders(), category, {}), { status: 404, code: "evimed_search_collection_unavailable" });
+    assert.equal(upstream.calls.length, 0);
+    for (const data of [null, [], {}, { list: [] }, { list: [], total: null }, { list: [], total: "" }, { list: [], total: true }, { list: [], total: -1 }, { list: [], total: 1.5 }, { list: [], total: 1_000_000_001 }, { list: {}, total: 0 }, { list: [null], total: 1 }]) {
+      upstream.answerWith(() => json(data));
+      await assert.rejects(service.collections(signed.req, responseHeaders(), "literature", {}), { code: "evimed_search_response_invalid" });
+    }
+    for (const data of [{ list: [], total: 0 }, { records: [], totalCount: "0" }]) {
+      upstream.answerWith(() => json(data));
+      const result = await service.collections(signed.req, responseHeaders(), "literature", { page: 1000, pageSize: 50 });
+      assert.equal(result.total, 0); assert.deepEqual(result.items, []);
+    }
+  });
+});
+
+test("collection references retain category-specific detail and removal identities from returned rows", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const cases = [
+      ["literature", { literatureId: "paper", wzbt: "Paper", screen_id: "saved-screen" }, { id: "paper", screenId: "saved-screen" }, { ids: ["paper"], status: 0 }],
+      ["guidelines", { documentId: "guide", name: "Guide name", screenId: "saved-screen" }, { id: "guide", screenId: "saved-screen", name: "Guide name" }, { excIds: ["Guide name"], exclude: 3, screenId: "saved-screen", starMark: 0, type: "" }],
+      ["guidelines", { name: "Guide name only" }, { id: "", screenId: "", name: "Guide name only" }, { excIds: ["Guide name only"], exclude: 3, screenId: "", starMark: 0, type: "" }],
+      ["drugs", { id: "saved-drug-row", pdf_name: "label.pdf", genericNames: "Medicine", database: "EMA", screen_id: "saved-screen" }, { source: "ema", pdfName: "label.pdf" }, { drugName: "", excId: "label.pdf", exclude: 3, instructionName: "Medicine", screenId: "saved-screen", source: "EMA", starMark: 0, type: "" }],
+      ["drugs", { id: "domestic.pdf", commonName: "Domestic medicine" }, { source: "nmpa", pdfName: "domestic.pdf" }, { drugName: "", excId: "domestic.pdf", exclude: 3, instructionName: "Domestic medicine", screenId: "", source: "NMPA", starMark: 0, type: "" }],
+    ];
+    for (const [category, row, detailParameters, removeParameters] of cases) {
+      upstream.answerWith(() => json({ list: [row], total: 1 }));
+      const item = (await service.collections(signed.req, responseHeaders(), category, {})).items[0];
+      upstream.answerWith(() => json({ title: "Detail" }));
+      const detail = await service.detail(signed.req, responseHeaders(), category, { detailRef: item.detailRef });
+      assert.equal(detail.id, item.id);
+      assert.deepEqual(upstream.calls.at(-1).query, detailParameters);
+      upstream.answerWith(() => json(null));
+      assert.deepEqual(await service.action(signed.req, responseHeaders(), category, "collection", { actionRef: item.actionRef, collected: false }), { collected: false });
+      assert.deepEqual(upstream.calls.at(-1).body, removeParameters);
+      assert.equal(upstream.calls.at(-1).init.method, category === "literature" ? "POST" : "PUT");
+    }
+    upstream.answerWith(() => json({ list: [{ title: "Missing identity" }], total: 1 }));
+    const missing = (await service.collections(signed.req, responseHeaders(), "literature", {})).items[0];
+    assert.equal(missing.detailRef, null); assert.equal(missing.actionRef, null);
+    upstream.answerWith(() => json({ list: [{ pdfName: "unknown.pdf", source: "unrecognized" }], total: 1 }));
+    const unknown = (await service.collections(signed.req, responseHeaders(), "drugs", {})).items[0];
+    assert.equal(unknown.detailRef, null); assert.equal(unknown.actionRef, null);
+  });
+});
+
+test("collection detail and action references remain bound to session, category and expiry", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const item = (await service.collections(signed.req, responseHeaders(), "literature", {})).items[0];
+    const other = await signIn(store);
+    const session = await store.evimedSearchSession(signed.req, responseHeaders());
+    const expired = sealEvimedSearchReference(config, { ...session, expiresAt: Date.now() - 1 }, "literature", { id: "paper-1" });
+    const before = upstream.calls.length;
+    for (const [req, category, detailRef, actionRef] of [
+      [other.req, "literature", item.detailRef, item.actionRef], [signed.req, "guidelines", item.detailRef, item.actionRef],
+      [signed.req, "literature", `${item.detailRef}bad`, `${item.actionRef}bad`], [signed.req, "literature", expired, expired],
+    ]) {
+      await assert.rejects(service.detail(req, responseHeaders(), category, { detailRef }), { code: "evimed_search_reference_invalid" });
+      await assert.rejects(service.action(req, responseHeaders(), category, "collection", { actionRef, collected: false }), { code: "evimed_search_reference_invalid" });
+    }
+    assert.equal(upstream.calls.length, before);
+  });
+});
+
+test("collections preserve permission refusals, revoke expired credentials and stop delivery after in-flight revocation", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    for (const reply of [() => new Response("{}", { status: 403 }), () => json(null, 403)]) {
+      upstream.answerWith(reply);
+      const refused = await service.collections(signed.req, responseHeaders(), "guidelines", {}).then(() => null, error => error);
+      assert.equal(refused.code, "evimed_search_forbidden");
+      assert.match(evimedSearchFailureDetail(refused), /"stage":"guidelines-collections"/);
+      assert.equal((await store.evimedSearchSession(signed.req, responseHeaders())).credential, credential);
+    }
+    upstream.answerWith(() => json(null, 401));
+    await assert.rejects(service.collections(signed.req, responseHeaders(), "literature", {}), { code: "evimed_search_credential_expired" });
+    const before = upstream.calls.length;
+    await assert.rejects(service.collections(signed.req, responseHeaders(), "literature", {}), { code: "evimed_search_login_required" });
+    assert.equal(upstream.calls.length, before);
+    assert.equal((await store.ensureSessionUser(signed.req, responseHeaders())).user.id, user.id);
+  });
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    let release; let ready;
+    const started = new Promise(resolve => { ready = resolve; });
+    upstream.answerWith(() => new Promise(resolve => { release = () => resolve(json({ list: [{ id: "paper", title: "Paper" }], total: 1 })); ready(); }));
+    const pending = service.collections(signed.req, responseHeaders(), "literature", {});
+    await started;
+    await store.clearEvimedSearchCredential(signed.req);
+    release();
+    await assert.rejects(pending, { code: "evimed_search_credential_expired" });
+  });
+});
+
+test("adding a record to account materials re-reads its signed detail and saves a stable scoped excerpt without paid requests", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const saved = [];
+    const service = new EvimedSearchService(config, store, { ...upstream, addLibraryNote: async note => {
+      saved.push(note); return { source: { id: "src_excerpt" }, reused: saved.length > 1, changed: saved.length === 1 };
+    } });
+    const item = (await service.collections(signed.req, responseHeaders(), "literature", {})).items[0];
+    upstream.answerWith(() => json({ title: "Study original title", source: "Journal", doi: "10.1234/study", url: "https://journal.example/study", abstract: "Only the abstract. HbA1c < 7%.", token: credential }));
+    const result = await service.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef });
+    assert.deepEqual(result, { source: { id: "src_excerpt" }, reused: false, changed: true });
+    assert.equal(saved[0].user.id, user.id); assert.equal(saved[0].title, "Study original title");
+    for (const text of ["Original title: Study original title", "Record category: Literature", "Source: Journal", "DOI: 10.1234/study", "Source URL: https://journal.example/study", "Only the abstract", "may not include the complete original"]) assert.ok(saved[0].body.includes(text), text);
+    assert.doesNotMatch(saved[0].body, /requested|purchased|Record category: literature/);
+    assert.ok(saved[0].body.includes("HbA1c \\< 7%"));
+    assert.equal(saved[0].body.includes(item.detailRef), false); assert.equal(saved[0].body.includes(item.actionRef), false);
+    assert.equal(saved[0].body.includes(credential), false);
+    await service.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef });
+    assert.equal(saved[1].stableKey, saved[0].stableKey); assert.equal(saved[1].body, saved[0].body);
+    upstream.answerWith(() => json({ title: "Renamed study", abstract: "Updated abstract", url: `https://journal.example/?token=${credential}` }));
+    await service.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef });
+    assert.equal(saved[2].stableKey, saved[0].stableKey); assert.notEqual(saved[2].body, saved[0].body);
+    assert.equal(saved[2].body.includes("Source URL:"), false);
+    const longTitle = `${"Long literature title ".repeat(22)}ending`;
+    upstream.answerWith(() => json({ title: longTitle, abstract: "Current abstract" }));
+    await service.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef });
+    assert.equal(saved[3].title, longTitle); assert.ok(saved[3].body.includes(`Original title: ${longTitle}`));
+    assert.equal(saved[3].stableKey, saved[0].stableKey);
+    assert.ok(upstream.calls.slice(1).every(call => call.path.endsWith("/selectLiteratureDetails")));
+    assert.ok(upstream.calls.every(call => call.init.method === "GET"));
+  });
+});
+
+test("a material save admits only one owned unexpired detail reference and cannot substitute browser text or identity", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); let writes = 0;
+    const service = new EvimedSearchService(config, store, { ...upstream, addLibraryNote: async () => { writes++; } });
+    const item = (await service.collections(signed.req, responseHeaders(), "literature", {})).items[0];
+    const other = await signIn(store);
+    const session = await store.evimedSearchSession(signed.req, responseHeaders());
+    const expired = sealEvimedSearchReference(config, { ...session, expiresAt: Date.now() - 1 }, "literature", { id: "paper" });
+    const before = upstream.calls.length;
+    for (const body of [{}, { detailRef: "" }, { detailRef: item.detailRef, body: "Forged content" }, { detailRef: item.detailRef, projectId: "other" }, { detailRef: item.detailRef, stableKey: "forged" }]) await assert.rejects(service.library(signed.req, responseHeaders(), "literature", body), { code: "evimed_search_invalid_input" });
+    for (const [req, category, detailRef] of [[other.req, "literature", item.detailRef], [signed.req, "guidelines", item.detailRef], [signed.req, "literature", `${item.detailRef}bad`], [signed.req, "literature", expired]]) await assert.rejects(service.library(req, responseHeaders(), category, { detailRef }), { code: "evimed_search_reference_invalid" });
+    await assert.rejects(service.library(signed.req, responseHeaders(), "trials", { detailRef: item.detailRef }), { status: 404 });
+    assert.equal(upstream.calls.length, before); assert.equal(writes, 0);
+    const unavailable = new EvimedSearchService(config, store, upstream);
+    await assert.rejects(unavailable.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef }), { code: "library_unavailable" });
+  });
+});
+
+test("a material save stops before intake when the account authorization expires during the detail read", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); let writes = 0;
+    const service = new EvimedSearchService(config, store, { ...upstream, addLibraryNote: async () => { writes++; } });
+    const item = (await service.collections(signed.req, responseHeaders(), "literature", {})).items[0];
+    upstream.answerWith(async () => { await store.clearEvimedSearchCredential(signed.req); return json({ title: "Old account's detail", abstract: "Private content" }); });
+    await assert.rejects(service.library(signed.req, responseHeaders(), "literature", { detailRef: item.detailRef }), { code: "evimed_search_credential_expired" });
+    assert.equal(writes, 0);
+    assert.equal((await store.ensureSessionUser(signed.req, responseHeaders())).user.id, user.id);
+  });
+});
+
+for (const [language, providerLanguage, expectedTitles] of [
+  ["zh", [1], ["《2024年 ESC 心房颤动管理指南》更新解读"]],
+  ["en", [2], ["Atrial fibrillation management in clinical practice"]],
+  ["", [], ["《2024年 ESC 心房颤动管理指南》更新解读", "Atrial fibrillation management in clinical practice"]],
+  [undefined, [], ["《2024年 ESC 心房颤动管理指南》更新解读", "Atrial fibrillation management in clinical practice"]],
+]) {
+  test(`literature ${language === undefined ? "omitted" : language || "unrestricted"} language retains original titles across search and facets`, async () => {
+    await fixture(async ({ config, store, signed }) => {
+      const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+      const chinese = { id: "paper-zh", title: "《2024年 ESC 心房颤动管理指南》更新解读", language: false };
+      const english = { id: "paper-en", title: "Atrial fibrillation management in clinical practice", language: true };
+      upstream.answerWith(call => {
+        if (call.path.endsWith("/screen")) return json({ screenId: "screen" });
+        const selected = !call.body.language.length ? [chinese, english] : call.body.language[0] === 1 ? [chinese] : [english];
+        // Mode 1 reproduces English output for a Chinese scope; mode 3 is the verified result-page contract.
+        const rows = call.body.type === 3 ? selected : [{ id: "mode-one-result", title: "Atrial low voltage areas", language: false }];
+        if (call.path.endsWith("/search")) return json({ total: rows.length, list: rows });
+        if (call.path.endsWith("/chart")) return json({ name: ["2024"], value: [rows.length] });
+        const key = { leftSidebarMiddle: "middle", leftSidebarJournal: "journal", leftSidebarBottom: "bottom", leftSidebarP: "p", leftSidebarIc: "ic", leftSidebarJcr: "jcr" }[call.path.split("/").at(-1)];
+        if (key) return json({ [key]: { [rows[0].title]: rows.length } });
+        throw new Error("Unexpected upstream path");
+      });
+      const body = { query: "心房颤动", filters: language === undefined ? {} : { language } };
+      const result = await service.search(signed.req, responseHeaders(), "literature", body);
+      assert.deepEqual(result.items.map(item => item.title), expectedTitles);
+      assert.deepEqual(result.items.map(item => item.id), language === "zh" ? ["paper-zh"] : language === "en" ? ["paper-en"] : ["paper-zh", "paper-en"]);
+      assert.equal(result.total, expectedTitles.length);
+      const facets = await service.facets(signed.req, responseHeaders(), "literature", body);
+      assert.deepEqual(facets.unavailable, []);
+      assert.deepEqual(facets.timeline, [{ year: 2024, count: expectedTitles.length }]);
+      const parameters = upstream.calls.filter(call => !call.path.endsWith("/screen"));
+      assert.deepEqual(parameters.map(call => call.path.split("/").at(-1)).sort(), ["search", "chart", "leftSidebarMiddle", "leftSidebarJournal", "leftSidebarBottom", "leftSidebarP", "leftSidebarIc", ...(language === "en" ? ["leftSidebarJcr"] : [])].sort());
+      for (const call of parameters) {
+        assert.equal(call.body.type, 3, call.path);
+        assert.deepEqual(call.body.language, providerLanguage, call.path);
+      }
+      const screens = upstream.calls.filter(call => call.path.endsWith("/screen"));
+      assert.equal(screens.length, 2);
+      for (const call of screens) { assert.equal(call.body.type, 1); assert.equal(call.body.searchType, "paper"); }
+    });
+  });
+}
+
+for (const [language, providerLanguage] of [["zh", "zh"], ["en", "en"], ["", "all"], [undefined, "all"]]) {
+  test(`guidelines ${language === undefined ? "omitted" : language || "unrestricted"} language keeps the string contract across search and facets`, async () => {
+    await fixture(async ({ config, store, signed }) => {
+      const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+      upstream.answerWith(call => {
+        if (call.path.endsWith("/screen")) return json({ screenId: "screen" });
+        if (call.path.endsWith("/search")) return json({ total: 1, list: [{ id: "guide", title: "Guideline" }] });
+        if (call.path.endsWith("/ysar/get")) return json({ name: ["2024"], value: [1] });
+        if (call.path.endsWith("/filter/get")) return json({ sType: { Guideline: 0 }, zdzs: [], keywords: [] });
+        if (call.path.endsWith("/department/")) return json({ department: [] });
+        throw new Error("Unexpected upstream path");
+      });
+      const body = { query: "atrial fibrillation", filters: language === undefined ? {} : { language } };
+      await service.search(signed.req, responseHeaders(), "guidelines", body);
+      const facets = await service.facets(signed.req, responseHeaders(), "guidelines", body);
+      assert.deepEqual(facets.unavailable, []);
+      const parameters = upstream.calls.filter(call => call.body && !call.path.endsWith("/screen"));
+      assert.equal(parameters.length, 3);
+      for (const call of parameters) {
+        assert.equal(call.body.language, providerLanguage, call.path);
+        assert.equal(Object.hasOwn(call.body, "type"), false, call.path);
+      }
+      for (const call of upstream.calls.filter(call => call.path.endsWith("/screen"))) assert.equal(call.body.type, 1);
+    });
+  });
+}
 
 test("Vue extended filters and sorting retain the provider's exact field types", async () => {
   await fixture(async ({ config, store, signed }) => {
@@ -318,6 +630,36 @@ test("Vue alternative identifiers and all NMPA section fields remain readable", 
   });
 });
 
+test("paid categories keep public reading links and suppress originals and aliases in lists and details", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const original = "https://files.example/original";
+    const landing = "https://journal.example/public-summary.pdf";
+    const record = { id: "row", name: "Record", title: "Record", pdfName: "label.pdf", source: "FDA", doi: "10.1234/example" };
+    for (const category of ["literature", "guidelines", "drugs", "trials"]) {
+      const rows = [
+        { ...record, pdfUrl: original, url: original + "#page=2", link: original, sourceUrl: landing },
+        { ...record, fullTextUrl: original, url: original },
+        { ...record, fullTextUrl: original },
+      ];
+      upstream.answerWith(call => call.path.endsWith("/screen") ? json({ screenId: "screen" }) : json({ list: rows }));
+      const result = await service.search(signed.req, responseHeaders(), category, { query: "study" });
+      if (category === "trials") {
+        assert.deepEqual(result.items.map(item => item.url), [original + "#page=2", original, original]);
+        continue;
+      }
+      assert.deepEqual(result.items.map(item => item.url), [landing, null, null]);
+      assert.equal(result.items[0].doi, record.doi);
+      upstream.answerWith(() => json(category === "drugs"
+        ? { url: original, info: { ...record, pdfUrl: original, sourceUrl: landing } }
+        : { ...record, fullTextUrl: original, url: original, link: landing }));
+      const detail = await service.detail(signed.req, responseHeaders(), category, { detailRef: result.items[0].detailRef });
+      assert.equal(detail.url, landing);
+      assert.equal(detail.doi, record.doi);
+    }
+  });
+});
+
 test("detail references reject another session/category, tampering and expiry without calling upstream", async () => {
   await fixture(async ({ config, store, signed }) => {
     const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
@@ -450,7 +792,8 @@ test("plain clinical thresholds retain comparison symbols while markup is remove
 
 test("HTTP routes require an actual session and CSRF, reject arbitrary paths and return no-store", async () => {
   await fixture(async ({ config, store, signed }) => {
-    const upstream = provider(); const service = new EvimedSearchService(config, store, upstream);
+    const upstream = provider(); const notes = [];
+    const service = new EvimedSearchService(config, store, { ...upstream, addLibraryNote: async note => { notes.push(note); return { source: { id: "src_note" }, reused: false, changed: true }; } });
     const routes = createEvimedSearchRoutes({ store, service, maxJsonBytes: 16_384 });
     const server = createServer(async (req, res) => {
       try { if (!await routes(req, res)) sendJson(res, 404, { code: "not_found" }); }
@@ -464,6 +807,10 @@ test("HTTP routes require an actual session and CSRF, reject arbitrary paths and
       assert.equal((await post("literature/search", { Cookie: signed.cookie })).status, 403);
       assert.equal((await post("literature/facets")).status, 401);
       assert.equal((await post("literature/facets", { Cookie: signed.cookie })).status, 403);
+      assert.equal((await post("literature/collections", {}, {})).status, 401);
+      assert.equal((await post("literature/collections", { Cookie: signed.cookie }, {})).status, 403);
+      assert.equal((await post("literature/library", {}, {})).status, 401);
+      assert.equal((await post("literature/library", { Cookie: signed.cookie }, {})).status, 403);
       assert.equal((await post("literature/collection")).status, 401);
       assert.equal((await post("literature/fulltext-confirm", { Cookie: signed.cookie })).status, 403);
       assert.equal(upstream.calls.length, 0);
@@ -471,6 +818,20 @@ test("HTTP routes require an actual session and CSRF, reject arbitrary paths and
       const response = await post("literature/search", headers);
       assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "no-store");
       assert.equal((await response.text()).includes(credential), false);
+      const collections = await post("literature/collections", headers, {});
+      assert.equal(collections.status, 200); assert.equal(collections.headers.get("cache-control"), "no-store");
+      const collectionData = (await collections.json()).data;
+      assert.equal(collectionData.items[0].collected, true);
+      const material = await post("literature/library", headers, { detailRef: collectionData.items[0].detailRef });
+      assert.equal(material.status, 200); assert.equal(material.headers.get("cache-control"), "no-store");
+      assert.equal((await material.json()).data.source.id, "src_note"); assert.equal(notes[0].user.id, user.id);
+      const before = upstream.calls.length;
+      assert.equal((await post("trials/collections", headers, {})).status, 404);
+      assert.equal((await post("literature/collections", headers, { query: "not a collection filter" })).status, 400);
+      assert.equal((await post("literature/collections?token=browser-token", headers, {})).status, 404);
+      assert.equal((await fetch(`${base}/literature/collections`, { method: "POST", headers: { ...headers, "content-type": "text/plain" }, body: "{}" })).status, 400);
+      assert.equal((await fetch(`${base}/literature/collections`, { headers })).status, 405);
+      assert.equal(upstream.calls.length, before);
       const facets = await post("trials/facets", headers, { query: "aspirin", filters: { source: "1" } });
       assert.equal(facets.status, 200); assert.equal(facets.headers.get("cache-control"), "no-store");
       assert.equal((await facets.json()).data.groups[0].key, "source");
@@ -479,6 +840,7 @@ test("HTTP routes require an actual session and CSRF, reject arbitrary paths and
       assert.equal((await fetch(`${base}/literature/search`)).status, 405);
       await store.logout(signed.req);
       assert.equal((await post("literature/search", headers)).status, 401);
+      assert.equal((await post("literature/collections", headers, {})).status, 401);
     } finally { await new Promise(resolve => server.close(resolve)); }
   });
 });
@@ -551,6 +913,126 @@ function fullTextProvider(upstream, state) {
     throw new Error("Unexpected full text path");
   });
 }
+
+test("the signed full-text file route reads only the current public PDF without consuming an allowance", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider();
+    const requests = [];
+    let response = { status: 200, headers: {}, body: Buffer.from("%PDF-1.7\nsynthetic file\n%%EOF\n") };
+    const service = new EvimedSearchService(config, store, { ...upstream, webTransport: async input => { requests.push(input); return response; } });
+    const list = await service.search(signed.req, responseHeaders(), "literature", { query: "aspirin" });
+    const state = { confirmations: 0 };
+    fullTextProvider(upstream, state);
+    const offer = await service.action(signed.req, responseHeaders(), "literature", "fulltext-offer", { actionRef: list.items[0].actionRef });
+    const read = (req = signed.req, category = "literature", offerRef = offer.offerRef) => service.action(req, responseHeaders(), category, "fulltext-file", { offerRef });
+    const staged = await read();
+    assert.equal(staged.bytes.length, response.body.length + 28);
+    assert.equal(staged.bytes.includes(response.body), false);
+    assert.ok(staged.fileRef);
+    for (const result of [offer, ...await Promise.all(["fulltext-status", "fulltext-request"].map(action =>
+      service.action(signed.req, responseHeaders(), "literature", action, { actionRef: list.items[0].actionRef })))]) {
+      assert.equal(result.url, null);
+      assert.equal(result.canDownload, true);
+      assert.ok(!JSON.stringify(result).includes("files.evimed.test"));
+    }
+    assert.equal(state.confirmations, 0);
+    assert.deepEqual(requests[0].headers, { accept: "application/pdf, application/octet-stream" });
+    assert.equal(requests[0].maxBytes, 50 * 1024 * 1024);
+    const other = await signIn(store);
+    await assert.rejects(read(other.req), { code: "evimed_search_reference_invalid" });
+    await assert.rejects(read(signed.req, "guidelines"), { code: "evimed_search_reference_invalid" });
+    state.url = "https://files.evimed.test/new.pdf";
+    await assert.rejects(read(), { code: "evimed_search_download_cost_changed" });
+    state.url = "https://files.evimed.test/original.pdf";
+    const session = await store.evimedSearchSession(signed.req, responseHeaders());
+    const expired = sealEvimedSearchReference(config, session, "literature:download", { actionRef: list.items[0].actionRef, until: String(Date.now() - 1) });
+    await assert.rejects(read(signed.req, "literature", expired), { code: "evimed_search_download_cost_changed" });
+    response = { status: 302, headers: { location: "http://127.0.0.1/private" }, body: Buffer.alloc(0) };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 302, headers: { location: "http://files.evimed.test/original.pdf" }, body: Buffer.alloc(0) };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 200, headers: {}, body: Buffer.from("<html>not a PDF</html>") };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 200, headers: {}, body: Buffer.from("%PDF-1.7\ntruncated") };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 200, headers: { "content-length": "1024" }, body: Buffer.from("%PDF-1.7\n%%EOF") };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 200, headers: {}, body: Buffer.from(`%PDF-1.7\n${credential}\n%%EOF`) };
+    await assert.rejects(read(), { code: "evimed_search_download_unavailable" });
+    response = { status: 200, headers: {}, body: Buffer.alloc(50 * 1024 * 1024 + 1) };
+    await assert.rejects(read(), { code: "evimed_search_download_too_large" });
+    assert.equal(state.confirmations, 0);
+  });
+});
+
+test("disconnect aborts a full-text file read without consuming the allowance", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider();
+    let started;
+    const ready = new Promise(resolve => { started = resolve; });
+    const service = new EvimedSearchService(config, store, { ...upstream, webTransport: async ({ signal }) => {
+      started();
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+    } });
+    const list = await service.search(signed.req, responseHeaders(), "literature", { query: "aspirin" });
+    const state = { confirmations: 0 }; fullTextProvider(upstream, state);
+    const offer = await service.action(signed.req, responseHeaders(), "literature", "fulltext-offer", { actionRef: list.items[0].actionRef });
+    const req = Object.assign(new EventEmitter(), signed.req);
+    const pending = service.action(req, responseHeaders(), "literature", "fulltext-file", { offerRef: offer.offerRef });
+    await ready; req.emit("aborted");
+    await assert.rejects(pending, { code: "evimed_search_file_read_failed" });
+    assert.equal(state.confirmations, 0);
+  });
+});
+
+test("the HTTP file route stages ciphertext and unlocks it only after session-bound entitlement confirmation", async () => {
+  await fixture(async ({ config, store, signed }) => {
+    const upstream = provider();
+    const bytes = Buffer.from("%PDF-1.7\nverified file\n%%EOF\n");
+    const service = new EvimedSearchService(config, store, { ...upstream, webTransport: async () => ({ status: 200, headers: {}, body: bytes }) });
+    const item = (await service.search(signed.req, responseHeaders(), "literature", { query: "aspirin" })).items[0];
+    const state = { confirmations: 0 }; fullTextProvider(upstream, state);
+    const offer = await service.action(signed.req, responseHeaders(), "literature", "fulltext-offer", { actionRef: item.actionRef });
+    const routes = createEvimedSearchRoutes({ store, service, maxJsonBytes: 16_384 });
+    const server = createServer(async (req, res) => {
+      try { if (!await routes(req, res)) sendJson(res, 404, { code: "not_found" }); }
+      catch (error) { sendJson(res, error.status ?? 500, { code: error.code ?? "internal_error" }); }
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const url = `http://127.0.0.1:${server.address().port}/api/evimed-search/literature/fulltext-file`;
+      const post = headers => fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ offerRef: offer.offerRef }) });
+      assert.equal((await post({ Cookie: signed.cookie })).status, 403);
+      const result = await post({ Cookie: signed.cookie, "X-Open-Science-CSRF": signed.session.csrfToken });
+      assert.equal(result.status, 200);
+      assert.equal(result.headers.get("content-type"), "application/octet-stream");
+      assert.equal(result.headers.get("content-length"), String(bytes.length + 28));
+      assert.equal(result.headers.get("cache-control"), "no-store");
+      const encrypted = Buffer.from(await result.arrayBuffer());
+      assert.equal(encrypted.includes(bytes), false);
+      const fileRef = result.headers.get("x-evimed-file-ref");
+      assert.ok(fileRef);
+      const fileSha256 = createHash("sha256").update(encrypted).digest("hex");
+      const payload = { offerRef: offer.offerRef, fileRef, fileSha256 };
+      const confirm = (req, body) => service.action(req, responseHeaders(), "literature", "fulltext-confirm", body);
+      const other = await signIn(store);
+      await assert.rejects(confirm(other.req, payload), { code: "evimed_search_reference_invalid" });
+      await assert.rejects(confirm(signed.req, { ...payload, fileSha256: "0".repeat(64) }), { code: "evimed_search_invalid_input" });
+      const next = await service.action(signed.req, responseHeaders(), "literature", "fulltext-offer", { actionRef: item.actionRef });
+      await assert.rejects(confirm(signed.req, { ...payload, offerRef: next.offerRef }), { code: "evimed_search_invalid_input" });
+      state.daily = 0;
+      await assert.rejects(confirm(signed.req, payload), { code: "evimed_search_download_cost_changed" });
+      assert.equal(state.confirmations, 0);
+      state.daily = 1;
+      const [unlocked, retry] = await Promise.all([confirm(signed.req, payload), confirm(signed.req, payload)]);
+      assert.deepEqual(unlocked, retry);
+      assert.equal(state.confirmations, 1);
+      const key = await webcrypto.subtle.importKey("raw", Buffer.from(unlocked.fileKey, "base64"), "AES-GCM", false, ["decrypt"]);
+      const plain = await webcrypto.subtle.decrypt({ name: "AES-GCM", iv: encrypted.subarray(0, 12) }, key, encrypted.subarray(12));
+      assert.deepEqual(Buffer.from(plain), bytes);
+    } finally { await new Promise(resolve => server.close(resolve)); }
+  });
+});
 
 test("full text offers are read-only and confirmation alone consumes the disclosed allowance once", async () => {
   await fixture(async ({ config, store, signed }) => {

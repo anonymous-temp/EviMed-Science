@@ -103,6 +103,7 @@ import { PluginApplyWorker } from "./pluginApplyWorker.mjs";
 import { createPluginRoutes } from "./pluginRoutes.mjs";
 import { createInventoryRoutes } from "./inventoryRoutes.mjs";
 import { createSearchTopicsRoutes } from './searchTopicsRoutes.mjs';
+import { SearchTopicsUnavailable } from './searchTopicsRuntime.mjs';
 import { SearchTopicsRecommendations } from './searchTopicsRecommendations.mjs';
 import { ExtensionAccess } from "./extensionAccess.mjs";
 import { ExtensionService } from "./extensionService.mjs";
@@ -129,7 +130,7 @@ import { personalSkillRuntimeIdentity } from "./personalSkillRuntimeIdentity.mjs
 import { removePrivateExtensionFiles } from "./extensionPrivateCleanup.mjs";
 import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -140,7 +141,7 @@ import { createGzip } from "node:zlib";
 import { postgresBackupReadiness } from "./postgresBackupReadiness.mjs";
 import { vcrBackupReadiness } from "./vcrBackupReadiness.mjs";
 import { openVikingBackupReadiness } from "./openVikingBackupReadiness.mjs";
-import { EVIDENCE_PROJECT_ID, EVOLUTION_PROJECT_ID, LEARNING_PROJECT_ID, assertClientProject, ensureEvidenceProject, ensureOpenVikingProject, isEvolutionProject, isInternalProjectOf, isReservedProjectId } from "./internalProjects.mjs";
+import { EVIDENCE_PROJECT_ID, EVOLUTION_PROJECT_ID, LEARNING_PROJECT_ID, assertClientProject, ensureEvidenceProject, ensureLibraryProject, ensureOpenVikingProject, isEvolutionProject, isInternalProjectOf, isReservedProjectId } from "./internalProjects.mjs";
 import { createEvidenceBudget, evidenceBudgetMetricFamilies } from "./evidenceBudget.mjs";
 import { PROMOTION_CLASSES, createOfficialPromotion, officialPromotionMetricFamilies, projectFactsReader, promotionJudgeMessages } from "./officialPromotion.mjs";
 import { retireHandbookArm } from "./handbookArmRetirement.mjs";
@@ -228,6 +229,9 @@ import { createNativeMemorySource } from "./memoryMapSources/nativeMemory.mjs";
 import { createNativeRecordLinks } from "./memoryMapSources/recordLinks.mjs";
 import { createTopicsSource } from "./memoryMapSources/topics.mjs";
 import { AgentApiKeyStore } from "./agentApiKeys.mjs";
+import { ServiceAccess } from "./serviceAccess.mjs";
+import { ServiceAuditLog } from "./serviceAudit.mjs";
+import { CONTROL_PLANE_AUDIT_SERVICE, createServiceAccessRoutes, serviceAccessRoutePattern } from "./serviceAccessRoutes.mjs";
 import { DataAnalysisService, createDataAnalysisSession, assertNotDataAnalysisProject, isDataAnalysisProject } from "./dataAnalysisService.mjs";
 import { createDataAnalysisDispatchLock } from "./dataAnalysisAdmission.mjs";
 import { removeAnalysisSnapshots } from "./dataAnalysisArtifacts.mjs";
@@ -235,6 +239,9 @@ import { createDataAnalysisRoutes } from "./dataAnalysisRoutes.mjs";
 import { visibleWorkSignal } from './agentMemoryHost.mjs';
 import { createAgentMemoryRoutes } from "./agentMemoryRoutes.mjs";
 import { createAgentKeyRoutes } from "./agentKeyRoutes.mjs";
+import { UserFeedbackService } from "./userFeedbackService.mjs";
+import { UserFeedbackMailer } from "./userFeedbackMailer.mjs";
+import { createUserFeedbackRoutes, userFeedbackRoutePattern } from "./userFeedbackRoutes.mjs";
 import { deleteSubjectAccounts, migrateAgentApiKeys } from "./agentApiKeys.mjs";
 import { AgentObservations, HabitWriter } from "./agentMemoryObservations.mjs";
 import { createResearchHandoffRoutes } from "./researchHandoff.mjs";
@@ -307,6 +314,8 @@ import { assertOrdinaryProject } from "./libraryScope.mjs";
 import { KbEmbedder } from "./kbEmbedding.mjs";
 import { nativeInputText } from "@evimed/harness-port";
 import { KB_SEARCH_GATEWAY_PATH, createKbSearchGatewayHandler } from "./kbSearchGateway.mjs";
+import { createKbSearchService } from "./kbSearchService.mjs";
+import { KB_SEARCH_API_PATH, createKbSearchRoutes } from "./kbSearchRoutes.mjs";
 // The knowledge base as a tree, for the runtime's `kb_browse` tool: the engine's documents, wiki and graph (2026-10-13).
 import { KB_BROWSE_GATEWAY_PATH, createKbBrowseGatewayHandler } from "./kbBrowseGateway.mjs";
 // 「前沿动态」 search for the runtime's `frontier_search` tool (2026-09-22).
@@ -378,7 +387,7 @@ import { FrontierTagStore } from "./frontierTags.mjs";
 import { FrontierTagUpkeep } from "./frontierTagUpkeep.mjs";
 import { FrontierService, frontierAudienceAllows, frontierDomainVocabulary, frontierMetricFamilies, frontierMetricsSnapshot,
   frontierReadiness } from "./frontierService.mjs";
-import { createFrontierRoutes, frontierEventsBeacon, frontierRoutePattern } from "./frontierRoutes.mjs";
+import { createFrontierRoutes, frontierEventsBeacon, frontierRoutePattern, isFrontierItemsPath, isFrontierItemDetailPath, MOBILE_FRONTIER_ITEMS_PREFIX } from "./frontierRoutes.mjs";
 import { FrontierInteractions } from "./frontierInteractions.mjs";
 import { createFrontierReadingMetrics } from "./frontierReadingMetrics.mjs";
 import { createEvidenceSourceReader } from "./evidenceSourceReader.mjs";
@@ -392,8 +401,20 @@ import { setEvidencePublicBase } from "./evidencePublicPaths.mjs";
 import { createEvidencePublicRoutes, evidencePublicMetricFamilies } from "./evidencePublicRoutes.mjs";
 import { platformContentCitedMetricFamilies } from "./evidenceCitationMetrics.mjs";
 import { createEvidenceZoneRoutes } from "./evidenceZoneRoutes.mjs";
+import { createEvidenceZoneWorkspace } from "./evidenceZoneWorkspace.mjs";
+import { createEvidenceZoneTrials } from "./evidenceZoneTrials.mjs";
+import { createEvidenceZonePackages } from "./evidenceZonePackages.mjs";
+import { createEvidenceZonePackageDraft } from "./evidenceZonePackageDraft.mjs";
+import { createTrialRegistryClient } from "./trialRegistryClient.mjs";
 import { createEvidenceZoneReads } from "./evidenceZoneReads.mjs";
 import { createEvidenceZoneCards } from "./evidenceZoneCards.mjs";
+import { createEvidenceMysqlProvider } from "./evidenceMysqlProvider.mjs";
+import { createEvidenceCardRelevance } from "./evidenceCardRelevance.mjs";
+import { createEvidenceZoneSyncStore } from "./evidenceZoneSyncStore.mjs";
+import { createEvidenceZoneDedup } from "./evidenceZoneDedup.mjs";
+import { createEvidenceZoneDedupRoutes } from "./evidenceZoneDedupRoutes.mjs";
+import { createEvidenceZoneSyncClient } from "./evidenceZoneSyncClient.mjs";
+import { createEvidenceZoneSyncWorker } from "./evidenceZoneSyncWorker.mjs";
 import { createEvidenceZoneDraft } from "./evidenceZoneDraft.mjs";
 import { createEvidenceZonePlanner } from "./evidenceZonePlanner.mjs";
 import { createEvidenceZoneWrites } from "./evidenceZoneWrites.mjs";
@@ -532,6 +553,16 @@ import { EvimedAccountService, isEvimedAccountPath, validateEvimedAccountSetting
 import { createEvimedAuthRoutes, evimedAuthRoutePattern } from "./evimedAuthRoutes.mjs";
 import { EvimedSearchService } from "./evimedSearchService.mjs";
 import { createEvimedSearchRoutes, EVIMED_SEARCH_PATH } from "./evimedSearchRoutes.mjs";
+import { EvimedEvidenceZoneService } from "./evimedEvidenceZoneService.mjs";
+import { createEvimedEvidenceZoneRoutes, EVIMED_EVIDENCE_ZONE_PATH } from "./evimedEvidenceZoneRoutes.mjs";
+import { EvimedEvidenceCardsService } from "./evimedEvidenceCardsService.mjs";
+import { createEvimedEvidenceCardsRoutes } from "./evimedEvidenceCardsRoutes.mjs";
+import { EvimedMembershipService } from "./evimedMembershipService.mjs";
+import { createEvimedMembershipRoutes, EVIMED_MEMBERSHIP_PATH } from "./evimedMembershipRoutes.mjs";
+import { EvidenceZoneLinks } from "./evidenceZoneLinks.mjs";
+import { createEvidenceZoneLinkRoutes } from "./evidenceZoneLinkRoutes.mjs";
+import { EvidenceZoneCreation } from "./evidenceZoneCreation.mjs";
+import { createEvidenceZoneCreationRoutes } from "./evidenceZoneCreationRoutes.mjs";
 import { runtimeReleasePolicyError } from "./releaseManifest.mjs";
 import {
   RUNTIME_CAPABILITY_SKILLS_DIR,
@@ -542,12 +573,14 @@ import {
   runtimeNetworkUsesHostOrContainer,
   validateEviMedAdapterConfig,
 } from "./runtimeManager.mjs";
-import { createStore, projectDisplayName, projectIdFromName } from "./store.mjs";
+import { createStore, projectDisplayName, projectIdFromName, requestSessionReference } from "./store.mjs";
+import { AUTH_SESSIONS_PATH, authSessionRoutePattern, createAuthSessionRoutes } from "./authSessionRoutes.mjs";
 import { readinessSaasProfile } from "./saasProfile.mjs";
 import { TaskManager } from "./taskManager.mjs";
 import { RunEventHub, attachRunStream, resumePosition } from "./runEventStream.mjs";
 import { RuntimeEventPump } from "./dshEventPump.mjs";
 import { createRuntimeUiServer } from "./runtimeUiServer.mjs";
+import { UploadOwnership, reportUploadOwnershipFailure } from "./uploadOwnership.mjs";
 import { createManagedBrowserService } from "./managedBrowserService.mjs";
 import { assertRuntimeUiFrameConfiguration, issueRuntimeUiFrame, releaseRuntimeUiFrameCookie, renewRuntimeUiFrame } from "./runtimeUiFrames.mjs";
 import { DEEPSEEK_RECEIPT_RENEWAL_COMMAND, deepSeekReleaseReceiptFreshness, readDeepSeekReleaseReceiptFile } from "../../../scripts/ops/deepseek-kernel-release-gate.mjs";
@@ -666,6 +699,7 @@ function applySecurityHeaders(res, config) {
       "script-src 'self' 'unsafe-eval'",
       "object-src 'none'",
       "base-uri 'none'",
+      "form-action 'self' https://openapi.alipay.com",
       "frame-ancestors 'none'",
       // `'self'` is the file preview: a PDF or a page is shown in a frame of
       // `/api/files/preview/…` on this origin. Without it every preview drawer
@@ -732,7 +766,9 @@ function requestIdFor(req) {
 }
 
 function routePattern(pathname) {
-  if (pathname === "/api/health" || pathname === "/api/ready" || pathname === "/api/me") return pathname;
+  const serviceAccessPattern = serviceAccessRoutePattern(pathname);
+  if (serviceAccessPattern) return serviceAccessPattern;
+  if (pathname === "/api/health" || pathname === "/api/ready" || pathname === "/api/me" || pathname === KB_SEARCH_API_PATH) return pathname;
   if (pathname.startsWith(`${CAPSULE_GATEWAY_PATH}/`)) return `${CAPSULE_GATEWAY_PATH}/:action`;
   if (pathname.startsWith(`${MEMORY_GATEWAY_PATH}/`)) return memoryGatewayRoutePattern(pathname);
   if (pathname === "/api/document-exports") return pathname;
@@ -742,6 +778,7 @@ function routePattern(pathname) {
   if (pathname === "/api/inbox") return pathname;
   if (pathname.startsWith("/api/inbox/")) return "/api/inbox/:id/:action";
   if (pathname === "/api/auth/register") return pathname;
+  if (pathname === AUTH_SESSIONS_PATH || pathname.startsWith(`${AUTH_SESSIONS_PATH}/`)) return authSessionRoutePattern(pathname);
   if (pathname === "/api/account" || pathname === "/api/account/export" || pathname === "/api/account/usage" || pathname === "/api/account/usage/runs") return pathname;
   if (pathname === "/api/account/allowance" || pathname.startsWith("/api/account/allowance/")) return researchAllowanceRoutePattern(pathname);
   if (pathname === "/api/connectors") return pathname;
@@ -757,6 +794,8 @@ function routePattern(pathname) {
   if (pathname.startsWith("/api/auth/oidc/")) return "/api/auth/oidc/:action";
   if (pathname.startsWith("/api/auth/evimed")) return evimedAuthRoutePattern(pathname);
   if (pathname === EVIMED_SEARCH_PATH || pathname.startsWith(`${EVIMED_SEARCH_PATH}/`)) return `${EVIMED_SEARCH_PATH}/:category/:action`;
+  if (pathname === EVIMED_EVIDENCE_ZONE_PATH || pathname.startsWith(`${EVIMED_EVIDENCE_ZONE_PATH}/`)) return `${EVIMED_EVIDENCE_ZONE_PATH}/:operation`;
+  if (pathname === EVIMED_MEMBERSHIP_PATH || pathname.startsWith(`${EVIMED_MEMBERSHIP_PATH}/`)) return `${EVIMED_MEMBERSHIP_PATH}/:operation`;
   if (
     pathname === "/api/auth/login" ||
     pathname === "/api/auth/logout" ||
@@ -772,6 +811,8 @@ function routePattern(pathname) {
   if (pathname.startsWith("/api/tasks/")) return "/api/tasks/:taskId";
   if (pathname.startsWith("/api/logs/")) return "/api/logs/:kind";
   if (pathname === "/api/feedback/events") return pathname;
+  const userFeedbackPattern = userFeedbackRoutePattern(pathname);
+  if (userFeedbackPattern) return userFeedbackPattern;
   // Its own label: the composer asks on every pause in typing, so it must be
   // readable on the dashboard rather than folded into the `/api/:route` bucket.
   if (pathname === ROUTING_DECISION_PATH) return pathname;
@@ -1087,13 +1128,32 @@ function normalizeClientAddress(value) {
   return candidate.toLowerCase();
 }
 
+/**
+ * The address the API's rate limits and audit records are keyed on.
+ *
+ * Behind a trusted proxy this is the entry of `X-Forwarded-For` our own
+ * proxies wrote: the right-most one with one proxy, the second from the right
+ * with two (`OPEN_SCIENCE_TRUSTED_PROXY_HOPS`). The left-most entry is whatever
+ * the browser sent. The bundled Caddy replaces the header, so the two agree there, but the
+ * production nginx site (`deploy/web/nginx`, `$proxy_add_x_forwarded_for`)
+ * appended to the client's chain, and reading the first entry let any caller
+ * pick a fresh rate-limit bucket (login attempts included) per request by
+ * sending a made-up `X-Forwarded-For`.
+ * @param {any} req @param {Record<string, any>} config
+ */
 function clientAddress(req, config) {
   const direct = normalizeClientAddress(req.socket.remoteAddress) ?? "unknown";
   if (config.trustProxy) {
     const forwarded = req.headers["x-forwarded-for"];
-    const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    const first = normalizeClientAddress(value?.split(",")[0]);
-    if (first) return first;
+    const value = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
+    if (typeof value === "string") {
+      const chain = value.split(",");
+      // A short chain does not establish the configured trust boundary; fall
+      // back to the direct peer rather than accepting a caller-controlled hop.
+      const hops = Number.isSafeInteger(config.trustedProxyHops) && config.trustedProxyHops > 0 ? config.trustedProxyHops : 1;
+      const client = chain.length >= hops ? normalizeClientAddress(chain[chain.length - hops]) : null;
+      if (client) return client;
+    }
   }
   return direct;
 }
@@ -1128,6 +1188,30 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
   const store = createStore(config, { databasePool: overrides.databasePool });
   const productDatabase = "database" in store ? store.database : null;
+  // One sign-in, one token, one permission policy and one audit trail for the
+  // platform's services (serviceAccess.mjs, serviceAudit.mjs).
+  const serviceAccess = overrides.serviceAccess ?? new ServiceAccess({
+    ...config.serviceAuth,
+    operatorUsers: config.operatorUsers,
+    store,
+  });
+  const serviceAuditLog = overrides.serviceAuditLog ?? new ServiceAuditLog({
+    database: productDatabase,
+    retentionDays: config.serviceAuth?.auditRetentionDays,
+  });
+  for (const problem of serviceAccess.problems) process.stderr.write(`service access: ${problem}\n`);
+  // What `audit()` writes to a project's own ledger is also the person's
+  // history in the central trail, so one place answers "who did what".
+  centralAuditSinks.set(config, (/** @type {Record<string, any>} */ event) => serviceAuditLog.record(CONTROL_PLANE_AUDIT_SERVICE, event));
+  const serviceAccessRoutes = createServiceAccessRoutes({
+    store,
+    access: serviceAccess,
+    auditLog: serviceAuditLog,
+    clientAddress: (req) => clientAddress(req, config),
+    requestId: (req) => requestIdFor(req),
+    sessionReferenceOf: (req) => requestSessionReference(config, req),
+    log: (message, fields) => process.stderr.write(`${message} ${JSON.stringify(fields)}\n`),
+  });
   // A researcher's own connector credentials. Postgres-backed and keyed under
   // the gateway signing secret; a file-store deployment has neither the table
   // nor a reason to hold personal keys, and answers 503 by name.
@@ -1168,6 +1252,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let officialPacks = null;
   const maintenanceMutation = (operation) => maintenanceService ? maintenanceService.withMutation(operation) : operation();
   const productDocuments = productDatabase ? new ProductDocuments(productDatabase) : null;
+  const uploadOwnership = overrides.uploadOwnership ?? (productDatabase ? new UploadOwnership(productDatabase) : null);
   // The project floor survives GEO disable/removal and is reused by native context composition.
   const sharedContextPolicies = productDatabase && productDocuments ? new GeoSharedContext({ database: productDatabase, documents: productDocuments, runtimeLockIsolation: config.memoryRuntimeLockIsolationEnabled }) : null;
   let sharedKnowledgeContext = null;
@@ -1205,13 +1290,13 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const pluginService = productDatabase ? new PluginService(productDatabase, { jobs: productJobs, maxTimeoutMs: config.publicSourceGatewayTimeoutMs,
     runtimeLockIsolation: config.memoryRuntimeLockIsolationEnabled === true, databasePoolMax: config.databasePoolMax }) : null;
   const pluginRoutes = createPluginRoutes({ store, service: pluginService, maxJsonBytes: config.maxJsonBytes });
-  const inventoryRoutes = createInventoryRoutes({ store, pluginService, config, builtinSettings: (user, project) => skillLibraryService?.projectBuiltins(user, project) ?? null,
-    searchTopicsAvailable: (_user, project) => runtimeManager.searchTopicsAvailable(project) });
   /** @type {SearchTopicsRecommendations | null} */
   let searchTopicsRecommendations = null;
+  const inventoryRoutes = createInventoryRoutes({ store, pluginService, config, builtinSettings: (user, project) => skillLibraryService?.projectBuiltins(user, project) ?? null,
+    searchTopicsAvailable: (_user, project) => runtimeManager.searchTopicsInstalled(project, searchTopicsRecommendations?.file) });
   const searchTopicsRoutes = createSearchTopicsRoutes({ store, runtimeManager: { searchTopicsFor: (project, query) => runtimeManager.searchTopicsFor(project, query) },
     ensureCurrent: async () => {
-      if (!searchTopicsRecommendations) throw new HttpError(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+      if (!searchTopicsRecommendations) throw new SearchTopicsUnavailable(config.searchTopicsEnabled ? 'topics_publisher_not_configured' : 'topics_disabled');
       return searchTopicsRecommendations.ensureCurrent();
     } });
   const extensionAccess = new ExtensionAccess({ store, studyAccess: async (user, projectId, { client }) => {
@@ -1902,6 +1987,19 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     { apiKeys: agentApiKeys, store, memoryIndexing, capsuleTransfers: capsuleTransferService,
       nativeMemory: { erase: async (/** @type {string} */ userId) => { await memoryHistory?.eraseAccount(userId); if (await nativeMemoryHeldBy(userId)) await nativeMemory.eraseAccount(userId); } } }, ownerId, { only });
   const agentKeyRoutes = createAgentKeyRoutes({ config, apiKeys: agentApiKeys, context, audit, usageLedger });
+  const userFeedbackMailer = new UserFeedbackMailer(config.userFeedbackEmail);
+  const userFeedbackService = new UserFeedbackService({
+    dataDir: config.dataDir,
+    database: productDatabase,
+    mailer: userFeedbackMailer,
+  });
+  const userFeedbackRoutes = createUserFeedbackRoutes({
+    service: userFeedbackService,
+    context,
+    isOperator: (user) => config.operatorUsers.includes(user.id),
+    audit,
+    maxJsonBytes: config.maxJsonBytes,
+  });
   // 「知识页」 (knowledgePageService.mjs): composed further down, once the run ledger and the runtime exist. The hooks below reach it
   // through these, so a deployment without it (or with it switched off) behaves as it always did.
   /** @type {KnowledgePageService | null} */
@@ -2424,8 +2522,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
    *   evidenceZones: EvidenceZoneService, evidenceUpkeep?: any, composer: FrontierComposer, actions: FrontierActions, profiles: FrontierProfiles,
    *   weekly: FrontierWeekly, notifications: FrontierNotifications, usage?: ReturnType<typeof createFrontierUsage>, interactions: FrontierInteractions,
    *   reading?: ReturnType<typeof createFrontierReadingMetrics>, topics?: FrontierTopics, zoneMembership?: EvidenceZoneMembership,
-   *   tagStore?: FrontierTagStore, budget?: (() => Promise<{ state: string }>) | null,
-   *   zoneDraft?: ReturnType<typeof createEvidenceZoneDraft>, zoneWrites?: ReturnType<typeof createEvidenceZoneWrites>, zonePlanner?: ReturnType<typeof createEvidenceZonePlanner> } | null} */
+   *   tagStore?: FrontierTagStore, budget?: (() => Promise<{ state: string }>) | null, embedder?: any,
+   *   zoneDraft?: ReturnType<typeof createEvidenceZoneDraft>, zoneWrites?: ReturnType<typeof createEvidenceZoneWrites>, zonePlanner?: ReturnType<typeof createEvidenceZonePlanner>,
+   *   zoneSyncStore?: ReturnType<typeof createEvidenceZoneSyncStore>, zoneDedup?: ReturnType<typeof createEvidenceZoneDedup> | null,
+   *   zoneSyncWorker?: ReturnType<typeof createEvidenceZoneSyncWorker> | null } | null} */
   let frontier = null;
   // The gateway's search (composed with the gateways below), which the feed's lead triggers call in-process.
   /** @type {{ service: ReturnType<typeof createWebSearch> | null }} */
@@ -2525,12 +2625,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return owner;
       },
       pollMs: config.frontierPollMs, leaseMs: config.frontierLeaseMs, pluginPollMs: config.knowledgePluginPollMs,
+      zoneSyncMs: config.evidenceZoneSyncIntervalMs,
       concurrency: config.frontierProcessConcurrency,
       canRun: () => !maintenanceService || maintenanceService.claimingAllowed(),
       report: (loop, code) => process.stderr.write(`frontier ${loop}: ${code}\n`),
     });
+    const zoneSyncStore = createEvidenceZoneSyncStore({ database: productDatabase });
     frontier = { evidenceZones,client, ingest, editor, pipeline, service, worker, composer, actions, profiles, weekly, notifications: frontierNotifications,
-      interactions, topics, zoneMembership, tagStore, budget };
+      interactions, topics, zoneMembership, tagStore, budget, embedder, zoneSyncStore };
   }
   // The operators' figures for the feed (frontierUsage.mjs): readers, reads, notices, sources, discovery, providers and the model's spend per day.
   // They ride the module's switch and read tables it already has; the plugin's own blocks come from the ingest's last health read.
@@ -2548,8 +2650,27 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const frontierRoutes = createFrontierRoutes({ store, service: frontier?.service ?? null, config, maxJsonBytes: config.maxJsonBytes,
     audit: (event, status, details) => securityAudit(config, event, status, details) });
   // The topic zones' read side (ez-api-read): the directory, a zone's detail, overview, 「动态」 and cards; the cards come through the card
-  // port (none until the team's interface exists). The membership module (ez-membership) tells an item's page which zones it stands in.
-  const evidenceZoneCards = createEvidenceZoneCards({ config });
+  // port. The optional source reader and subject judge preserve source identity; membership tells an item's page its zones.
+  const evidenceMysql = createEvidenceMysqlProvider(config);
+  if (evidenceMysql.error) process.stderr.write(`evidence cards: ${evidenceMysql.error}\n`);
+  const evidenceZoneDedup = frontier && productDatabase && frontier.zoneSyncStore
+    ? createEvidenceZoneDedup({
+      database: productDatabase,
+      syncStore: frontier.zoneSyncStore,
+      mysqlAdapter: evidenceMysql.adapter,
+      embedder: frontier.embedder ?? null,
+    })
+    : null;
+  if (frontier) frontier.zoneDedup = evidenceZoneDedup;
+  const evidenceZoneDedupRoutes = createEvidenceZoneDedupRoutes({
+    dedup: evidenceZoneDedup,
+    token: config.evidenceZoneSyncInternalToken,
+    maxJsonBytes: config.maxJsonBytes,
+  });
+  const matchedEvidenceCards = evidenceMysql.adapter && frontier && productDatabase
+    ? createEvidenceCardRelevance({ adapter: evidenceMysql.adapter, editor: frontier.editor, budget: frontier.budget,
+      database: productDatabase, syncStore: frontier.zoneSyncStore }) : null;
+  const evidenceZoneCards = createEvidenceZoneCards({ config, external: matchedEvidenceCards });
   const zoneMembership = /** @type {any} */ (frontier)?.zoneMembership ?? null;
   // One switch composes the whole of the topic zones: the reads below, the write side and the planner after them. With it off no route
   // writes a zone, the planner makes none (and spends nothing), the membership stands down (it reads the same switch) and a typed follow is
@@ -2557,7 +2678,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const zoneTopicsOn = Boolean(frontier && productDatabase && config.evidenceZoneTopicsEnabled !== false);
   const evidenceZoneReads = zoneTopicsOn && frontier && productDatabase
     ? createEvidenceZoneReads({ database: productDatabase, service: frontier.service, zones: frontier.evidenceZones, membership: zoneMembership,
-      cards: evidenceZoneCards, config }) : null;
+      cards: evidenceZoneCards, tags: frontier.tagStore, config }) : null;
   if (frontier && evidenceZoneReads && zoneMembership?.zonesForItem) {
     frontier.service.zonesForItem = (/** @type {string} */ rowId, /** @type {string} */ userId) => zoneMembership.zonesForItem(rowId, userId);
   }
@@ -2576,11 +2697,32 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     frontier.zoneDraft = zoneDraft;
     frontier.zoneWrites = zoneWrites;
     frontier.zonePlanner = createEvidenceZonePlanner({ database: productDatabase, editor: frontier.editor, membership: zoneMembership, zones: frontier.evidenceZones,
-      budget: frontier.budget, config, publisherUserId: PLATFORM_PUBLISHER_USER_ID });
+      budget: frontier.budget, config, publisherUserId: PLATFORM_PUBLISHER_USER_ID, dedup: evidenceZoneDedup, syncStore: frontier.zoneSyncStore ?? null });
     frontier.worker.zonePlanner = frontier.zonePlanner;
+    if (config.evidenceZoneSyncEnabled && productDatabase && evidenceMysql.adapter && evidenceZoneDedup && frontier.zoneSyncStore) {
+      const javaSyncClient = createEvidenceZoneSyncClient({ config });
+      if (javaSyncClient.error) process.stderr.write(`evidence zone sync: ${javaSyncClient.error}\n`);
+      const zoneSyncWorker = createEvidenceZoneSyncWorker({
+        database: productDatabase,
+        syncStore: frontier.zoneSyncStore,
+        mysqlAdapter: evidenceMysql.adapter,
+        javaClient: javaSyncClient,
+        dedup: evidenceZoneDedup,
+        zoneDraft,
+        zones: frontier.evidenceZones,
+        membership: zoneMembership,
+        publisherUserId: PLATFORM_PUBLISHER_USER_ID,
+      });
+      frontier.zoneSyncWorker = zoneSyncWorker;
+      frontier.worker.zoneSync = zoneSyncWorker;
+    }
   }
+  const evidenceZoneWorkspace = evidenceZoneReads ? createEvidenceZoneWorkspace({ reads: evidenceZoneReads,
+    trials: createEvidenceZoneTrials({ client: createTrialRegistryClient({ timeoutMs: 8000, maxAttempts: 2, paceMs: 200 }) }),
+    packages: productDocuments ? createEvidenceZonePackages({ documents: productDocuments }) : null,
+    draftPackage: createEvidenceZonePackageDraft({ config, store, usageLedger }) }) : null;
   const evidenceZoneRoutes = createEvidenceZoneRoutes({store,service:frontier?.evidenceZones??null,
-    frontier:frontier?.service??null,config,maxJsonBytes:config.maxJsonBytes,reads:evidenceZoneReads,writes:zoneWrites});
+    frontier:frontier?.service??null,config,maxJsonBytes:config.maxJsonBytes,reads:evidenceZoneReads,writes:zoneWrites,workspace:evidenceZoneWorkspace});
   if (config.searchTopicsEnabled && frontier && productDatabase) searchTopicsRecommendations = new SearchTopicsRecommendations({ database: productDatabase, config, tags: frontier.service.tags });
   // What the platform's own evidence offers the frontier (flywheel F09): a public feed the knowledge-source plugin reads like
   // any other publisher's. It reads cards, so it exists only where the evidence tables do; off, its two paths answer by name.
@@ -3662,9 +3804,41 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const oidcService = new OidcService(config, store);
   const evimedAuth = new EvimedAuthService(config, store, { fetchImpl: overrides.evimedIntrospectFetch });
   const evimedAccount = new EvimedAccountService(config, evimedAuth, { fetchImpl: overrides.evimedAccountFetch });
-  const evimedSearch = new EvimedSearchService(config, store, { fetchImpl: overrides.evimedSearchFetch });
+  const evimedSearch = new EvimedSearchService(config, store, { fetchImpl: overrides.evimedSearchFetch,
+    addLibraryNote: knowledgeEntries && libraryService ? async ({ user, title, body, stableKey }) => {
+      const project = await ensureLibraryProject(store, user);
+      const registered = await knowledgeEntries.addNote({ user, project, title, body, stableKey });
+      // This click is an explicit retention request, including for a previously unshared snapshot.
+      await libraryService.addCurrent(user.id, registered.source.id, { personal: true });
+      return { source: projectSourceManifestRecord(registered.source), reused: registered.duplicate === true, changed: registered.duplicate !== true };
+    } : null });
   const evimedSearchRoutes = createEvimedSearchRoutes({ store, service: evimedSearch, maxJsonBytes: config.maxJsonBytes,
     audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedEvidenceZone = new EvimedEvidenceZoneService(evimedSearch);
+  const evimedEvidenceZoneRoutes = createEvimedEvidenceZoneRoutes({ store, service: evimedEvidenceZone, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedEvidenceCards = new EvimedEvidenceCardsService(evimedSearch);
+  const evimedEvidenceCardsRoutes = createEvimedEvidenceCardsRoutes({ store, service: evimedEvidenceCards, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evimedMembership = new EvimedMembershipService(evimedSearch);
+  const evimedMembershipRoutes = createEvimedMembershipRoutes({ store, service: evimedMembership, maxJsonBytes: config.maxJsonBytes,
+    audit: (action, status, details) => securityAudit(config, action, status, details) });
+  const evidenceZoneLinks = productDocuments && evidenceZoneReads ? new EvidenceZoneLinks({ documents: productDocuments, zones: evidenceZoneReads, external: evimedEvidenceZone }) : null;
+  const evidenceZoneLinkRoutes = createEvidenceZoneLinkRoutes({ store,
+    service: evidenceZoneLinks,
+    allows: user => Boolean(frontier?.service.allows(user)), maxJsonBytes: config.maxJsonBytes });
+  const evidenceZoneCreationRoutes = createEvidenceZoneCreationRoutes({ store,
+    service: productDocuments && zoneWrites && evidenceZoneReads && evidenceZoneLinks
+      ? new EvidenceZoneCreation({
+        documents: productDocuments,
+        writes: zoneWrites,
+        reads: evidenceZoneReads,
+        external: evimedEvidenceZone,
+        links: evidenceZoneLinks,
+        syncStore: frontier?.zoneSyncStore ?? null,
+        dedup: evidenceZoneDedup,
+      }) : null,
+    allows: user => Boolean(frontier?.service.allows(user)), maxJsonBytes: config.maxJsonBytes });
   const evimedAuthRoutes = createEvimedAuthRoutes({
     store,
     service: evimedAuth,
@@ -3672,6 +3846,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     maxJsonBytes: config.maxJsonBytes,
     audit: (event, status, details) => securityAudit(config, event, status, details),
     onSignIn: (userId) => warmAfterSignIn(userId),
+  });
+  const authSessionRoutes = createAuthSessionRoutes({ store, cookieName: config.sessionCookieName,
+    audit: (event, status, details) => securityAudit(config, event, status, details),
+    onCurrentRevoked: userId => managedBrowser.closeOwner(userId).catch(async () => {
+      await securityAudit(config, "browser.cleanup", "pending", { userId });
+    }),
   });
   // The external agent-memory API (`/api/agent-memory/v1`): reads and acts on an account's memory through the store the memory page
   // uses, and stages an episode as a pending candidate that the owner confirms (`agentMemoryRoutes.mjs`).
@@ -3817,6 +3997,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const runtimeEventPump = new RuntimeEventPump({
     runEvents,
     isDshKernel: true,
+    maxListBytes: config.maxJsonBytes,
     // Sessions the runtime's own browser application creates. `agentRuns` is
     // assigned just below, so this reads it at call time rather than closing
     // over the binding before it exists.
@@ -3900,6 +4081,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the two halves are a handoff, and a Map owned by one of them would read as
   // that one's private state.
   const preStopTranscripts = new PreStopTranscripts();
+  /** Waking a stopped runtime when a scheduled task falls due (`scheduleWake.mjs`); composed further down. @type {ScheduleWakes | null} */
+  let scheduleWakes = null;
+  let appClosing = false;
   const runtimeManager = runtimeManagerFactory(config, {
     // The read fence releases its admission lock before a boot while keeping
     // an enclosing plugin transaction and its owned connection intact.
@@ -3924,7 +4108,21 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // timeout the capture is abandoned and the run records `history_unavailable`
     // exactly as it did before — the failure mode is the old behaviour, never a
     // stuck stop.
-    onRuntimeStopping: async (project, { by = null } = {}) => {
+    onRuntimeStopping: async (project, { by = null, event = null } = {}) => {
+      // Snapshot active schedule wake due times while the container is still answering, so idle stops
+      // or project switches before the 60s background poll do not leave the wake ledger stale.
+      if (scheduleWakes && !appClosing && event !== "schedule_rest") {
+        /** @type {ReturnType<typeof setTimeout> | null} */
+        let wakeTimer = null;
+        try {
+          await Promise.race([
+            scheduleWakes.observe(project).catch(() => {}),
+            new Promise((resolve) => { wakeTimer = setTimeout(resolve, 1500); wakeTimer.unref?.(); }),
+          ]);
+        } finally {
+          if (wakeTimer) clearTimeout(wakeTimer);
+        }
+      }
       if (!agentRuns) return;
       // First, before any pre-read: whatever the container's exit is read as, a stop the user asked for is theirs.
       await agentRuns.noteRuntimeStop(project, { by });
@@ -4356,8 +4554,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   /** @type {{ origins: EvidenceOrigins, publisher: EvidenceCardFromResult | null, continuation: EvidenceContinuation, authors: EvidenceAuthors,
    *   verification: ReturnType<typeof createEvidenceSourceVerification> } | null} */
   let evidencePublish = null;
-  /** Waking a stopped runtime when a scheduled task falls due (`scheduleWake.mjs`); composed further down. @type {ScheduleWakes | null} */
-  let scheduleWakes = null;
   /** 主动科研's long research goals (`researchGoalService.mjs`); composed further down, once what it acts through exists. @type {ResearchGoals | null} */
   let researchGoals = null;
   /** 「虚拟课题组」 (`researchTeamService.mjs`); composed with the goals, below. @type {ResearchTeams | null} */
@@ -5796,12 +5992,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     const project = await store.requireProject(user, identity.projectId);
     return resolveConversationSourceScope(researchSessions, project, sessionId);
   };
-  const kbSearchGatewayHandler = createKbSearchGatewayHandler(config, runtimeManager, { index: kbIndex,
+  const knowledgeSearch = createKbSearchService(config, { index: kbIndex,
     goalStatus: async (identity, sessionId, query, limit) =>
       (await goalStatus(identity.userId,identity.projectId,sessionId,query,limit)).map(item => item.record),
     ...(sharedKnowledgeContext ? { contextFor: identity => sharedKnowledgeContext.forWorkload(identity) } : {}),
     sourceScope: conversationSourceScope,
   });
+  const kbSearchGatewayHandler = createKbSearchGatewayHandler(config, runtimeManager, { index: kbIndex, search: knowledgeSearch });
+  const kbSearchRoutes = createKbSearchRoutes({ store, search: knowledgeSearch });
   const kbBrowseGatewayHandler = createKbBrowseGatewayHandler(config, runtimeManager, { resources: openVikingResources,
     ...(sharedKnowledgeContext ? { contextFor: identity => sharedKnowledgeContext.forWorkload(identity) } : {}),
     sources: sourceService, library: libraryService, titleOf: (source) => projectSourceManifestRecord(source).display.title,
@@ -6926,6 +7124,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // rt: a public gateway request is answered here or rewritten to the
     // internal gateway path the dispatch below knows (plan §3.1 #5).
     if (runtimeGatewayEntry.matches(req) && await runtimeGatewayEntry.handle(req, res)) return;
+    if (req.method === "GET" && req.url?.startsWith(`${MOBILE_FRONTIER_ITEMS_PREFIX}/`)
+        && (isFrontierItemsPath(routePath(req).slice(MOBILE_FRONTIER_ITEMS_PREFIX.length))
+          || isFrontierItemDetailPath(routePath(req).slice(MOBILE_FRONTIER_ITEMS_PREFIX.length)))) {
+      req.url = req.url.slice(MOBILE_FRONTIER_ITEMS_PREFIX.length);
+    }
     const requestId = requestIdFor(req);
     const pathname = routePath(req);
     const operation = operationalMetrics.start(req, pathname);
@@ -7083,6 +7286,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await evidenceFeedRoutes(req, res)) return;
       // The public evidence pages and their API: no session either, and nothing of them runs while their switch is off.
       if (await evidencePublicRoutes(req, res)) return;
+      // Service access without a cookie: the public key set, and a service's own
+      // calls (token introspection, audit delivery) under /internal/.
+      if (await serviceAccessRoutes.gateway(req, res)) return;
+      // Internal cross-DB evidence zone deduplication endpoint for the legacy Java service (Bearer token authenticated, no cookie/CSRF).
+      if (await evidenceZoneDedupRoutes(req, res)) return;
       // A device token (own-app reservation, off by default) is read here, so
       // the store's session and CSRF checks below recognise the request.
       await im.authenticateDevice(req, pathname);
@@ -7095,7 +7303,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       }
       if (await evimedAuthRoutes(req, res)) return;
       if (await evimedSearchRoutes(req, res)) return;
+      if (await evimedEvidenceZoneRoutes(req, res)) return;
+      if (await evimedEvidenceCardsRoutes(req, res)) return;
+      if (await evimedMembershipRoutes(req, res)) return;
+      if (await evidenceZoneLinkRoutes(req, res)) return;
+      if (await evidenceZoneCreationRoutes(req, res)) return;
       if (await searchTopicsRoutes(req, res)) return;
+      if (await authSessionRoutes(req, res)) return;
+      if (await serviceAccessRoutes.routes(req, res)) return;
       if (await personalSkillTransferRoutes(req, res)) return;
       if (await skillLibraryRoutes(req, res)) return;
       if (await pluginRoutes(req, res)) return;
@@ -7104,6 +7319,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await capsuleRoutes(req, res)) return;
       if (await notificationRoutes(req, res)) return;
       if (await learningRoutes(req, res)) return;
+      if (await kbSearchRoutes(req, res)) return;
       if (await sourceRoutes(req, res)) return;
       if (knowledgePageRoutes && await knowledgePageRoutes(req, res)) return;
       if (await personalLibraryRoutes(req, res)) return;
@@ -7485,7 +7701,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             // configured AND a storage under its tenant root, from the probe
             // readiness uses. The last known answer is served at once and
             // refreshed behind it; an OpenList that cannot say is `false`.
-            features: { frontier: Boolean(frontier) && frontierAudienceAllows(config, user), review: Boolean(review),
+            features: { loginSessions: session.device !== true, knowledgeSearch: Boolean(kbIndex), frontier: Boolean(frontier) && frontierAudienceAllows(config, user), review: Boolean(review),
               evimedSearch: evimedSearch.enabled,
               // 「知识页」: the compile is on for this deployment (the pages that exist are readable either way).
               knowledgePages: Boolean(knowledgePages?.enabled),
@@ -7599,6 +7815,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await sourceDeletionRoutes(req, res)) return;
       if (await memoryRoutes(req, res)) return;
       if (await agentKeyRoutes(req, res)) return;
+      if (await userFeedbackRoutes(req, res)) return;
 
       if (pathname === "/api/feedback/events" && req.method === "GET") {
         const ctx = await context(req, res);
@@ -8829,13 +9046,23 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const encoding = args.encoding === "base64" ? "base64" : "utf8";
         const buffer = encoding === "base64" ? Buffer.from(data, "base64") : Buffer.from(data, "utf8");
         const registered = await writeProjectUpload(ctx, { root, rel, buffer });
+        // This index is best effort: an unavailable ledger cannot undo a file the workspace already stored.
+        // The id is returned only once its server-created binding is durable; it is not a file-access grant.
+        let fileId, ownershipWarning;
+        if (!registered && uploadOwnership) {
+          try { fileId = await uploadOwnership.recordWorkspace(ctx.project, { root, path: rel, bytes: buffer }); }
+          catch (error) {
+            ownershipWarning = { code: "upload_ownership_unavailable", message: "File uploaded but ownership registration is temporarily unavailable." };
+            await reportUploadOwnershipFailure(() => audit(ctx, "file.upload_ownership", "failed", { error: error?.code ?? "upload_ownership_unavailable" }));
+          }
+        }
         let vcrInputWarning;
         const vcrInput = !registered ? await vcrUploadReceipts?.record(ctx.project, { name: rel, bytes: buffer, cloneFrom: resolveScopedPath(root === "base" ? ctx.project.baseDir : ctx.project.workspaceDir, rel) }).catch(async error => {
           vcrInputWarning = { code: 'vcr_upload_original_unavailable', message: 'The file was uploaded. Virtual clinical research could not retain its original; upload it again to retry.' };
           await audit(ctx, 'vcr.upload_original.record', 'failed', { error: error?.code ?? vcrInputWarning.code }).catch(() => {});
           return null;
         }) : null;
-        sendJson(res, 200, { data: { path: rel, ...(vcrInput ? { vcrInput } : {}), ...(vcrInputWarning ? { vcrInputWarning } : {}), ...(registered
+        sendJson(res, 200, { data: { path: rel, ...(fileId ? { fileId } : {}), ...(ownershipWarning ? { ownershipWarning } : {}), ...(vcrInput ? { vcrInput } : {}), ...(vcrInputWarning ? { vcrInputWarning } : {}), ...(registered
           ? { ...registered, source: projectSourceManifestRecord(registered.source) } : {}) } });
         return;
       }
@@ -8969,6 +9196,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     sourceDeletion,
     authorizeOpenSession: authorizeOwnedNativeSession,
     recordUploadSuccess: vcrUploadReceipts ? (project, upload) => vcrUploadReceipts.record(project, upload) : null,
+    recordUploadOwnership: uploadOwnership ? (project, upload) => uploadOwnership.record(project, upload) : null,
     recordUploadAttempt: productDocuments ? (project) => recordNativeUploadAttempt(productDocuments, project) : null,
     // A file the researcher opens in the kernel's own file panel is a use of the run that delivered it (`LearningEvidence.noteFileUse`).
     noteFileRead: (project, opened) => learningEvidence?.noteFileUse(project, opened) ?? null,
@@ -9711,6 +9939,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       return address;
     },
     async close({ modelCallDrainTimeoutMs = 0 } = {}) {
+      appClosing = true;
       // First, so a job the shutdown ends is handed back as a restart and not
       // counted against its three attempts.
       learningWorker?.interrupt();
@@ -9745,6 +9974,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       await rsiOnline?.worker.close();
       await im.worker?.close();
       await frontier?.worker.close();
+      if (matchedEvidenceCards) await matchedEvidenceCards.close();
+      else await evidenceMysql.adapter?.close();
       await review?.worker.close();
       await judgeService.close();
       jevTransport.close();
@@ -10294,6 +10525,32 @@ function safeDownloadFilename(name) {
   return cleaned || "download";
 }
 
+/**
+ * Where a deployment's central audit trail takes the events `audit()` writes to
+ * a project's ledger, keyed by the config object of the app that set it so two
+ * apps in one process (the test suites) never write into each other's trail.
+ * @type {WeakMap<object, (event: Record<string, any>) => Promise<unknown>>}
+ */
+const centralAuditSinks = new WeakMap();
+
+/** @param {string} status */
+function centralAuditOutcome(status) {
+  if (/^(ok|completed|success|succeeded|started|allowed)$/i.test(status)) return "success";
+  if (/^(denied|forbidden|refused|rejected|unauthorized)$/i.test(status)) return "denied";
+  return "failed";
+}
+
+/** @param {string} action */
+function centralAuditAction(action) {
+  const segments = String(action).toLowerCase().split(".")
+    .map((segment) => segment.replace(/[^a-z0-9_-]+/g, "-").replace(/^[^a-z]+/, "").slice(0, 40))
+    .filter(Boolean);
+  if (segments.length < 2) segments.unshift("project");
+  if (segments.length === 1) segments.push("event");
+  const [first, ...rest] = segments.slice(0, 5);
+  return [first.replace(/_/g, "-"), ...rest].join(".").slice(0, 96);
+}
+
 async function audit(ctx, action, status, details = {}) {
   const record = {
     createdAt: new Date().toISOString(),
@@ -10316,6 +10573,20 @@ async function audit(ctx, action, status, details = {}) {
     appendJsonLineNoFollow(ctx.project.rootDir, file, record, { maxBytes: ctx.config.maxLogFileBytes })
       .catch((error) => recordLedgerWriteFailure("audit", error)),
   );
+  const sink = centralAuditSinks.get(ctx.config);
+  if (sink) {
+    await trackLedgerWrite(Promise.resolve().then(() => sink({
+      id: randomUUID(),
+      occurredAt: record.createdAt,
+      action: centralAuditAction(action),
+      outcome: centralAuditOutcome(String(status)),
+      actorKind: "user",
+      userId: ctx.user.id,
+      resourceType: "project",
+      resourceId: String(ctx.project.id).slice(0, 200),
+      detail: { status: String(status).slice(0, 40), command: record.command, target: typeof record.target === "string" ? record.target.slice(0, 200) : null, error: typeof record.error === "string" ? record.error.slice(0, 200) : null },
+    })).catch((error) => recordLedgerWriteFailure("central_audit", error)));
+  }
 }
 
 async function auditRuntimeLifecycle(ctx, command, status, err = null) {
@@ -10343,7 +10614,7 @@ async function auditRuntimeLifecycle(ctx, command, status, err = null) {
 // a lost EACCES, a rotation that did not complete — the request succeeded, and
 // the one failure the audit chain cannot record is its own. Count them and put
 // the count where an operator already looks.
-const ledgerWriteFailures = { audit: 0, security: 0, errors: 0 };
+const ledgerWriteFailures = { audit: 0, security: 0, errors: 0, central_audit: 0 };
 // A ledger append can outlive the request it describes -- a download is
 // audited on what actually left, which is known only after the response ends.
 // Shutdown must wait for those, or the last thing that happened is the one
@@ -10397,6 +10668,8 @@ async function securityAudit(config, action, status, details = {}) {
     username: details.username ?? null,
     userId: details.userId ?? null,
     code: details.code ?? null,
+    ...(action.startsWith("auth.sessions.") && Number.isSafeInteger(details.revoked) && details.revoked >= 0
+      ? { revoked: details.revoked, current: details.current === true } : {}),
     ...(details.keyId ? { keyId: safeLogId(details.keyId) } : {}),
     ...(details.subjectAccountId ? { subjectAccountId: safeLogId(details.subjectAccountId) } : {}),
     ...(action === "agent-memory.request" ? { operation: details.operation } : {}),
@@ -10456,7 +10729,7 @@ async function appendErrorRecord(config, req, pathname, { status, code, requestI
       ? { upstream: { host: upstream.host.toLowerCase(), status: upstream.status } } : {}),
     ...(modelUpstream ? { modelUpstream } : {}),
     ...(modelActivity ? { modelActivity } : {}),
-    // What an unclassified failure was underneath (`errorCause`): only a code, never a message.
+    // An error code or a fixed search-topics stage, never a message.
     ...(cause ? { cause } : {}),
   };
   const file = path.join(config.dataDir, ".openscience", "errors.jsonl");
@@ -10492,7 +10765,7 @@ async function errorAudit(config, req, pathname, err, details = {}) {
     status: classified ? err.status : 500,
     code: classified ? err.code : "internal_error",
     requestId: details.requestId ?? null,
-    cause,
+    cause: err instanceof SearchTopicsUnavailable ? err.stage : cause,
   });
 }
 
@@ -12163,8 +12436,7 @@ function readinessResources(config) {
     "runtimeQuotaCheckIntervalMs",
     "maxRuntimeProxyConnections",
     "maxRuntimeProxyConnectionsPerProject",
-    "maxRunningRuntimes",
-    "maxRunningRuntimesPerUser",
+    ...(config.runtimeCapacityMode === "adaptive" ? [] : ["maxRunningRuntimes", "maxRunningRuntimesPerUser"]),
   ];
   const values = Object.fromEntries(positiveIntegerFields.map((field) => [field, assertPositiveIntegerLimit(config, field)]));
 
@@ -12180,7 +12452,7 @@ function readinessResources(config) {
       maximum: "maxRuntimeProxyConnections",
     });
   }
-  if (values.maxRunningRuntimesPerUser > values.maxRunningRuntimes) {
+  if (config.runtimeCapacityMode !== "adaptive" && values.maxRunningRuntimesPerUser > values.maxRunningRuntimes) {
     throw readinessFailure("resource_limit_inconsistent", { field: "maxRunningRuntimesPerUser", maximum: "maxRunningRuntimes" });
   }
 
@@ -12515,12 +12787,16 @@ async function readinessRuntime(config, runtimeManager) {
       throw readinessFailure(String(controllerRelease.code ?? "release_manifest_missing"));
     }
     const controlPlane = runtimeManager.usesRuntimeController() ? "controller_socket" : "direct_override";
+    const capacity = config.runtimeCapacityMode === "adaptive"
+      ? { capacityMode: "adaptive", hostCapacity: runtimeManager.controllerHostCapacity }
+      : {};
     if (config.runtimeRequireImageLocal) {
       const image = await inspectRuntimeImage(config, runtimeManager);
       return {
         mode: "kernel",
         sandboxMode: "docker",
         controlPlane,
+        ...capacity,
         transport,
         dataMount: config.runtimeDataVolume ? "volume" : "bind",
         ...kernel,
@@ -12532,6 +12808,7 @@ async function readinessRuntime(config, runtimeManager) {
       mode: "kernel",
       sandboxMode: "docker",
       controlPlane,
+      ...capacity,
       transport,
       dataMount: config.runtimeDataVolume ? "volume" : "bind",
       imageLocal: false,

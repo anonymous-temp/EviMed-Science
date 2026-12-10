@@ -24,9 +24,10 @@ const RUN_PHASE = /^RUN bash \/usr\/local\/lib\/evimed\/install-runtime\.sh ([a-
  * @returns {Map<string, string>}
  */
 export function definedInstallPhases(script) {
+  script = String(script).replaceAll("\r\n", "\n");
   /** @type {Map<string, string>} */
   const functions = new Map();
-  const lines = String(script).split("\n");
+  const lines = script.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
     const head = /^([a-z_]+)\(\) \{$/.exec(lines[index]);
     if (!head) continue;
@@ -50,7 +51,7 @@ export function definedInstallPhases(script) {
   }
   /** @type {Map<string, string>} */
   const phases = new Map();
-  for (const [, phase, name] of String(script).matchAll(/^ {2}([a-z-]+)\) ([a-z_]+) ;;$/gm)) {
+  for (const [, phase, name] of script.matchAll(/^ {2}([a-z-]+)\) ([a-z_]+) ;;$/gm)) {
     const body = functions.get(name);
     if (body === undefined) throw new Error(`install-runtime.sh dispatches ${phase} to ${name}, which it does not define`);
     phases.set(phase, body);
@@ -64,7 +65,7 @@ export function definedInstallPhases(script) {
  * @returns {string[]}
  */
 export function installPhaseCalls(dockerfile) {
-  return String(dockerfile).split("\n").map((line) => RUN_PHASE.exec(line)?.[1]).filter((phase) => phase !== undefined);
+  return String(dockerfile).replaceAll("\r\n", "\n").split("\n").map((line) => RUN_PHASE.exec(line)?.[1]).filter((phase) => phase !== undefined);
 }
 
 /**
@@ -76,7 +77,7 @@ export function installPhaseCalls(dockerfile) {
  */
 export function expandInstallPhases(dockerfile, script) {
   const phases = definedInstallPhases(script);
-  return String(dockerfile).split("\n").map((line) => {
+  return String(dockerfile).replaceAll("\r\n", "\n").split("\n").map((line) => {
     const call = RUN_PHASE.exec(line);
     if (!call) return line;
     const body = phases.get(call[1]);

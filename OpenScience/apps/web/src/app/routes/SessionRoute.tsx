@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AlertCircle } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { useGeoAssociation } from "@/components/geo/useGeoProjectIds";
 import { getGeoProject } from "@/lib/geoClient";
@@ -6,7 +7,7 @@ import { geoChatPath } from "@/lib/geoLocation";
 import { chatSessionId } from "@/lib/runLocation";
 import { listWebAgentRuns } from "@/lib/apiClient";
 import { useProjectStore } from "@/lib/projects";
-import { sanitizeRuntimeUiHistoryState, prepareRuntimeUiIntent, scopedConversationPath, conversationNavigationState, conversationProjectFromLocation, newRuntimeUiIntent } from "@/lib/runtimeUiNavigation";
+import { sanitizeRuntimeUiHistoryState, prepareRuntimeUiIntent, scopedConversationPath, conversationNavigationState, conversationProjectFromLocation, newRuntimeUiIntent, runtimeUiIntentFromState } from "@/lib/runtimeUiNavigation";
 import { Button } from "@/components/ui/Button";
 import { FrameSkeleton } from "./RuntimeUiFrame";
 import { PageTitle } from "@/components/layout/PageTitle";
@@ -44,8 +45,9 @@ export function SessionRoute() {
     if (addressedProject) return;
     navigate(scopedConversationPath(`${location.pathname}${location.search}${location.hash}`, projectId), { replace: true, state: { ...sanitizeRuntimeUiHistoryState(location.state) as Record<string, unknown>, conversationProjectId: projectId } });
   }, [addressedProject, association, location.pathname, location.search, location.hash, location.state, projectId, navigate]);
+  const schedulePanel = runtimeUiIntentFromState(location.state, projectId)?.panel === "schedules";
   useEffect(() => {
-    if (!addressedProject || addressedProject !== projectId || !association || (location.state as { globalAssistant?: boolean } | null)?.globalAssistant) return undefined;
+    if (!addressedProject || addressedProject !== projectId || !association || schedulePanel || (location.state as { globalAssistant?: boolean } | null)?.globalAssistant) return undefined;
     let live = true;
     // The listing is a hint only. The current authorized project response proves identity.
     void getGeoProject(association.id).then(async (project) => {
@@ -60,7 +62,7 @@ export function SessionRoute() {
       navigate(`${geoChatPath(project.id, sessionId)}${location.search}${location.hash}`, { replace: true, state: sanitizeRuntimeUiHistoryState(location.state) });
     }).catch(() => { /* A stale module listing cannot redirect an ordinary conversation. */ });
     return () => { live = false; };
-  }, [addressedProject, association, projectId, location.pathname, location.search, location.hash, location.state, navigate]);
+  }, [addressedProject, association, schedulePanel, projectId, location.pathname, location.search, location.hash, location.state, navigate]);
   if (addressedProject && projectId !== addressedProject) return <GlobalHomeRoute projectId={addressedProject} restore />;
   return <PageTitle page="对话" />;
 }
@@ -88,8 +90,13 @@ export function GlobalHomeRoute({ projectId = "default", restore = false }: { pr
     }).catch(() => { if (live) setError(true); });
     return () => { live = false; controller.abort(); };
   }, [location.key, location.pathname, location.search, location.hash, location.state, navigate, attempt, projectId, restore]);
-  return error ? <div role="alert" className="flex h-full items-center justify-center gap-3">
-    <span>对话暂时无法打开</span>
-    <Button variant="ghost" onClick={() => setAttempt(value => value + 1)}>重试</Button>
+  return error ? <div role="alert" className="flex h-full items-center justify-center bg-bg px-6">
+    <div className="flex w-full max-w-sm flex-col items-center gap-3 rounded-panel border border-border bg-surface px-6 py-6 text-center shadow-e2">
+      <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-danger-soft text-danger">
+        <AlertCircle size={20} />
+      </span>
+      <span className="text-ui text-text">对话暂时无法打开</span>
+      <Button variant="secondary" onClick={() => setAttempt(value => value + 1)}>重试</Button>
+    </div>
   </div> : <FrameSkeleton title="对话" />;
 }

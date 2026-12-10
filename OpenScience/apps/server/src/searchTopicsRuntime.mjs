@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { lstatSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { projectTopicsResponse } from '@evimed/dsh-search-topics/contract';
 import { HttpError } from './security.mjs';
@@ -11,6 +11,15 @@ export const SEARCH_TOPICS_IMAGE_LABEL = 'io.open-science.search-topics.version'
 export const SEARCH_TOPICS_MAX_BYTES = 256 * 1024;
 const CATEGORIES = Object.freeze(['literature', 'guidelines', 'drugs', 'trials']);
 
+/** The stage is recorded in the operator's error ledger. Every stage has the same public response. */
+export class SearchTopicsUnavailable extends HttpError {
+  /** @param {'topics_disabled' | 'topics_publisher_not_configured' | 'topics_publication_failed' | 'topics_runtime_not_ready' | 'topics_plugin_not_mounted' | 'topics_native_read_failed' | 'topics_generation_mismatch'} stage */
+  constructor(stage) {
+    super(503, 'evimed_search_topics_unavailable', 'Search topic recommendations are temporarily unavailable.');
+    this.stage = stage;
+  }
+}
+
 /** A source-backed response is available only when the installed plugin understands its provenance contract. */
 export function supportsSearchTopicRecommendations(/** @type {unknown} */ value) {
   if (typeof value !== 'string') return false;
@@ -21,29 +30,40 @@ export function supportsSearchTopicRecommendations(/** @type {unknown} */ value)
   return major > 0 || minor > 2 || (minor === 2 && (patch > 0 || !match[4]));
 }
 
-/** The operator-owned feed stays outside every researcher's workspace. No path comes from a request. */
-export function searchTopicsSource(/** @type {any} */ config) {
-  if (config.searchTopicsEnabled !== true || config.runtimeSandboxMode !== 'docker') return null;
+/** Only the Docker provider can mount the platform publisher's directory. */
+export function searchTopicsRuntimeEnabled(/** @type {any} */ config) {
+  return config.searchTopicsEnabled === true && (config.runtimeProvider ?? 'docker') === 'docker' && config.runtimeSandboxMode === 'docker';
+}
+
+/** The image mounts the feed directory before its first publication. Readers require the published file. */
+export function searchTopicsSource(/** @type {any} */ config, { prepareMount = false } = {}) {
+  if (!searchTopicsRuntimeEnabled(config)) return null;
   const root = path.resolve(config.dataDir);
   const directory = path.join(root, '.openscience', 'search-topics');
   const file = path.join(directory, 'topics.json');
   try {
-    // Refuse links at every component below the configured data root, including the file. Directory mounting allows
-    // an operator's atomic replacement to appear in an already running runtime without retaining an old file inode.
+    const realRoot = realpathSync(root);
     let current = root;
-    for (const component of ['.openscience', 'search-topics', 'topics.json']) {
+    for (const component of ['.openscience', 'search-topics']) {
       current = path.join(current, component);
-      const stat = lstatSync(current);
-      if (stat.isSymbolicLink() || (current === file ? !stat.isFile() || stat.size > SEARCH_TOPICS_MAX_BYTES : !stat.isDirectory())) return null;
+      let stat = lstatSync(current, { throwIfNoEntry: false });
+      if (!stat && prepareMount) {
+        try { mkdirSync(current, { mode: 0o755 }); }
+        catch (error) { if (error.code !== 'EEXIST') throw error; }
+        stat = lstatSync(current);
+      }
+      if (!stat?.isDirectory()) return null;
     }
-    if (realpathSync(directory) !== path.join(realpathSync(root), '.openscience', 'search-topics')) return null;
+    if (realpathSync(directory) !== path.join(realRoot, '.openscience', 'search-topics')) return null;
+    const stat = lstatSync(file, { throwIfNoEntry: !prepareMount });
+    if (stat && (!stat.isFile() || stat.size > SEARCH_TOPICS_MAX_BYTES)) return null;
     return { directory, file };
   } catch { return null; }
 }
 
 /** A label is an installed image fact, not a promise made by a web configuration switch. */
 export function searchTopicsImageVersion(/** @type {any} */ config, /** @type {string} */ image = config.runtimeContainerImage) {
-  if (config.searchTopicsEnabled !== true || config.runtimeSandboxMode !== 'docker') return '';
+  if (!searchTopicsRuntimeEnabled(config)) return '';
   const result = spawnSync(config.runtimeContainerBin, ['image', 'inspect', '--format', `{{index .Config.Labels "${SEARCH_TOPICS_IMAGE_LABEL}"}}`, image],
     { encoding: 'utf8', timeout: 5000, maxBuffer: 4096 });
   const version = result.status === 0 ? result.stdout.trim() : '';

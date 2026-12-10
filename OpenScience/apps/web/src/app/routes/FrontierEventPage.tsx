@@ -28,6 +28,8 @@ import { StateScreen } from "@/components/ui/StateScreen";
 import { Tag } from "@/components/ui/Tag";
 import { Toolbar } from "@/components/ui/Toolbar";
 import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
+import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
+import { FrontierSourceAvatar } from "@/components/frontier/FrontierSourceAvatar";
 import { openItemConversation } from "@/components/frontier/frontierAsk";
 import { AskRows } from "@/components/frontier/FrontierReader";
 import { FrontierOffPage } from "@/components/frontier/FrontierStates";
@@ -86,6 +88,16 @@ const RELATION_WORDS: Readonly<Record<string, string>> = Object.freeze({
  * rewrites its own URL to the surviving id, so what the reader bookmarks next
  * is the address that will not move again. On a server without events yet,
  * the page says so instead of failing.
+ *
+ * Anatomy: Event cover, headline/actions, summary, source timeline and event record.
+ * Variants: First-hand reports plus timeline, or timeline alone; record rail or strip.
+ * States: Loading, missing, unavailable, failure and retained successful event.
+ * Hit area: Shared research/filter controls and native report links.
+ * Keyboard: Source-order links and shared filtering controls.
+ * Long content: Summary wraps; timeline retains incremental disclosure and source filtering.
+ * Theme: Rounded photo header, white report cards and semantic record labels.
+ * Responsive: Record moves above the summary on narrow screens.
+ * Verification: FrontierEventPage tests and local route geometry checks.
  */
 export function FrontierEventPage() {
   const feature = useFrontierFeature();
@@ -174,7 +186,7 @@ function EventView({ eventId, ready }: { eventId: string; ready: boolean }) {
  * the one line under the title, when the event has one; it sits close to the title and the body starts a section below it. `aside` is
  * the right column.
  */
-function EventFrame({ title, actions, facts, aside, wide, children }: { title: string; actions?: ReactNode; facts?: ReactNode; aside?: ReactNode; wide: boolean; children: ReactNode }) {
+function EventFrame({ title, actions, facts, aside, cover, wide, children }: { title: string; actions?: ReactNode; facts?: ReactNode; aside?: ReactNode; cover?: ReactNode; wide: boolean; children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const origin = (location.state as { frontierOrigin?: string } | null)?.frontierOrigin;
@@ -187,6 +199,8 @@ function EventFrame({ title, actions, facts, aside, wide, children }: { title: s
       width={wide ? "page" : "read"}
       asideLabel="事件记录"
       aside={aside}
+      eyebrow={cover}
+      className="[&_h1]:text-balance [&_h1]:text-heading"
       back={(
         <nav aria-label="返回">
           <Link to={fromReader ? origin! : "/app/frontier"} onClick={fromReader ? (event) => { event.preventDefault(); navigate(-1); } : undefined} className={cn(INLINE_ACTION, "-ml-1.5 gap-1 px-1.5 text-text-3 hover:text-text")}>
@@ -247,6 +261,7 @@ function EventBody({ event, order, onOrder, wide }: { event: FrontierEvent; orde
   return (
     <EventFrame
       title={event.title}
+      cover={<FrontierDetailCover identity={event.id} lane={timeline[0]?.lane} thumb={timeline[0]?.thumb} />}
       actions={<Button actionKind="draft" onClick={research}>让 AI 深入研究</Button>}
       aside={wide ? <EventRecord event={event} layout="column" /> : undefined}
       wide={wide}
@@ -276,7 +291,7 @@ function EventBody({ event, order, onOrder, wide }: { event: FrontierEvent; orde
         {!wide && <EventRecord event={event} layout="strip" />}
 
         <div className="min-w-0 space-y-8">
-          <Section title="概要" className="mt-0">
+          <Section title="概要" className="mt-0 rounded-panel bg-surface p-5 sm:p-6">
             <p className={cn("max-w-measure whitespace-pre-line text-ui", event.digest ? "text-text" : "text-text-3")}>{event.digest ?? "暂无综述"}</p>
             {event.latest && (
               <p className="mt-3 max-w-measure text-ui text-text-2">
@@ -287,7 +302,7 @@ function EventBody({ event, order, onOrder, wide }: { event: FrontierEvent; orde
             )}
           </Section>
 
-          {askEntry && <Section title="就此提问" className="mt-0"><AskRows questions={askEntry.questions} onAsk={ask} /></Section>}
+          {askEntry && <Section title="就此提问" className="mt-0 rounded-panel bg-ai-soft p-5"><AskRows questions={askEntry.questions} onAsk={ask} /></Section>}
 
           {timeline.length > 0 && (
             <div data-frontier-list="event" className="space-y-8">
@@ -304,7 +319,7 @@ function EventBody({ event, order, onOrder, wide }: { event: FrontierEvent; orde
             <Section title="相关事件" className="mt-0">
               <ul className="space-y-2">
                 {event.related.map((related) => (
-                  <li key={`${related.relation}-${related.id}`}>
+                  <li key={`${related.relation}-${related.id}`} className="rounded-card bg-surface p-4">
                     <Link state={sanitizeRuntimeUiHistoryState(location.state)} replace to={`/app/frontier/events/${encodeURIComponent(related.id)}`} className="text-ui text-text hover:text-accent">{related.title}</Link>
                     <p className="text-caption text-text-3">{RELATION_WORDS[related.relation] ?? "相关"}{related.at ? ` · ${dateClock(related.at)}` : ""}</p>
                   </li>
@@ -358,8 +373,8 @@ function EventRecord({ event, layout }: { event: FrontierEvent; layout: "column"
     </div>
   );
   return layout === "strip"
-    ? <aside aria-label="事件记录" className="flex flex-wrap items-start gap-x-10 gap-y-4">{trend}{record}</aside>
-    : <div className="flex flex-col gap-5">{trend}{record}</div>;
+    ? <aside aria-label="事件记录" className="flex flex-col items-stretch gap-x-10 gap-y-4 rounded-panel bg-surface p-5 sm:flex-row sm:items-start">{trend}{record}</aside>
+    : <div className="flex flex-col gap-5 rounded-panel bg-surface p-5">{trend}{record}</div>;
 }
 
 /**
@@ -439,10 +454,11 @@ function TimelineRow({ item, clock = false }: { item: FrontierItem & { role: Fro
   const location = useLocation();
   const when = clock ? itemClock(item) : ago(item.timelineAt);
   return (
-    <li className="relative py-2 pl-5">
-      <span aria-hidden="true" className={cn("absolute -left-[5px] top-3.5 h-2.5 w-2.5 rounded-full", primary ? "bg-accent" : "bg-bg ring-1 ring-inset ring-border-control")} />
+    <li className="relative mb-3 ml-3 rounded-card bg-surface p-4">
+      <span aria-hidden="true" className={cn("absolute -left-4 top-5 h-2.5 w-2.5 rounded-full", primary ? "bg-accent" : "bg-bg ring-1 ring-inset ring-border-control")} />
       <p className="text-ui text-text">{primary && <span className="sr-only">一手来源：</span>}<Link to={`/app/frontier/items/${encodeURIComponent(item.id)}`} state={{ ...origin, evidenceFrom: { to: `${location.pathname}${location.search}`, label: "事件报道" } }} onClick={rememberFrontierPosition} className="hover:text-accent hover:underline">{item.title}</Link></p>
       <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-text-3">
+        <FrontierSourceAvatar source={item.source} />
         <span>{item.source.name}</span>
         {item.sourceTypeLabel && <><span aria-hidden="true">·</span><span>{item.sourceTypeLabel}</span></>}
         {when && <><span aria-hidden="true">·</span><span className={clock ? "tabular-nums" : undefined}>{when}</span></>}

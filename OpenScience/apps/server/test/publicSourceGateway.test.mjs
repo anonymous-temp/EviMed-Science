@@ -74,6 +74,55 @@ async function gatewayRequest(base, body, token = "runtime-token") {
   });
 }
 
+test("DSH evidence answers use an isolated upstream session and only the platform credential", async t => {
+  const upstream = [];
+  const reference = { refId: "REF-LIT-1", num: 1, type: "literature", fields: { title: "Trial design", doi: ["10.1000/test"] } };
+  const handler = createPublicSourceGatewayHandler({
+    aiReactEvidenceEnabled: true, publicSourceCredentials: { evimedEvidence: "service-key" },
+  }, runtimeManager(), { fetchImpl: async (url, init) => {
+    const body = JSON.parse(init.body);
+    upstream.push(body);
+    assert.equal(String(url), "https://www.evimed.com/api-evimed/ai-react/evidence/v1/chat/completions");
+    assert.equal(init.headers.authorization, "Bearer service-key");
+    assert.equal(init.redirect, "error");
+    assert.deepEqual(Object.keys(body).sort(), ["message", "sessionId"]);
+    const chunk = (delta, extra = {}, finish_reason = null) => JSON.stringify({
+      id: body.sessionId, object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }], ...extra,
+    });
+    const events = [chunk({ reasoning_content: "progress" }), chunk({ role: "assistant", content: "A definition." }),
+      chunk({}, { references: [reference] }), chunk({}, {}, "stop"), "[DONE]"];
+    return new Response(events.map(value => `data: ${value}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
+  } });
+  const server = createServer(handler);
+  const base = await listen(server); t.after(() => close(server));
+  const request = { mode: "evidence_answer", question: "  Define an RCT.  " };
+  assert.equal((await gatewayRequest(base, request, "invalid")).status, 401);
+  for (const extra of [{ sessionId: "foreign" }, { userId: "other" }, { url: "https://example.org" },
+    { credentialProfile: "other" }, { question: "\u0000question" }, { question: "a".repeat(2001) }]) {
+    assert.equal((await gatewayRequest(base, { ...request, ...extra })).status, 400);
+  }
+  assert.equal(upstream.length, 0);
+  for (let n = 0; n < 2; n++) {
+    const reply = await gatewayRequest(base, request);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(await reply.json(), { source: "evimed-ai-react", answer: "A definition.", references: [reference] });
+  }
+  assert.equal(upstream[0].message, "Define an RCT.");
+  assert.notEqual(upstream[0].sessionId, upstream[1].sessionId);
+});
+
+test("evidence answers require deployment opt-in and the platform key", async t => {
+  for (const config of [{ publicSourceCredentials: { evimedEvidence: "existing-key" } }, { aiReactEvidenceEnabled: true }]) {
+    const server = createServer(createPublicSourceGatewayHandler(config, runtimeManager(), {
+      fetchImpl: () => { throw new Error("unexpected upstream call"); },
+    }));
+    const base = await listen(server); t.after(() => close(server));
+    const result = await gatewayRequest(base, { mode: "evidence_answer", question: "Define an RCT." });
+    assert.equal(result.status, 503);
+    assert.equal((await result.json()).error.code, "ai_react_unconfigured");
+  }
+});
+
 test("open-access PDF requests carry only a DOI and the server picks the host", async (t) => {
   // The runtime must not be able to name a destination: open-access PDFs live
   // on the publisher's own domain, so no host allowlist can cover them and the

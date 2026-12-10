@@ -32,7 +32,7 @@ const SECTIONS: readonly Section[] = [
   { key: "projects", label: "项目", icon: Folder },
 ];
 
-/** 技能与插件 is a page of its own, not a section: its entry sits in this column and links there (2026-11-08; the sidebar has no row for it). */
+/** 技能与插件 is a page of its own, linked from this column and the sidebar. */
 const EXTENSIONS_ENTRY = { label: "技能与插件", to: "/app/extensions/installed", icon: Puzzle };
 
 /**
@@ -42,7 +42,7 @@ const EXTENSIONS_ENTRY = { label: "技能与插件", to: "/app/extensions/instal
  * one item per row.
  *
  * The column holds the settings and nothing else (R19, audit D C4/C7): 插件 and
- * 技能 have their own page (`/app/extensions`), reached from the last entry of this column (技能与插件; the sidebar has no row for it), and
+ * 技能 have their own page (`/app/extensions`), reached from this column or the sidebar, and
  * 运维 left on its own route (`/app/ops`, operators only) — `?tab=ops` is its
  * old address and lands there.
  *
@@ -75,9 +75,10 @@ export function AccountPage() {
   const active = SECTIONS.find((section) => section.key === params.get("tab")) ?? SECTIONS[0];
 
   return (
-    <PageShell title="设置">
+    <div data-settings-canvas="" className="h-full min-h-0">
+    <PageShell title="设置" fullWidthStickyChrome>
       <div className="flex flex-col gap-6 md:flex-row md:gap-10">
-        <nav aria-label="设置分区" className="md:w-40 md:shrink-0">
+        <nav aria-label="设置分区" className="min-w-0 rounded-panel border border-border bg-surface p-2 md:w-48 md:shrink-0 md:self-start">
           <ul className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible">
             {SECTIONS.map((section) => {
               const selected = section.key === active.key;
@@ -90,10 +91,10 @@ export function AccountPage() {
                     aria-current={selected ? "page" : undefined}
                     // The sidebar's navigation item (spec §20.6): one look for
                     // a column of places, where this was a 32 px one of its own.
-                    className={navItemClasses({ current: selected, className: "whitespace-nowrap" })}
+                    className={navItemClasses({ current: selected, variant: "page", className: "whitespace-nowrap" })}
                   >
-                    <Icon size={16} aria-hidden="true" className="text-text-3" />
-                    {billing && section.billingLabel ? section.billingLabel : section.label}
+                    <Icon size={20} aria-hidden="true" className={selected ? "text-accent" : "text-text-3"} />
+                    <span>{billing && section.billingLabel ? section.billingLabel : section.label}</span>
                   </Link>
                 </li>
               );
@@ -116,5 +117,6 @@ export function AccountPage() {
         </div>
       </div>
     </PageShell>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import {
-  FRONTIER_CHANNELS, FRONTIER_DATE_PRECISIONS, FRONTIER_ENTRY_DEFECTS, FRONTIER_PLATFORM_LABELS_ZH, FRONTIER_PLATFORMS,
+  FRONTIER_CHANNELS, FRONTIER_DATE_PRECISIONS, FRONTIER_ENTRY_DEFECTS, FRONTIER_PLATFORM_LABELS_ZH, FRONTIER_PLATFORMS, FRONTIER_PROVINCES,
   FRONTIER_VOCABULARY_FALLBACKS,
 } from "@evimed/domain";
 import { FRONTIER_META_KEYS, bumpFrontierVersion, metaNumber, migrateFrontier } from "./frontierPersistence.mjs";
@@ -361,6 +361,7 @@ export class FrontierIngest {
       launch_tier: source.launch_tier ?? "P2",
       language: source.language,
       region: source.region,
+      province: source.region === "CN" && FRONTIER_PROVINCES.includes(source.province) ? source.province : null,
       retired_at: source.retired_at,
       plugin_enabled: source.enabled !== false,
       plugin_health: health,
@@ -406,18 +407,19 @@ export class FrontierIngest {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-mirror'))");
       // What a card shows of its source: a change of either is a change of the
       // content, and the lists' version has to move with it.
-      const before = new Map((await client.query("SELECT id, name, homepage, platform_produced FROM evimed_frontier.sources")).rows
-        .map((/** @type {any} */ row) => [row.id, `${row.name}\u0000${row.homepage ?? ""}\u0000${row.platform_produced}`]));
-      const displayChanged = rows.some((row) => before.has(row.id) && before.get(row.id) !== `${row.name}\u0000${row.homepage ?? ""}\u0000${row.platform_produced}`);
+      const displayKey = (/** @type {Record<string, any>} */ row) => JSON.stringify([row.name, row.homepage ?? null, row.platform_produced, row.region ?? null, row.province ?? null]);
+      const before = new Map((await client.query("SELECT id, name, homepage, platform_produced, region, province FROM evimed_frontier.sources")).rows
+        .map((/** @type {any} */ row) => [row.id, displayKey(row)]));
+      const displayChanged = rows.some((row) => before.has(row.id) && before.get(row.id) !== displayKey(row));
       if (rows.length) {
         await client.query(`INSERT INTO evimed_frontier.sources AS s (id, name, homepage, lane, source_type, access, egress, authority,
-            safety_feed, owner_entity, launch_tier, language, region, retired_at, plugin_health, last_ok_at, last_new_entry_at,
+            safety_feed, owner_entity, launch_tier, language, region, province, retired_at, plugin_health, last_ok_at, last_new_entry_at,
             entries_7d, registry_sha256, mirrored_at, platform_produced, enabled, plugin_enabled)
           SELECT r.id, r.name, r.homepage, r.lane, r.source_type, r.access, r.egress, r.authority, r.safety_feed, r.owner_entity,
-            r.launch_tier, r.language, r.region, r.retired_at, r.plugin_health, r.last_ok_at, r.last_new_entry_at, r.entries_7d,
+            r.launch_tier, r.language, r.region, r.province, r.retired_at, r.plugin_health, r.last_ok_at, r.last_new_entry_at, r.entries_7d,
             r.registry_sha256, clock_timestamp(), coalesce(r.platform_produced, false), r.plugin_enabled, r.plugin_enabled
           FROM jsonb_to_recordset($1::jsonb) AS r(id text, name text, homepage text, lane text, source_type text, access text,
-            egress text, authority smallint, safety_feed boolean, owner_entity text, launch_tier text, language text, region text,
+            egress text, authority smallint, safety_feed boolean, owner_entity text, launch_tier text, language text, region text, province text,
             retired_at timestamptz, plugin_health text, last_ok_at timestamptz, last_new_entry_at timestamptz, entries_7d integer,
             registry_sha256 text, platform_produced boolean, plugin_enabled boolean)
           ON CONFLICT (id) DO UPDATE SET
@@ -428,7 +430,7 @@ export class FrontierIngest {
             name=EXCLUDED.name, homepage=EXCLUDED.homepage, lane=EXCLUDED.lane,
             source_type=EXCLUDED.source_type, access=EXCLUDED.access, egress=EXCLUDED.egress, authority=EXCLUDED.authority,
             safety_feed=EXCLUDED.safety_feed, owner_entity=EXCLUDED.owner_entity, launch_tier=EXCLUDED.launch_tier,
-            language=EXCLUDED.language, region=EXCLUDED.region, retired_at=EXCLUDED.retired_at,
+            language=EXCLUDED.language, region=EXCLUDED.region, province=EXCLUDED.province, retired_at=EXCLUDED.retired_at,
             plugin_health=EXCLUDED.plugin_health, last_ok_at=EXCLUDED.last_ok_at, last_new_entry_at=EXCLUDED.last_new_entry_at,
             entries_7d=EXCLUDED.entries_7d, registry_sha256=EXCLUDED.registry_sha256, mirrored_at=EXCLUDED.mirrored_at,
             platform_produced=EXCLUDED.platform_produced`,

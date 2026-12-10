@@ -10,6 +10,7 @@ import { RuntimeUiFrame } from "./RuntimeUiFrame";
 import { SessionFrameHost } from "../layout/SessionFrameHost";
 import { useProjectStore } from "@/lib/projects";
 import { SessionRoute, GlobalHomeRoute } from "./SessionRoute";
+import { ScheduledTasksPage } from "./ScheduledTasksPage";
 import { WebApiError, type WebAgentRun } from "@/lib/apiClient";
 import { rememberConversationTitles } from "@/lib/conversationTitles";
 import { apply as applyNativeBridge } from "../../../../../packages/harness-port/src/runtimeUiBridge.mjs";
@@ -106,12 +107,12 @@ function TaskPaneProbe() {
  * router (where `AppShell` puts it, so a route change cannot unmount it) and
  * the chat route, which is a placeholder beside it.
  */
-function mount(state: unknown = null, path = "/app/chat", prepared = false) {
+function mount(state: unknown = null, path = "/app/chat", prepared = false, onHomeChange?: (visible: boolean) => void) {
   const [pathname, query] = path.split("?");
   const supplied = state as { runtimeUiIntent?: RuntimeUiIntent } | null;
   const raw = supplied?.runtimeUiIntent;
   const stamped = raw && !prepared ? { ...supplied, runtimeUiIntent: prepareRuntimeUiIntent({ ...raw, owner: raw.owner ?? sessionOwner() }) } : state;
-  return render(<MemoryRouter initialEntries={[{ pathname, search: query ? `?${query}` : "", state: stamped }]}><PathProbe /><SessionFrameHost /><Routes>
+  return render(<MemoryRouter initialEntries={[{ pathname, search: query ? `?${query}` : "", state: stamped }]}><PathProbe /><SessionFrameHost onHomeChange={onHomeChange} /><Routes>
     <Route path="/app/home" element={<GlobalHomeRoute />} />
     <Route path="/app/chat/:sessionId?" element={<SessionRoute />} />
     <Route path="/app/account" element={<div>account and usage</div>} />
@@ -127,6 +128,9 @@ function emit(frame: HTMLIFrameElement, data: Record<string, unknown>, origin = 
   act(() => window.dispatchEvent(new MessageEvent("message", { source, origin,
     data: { version: 1, frameId: binding.frameId, projectId: "default", seq: 1, ...data } })));
 }
+const navigations = (post: { mock: { calls: unknown[][] } }) => post.mock.calls
+  .map(([data]) => data as { type: string; requestId: string; intent: { kind: string; sessionId: string } })
+  .filter(data => data.type === "evimed.runtime-ui.navigate");
 beforeEach(() => {
   window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT));
   useProjectStore.setState({ currentId: "default", switching: null });
@@ -190,6 +194,46 @@ describe("native frame identity and readiness", () => {
     emit(frame, { type: "evimed.runtime-ui.ack", seq: 2, requestId: command.requestId, ok: true, sessionId: "session-a" });
     return { ...view, frame, post };
   }
+
+  it("can reopen the same conversation when a renewed frame never announces another connection", async () => {
+    const { container, frame, post } = await establishedClockFrame();
+    emit(frame, { type: "evimed.runtime-ui.connecting", seq: 3 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: "evimed.runtime-ui.resume" }), mocks.profile.uiOrigin);
+    expect(screen.getByText("正在重连")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重新打开对话" })).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(container.querySelector("iframe")).toBe(frame);
+    expect(mocks.release).not.toHaveBeenCalled();
+    mocks.create.mockResolvedValueOnce({ ...binding, frameId: "frame-b", frameUrl: binding.frameUrl.replace("frame-a", "frame-b") });
+    await act(async () => { screen.getByRole("button", { name: "重新打开对话" }).click(); });
+    const replacement = container.querySelector("iframe")!;
+    expect(replacement).not.toBe(frame);
+    expect(mocks.release).toHaveBeenCalledWith("frame-a");
+    const nextPost = vi.spyOn(replacement.contentWindow!, "postMessage");
+    emit(replacement, { type: "evimed.runtime-ui.ready", frameId: "frame-b" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const calls = navigations(nextPost);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].intent).toEqual({ kind: "open", sessionId: "session-a" });
+    emit(replacement, { type: "evimed.runtime-ui.ack", frameId: "frame-b", seq: 2, requestId: calls[0].requestId, ok: true, sessionId: "session-a" });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector("iframe")).toBe(replacement);
+  });
+
+  it("keeps the current document and draft when native readiness returns during the reconnect grace period", async () => {
+    const { container, frame, post } = await establishedClockFrame();
+    emit(frame, { type: "evimed.runtime-ui.connecting", seq: 3 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 4 });
+    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    expect(screen.queryByText("正在重连")).toBeNull();
+    expect(screen.queryByRole("button", { name: "重新打开对话" })).toBeNull();
+    expect(navigations(post)).toHaveLength(1);
+    expect(container.querySelector("iframe")).toBe(frame);
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
 
   it("renews the five-minute lease without replacing the native document or replaying navigation", async () => {
     const { container, frame, post } = await establishedClockFrame();
@@ -636,6 +680,7 @@ describe("native frame identity and readiness", () => {
       // Never faster than the hint, and not unbounded: one ask per fifteen seconds at most.
       expect(mocks.start.mock.calls.length).toBeLessThanOrEqual(1 + 300 / 15);
       expect(mocks.start.mock.calls.length).toBeGreaterThan(10);
+      expect(mocks.status).toHaveBeenCalledTimes(1);
     });
 
     it("takes the frame document's own notice as the same wait, with one timer", async () => {
@@ -1190,6 +1235,47 @@ describe("native frame identity and readiness", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("对话暂时无法连接");
     expect(mocks.create).not.toHaveBeenCalled();
   });
+  it("opens chat on the configured login host when an HTTPS alias cannot share its frame cookie", async () => {
+    vi.stubGlobal("location", new URL("https://alias.example/app/chat?token=private"));
+    const read = vi.fn().mockResolvedValue(Response.json({ data: { checks: { publicUrl: { ok: true, origin: "https://host.example" } } } }));
+    vi.stubGlobal("fetch", read);
+    mocks.warm.mockClear();
+    try {
+      const { container } = mount();
+      const entry = await screen.findByRole("link", { name: "打开聊天入口" });
+      expect(entry).toHaveAttribute("href", "https://host.example/app/chat");
+      expect(entry).toHaveAttribute("referrerpolicy", "no-referrer");
+      expect(read).toHaveBeenCalledWith("/api/ready", expect.objectContaining({ mode: "same-origin", credentials: "omit", redirect: "error" }));
+      expect(container.querySelector("iframe")).toBeNull();
+      expect(mocks.start).not.toHaveBeenCalled();
+      expect(mocks.warm).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("rejects an unrelated chat entry and can retry without fetching credentials", async () => {
+    vi.stubGlobal("location", new URL("https://alias.example"));
+    const readiness = (origin: string) => Response.json({ data: { checks: { publicUrl: { ok: true, origin } } } });
+    const read = vi.fn().mockResolvedValueOnce(readiness("https://host.example@other.example"))
+      .mockResolvedValueOnce(readiness("https://host.example"));
+    vi.stubGlobal("fetch", read);
+    try {
+      mount();
+      const retry = await screen.findByRole("button", { name: "重试" });
+      expect(screen.queryByRole("link", { name: "打开聊天入口" })).toBeNull();
+      await userEvent.click(retry);
+      expect(await screen.findByRole("link", { name: "打开聊天入口" })).toHaveAttribute("href", "https://host.example/app/chat");
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("opens the resident frame directly on the configured HTTPS host", async () => {
+    vi.stubGlobal("location", new URL("https://host.example/app/chat"));
+    const read = vi.fn();
+    vi.stubGlobal("fetch", read);
+    try {
+      const { container } = mount();
+      await waitFor(() => expect(container.querySelector("iframe")).toHaveAttribute("src", binding.frameUrl));
+      expect(screen.queryByRole("link", { name: "打开聊天入口" })).toBeNull();
+      expect(read.mock.calls.some(([url]) => url === "/api/ready")).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("keeps GEO acknowledgements and native session selection inside the workflow using one resident frame", async () => {
     const state = { runtimeUiIntent: { kind: "create", projectId: "default", requestId: "request-geo", sessionId: "session-a" } };
     const { container } = mount(state, "/app/geo/geo_one/chat/session-a?step=evidence&result=evidence&view=value");
@@ -1420,6 +1506,7 @@ describe("the shell's theme in the frame", () => {
     } };
     vi.spyOn(frame.contentWindow!, "postMessage").mockImplementation(data => listener({ data, origin, source: parent }));
     const setTheme = vi.fn();
+    const register = vi.fn(() => () => {});
     const overrideTokens = vi.fn(() => () => {});
     const disposers: Array<() => void> = [];
     const ctx: Record<string, unknown> = {
@@ -1429,7 +1516,7 @@ describe("the shell's theme in the frame", () => {
       uiWorkspace: { openSession: vi.fn() },
       workspaces: { create: vi.fn(), list: { getSnapshot: () => ({ items: [] }) } },
       conversation: { input: { for: () => ({ setDraft: vi.fn() }) } },
-      theme: { setTheme, overrideTokens },
+      theme: { register, setTheme, overrideTokens },
       effect: (setup: () => (() => void) | void) => { const dispose = setup(); if (typeof dispose === "function") disposers.push(dispose); },
       on: () => () => {},
     };
@@ -1446,7 +1533,8 @@ describe("the shell's theme in the frame", () => {
       applyNativeBridge(ctx, {}, target, undefined, kit);
       applyFrameTheme(ctx, {}, target, undefined, kit);
     });
-    await waitFor(() => expect(setTheme).toHaveBeenCalledWith("dark"));
+    await waitFor(() => expect(setTheme).toHaveBeenCalledWith("evimed-shell-dark"));
+    expect(register).toHaveBeenCalledWith({ id: "evimed-shell-dark", colorScheme: "dark", tokens: {} });
     // Derived, not typed: the send button's glyph is a hard-coded #fff in the
     // kernel, so this fill is the one token that must carry white in both
     // schemes, and a literal here would have gone stale when the brand changed.
@@ -1455,7 +1543,7 @@ describe("the shell's theme in the frame", () => {
       expect.objectContaining({ "--dsw-alias-button-info-fill": kernelThemeTokens()["--dsw-alias-button-info-fill"] }),
     );
     act(() => useUiStore.getState().setTheme("light"));
-    await waitFor(() => expect(setTheme).toHaveBeenLastCalledWith("light"));
+    await waitFor(() => expect(setTheme).toHaveBeenLastCalledWith("evimed-shell-light"));
     for (const dispose of disposers.reverse()) dispose();
   });
 });
@@ -1682,6 +1770,22 @@ describe("the run behind the task, in the frame", () => {
 });
 
 describe("opening a task", () => {
+  it("respects Retry-After when polling is limited and stops polling a running runtime", async () => {
+    vi.useFakeTimers();
+    mocks.status
+      .mockRejectedValueOnce(new WebApiError("Wait", { status: 429, code: "command_rate_limited", retryAfterSeconds: 12 }))
+      .mockResolvedValueOnce({ running: false, provider: "docker", startStage: "kernel" })
+      .mockResolvedValue({ running: true, provider: "docker", startStage: null });
+    mount(null, "/app/chat/session-a");
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_999); });
+    expect(mocks.status).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mocks.status).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+    expect(mocks.status).toHaveBeenCalledTimes(3);
+    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    expect(mocks.status).toHaveBeenCalledTimes(3);
+  });
   // 2026-09-23 UI plan §2.2 #3: the step list (准备环境 · 启动内核 · 载入界面 ·
   // 打开对话) and its five-second sentences described the machinery, named the
   // kernel, and made every project switch read as a restart.
@@ -1750,6 +1854,69 @@ describe("opening a task", () => {
     const { container } = mount(null, "/app/chat/session-a");
     await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["loading", "acknowledgement"] as const)("keeps an opening document during background %s and accepts its eventual acknowledgement", async stage => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("visible");
+    const { container } = mount(null, "/app/chat/session-a");
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const frame = container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    if (stage === "acknowledgement") emit(frame, { type: "evimed.runtime-ui.ready" });
+    visibility.mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(95_000); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector("iframe")).toBe(frame);
+    visibility.mockReturnValue("visible");
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(0); });
+    if (stage === "loading") emit(frame, { type: "evimed.runtime-ui.ready" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const commands = navigations(post);
+    expect(commands).toHaveLength(1);
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 2, requestId: commands[0].requestId, ok: true, sessionId: "session-a" });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(mocks.release).not.toHaveBeenCalled();
+  });
+
+  it("still expires a genuinely stalled download after its remaining foreground time and offers a fresh opening", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(performance, "now").mockImplementation(() => Date.now());
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const { container } = mount(null, "/app/chat/session-a");
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(40_000); });
+    visibility.mockReturnValue("hidden");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    expect(mocks.release).not.toHaveBeenCalled();
+    visibility.mockReturnValue("visible");
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(10_000); });
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); await vi.advanceTimersByTimeAsync(9_999); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole("alert")).toHaveTextContent("打开超时，请重试");
+    await act(async () => { screen.getByRole("button", { name: "重试" }).click(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector("iframe")).not.toBeNull();
+    expect(mocks.create).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a cached conversation's unfinished frame while the reader visits another page", async () => {
+    vi.useFakeTimers();
+    const { container } = mount(null, "/app/chat/session-a");
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const frame = container.querySelector("iframe")!;
+    await act(async () => { screen.getByText("Knowledge").click(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(95_000); });
+    expect(container.querySelector("iframe")).toBe(frame);
+    expect(mocks.release).not.toHaveBeenCalled();
+    await act(async () => { screen.getByText("Back").click(); await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector("iframe")).toBe(frame);
   });
 
   it("waits out a slow start that keeps moving, and gives up only on a moment that stalls", async () => {
@@ -2080,6 +2247,127 @@ describe("the conversation surface outlives the route", () => {
 });
 
 describe("which research tool a conversation runs", () => {
+  it("abandons an unresolved selection when opening a new conversation and preserves the draft", async () => {
+    let finishFirst!: () => void;
+    mocks.putSession.mockImplementationOnce((sessionId: string, choice: object) => new Promise(resolve => {
+      finishFirst = () => resolve({ sessionId, ...choice });
+    }));
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "adr-analysis", sessionId: "session-a" });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledTimes(1));
+    emit(frame, { type: "evimed.runtime-ui.shell-navigate", seq: 5, destination: "new-task", draft: "保留草稿" });
+    await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent("/app/chat"));
+    const intent = JSON.parse(screen.getByTestId("state").textContent ?? "{}").runtimeUiIntent;
+    await waitFor(() => expect(pendingRuntimeUiIntent("default", intent.sessionId)?.draft).toBe("保留草稿"));
+    await act(async () => { finishFirst(); });
+    expect(JSON.parse(screen.getByTestId("state").textContent ?? "{}")).not.toHaveProperty("capabilityId");
+    expect(pendingRuntimeUiIntent("default", intent.sessionId)?.draft).toBe("保留草稿");
+    view.unmount();
+  });
+
+  it("restores the actual binding if a later choice fails after an earlier write", async () => {
+    let finishFirst!: () => void;
+    let stored = false;
+    mocks.listSessions.mockImplementation(async () => stored ? [{ sessionId: "session-a", mode: "specialist", agentId: "adr-analysis", agentVersion: "1.0.0" }] : []);
+    mocks.putSession.mockImplementationOnce((sessionId: string, choice: object) => new Promise(resolve => {
+      finishFirst = () => { stored = true; resolve({ sessionId, ...choice }); };
+    }));
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "adr-analysis", sessionId: "session-a" });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledTimes(1));
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 5, capabilityId: "not-a-tool", sessionId: "session-a" });
+    await act(async () => { finishFirst(); });
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).filter(data => data.type === "evimed.runtime-ui.capability").at(-1)).toMatchObject({ capabilityId: "adr-analysis" }));
+    expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，请重试。");
+    expect(mocks.putSession).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it("serializes fast tool picks so the final binding follows the last choice", async () => {
+    mocks.listAgents.mockResolvedValue([{ id: "adr-analysis", version: "1.0.0" }, { id: "research-topic-selection", version: "1.0.0" }]);
+    let finishFirst!: () => void;
+    let storedAgent: string | null = null;
+    mocks.listSessions.mockImplementation(async () => storedAgent ? [{ sessionId: "session-a", mode: "specialist", agentId: storedAgent, agentVersion: "1.0.0" }] : []);
+    mocks.putSession.mockImplementationOnce((sessionId: string, choice: { agentId: string }) => new Promise(resolve => {
+      finishFirst = () => { storedAgent = choice.agentId; resolve({ sessionId, ...choice }); };
+    }));
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "adr-analysis", sessionId: "session-a" });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledTimes(1));
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 5, capabilityId: "research-topic-selection", sessionId: "session-a", draft: "我的问题" });
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.putSession).toHaveBeenCalledTimes(1);
+    await act(async () => { finishFirst(); });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledTimes(2));
+    expect(mocks.putSession.mock.calls[1][1]).toMatchObject({ mode: "specialist", agentId: "research-topic-selection" });
+    expect(mocks.putSession.mock.calls[1][0]).not.toBe("session-a");
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("state").textContent ?? "{}")).toMatchObject({ capabilityId: "research-topic-selection" }));
+    await waitFor(() => expect(pendingRuntimeUiIntent("default", mocks.putSession.mock.calls[1][0])?.draft).toBe("我的问题"));
+    view.unmount();
+  });
+
+  it("waits for the catalogue when a tool is chosen as the home opens", async () => {
+    let resolveAgents!: (value: { id: string; version: string }[]) => void;
+    mocks.listAgents.mockReturnValueOnce(new Promise(resolve => { resolveAgents = resolve; }));
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "research-topic-selection", sessionId: "session-a", draft: "我的问题" });
+    expect(mocks.putSession).not.toHaveBeenCalled();
+    await act(async () => { resolveAgents([{ id: "research-topic-selection", version: "1.0.0" }]); });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledWith("session-a", { mode: "specialist", agentId: "research-topic-selection", agentVersion: "1.0.0" }));
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).some(data => data.type === "evimed.runtime-ui.capability" && data.capabilityId === "research-topic-selection")).toBe(true));
+    view.unmount();
+  });
+
+  it("undoes the optimistic choice and allows retry when the catalogue fails", async () => {
+    let rejectAgents!: (error: Error) => void;
+    mocks.listAgents.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectAgents = reject; }));
+    mocks.listAgents.mockResolvedValueOnce([{ id: "research-topic-selection", version: "1.0.0" }]);
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "research-topic-selection", sessionId: "session-a" });
+    await act(async () => { rejectAgents(new Error("unavailable")); });
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith("科研工具暂时无法选择，请重试。"));
+    expect(post.mock.calls.map(call => call[0]).filter(data => data.type === "evimed.runtime-ui.capability").at(-1)).toMatchObject({ capabilityId: null });
+    expect(mocks.putSession).not.toHaveBeenCalled();
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 5, capabilityId: "research-topic-selection", sessionId: "session-a" });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledWith("session-a", { mode: "specialist", agentId: "research-topic-selection", agentVersion: "1.0.0" }));
+    view.unmount();
+  });
+
   it("tells the frame what the control plane holds, and binds what the frame picks", async () => {
     mocks.listSessions.mockResolvedValue([{ sessionId: "session-a", mode: "specialist", agentId: "adr-analysis", agentVersion: "1.0.0" }]);
     const view = mount(null, "/app/chat/session-a");
@@ -2107,6 +2395,39 @@ describe("which research tool a conversation runs", () => {
     expect(mocks.putSession).not.toHaveBeenCalled();
     view.unmount();
   });
+
+  it("switches to a rebound session in place without showing the new-home cover or re-fetching sessions", async () => {
+    mocks.listAgents.mockResolvedValue([{ id: "adr-analysis", version: "1.0.0" }, { id: "research-topic-selection", version: "1.0.0" }]);
+    mocks.listSessions.mockResolvedValue([{ sessionId: "session-a", mode: "specialist", agentId: "adr-analysis", agentVersion: "1.0.0" }]);
+    const view = mount(null, "/app/chat/session-a?project=default");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const firstNav = navigations(post)[0];
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: firstNav.requestId, ok: true, sessionId: "session-a" });
+    await waitFor(() => expect(post.mock.calls.map(c => c[0]).some(d => d.type === "evimed.runtime-ui.capability" && d.capabilityId === "adr-analysis")).toBe(true));
+
+    // Switching workflows rebinds to a fresh session directly at `/app/chat/<id>?project=default`
+    // without covering or hiding the live iframe, and delivers the known capability immediately on ack.
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "research-topic-selection", sessionId: "session-a", draft: "保留草稿" });
+    await waitFor(() => expect(navigations(post)).toHaveLength(2));
+    const reboundNav = navigations(post)[1];
+    expect(reboundNav.intent.sessionId).not.toBe("session-a");
+    expect(screen.getByTestId("path")).toHaveTextContent(`/app/chat/${reboundNav.intent.sessionId}`);
+    expect(screen.queryByRole("textbox", { name: "输入你想做的事" })).toBeNull();
+    expect(frame.className).not.toContain("invisible");
+
+    mocks.listSessions.mockClear();
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 5, requestId: reboundNav.requestId, ok: true, sessionId: reboundNav.intent.sessionId });
+    await waitFor(() => expect(post.mock.calls.map(c => c[0]).filter(d => d.type === "evimed.runtime-ui.capability").at(-1)).toMatchObject({
+      capabilityId: "research-topic-selection",
+      sessionId: reboundNav.intent.sessionId,
+    }));
+    expect(mocks.listSessions).not.toHaveBeenCalled();
+    view.unmount();
+  });
 });
 
 describe("the cover of a new conversation", () => {
@@ -2117,6 +2438,56 @@ describe("the cover of a new conversation", () => {
     return container.querySelector("iframe")!;
   };
   const created = { runtimeUiIntent: { kind: "create", sessionId: "session-new", requestId: "request-cover", projectId: "default" } };
+
+  it("opens an ordinary project with the same home and hands its draft to that project", async () => {
+    mocks.projectId = "project-a";
+    useProjectStore.setState({ currentId: "project-a" });
+    mocks.me.mockResolvedValue({ project: { id: "project-a" }, user: { name: "Alex" } });
+    const intent = { runtimeUiIntent: { kind: "create", sessionId: "project-session", requestId: "project-cover", projectId: "project-a" } };
+    const frame = await open(intent, "/app/chat?project=project-a");
+    await screen.findByRole("heading", { name: "Alex，我能帮你做些什么？" });
+    fireEvent.change(typed()!, { target: { value: "项目里的草稿" } });
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready", projectId: "project-a" });
+    await waitFor(() => expect(navigations(post)[0]).toMatchObject({ projectId: "project-a", intent: { kind: "create", sessionId: "project-session", draft: "项目里的草稿" } }));
+    emit(frame, { type: "evimed.runtime-ui.ack", projectId: "project-a", seq: 2, requestId: "project-cover", ok: true, sessionId: "project-session" });
+    await waitFor(() => expect(typed()).toBeNull());
+  });
+
+  it("keeps home navigation through the native handoff and removes it when the conversation starts", async () => {
+    const visibility = vi.fn();
+    const view = mount(created, "/app/chat", false, visibility);
+    await waitFor(() => expect(visibility).toHaveBeenLastCalledWith(true));
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready" });
+    await waitFor(() => expect(navigations(post)).toHaveLength(1));
+    emit(frame, { type: "evimed.runtime-ui.home-visibility", seq: 2, visible: true });
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: "request-cover", ok: true, sessionId: "session-new" });
+    await waitFor(() => expect(typed()).toBeNull());
+    expect(visibility).toHaveBeenLastCalledWith(true);
+    emit(frame, { type: "evimed.runtime-ui.home-visibility", seq: 4, visible: false }, "https://other.example");
+    expect(visibility).toHaveBeenLastCalledWith(true);
+    emit(frame, { type: "evimed.runtime-ui.home-visibility", seq: 4, visible: false });
+    expect(visibility).toHaveBeenLastCalledWith(false);
+  });
+
+  it("greets the account holder and hands an editable suggested task to the opening conversation", async () => {
+    mocks.me.mockResolvedValue({ project: { id: "default" }, user: { name: "Alex" } });
+    const frame = await open(created);
+    await screen.findByRole("heading", { name: "Alex，我能帮你做些什么？" });
+    expect(screen.getByRole("button", { name: "科研工作流正在准备" })).toBeDisabled();
+    const examples = screen.getByRole("list", { name: "任务建议" });
+    expect(within(examples).getAllByRole("button")).toHaveLength(3);
+    fireEvent.click(within(examples).getByRole("button", { name: "做预算表" }));
+    expect(typed()).toHaveFocus();
+    const draft = (typed() as HTMLTextAreaElement).value;
+    expect(draft).toContain("12 个月的预算表");
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready" });
+    await waitFor(() => expect(navigations(post)[0]).toMatchObject({ intent: { kind: "create", draft } }));
+  });
 
   it("takes text while the conversation opens, sends nothing, and hands it to the composer as a draft", async () => {
     const frame = await open(created);
@@ -2209,6 +2580,67 @@ describe("the cover of a new conversation", () => {
   it("is not there for a brief that came with its own text", async () => {
     await open({ runtimeUiIntent: { ...created.runtimeUiIntent, draft: "已有内容" } });
     expect(typed()).toBeNull();
+  });
+
+  it("shows the scheduled-tasks skeleton instead of the conversation home cover when opening panel=schedules", async () => {
+    await open({ runtimeUiIntent: { ...created.runtimeUiIntent, panel: "schedules" } });
+    expect(typed()).toBeNull();
+    const cover = screen.getByRole("status");
+    expect(cover).toHaveTextContent("定时任务");
+    expect(cover).toHaveTextContent("正在打开");
+  });
+
+  it("never flashes the home page or home cover when opening 定时任务 from an already-navigated home session", async () => {
+    const homeEvents: boolean[] = [];
+    const preparedHome = prepareRuntimeUiIntent({ ...created.runtimeUiIntent, kind: "create" as const, owner: sessionOwner() });
+    function GoAutopilot() {
+      const go = useNavigate();
+      return <button type="button" onClick={() => go("/app/autopilot")}>Open Autopilot</button>;
+    }
+    const view = render(
+      <MemoryRouter initialEntries={[{ pathname: "/app/chat", state: { runtimeUiIntent: preparedHome } }]}>
+        <GoAutopilot />
+        <PathProbe />
+        <SessionFrameHost onHomeChange={(visible) => { homeEvents.push(visible); }} />
+        <Routes>
+          <Route path="/app/chat/:sessionId?" element={<SessionRoute />} />
+          <Route path="/app/autopilot" element={<ScheduledTasksPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready" });
+    await waitFor(() => expect(navigations(post)).toHaveLength(1));
+    emit(frame, { type: "evimed.runtime-ui.home-visibility", seq: 2, visible: true });
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: created.runtimeUiIntent.requestId, ok: true, sessionId: created.runtimeUiIntent.sessionId });
+    await waitFor(() => expect(typed()).toBeNull());
+    await waitFor(() => expect(frame).not.toHaveClass("invisible"));
+
+    homeEvents.length = 0;
+    let sawHomeTextbox = false;
+    const observer = new MutationObserver(() => {
+      if (view.container.querySelector('textarea[aria-label="输入你想做的事"]')) sawHomeTextbox = true;
+    });
+    observer.observe(view.container, { childList: true, subtree: true });
+
+    await userEvent.click(screen.getByRole("button", { name: "Open Autopilot" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("定时任务"));
+    expect(frame).toHaveClass("invisible");
+    expect(homeEvents.every(visible => !visible)).toBe(true);
+
+    await waitFor(() => expect(navigations(post)).toHaveLength(2));
+    const schedNav = navigations(post)[1];
+    expect((schedNav.intent as { panel?: string }).panel).toBe("schedules");
+    emit(frame, { type: "evimed.runtime-ui.home-visibility", seq: 4, visible: true });
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 5, requestId: schedNav.requestId, ok: true, sessionId: schedNav.intent.sessionId });
+    await waitFor(() => expect(frame).not.toHaveClass("invisible"));
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(sawHomeTextbox).toBe(false);
+    expect(homeEvents.every(visible => !visible)).toBe(true);
+    observer.disconnect();
+    view.unmount();
   });
 });
 
@@ -2477,7 +2909,6 @@ describe("虚拟临床研究 in the conversation", () => {
 // frame over it; the shell's host places the same iframe there. These are the properties that make that safe: the document is never
 // reloaded, the address is never rewritten under the page, and going back to a chat does not leave the researcher in an execution.
 describe("the frame over a task's pane", () => {
-  const navigations = (post: { mock: { calls: unknown[][] } }) => post.mock.calls.map(([data]) => data as { type: string; requestId: string; intent: { kind: string; sessionId: string } }).filter(data => data.type === "evimed.runtime-ui.navigate");
   async function openedChat() {
     const view = mount(null, "/app/chat/session-a");
     await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
@@ -2629,6 +3060,43 @@ describe("conversation project history across global home", () => {
     emit(frame, { type: "evimed.runtime-ui.ack", seq: 2, frameId: `frame-${projectId}`, projectId, requestId: command.requestId, ok: true, sessionId });
     return post;
   }
+  it("covers a resident history transcript until the new home conversation is acknowledged", async () => {
+    ownedProjects();
+    const view = mount(null, "/app/chat/session-history?project=default");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = await acknowledge(frame, "default", "session-history");
+    await userEvent.click(screen.getByText("Home"));
+    const draft = await screen.findByRole("textbox", { name: "输入你想做的事" });
+    expect(draft).toHaveValue("");
+    expect(frame).toHaveAttribute("inert");
+    expect(frame).toHaveClass("invisible");
+    await waitFor(() => expect(navigations(post)).toHaveLength(2));
+    const request = navigations(post)[1];
+    expect(request.intent).toMatchObject({ kind: "create" });
+    expect(request.intent.sessionId).not.toBe("session-history");
+    emit(frame, { type: "evimed.runtime-ui.session", frameId: "frame-default", seq: 3, sessionId: "session-history" });
+    expect(screen.getByTestId("path")).toHaveTextContent(/^\/app\/chat$/);
+    emit(frame, { type: "evimed.runtime-ui.ack", frameId: "frame-default", seq: 4, requestId: request.requestId, ok: true, sessionId: request.intent.sessionId });
+    await waitFor(() => expect(screen.getByTestId("path")).toHaveTextContent(`/app/chat/${request.intent.sessionId}`));
+    expect(screen.queryByRole("textbox", { name: "输入你想做的事" })).toBeNull();
+    expect(view.container.querySelector("iframe")).toBe(frame);
+    expect(frame).not.toHaveAttribute("inert");
+  });
+
+  it("does not resume a previous conversation when a new-home route survives a document reload", async () => {
+    mocks.me.mockResolvedValue({ lastSessionId: "session-history" });
+    const marker = { kind: "create", projectId: "default", sessionId: "abandoned-blank", requestId: "previous-document" };
+    const view = mount({ globalAssistant: true, runtimeUiIntent: marker }, "/app/chat?project=default", true);
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready" });
+    await waitFor(() => expect(navigations(post)).toHaveLength(1));
+    expect(navigations(post)[0].intent).toMatchObject({ kind: "create" });
+    expect(screen.getByTestId("path")).toHaveTextContent(/^\/app\/chat$/);
+  });
+
   it("Home → native choose B → GEO → Back restores the global conversation and its resident frame", async () => {
     ownedProjects();
     const view = mount(null, "/app/home");
@@ -2974,6 +3442,32 @@ it("does not activate or deliver a prepared draft until the guarded navigation c
   } finally {
     vi.stubGlobal("Request", NativeRequest);
   }
+});
+
+it("ignores a ready message when the frame window is unavailable", async () => {
+  vi.useFakeTimers();
+  const view = mount(null, "/app/chat?project=default", true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const frame = view.container.querySelector("iframe")!;
+  Object.defineProperty(frame, "contentWindow", { configurable: true, value: null });
+  emit(frame, { type: "evimed.runtime-ui.ready" }, mocks.profile.uiOrigin, null);
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("offers retry if a ready frame cannot receive its opening", async () => {
+  vi.useFakeTimers();
+  const view = mount(null, "/app/chat?project=default", true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  const frame = view.container.querySelector("iframe")!;
+  expect(frame).toBeInTheDocument();
+  const frameWindow = frame.contentWindow!;
+  let reads = 0;
+  Object.defineProperty(frame, "contentWindow", { configurable: true, get: () => reads++ === 0 ? frameWindow : null });
+  emit(frame, { type: "evimed.runtime-ui.ready" }, mocks.profile.uiOrigin, frameWindow);
+  await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+  expect(screen.getByRole("alert")).toHaveTextContent("这条对话暂时无法打开");
+  expect(screen.getByRole("button", { name: "重试" })).toBeInTheDocument();
 });
 
 it("warns without recovering content when a document has only the opaque history marker", async () => {

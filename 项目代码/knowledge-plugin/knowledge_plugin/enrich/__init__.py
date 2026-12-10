@@ -111,12 +111,14 @@ from . import feeds as feeds_step
 from . import fulltext as fulltext_step
 from . import landing as landing_step
 from . import openalex as openalex_step
+from . import page_media
 from . import pubmed as pubmed_step
 from . import trials as trials_step
 from . import unpaywall as unpaywall_step
 from .article_html import fit_body, same_text
 from .common import Endpoints, Trace
 from ..adapters.common import looks_truncated
+from ..user_agents import select_user_agent
 from .page import clip_excerpt, page_excerpt, summary_is_full_text
 
 RETRY_NOT_INDEXED_S = 12 * 3600
@@ -404,7 +406,8 @@ async def _trial(row: dict, fetcher: Any, endpoints: Endpoints) -> EntryTextResu
     return EntryTextResult(status="unavailable", notes=trace.notes)
 
 
-async def _page(row: dict, fetcher: Any, endpoints: Endpoints) -> EntryTextResult:
+async def _page(row: dict, fetcher: Any, endpoints: Endpoints, *, media_store=None,
+                media_page_enrichment: bool = False) -> EntryTextResult:
     trace = Trace()
     enrichment: dict[str, Any] = {}
     await _trial_facts(row, fetcher, endpoints, trace, enrichment)
@@ -426,16 +429,20 @@ async def _page(row: dict, fetcher: Any, endpoints: Endpoints) -> EntryTextResul
     if is_wechat_article(url):
         return EntryTextResult(status="available" if enrichment else "unavailable", enrichment=enrichment,
                                notes=trace.notes + ["wechat_page_not_read"])
+    source_config = row.get("source_config") or {}
     text, attempt = await page_excerpt(fetcher, url, source_id=row.get("source_id"),
                                        egress=row.get("source_egress") or "direct", trace=trace,
-                                       allowed_hosts=(row.get("source_config") or {}).get("allowed_hosts"))
+                                       allowed_hosts=source_config.get("allowed_hosts"),
+                                       user_agent_override=select_user_agent(source_config))
     if not text and summary_is_full_text(summary):
         return feed_text()
     if text:
+        media = (await page_media.stored_media(attempt.result, media_store, existing=row.get("media"))
+                 if media_page_enrichment else [])
         return EntryTextResult(status="available", text_kind="excerpt", body_excerpt=clip_excerpt(text), body_text=text,
                                fetched_from="page",
                                fetched_at=attempt.result.fetched_at if attempt.result else None,
-                               enrichment=enrichment, notes=trace.notes)
+                               enrichment=enrichment, notes=trace.notes, media=media)
     if attempt.transient:
         retry_s = page_retry_s(attempt, int(row.get("attempts") or 0))
         if retry_s is not None:
@@ -541,7 +548,7 @@ async def evimed_extras(row: dict, result: EntryTextResult, fetcher: Any, endpoi
 
 
 async def enrich_batch(entry_rows: list[dict], fetcher: Any, settings: Any, *,
-                       now: datetime | None = None) -> list[EntryTextResult]:
+                       now: datetime | None = None, media_store=None) -> list[EntryTextResult]:
     """Enrich several entries, sharing the PubMed and Europe PMC round trips (see module docstring); the per-entry
     steps run ``ENTRY_CONCURRENCY`` at a time within ``BATCH_DEADLINE_S``."""
     now = now or datetime.now(timezone.utc)
@@ -591,7 +598,8 @@ async def enrich_batch(entry_rows: list[dict], fetcher: Any, settings: Any, *,
                 return EntryTextResult(status="unavailable", notes=["record_is_the_text"])
             if kind == "post":
                 return EntryTextResult(status="unavailable", notes=["post_is_the_text"])
-            return await _page(row, fetcher, endpoints)
+            return await _page(row, fetcher, endpoints, media_store=media_store,
+                               media_page_enrichment=getattr(settings, "media_page_enrichment", False))
 
     results = await asyncio.gather(*(one(row, kind) for row, kind in zip(entry_rows, kinds, strict=True)))
     finals = [apply_text_rule(row, result, now) for row, result in zip(entry_rows, results, strict=True)]
@@ -600,9 +608,9 @@ async def enrich_batch(entry_rows: list[dict], fetcher: Any, settings: Any, *,
     return finals
 
 
-async def enrich(entry_row: dict, fetcher: Any, settings: Any, *, now: datetime | None = None) -> EntryTextResult:
+async def enrich(entry_row: dict, fetcher: Any, settings: Any, *, now: datetime | None = None, media_store=None) -> EntryTextResult:
     """Enrich one entry (``enrich_batch`` of one)."""
-    return (await enrich_batch([entry_row], fetcher, settings, now=now))[0]
+    return (await enrich_batch([entry_row], fetcher, settings, now=now, media_store=media_store))[0]
 
 
 __all__ = ["apply_text_rule", "enrich", "enrich_batch", "evimed_extras", "is_journal_like", "kind_of"]

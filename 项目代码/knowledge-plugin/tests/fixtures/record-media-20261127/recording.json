@@ -1,0 +1,10 @@
+{
+  "recorded_date": "2026-11-27",
+  "method": "GET",
+  "sources": {
+    "medical-xpress": "https://medicalxpress.com/rss-feed/",
+    "ithome": "https://www.ithome.com/rss/",
+    "biopharma-dive": "https://www.biopharmadive.com/feeds/news/"
+  },
+  "description": "Public publisher feeds recorded directly; complete response bodies, without article-page requests."
+}

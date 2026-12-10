@@ -32,6 +32,7 @@ import { contrastFailures } from './contrast.mjs'
 import { standaloneTokensCss } from './css.mjs'
 import { DESIGN_TOKENS_VERSION } from './index.mjs'
 import { kernelThemeTokens } from './kernel.mjs'
+import { astryxThemeTokens } from './astryx.mjs'
 
 const dist = fileURLToPath(new URL('../dist/', import.meta.url))
 const releaseFile = fileURLToPath(new URL('./release.json', import.meta.url))
@@ -52,6 +53,7 @@ export function artifacts() {
     'element-plus.css': elementPlusCss(),
     'echarts-theme.json': json({ light: echartsTheme('light'), dark: echartsTheme('dark') }),
     'dsh-theme.json': json(kernelThemeTokens()),
+    'astryx-theme.json': json(astryxThemeTokens()),
     'figma-tokens.json': json(figmaTokens()),
     ...Object.fromEntries(Object.entries(dtcgFiles()).map(([name, value]) => [`dtcg/${name}`, json(value)])),
   }

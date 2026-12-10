@@ -438,6 +438,18 @@ If readiness reports `runtime_controller_limit_mismatch`, confirm that
 and Controller services. Do not raise only the Controller limit: both
 layers must enforce the reviewed deployment capacity.
 
+For capacity based on available resources, set `OPEN_SCIENCE_RUNTIME_CAPACITY_MODE=adaptive`
+on both services and apply `docker-compose.adaptive-capacity.yml`. On the host,
+configure and start the systemd slice `evimed-runtimes.slice` with finite
+`MemoryHigh` and `MemoryMax`. Docker must use the systemd driver and cgroup v2.
+Set `OPEN_SCIENCE_RUNTIME_DOCKER_STORAGE_PROBE` and
+`OPEN_SCIENCE_RUNTIME_CONTAINER_STORAGE_PROBE` to existing empty directories
+on the Docker and containerd filesystems respectively. The controller reads
+these mounts, the project filesystem, host memory and the slice when admitting
+a new environment. A resource shortage returns `runtime_capacity_full` with a
+retry interval. Verify the capacity mode in readiness and the runtime's parent
+using `docker inspect --format '{{.HostConfig.CgroupParent}}' CONTAINER`.
+
 The `docker-hosted` GitHub job exercises Compose and a real DSH runtime container
 boundary on a Linux runner. It also starts Caddy with a temporary local CA,
 trusts that CA in the runner, and sends online preflight plus deployment smoke
@@ -1394,6 +1406,51 @@ judge — it asks J7 on the stored text (a fraction of a cent) or, when that can
 re-runs an understanding, never reads a file again and never changes a depth, a status or a word of content; a document the
 researcher or the judge already typed is left alone, and a second run reports nothing to do. Run it once after the release and read the
 report's `format` count: those documents were not named by the judge, and a 「重新读取」 on one reads it under its new type.
+
+### Upload ownership index
+
+New Science file identifiers are distinct from legacy EviMed MongoDB file IDs.
+The knowledge base already records `source` documents under an authenticated
+Science account and project. `evimed_control.users.evimed_user_id` maps that
+account to the original EviMed ID without converting the ID to a JavaScript
+number.
+
+For `/api/files/upload`, the control plane generates a random `upload_...` ID
+for a successful ordinary workspace upload and stores it with the account,
+project, root/path and SHA-256 in `evimed_product.upload_ownership`. Its
+response retains `path` and adds `fileId` when the record was stored. A source
+upload continues to use its existing source ID and source ledger. Replacing a
+workspace path does not replace an old record: a future consumer must compare
+its digest with the file's current bytes before treating the record as current.
+
+For an authenticated, unscoped native session upload with a valid session ID,
+the control plane records the DSH-returned attachment ID after verifying the
+successful HTTP or WebSocket receipt. Both identifiers and owner scopes come
+from the server or the authenticated runtime; a client-supplied ID alone is
+never evidence of ownership. The internal `UploadOwnership.get` lookup always
+requires the authenticated Science user and project. The index is not itself a
+file download or access grant; every consumer must also perform its existing
+file, project and session authorization. No public lookup API is added.
+
+#### Failure and limits
+
+The runtime/filesystem write and the database write are not one transaction.
+For compatibility, a failed index write does not undo an upload or change a
+DSH response. The workspace response includes `ownershipWarning` and omits
+`fileId`; native failures emit the `file.upload_ownership` audit event (and a
+stderr fallback if audit itself fails). Monitor that event and investigate
+missing bindings. There is no durable retry queue or historical backfill: a
+crash or database outage can leave an uploaded file without an index entry.
+Missing entries must fail closed wherever ownership is required. Re-uploading
+can establish a new entry when the store recovers; an arbitrary client must
+not claim or backfill one by supplying a file ID.
+
+The current native hook covers ordinary unscoped `session/uploadFileBinary`
+and `fileUploads/upload` receipts with a verifiable session and byte count;
+other kernel upload transports, delegated GEO frames, and prior uploads are not
+asserted to be indexed. Workspace IDs are for the indexed version, not the
+legacy MongoDB `share_search_file._id`. Account/project deletion cascades to
+its index records. Legacy-file access uses its separate binding mechanism.
 
 ### Personal materials and project use (2026-10-27)
 

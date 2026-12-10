@@ -608,6 +608,20 @@ class Notes(unittest.TestCase):
         # A note is never a cell of a table.
         self.assertNotIn("胸闷", json.dumps(result["coverage"], ensure_ascii=False))
 
+    def test_a_note_dated_only_by_its_context_period_and_one_with_a_null_period_both_arrive(self):
+        import base64
+        encoded = lambda raw: base64.b64encode(raw).decode("ascii")  # noqa: E731
+        dated_by_context = self.note("n1", "p-1", contentType="text/plain", data=encoded(b"seen in clinic"))
+        del dated_by_context["date"]
+        dated_by_context["context"] = {"period": {"start": "2022-02-03T08:00:00Z"}}
+        null_period = self.note("n2", "p-1", contentType="text/plain", data=encoded(b"follow-up"))
+        del null_period["date"]
+        null_period["context"] = {"period": None}
+        data = ndjson({"resourceType": "Patient", "id": "p-1"}, dated_by_context, null_period)
+        result, lines = run_notes(data, "fhir", "ndjson")
+        self.assertEqual([(line["date"], line["text"]) for line in lines], [("2022-02-03", "seen in clinic"), ("", "follow-up")])
+        self.assertEqual(coverage_of(result, "DocumentReference")["imported"], 2)
+
     def test_the_public_sample_notes_belong_to_the_patients_the_tables_name(self):
         result, lines = run_notes(SMART.read_bytes(), "fhir", "zip")
         self.assertEqual(len(lines), 413)

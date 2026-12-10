@@ -22,3 +22,6 @@ respx>=0.21.0
 # Service integration (P5)
 websockets>=12.0
 oss2>=2.18.0
+
+# Unified service access (项目代码/service-kit): Ed25519 token verification.
+cryptography>=42
