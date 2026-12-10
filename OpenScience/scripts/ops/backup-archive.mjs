@@ -41,8 +41,14 @@ const octalMaximum = 0o77777777777;
 // The reader in backup_integrity.py shares this bounded, versioned contract.
 const integrityManifestName = ".open-science-backup-manifest.json";
 const integrityManifestPrefix = '{"format":"open-science-backup-inventory","version":1,"entries":[';
-const maximumManifestBytes = 64 * 1024 * 1024;
-const maximumManifestEntries = 1_000_000;
+// The byte cap is derived from the entry cap and a stated per-entry bound, so the two
+// cannot disagree (a 64 MiB cap against 1 M entries failed every backup at ~190 k
+// files). Both sides hold the whole manifest in memory (the reader parses it into
+// Python objects, roughly 8x its size), so the entry cap stays at what a 128 MiB
+// manifest holds. backup_integrity.py states the same three numbers; a test binds them.
+const manifestBytesPerEntry = 512;
+const maximumManifestEntries = 262_144;
+const maximumManifestBytes = maximumManifestEntries * manifestBytesPerEntry;
 // Linux caps a link's target at PATH_MAX; anything longer is not a link record.
 const maximumLinkTargetBytes = 4096;
 // backup-scheduler.mjs reads these lines into its state; keep them in step.
@@ -604,6 +610,21 @@ function* headers(entry, metadata, index) {
   });
 }
 
+// Name what grew: the entry count and the directory holding the most entries.
+function manifestLimitError(entries, total = entries.length) {
+  const largest = (depth) => {
+    const counts = new Map();
+    for (const entry of entries) {
+      const key = entry.path.split("/").slice(0, depth).join("/");
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const [name, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [".", 0];
+    return `${name} (${count} entries)`;
+  };
+  return new Error(`Backup integrity manifest exceeds its size limit: ${total} entries against ${maximumManifestEntries} `
+    + `(${maximumManifestBytes} bytes); largest directory at depth 2: ${largest(2)}; at depth 4: ${largest(4)}.`);
+}
+
 async function createArchive() {
   const inventory = JSON.parse(await readFile(manifestPath, "utf8"));
   const entries = inventory?.entries;
@@ -614,7 +635,8 @@ async function createArchive() {
   omittedRecords.forEach(validateOmitted);
   const rootEntry = entries.find(entry => entry.path === "." && entry.type === "directory");
   const keys = [...entries.map(entry => entry.path), ...omittedRecords.map(recordKey)];
-  if (!rootEntry || keys.length > maximumManifestEntries || new Set(keys).size !== keys.length) {
+  if (keys.length > maximumManifestEntries) throw manifestLimitError(entries, keys.length);
+  if (!rootEntry || new Set(keys).size !== keys.length) {
     throw new Error("Invalid or oversized backup inventory.");
   }
   const archivedEntries = [];
@@ -623,7 +645,7 @@ async function createArchive() {
   const recordArchived = (entry) => {
     const serialized = JSON.stringify(entry);
     manifestBytes += Buffer.byteLength(serialized) + (archivedEntries.length ? 1 : 0);
-    if (manifestBytes > maximumManifestBytes) throw new Error("Backup integrity manifest exceeds its size limit.");
+    if (manifestBytes > maximumManifestBytes) throw manifestLimitError(entries);
     archivedEntries.push(serialized);
     if (entry.type === "file") archivedFiles.add(entry.path);
   };
@@ -631,7 +653,7 @@ async function createArchive() {
   const recordLink = (entry) => {
     const serialized = JSON.stringify({ path: entry.path, target: entry.target });
     manifestBytes += Buffer.byteLength(serialized) + (recordedLinks.length ? 1 : Buffer.byteLength(',"links":[]'));
-    if (manifestBytes > maximumManifestBytes) throw new Error("Backup integrity manifest exceeds its size limit.");
+    if (manifestBytes > maximumManifestBytes) throw manifestLimitError(entries);
     recordedLinks.push({ path: entry.path, serialized });
   };
   // The inventory's records, plus files that became unreadable after it.
@@ -788,7 +810,7 @@ async function createArchive() {
     ];
     const changedList = changedRecords.map(record => JSON.stringify(record));
     manifestBytes += changedList.length ? Buffer.byteLength(`,"changed":[${changedList.join(",")}]`) : 0;
-    if (manifestBytes > maximumManifestBytes) throw new Error("Backup integrity manifest exceeds its size limit.");
+    if (manifestBytes > maximumManifestBytes) throw manifestLimitError(entries);
     // Each list only when it has members, so an archive without any is
     // byte-for-byte the format every earlier reader already verifies.
     const links = recordedLinks.length ? `,"links":[${recordedLinks.map(link => link.serialized).join(",")}]` : "";
