@@ -304,16 +304,53 @@ async def test_expired_cache_refetches(tmp_path):
 
 
 @respx.mock
-async def test_no_results_is_not_cached(tmp_path):
+async def test_no_results_is_cached_for_seven_days(tmp_path):
+    """M10: a 404 is an answer. Re-asking every empty pre-launch year cost 15
+    requests per re-run."""
+    import time
+
+    from safety_agent.openfda.client import NO_RESULTS_TTL_SECONDS
+
     route = respx.get(f"{BASE}/{EVENT_ENDPOINT}").mock(
         return_value=httpx.Response(404, json=_load("not_found.json"))
     )
     cache = TwoLevelCache(tmp_path, ttl_seconds=3600.0)
     async with _client(cache=cache) as client:
-        for _ in range(2):
+        for _ in range(3):
             with pytest.raises(NoResults):
                 await client.count_total(drug_clause("ghost-drug"))
-    assert route.call_count == 3  # the release check, then 404 twice: never cached
+    assert route.call_count == 2  # the release check, then one 404; the rest from cache
+    assert NO_RESULTS_TTL_SECONDS == 7 * 24 * 3600
+    (expires_at, payload), = [
+        entry for entry in cache._memory.values() if entry[1].get("__no_results__")
+    ]
+    assert expires_at - time.time() == pytest.approx(NO_RESULTS_TTL_SECONDS, abs=60)
+    # and it survives a restart: a second client over the same directory
+    fresh = TwoLevelCache(tmp_path, ttl_seconds=3600.0)
+    async with _client(cache=fresh) as client:
+        with pytest.raises(NoResults):
+            await client.count_total(drug_clause("ghost-drug"))
+    assert route.call_count == 3  # only the new client's release check
+
+
+@respx.mock
+async def test_a_cached_no_results_is_voided_by_a_new_faers_release(tmp_path):
+    serving = {"release": "2026-04-28", "empty": True}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if serving["empty"] and request.url.params.get("search"):
+            return httpx.Response(404, json=_load("not_found.json"))
+        return httpx.Response(200, json=_answer(serving["release"], 7))
+
+    respx.get(f"{BASE}/{EVENT_ENDPOINT}").mock(side_effect=answer)
+    cache = TwoLevelCache(tmp_path, ttl_seconds=3600.0)
+    async with _client(cache=cache, event_ttl_seconds=86400.0) as client:
+        with pytest.raises(NoResults):
+            await client.count_total(drug_clause("newdrug"))
+    # openFDA publishes a new release in which the drug now has reports
+    serving.update(release="2026-07-30", empty=False)
+    async with _client(cache=cache, event_ttl_seconds=86400.0) as client:
+        assert await client.count_total(drug_clause("newdrug")) == 7
 
 
 def _answer(release: str, total: int) -> dict:

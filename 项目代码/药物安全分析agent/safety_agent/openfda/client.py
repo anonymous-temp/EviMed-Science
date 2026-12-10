@@ -77,6 +77,11 @@ class DrugLabel:
     warnings_and_cautions: tuple[str, ...]
 
 
+#: How long an openFDA 404 ("no records match") is remembered: 7 days.
+NO_RESULTS_TTL_SECONDS = 7 * 24 * 3600.0
+_NO_RESULTS_MARK = "__no_results__"
+
+
 class OpenFDAClient:
     """Thin async wrapper around the openFDA REST API."""
 
@@ -265,11 +270,29 @@ class OpenFDAClient:
             if cached is not None and (release is None or _last_updated(cached) == release):
                 logger.debug("cache hit for %s", endpoint)
                 self._note_release(endpoint, cached)
+                if cached.get(_NO_RESULTS_MARK):
+                    raise NoResults(search=str(params.get("search", "")))
                 return cached
             if cached is not None:
                 logger.info("cached %s answer is from a superseded FAERS release; refetching", endpoint)
                 self._cache.discard(cache_key)
-        payload = await self._get(endpoint, params)
+        try:
+            payload = await self._get(endpoint, params)
+        except NoResults:
+            # A 404 is an answer, not a failure: "no report matches" is as stable
+            # as any count. Without this every re-run re-asked each empty
+            # pre-launch year (15 requests for one analysis, measured 2026-12-10).
+            if self._cache is not None:
+                self._cache.set(
+                    cache_key,
+                    {
+                        _NO_RESULTS_MARK: True,
+                        # Same release rule as a count: a new FAERS release voids it.
+                        "meta": {"last_updated": release} if release else {},
+                    },
+                    ttl_seconds=NO_RESULTS_TTL_SECONDS,
+                )
+            raise
         if self._cache is not None:
             self._cache.set(cache_key, payload, ttl_seconds=self._event_ttl if event else None)
         self._note_release(endpoint, payload)
