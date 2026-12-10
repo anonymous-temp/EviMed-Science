@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -65,8 +66,20 @@ async def lifespan(app):
         logger.info("service stopped")
 
 
-app = create_app()
-app.router.lifespan_context = lifespan
+def build_app(*, enable_ws: bool = True):
+    """The application object, with the WS decision made before uvicorn sees it.
+
+    ``uvicorn.run("start:app")`` re-imports this module and builds a new
+    ``app``, so a flag set on the first import never reached the served one
+    (``--no-ws`` still dialled the upstream platform). The object itself is
+    handed to uvicorn instead.
+    """
+    built = create_app(enable_ws=enable_ws)
+    built.router.lifespan_context = lifespan
+    return built
+
+
+app = build_app()
 
 
 def main() -> None:
@@ -77,16 +90,28 @@ def main() -> None:
     parser.add_argument("--no-ws", action="store_true", help="do not start the Java WS client")
     parser.add_argument("--reload", action="store_true")
     args = parser.parse_args()
-    if args.no_ws:
-        app.state.enable_ws = False
+    # The lifespan logs the port the server really listens on.
+    os.environ["SERVICE_PORT"] = str(args.port)
+    get_settings.cache_clear()
+    if args.reload:
+        # Reload needs an import string; the flag travels through the environment.
+        os.environ["DRUG_SAFETY_NO_WS"] = "1" if args.no_ws else ""
+        uvicorn.run(
+            "start:reload_app", host=args.host, port=args.port, reload=True,
+            log_level="info", factory=True,
+        )
+        return
     uvicorn.run(
-        "start:app",
+        build_app(enable_ws=not args.no_ws),
         host=args.host,
         port=args.port,
-        reload=args.reload,
         log_level="info",
-        factory=False,
     )
+
+
+def reload_app():
+    """Factory for ``--reload``: the flag arrives through the environment."""
+    return build_app(enable_ws=not os.environ.get("DRUG_SAFETY_NO_WS"))
 
 
 if __name__ == "__main__":
