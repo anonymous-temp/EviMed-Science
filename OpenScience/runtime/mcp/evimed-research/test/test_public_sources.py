@@ -16,15 +16,20 @@ import public_sources as sources
 import build_pharmacy_reference as pharmacy_builder
 
 
-def faers_count_responses(totals, drug="observed drug", event="observed event"):
-    """Bind each fixture count to its query, independent of worker scheduling."""
-    drug_query = 'patient.drug.medicinalproduct:"%s"' % drug
-    event_query = 'patient.reaction.reactionmeddrapt:"%s"' % event
+def faers_count_responses(totals, drug="observed drug", event="observed event", window=None):
+    """Bind each fixture count to its query, independent of worker scheduling.
+
+    Scope mirrors the managed engine: suspect-role drug, exact preferred-term
+    event, and one date window (when given) on every count.
+    """
+    drug_query = 'patient.drug.medicinalproduct:"%s" AND patient.drug.drugcharacterization:1' % drug
+    event_query = 'patient.reaction.reactionmeddrapt.exact:"%s"' % event
+    tail = (" AND " + window) if window else ""
     responses = {
-        "%s AND %s" % (drug_query, event_query): totals[0],
-        drug_query: totals[1],
-        event_query: totals[2],
-        None: totals[3],
+        "%s AND %s%s" % (drug_query, event_query, tail): totals[0],
+        drug_query + tail: totals[1],
+        event_query + tail: totals[2],
+        (window or None): totals[3],
     }
 
     def response(base, search=None):
@@ -1285,6 +1290,29 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertTrue(math.isclose(result["data"]["metrics"]["ror"], (10 * 860) / (90 * 40)))
         self.assertEqual(len(result["sources"]), 4)
         self.assertIn("does not establish causality", result["warnings"][0])
+
+    def test_signal_counts_share_one_date_window_and_the_engine_scope(self):
+        totals = [
+            (10, "https://source.test/joint"),
+            (100, "https://source.test/drug"),
+            (50, "https://source.test/event"),
+            (1000, "https://source.test/total"),
+        ]
+        window = "receivedate:[20190101 TO 20201231]"
+        # faers_count_responses raises on any query that lacks the window,
+        # the suspect-role clause or the exact preferred-term field.
+        with mock.patch.object(sources, "_openfda_total", side_effect=faers_count_responses(totals, window=window)):
+            result = sources.adr_signal({
+                "drug": "observed drug",
+                "adverseEvent": "observed event",
+                "dateFrom": "2019-01-01",
+                "dateTo": "2020-12-31",
+            })
+        self.assertEqual(result["data"]["cells"], {"a": 10, "b": 90, "c": 40, "d": 860})
+        scope = result["data"]["countScope"]
+        self.assertEqual(scope["dateWindow"], {"from": "2019-01-01", "to": "2020-12-31"})
+        self.assertIn("exact", scope["reactionMatch"])
+        self.assertIn("suspect", scope["drugRoles"])
 
     def test_prr_confidence_interval_and_chi_square_enable_the_evans_signal_flag(self):
         totals = [

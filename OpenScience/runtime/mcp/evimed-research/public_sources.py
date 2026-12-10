@@ -2430,15 +2430,22 @@ def drug_label_lookup(arguments):
     return result
 
 
+def _date_clause(arguments):
+    if not (arguments.get("dateFrom") or arguments.get("dateTo")):
+        return None
+    start = (arguments.get("dateFrom") or "2004-01-01").replace("-", "")
+    end = (arguments.get("dateTo") or datetime.now(timezone.utc).date().isoformat()).replace("-", "")
+    return "receivedate:[%s TO %s]" % (start, end)
+
+
 def _event_search(arguments, include_event=True):
     parts = [_openfda_search("patient.drug.medicinalproduct", arguments["drug"])]
     event = arguments.get("adverseEvent")
     if include_event and event:
         parts.append(_openfda_search("patient.reaction.reactionmeddrapt", event))
-    if arguments.get("dateFrom") or arguments.get("dateTo"):
-        start = (arguments.get("dateFrom") or "2004-01-01").replace("-", "")
-        end = (arguments.get("dateTo") or datetime.now(timezone.utc).date().isoformat()).replace("-", "")
-        parts.append("receivedate:[%s TO %s]" % (start, end))
+    date_clause = _date_clause(arguments)
+    if date_clause:
+        parts.append(date_clause)
     # Keep the boolean operator semantic in the query value. ``urlencode``
     # will encode the surrounding spaces as ``+`` exactly once; embedding
     # literal plus signs here would turn them into ``%2B`` and make openFDA
@@ -2597,9 +2604,24 @@ def adr_signal(arguments):
             "warnings": ["Spontaneous-report counts do not estimate incidence or prove causality."],
             "next_actions": ["Select a specific adverse event to calculate ROR, PRR, and crude IC."],
         }
-    drug_search = _event_search({**arguments, "adverseEvent": None}, include_event=False)
-    event_search = _openfda_search("patient.reaction.reactionmeddrapt", event)
-    joint_search = _event_search(arguments)
+    # All four counts share one date window and the managed engine's scope: the
+    # reaction is the exact preferred term (a tokenised phrase also counted
+    # "Back pain" for "Pain") and the drug is restricted to suspect reports
+    # (drugcharacterization 1 = primary + secondary suspect; concomitant-only
+    # reports are not exposure). Event marginal and grand total carry the
+    # window but not the drug role.
+    date_clause = _date_clause(arguments)
+    suspect = "patient.drug.drugcharacterization:1"
+    drug_part = _openfda_search("patient.drug.medicinalproduct", arguments["drug"])
+    event_part = _openfda_search("patient.reaction.reactionmeddrapt.exact", event)
+
+    def scoped(*parts):
+        return " AND ".join(part for part in (*parts, date_clause) if part)
+
+    drug_search = scoped(drug_part, suspect)
+    joint_search = scoped(drug_part, suspect, event_part)
+    event_search = scoped(event_part)
+    total_search = scoped()
     # The four counts are independent reads of one API; asked one after another
     # from Beijing they took 10-15 s, at the edge of the tool's deadline (the
     # 2026-09-28 production tool probe timed out on its first call).
@@ -2607,7 +2629,7 @@ def adr_signal(arguments):
         joint_f = pool.submit(_openfda_total, base, joint_search)
         drug_f = pool.submit(_openfda_total, base, drug_search)
         event_f = pool.submit(_openfda_total, base, event_search)
-        total_f = pool.submit(_openfda_total, base)
+        total_f = pool.submit(_openfda_total, base, total_search or None)
         a, joint_url = joint_f.result()
         drug_total, drug_url = drug_f.result()
         event_total, event_url = event_f.result()
@@ -2684,6 +2706,16 @@ def adr_signal(arguments):
             "drug": arguments["drug"],
             "adverseEvent": event,
             "cells": {"a": a, "b": b, "c": c, "d": d},
+            "countScope": {
+                "drugRoles": "suspect (openFDA drugcharacterization 1: primary and secondary suspect)",
+                "drugField": "patient.drug.medicinalproduct",
+                "reactionMatch": "exact MedDRA preferred term (case-sensitive)",
+                "dateWindow": (
+                    {"from": arguments.get("dateFrom"), "to": arguments.get("dateTo")}
+                    if date_clause else "all time"
+                ),
+                "windowAppliesTo": "all four counts" if date_clause else None,
+            },
             "metrics": values,
             "metricStatus": (
                 "term_unmatched" if unmatched else ("estimated" if estimable else "not_estimable")

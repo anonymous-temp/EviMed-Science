@@ -369,8 +369,16 @@ def _economic_context_complete(context):
     return isinstance(context, dict) and all(str(context.get(key, "")).strip() for key in required)
 
 
-def _ranking(rows, candidates, context, declared_domains):
+def _ranking(rows, candidates, context, declared_domains, rubric="", policy_version=""):
     reasons = []
+    # The same rule the comprehensive compiler applies: no supplied rubric and
+    # policy version, no ranking (the rest of the compile is still delivered).
+    rubric = str(rubric or "").strip()
+    policy_version = str(policy_version or "").strip()
+    if not rubric:
+        reasons.append("A supplied scoringRubric is required for a ranking; no rubric was supplied.")
+    if not policy_version:
+        reasons.append("A scoringPolicyVersion is required for a ranking.")
     by_candidate = {candidate: {} for candidate in candidates}
     for row in rows:
         candidate = row.get("candidate")
@@ -406,6 +414,9 @@ def _ranking(rows, candidates, context, declared_domains):
             "scaleMin", "scaleMax", "direction", "weight", "scoreOrigin", "ruleVersion"
         )
         rule = tuple(domain_rows[0][field] for field in rule_fields)
+        if policy_version and any(row["ruleVersion"] != policy_version for row in domain_rows):
+            reasons.append("Domain %s does not use scoringPolicyVersion %s." % (domain, policy_version))
+            continue
         if any(tuple(row[field] for field in rule_fields) != rule for row in domain_rows):
             reasons.append("Domain %s uses incompatible scoring rules across candidates." % domain)
             continue
@@ -491,7 +502,8 @@ def _compile_selection(arguments):
     if len(set(declared_domains)) != len(declared_domains):
         raise AssessmentInputError("selectionDomains must not contain duplicates.")
     ranking, reasons = _ranking(
-        rows, candidates, arguments.get("economicContext"), declared_domains
+        rows, candidates, arguments.get("economicContext"), declared_domains,
+        arguments.get("scoringRubric"), arguments.get("scoringPolicyVersion"),
     )
     warnings = [
         "Evidence coverage counts and language-model judgments are not formulary scores.",
