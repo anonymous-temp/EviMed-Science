@@ -26,3 +26,6 @@ class NormalizationResult(BaseModel):
     candidates: list[NormalizationCandidate] = Field(default_factory=list)
     confidence: float = Field(ge=0.0, le=1.0)
     method: str
+    #: The brand name or product string the user's term was mapped away from
+    #: (openFDA label ``openfda.generic_name``); None when no mapping happened.
+    mapped_from: str | None = None

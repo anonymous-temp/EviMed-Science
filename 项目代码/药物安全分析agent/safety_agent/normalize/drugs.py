@@ -195,6 +195,24 @@ async def normalize_drug(
             candidates, client
         )
 
+    # 3b) A name openFDA counted may be a brand: map it to its ingredient
+    #     through the label endpoint, so Nubeqa and darolutamide define the
+    #     same cohort.
+    mapped_from: str | None = None
+    if (
+        client is not None
+        and normalized is not None
+        and brand_hit is None
+        and method.endswith("+openfda")
+    ):
+        ingredient = await _brand_label_ingredient(normalized, client)
+        if ingredient is not None and ingredient != normalized:
+            mapped_from = normalized
+            normalized, confidence, method = ingredient, 0.9, "brand-label-generic"
+            candidates.insert(
+                0, NormalizationCandidate(term=ingredient, source=method, score=0.9)
+            )
+
     if normalized is None:
         if candidates:
             best = candidates[0]
@@ -232,7 +250,39 @@ async def normalize_drug(
         candidates=candidates,
         confidence=round(confidence, 4),
         method=method,
+        mapped_from=mapped_from,
     )
+
+
+async def _brand_label_ingredient(term: str, client: "object") -> str | None:
+    """The single ingredient the FDA label gives a product name, or None.
+
+    Applies only when ``term`` is itself a ``brand_name`` of a single-ingredient
+    label (one ``generic_name``) and every such label agrees on the ingredient.
+    A combination product, an ordinary generic name and an unreadable label all
+    leave the term as it was.
+    """
+    search_labels = getattr(client, "search_labels", None)
+    if search_labels is None:
+        return None
+    try:
+        labels = await search_labels(drug=term, limit=5)
+    except (NoResults, OpenFDAError) as exc:
+        logger.info("label lookup for brand mapping of %r unavailable: %s", term, exc)
+        return None
+    except Exception as exc:  # the mapping is an enrichment; never fail the run
+        logger.warning("label lookup for brand mapping of %r failed: %s", term, exc)
+        return None
+    needle = " ".join(term.casefold().split())
+    ingredients: set[str] = set()
+    for label in labels:
+        brands = {" ".join(name.casefold().split()) for name in label.brand_names}
+        if needle not in brands or len(label.generic_names) != 1:
+            continue
+        generic = _strip_salt_suffixes(_strip_form_tokens(_basic_clean(label.generic_names[0])))
+        if generic:
+            ingredients.add(generic)
+    return next(iter(ingredients)) if len(ingredients) == 1 else None
 
 
 _CJK_RE = re.compile(r"[㐀-䶿一-鿿]")
