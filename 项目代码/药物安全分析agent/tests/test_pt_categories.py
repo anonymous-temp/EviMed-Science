@@ -128,9 +128,9 @@ async def test_automatic_candidates_exclude_non_reactions_and_rank_by_ic025_not_
     assert [row.reaction for row in top][0] != "fatigue"  # the most reported PT is not first
     assert len(top) == 4
     assert all(row.pt_category == "reaction" for row in top)
+    # PSA increased is left to the same-indication stratum: for testosterone it is a real reaction.
     assert not {row.reaction for row in top} & {
-        "death", "product dose omission issue", "incorrect dose administered",
-        "drug ineffective", "prostatic specific antigen increased",
+        "death", "product dose omission issue", "incorrect dose administered", "drug ineffective",
     }
     # the order is IC025 descending, whatever the counts
     ic025 = [row.ic025 for row in top]
@@ -182,3 +182,26 @@ async def test_report_and_csv_show_the_category():
     assert "| 类别 |" in report
     assert "| death | 结局 |" in report
     assert "临床信号" in report
+
+
+@pytest.mark.parametrize(
+    "pt",
+    [
+        "bladder cancer",            # pioglitazone
+        "papillary thyroid cancer",  # GLP-1 receptor agonists
+        "skin cancer",               # hydrochlorothiazide
+        "endometrial cancer",        # tamoxifen
+        "prostate cancer",           # testosterone
+        "prostatic specific antigen increased",
+        "completed suicide",         # isotretinoin, montelukast
+        "sudden cardiac death",      # QT-prolonging drugs
+        "congenital anomaly",        # teratogens
+        "drug dependence",           # gabapentinoids, benzodiazepines
+        "drug interaction",
+    ],
+)
+def test_reactions_a_drug_can_cause_are_never_excluded(pt):
+    """A static table must not hide a real safety signal; a drug's own indication is the same-indication stratum's job."""
+    from safety_agent.signals.pt_categories import pt_category
+
+    assert pt_category(pt) == "reaction"
