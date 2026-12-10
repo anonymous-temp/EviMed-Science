@@ -16,6 +16,7 @@ from .disproportionality import (
     prr,
     ror,
 )
+from .pt_categories import CATEGORIES, NON_REACTION_CATEGORIES, REACTION, is_reaction, pt_category
 from .rules import DEFAULT_CRITERIA, SignalCriteria, SignalDecision, evaluate
 from .mgps_fit import (
     MGPSFitResult,
@@ -33,6 +34,11 @@ from .tables import (
 )
 
 __all__ = [
+    "CATEGORIES",
+    "NON_REACTION_CATEGORIES",
+    "REACTION",
+    "is_reaction",
+    "pt_category",
     "ChiSquareResult",
     "ContingencyTable2x2",
     "DEFAULT_CRITERIA",

@@ -194,7 +194,25 @@ class OverviewBuilder:
         return filtered[:10]
 
     async def _indications(self, drug_search: str) -> list[CountBucket]:
-        return await self._count_terms("patient.drug.drugindication.exact", drug_search, 10)
+        # ``.exact`` keeps the reporter's spelling, so "PROSTATE CANCER" and
+        # "Prostate cancer" arrive as two buckets: ask for more than ten and
+        # merge case-insensitively before taking the top ten.
+        buckets = await self._count_terms("patient.drug.drugindication.exact", drug_search, 100)
+        return merge_case_insensitive(buckets)[:10]
+
+
+def merge_case_insensitive(buckets: list[CountBucket]) -> list[CountBucket]:
+    """Sum buckets whose terms differ only in case or spacing; the largest
+    spelling names the merged bucket. Sorted by count, then term."""
+    totals: dict[str, int] = {}
+    names: dict[str, tuple[int, str]] = {}
+    for bucket in buckets:
+        key = " ".join(bucket.term.casefold().split())
+        totals[key] = totals.get(key, 0) + bucket.count
+        if key not in names or bucket.count > names[key][0]:
+            names[key] = (bucket.count, bucket.term)
+    merged = [CountBucket(term=names[key][1], count=total) for key, total in totals.items()]
+    return sorted(merged, key=lambda b: (-b.count, b.term))
 
 
 def top_reactions_query(drug_search: str) -> str:

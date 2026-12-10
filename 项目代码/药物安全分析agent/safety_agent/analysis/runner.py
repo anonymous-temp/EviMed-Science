@@ -53,6 +53,7 @@ async def run_to_files(
     study_date_to: str | None = None,
     background_date_from: str | None = None,
     background_date_to: str | None = None,
+    indication: str | None = None,
 ) -> dict[str, Path | None]:
     """Run the pipeline and write all report artifacts into ``outdir``."""
     settings = get_settings()
@@ -76,6 +77,7 @@ async def run_to_files(
     pipeline = service.make_pipeline(
         on_stage=on_stage or _stage_printer,
         timeout_seconds=timeout_seconds,
+        indication=indication,
     )
     try:
         result = await pipeline.run(drug, reactions, language=language)
@@ -142,15 +144,8 @@ def module_ledger(result: AnalysisResult) -> dict[str, dict]:
             "; ".join(result.degradation_notes) or "LLM interpretation failed",
         )
 
-    if result.label_check is None:
-        modules["labelCheck"] = entry("degraded", "no label data was available")
-    else:
-        modules["labelCheck"] = entry("ok")
-
-    modules["evidenceRetrieval"] = (
-        entry("ok") if result.evidence is not None
-        else entry("skipped", "the EviMed evidence layer was not configured")
-    )
+    modules["labelCheck"] = _label_check_entry(result, entry)
+    modules["evidenceRetrieval"] = _evidence_entry(result, entry)
 
     # The GPS prior is a paper-grade input; an unfitted starting prior is a
     # narrower claim, not a silent equivalence.
@@ -159,6 +154,57 @@ def module_ledger(result: AnalysisResult) -> dict[str, dict]:
         else entry("degraded", "unfitted starting prior; EBGM/EB05 are reported, not used to decide")
     )
     return modules
+
+
+def _label_check_entry(result: AnalysisResult, entry) -> dict:
+    """The label check as it actually ended, not merely as "an object exists"."""
+    check = result.label_check
+    if check is None:
+        if result.llm_status == "not_configured":
+            return entry("skipped", "no LLM is configured; the label check was not run")
+        if not any(reaction.normalized for reaction in result.reactions):
+            return entry("skipped", "no target ADR was given, so there was nothing to check")
+        return entry("skipped", "the label check was not run")
+    if check.status == "ok":
+        return entry("ok", check.note) if check.note else entry("ok")
+    reason = check.note or check.status
+    if check.status == "unavailable":
+        return entry("failed", reason)
+    return entry("degraded", reason)  # no_label_data, llm_unavailable
+
+
+def _evidence_entry(result: AnalysisResult, entry) -> dict:
+    """The EviMed evidence layer as ``disabled``, ``failed`` or ``ok``."""
+    evidence = result.evidence
+    if evidence is None or not evidence.enabled or evidence.status == "disabled":
+        return entry(
+            "disabled",
+            (evidence.note if evidence is not None else "")
+            or "the EviMed evidence layer was not configured",
+        )
+    if evidence.status == "failed":
+        return entry("failed", evidence.note or "evidence retrieval failed")
+    return entry("ok")
+
+
+def effective_scope(result: AnalysisResult) -> dict:
+    """The scope the numbers were computed under (not an echo of the request)."""
+    return {
+        "dataSource": result.data_source,
+        "drugNormalized": result.drug_normalized,
+        "drugFieldUsed": result.drug_field_used,
+        "drugAliases": list(result.drug_aliases),
+        "suspectBinding": result.suspect_binding,
+        "suspectRoles": list(result.suspect_roles),
+        "administrationRoutes": list(result.administration_routes),
+        "studyDateFrom": result.study_date_from,
+        "studyDateTo": result.study_date_to,
+        "backgroundDateFrom": result.background_date_from,
+        "backgroundDateTo": result.background_date_to,
+        "indication": result.indication,
+        "drugCoverage": result.drug_coverage,
+        "indicationStratum": result.indication_stratum,
+    }
 
 
 def module_ledger_is_degraded(modules: dict[str, dict]) -> bool:
@@ -182,6 +228,7 @@ def write_artifacts(
             {
                 **signal_provenance(result),
                 "modules": module_ledger(result),
+                "scope": effective_scope(result),
                 "formulas": FORMULAS,
                 "display_convention": number_display.CONVENTION,
                 "expected_count_calculations": [

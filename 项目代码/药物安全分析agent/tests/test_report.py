@@ -105,7 +105,7 @@ def test_markdown_contains_all_required_sections():
         "## 3. 病例概览(FAERS)",
         "### 3.1 年度趋势",
         "### 3.3 结局分布",
-        "### 3.5 合并用药",
+        "### 3.5 同报告中出现的其他药品",
         "## 4. 失比例信号分析",
         "## 5. 重点 ADR 解读",
         "## 6. 说明书对照(FDA label)",
@@ -246,7 +246,8 @@ def test_signal_csv_same_data_source():
     assert len(rows) == 3
     cells = rows[2]
     assert cells[0] == "myalgia"
-    assert cells[2:7] == ["10", "90", "20", "1,880", "2,000"]
+    # counts are plain integers (L2); formatted ones are the *_display columns
+    assert cells[2:7] == ["10", "90", "20", "1880", "2000"]
     # Raw columns carry the value at full precision; the *_display columns
     # carry what a report states.
     header = rows[1]
@@ -261,7 +262,8 @@ def test_signal_csv_same_data_source():
         "gps_prior_id",
         "is_signal",
     ]
-    assert header[-1] == "expected_count_display"
+    assert header[-1] == "IC025_same_indication_display"
+    assert cells[header.index("d_display")] == "1,880"
 
 
 def test_docx_export_roundtrip(tmp_path):

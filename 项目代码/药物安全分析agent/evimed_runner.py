@@ -88,6 +88,9 @@ def run(request_path: Path, output_dir: Path) -> int:
         if roles is not None and (not roles or not set(roles) <= {"PS", "SS", "C", "I"}):
             raise ValueError("suspectRoles must contain one or more of PS, SS, C, I")
         routes = _bounded_string_list(request, "administrationRoutes")
+        indication = str(request.get("indication") or "").strip() or None
+        if indication is not None and len(indication) > 300:
+            raise ValueError("indication must be at most 300 characters")
         scope_dates = {
             name: _optional_date(request, name)
             for name in (
@@ -110,6 +113,7 @@ def run(request_path: Path, output_dir: Path) -> int:
                 study_date_to=scope_dates["studyDateTo"],
                 background_date_from=scope_dates["backgroundDateFrom"],
                 background_date_to=scope_dates["backgroundDateTo"],
+                indication=indication,
             )
         )
         names = [
@@ -154,10 +158,14 @@ def run(request_path: Path, output_dir: Path) -> int:
                 "extractedAt": provenance.get("extracted_at", ""),
                 # The data date of live counts: openFDA's FAERS release.
                 "dataLastUpdated": provenance.get("openfda_last_updated", ""),
-                "scope": {
+                # The scope the numbers were computed under (roles, routes, windows
+                # as applied), not an echo of the request.
+                "scope": provenance.get("scope", {}),
+                "requestedScope": {
                     "drugAliases": list(aliases or ()),
                     "suspectRoles": list(roles or ()),
                     "administrationRoutes": list(routes or ()),
+                    "indication": indication,
                     **scope_dates,
                 },
             },

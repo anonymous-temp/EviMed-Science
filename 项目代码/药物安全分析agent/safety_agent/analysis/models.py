@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, computed_field
 from safety_agent.evidence.label_check import LabelCheckReport
 from safety_agent.evidence.models import EvidenceLayerResult
 from safety_agent import number_display as shown
+from safety_agent.signals.pt_categories import REACTION, pt_category
 
 
 class CountBucket(BaseModel):
@@ -83,9 +84,28 @@ class SignalRow(BaseModel):
     ic025: float
     ebgm: float
     eb05: float
+    #: The statistical rule only (safety_agent.signals.rules). Whether the PT is
+    #: a reaction at all is ``pt_category``; read ``clinical_signal`` for both.
     is_signal: bool
     expected_count: float | None = None
     gps_prior_id: str | None = None
+    #: ``reaction`` or one of the non-reaction categories of data/pt_categories.json.
+    pt_category: str = REACTION
+    #: Same-indication stratum (only when an indication was given): drug set and
+    #: background both restricted to reports listing that indication. Report-level.
+    a_same_indication: float | None = None
+    ror_same_indication: float | None = None
+    ror_same_indication_ci95_lower: float | None = None
+    ror_same_indication_ci95_upper: float | None = None
+    ic025_same_indication: float | None = None
+    is_signal_same_indication: bool | None = None
+
+    @computed_field
+    @property
+    def clinical_signal(self) -> bool:
+        """``is_signal`` and the PT is a reaction, not a product issue, error,
+        efficacy failure, outcome or the disease's own course."""
+        return bool(self.is_signal and self.pt_category == REACTION)
 
     @computed_field
     @property
@@ -124,7 +144,25 @@ class SignalRow(BaseModel):
         prr = shown.interval(self.prr, self.prr_ci95_lower, self.prr_ci95_upper, kind="ratio")
         ic = shown.interval(self.ic, self.ic025, None, kind="estimate")
         ebgm = shown.interval(self.ebgm, self.eb05, None, kind="ratio")
+        same: dict[str, str | None] = {
+            "ror_same_indication": None, "ror_same_indication_ci95": None,
+            "ror_same_indication_ci95_lower": None, "ror_same_indication_ci95_upper": None,
+            "ic025_same_indication": None,
+        }
+        if self.ror_same_indication is not None:
+            stratum_ror = shown.interval(
+                self.ror_same_indication,
+                self.ror_same_indication_ci95_lower,
+                self.ror_same_indication_ci95_upper,
+                kind="ratio",
+            )
+            same["ror_same_indication"] = stratum_ror["estimate"]
+            same["ror_same_indication_ci95"] = stratum_ror["interval"]
+            same["ror_same_indication_ci95_lower"] = stratum_ror["lower"]
+            same["ror_same_indication_ci95_upper"] = stratum_ror["upper"]
+            same["ic025_same_indication"] = shown.estimate(self.ic025_same_indication)
         return {
+            **same,
             "a": shown.count(self.a), "b": shown.count(self.b), "c": shown.count(self.c),
             "d": shown.count(self.d), "n": shown.count(self.n),
             "ror": ror["estimate"], "ror_ci95_lower": ror["lower"], "ror_ci95_upper": ror["upper"],
@@ -136,6 +174,60 @@ class SignalRow(BaseModel):
             "ebgm": ebgm["estimate"], "eb05": ebgm["lower"],
             "expected_count": shown.estimate(self.expected_count),
         }
+
+
+def signal_row_from_analysis(
+    reaction: str,
+    source: str,
+    table,
+    metrics,
+    decision,
+    *,
+    gps_prior_id: str | None,
+    stratum=None,
+) -> SignalRow:
+    """The one place a SignalRow is assembled from an analysed 2x2 table.
+
+    ``stratum`` is an optional ``(table, metrics, decision)`` for the
+    same-indication 2x2 of the same PT.
+    """
+    extra: dict = {}
+    if stratum is not None:
+        stratum_table, stratum_metrics, stratum_decision = stratum
+        extra = {
+            "a_same_indication": stratum_table.a,
+            "ror_same_indication": stratum_metrics.ror.value,
+            "ror_same_indication_ci95_lower": stratum_metrics.ror.ci95_lower,
+            "ror_same_indication_ci95_upper": stratum_metrics.ror.ci95_upper,
+            "ic025_same_indication": stratum_metrics.ic.ic025,
+            "is_signal_same_indication": stratum_decision.is_signal,
+        }
+    return SignalRow(
+        reaction=reaction,
+        source=source,  # type: ignore[arg-type]
+        a=table.a,
+        b=table.b,
+        c=table.c,
+        d=table.d,
+        n=table.n,
+        haldane_anscombe_applied=metrics.haldane_anscombe_applied,
+        ror=metrics.ror.value,
+        ror_ci95_lower=metrics.ror.ci95_lower,
+        ror_ci95_upper=metrics.ror.ci95_upper,
+        prr=metrics.prr.value,
+        prr_ci95_lower=metrics.prr.ci95_lower,
+        prr_ci95_upper=metrics.prr.ci95_upper,
+        chi2=metrics.chi2.value,
+        ic=metrics.ic.value,
+        ic025=metrics.ic.ic025,
+        ebgm=metrics.ebgm.value,
+        eb05=metrics.ebgm.eb05,
+        is_signal=decision.is_signal,
+        expected_count=metrics.ebgm.expected,
+        gps_prior_id=gps_prior_id,
+        pt_category=pt_category(reaction),
+        **extra,
+    )
 
 
 class FocusAdrInterpretation(BaseModel):
@@ -177,9 +269,18 @@ class AnalysisResult(BaseModel):
     unresolved_reactions: list[UnresolvedReaction] = Field(default_factory=list)
     query_urls: dict[str, str] = Field(default_factory=dict)
     # Query conventions actually applied (transparency for the report):
-    drug_field: str = "openfda_generic"
+    drug_field: str = "union"
     ps_only: bool = True
-    drug_field_used: str | None = None  # differs from drug_field on fallback
+    drug_field_used: str | None = None  # the name field(s) the live exposure set used
+    #: The aliases (brand and code names) the exposure set was searched with.
+    drug_aliases: list[str] = Field(default_factory=list)
+    #: Live exposure-set coverage: reports each name field caught and their
+    #: union (the exposure set itself). None on a frozen snapshot.
+    drug_coverage: dict | None = None
+    #: The indication the same-indication stratum was restricted to, and its
+    #: two margins; None when no indication was given.
+    indication: str | None = None
+    indication_stratum: dict | None = None
     data_source: Literal["openfda_live", "frozen_faers"] = "openfda_live"
     suspect_binding: Literal[
         "report_contains_suspect_approximation", "same_drug_object", "target_name_only"

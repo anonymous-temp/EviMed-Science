@@ -18,6 +18,7 @@ from pathlib import Path
 from safety_agent.analysis.models import AnalysisResult, CountBucket
 from safety_agent.core.logging import get_logger
 from safety_agent.report.markdown import _int
+from safety_agent.signals.pt_categories import CATEGORY_LABELS_ZH
 
 logger = get_logger(__name__)
 
@@ -160,8 +161,16 @@ def _docx_case_profile(document, result: AnalysisResult) -> None:
     _docx_buckets(document, "年龄段(已换算为年;十年代编码近似)", overview.age_buckets)
     _docx_buckets(document, "结局分布", overview.outcomes)
     _docx_buckets(document, "报告国别 top10", overview.countries)
-    _docx_buckets(document, "合并用药 top10", overview.concomitant_drugs)
-    _docx_buckets(document, "适应症 top10", overview.indications)
+    if result.data_source == "frozen_faers":
+        _docx_buckets(document, "合并用药 top10(C 角色)", overview.concomitant_drugs)
+        _docx_buckets(document, "适应症 top10", overview.indications)
+    else:
+        _docx_buckets(
+            document, "同报告中出现的其他药品 top10(报告级,不区分角色)", overview.concomitant_drugs
+        )
+        _docx_buckets(
+            document, "报告中出现的适应症 top10(含同报告其他药品的适应症)", overview.indications
+        )
 
 
 def _docx_signals(document, result: AnalysisResult) -> None:
@@ -170,7 +179,9 @@ def _docx_signals(document, result: AnalysisResult) -> None:
         "2×2 定义:a=目标药且目标 ADR,b=目标药其他 ADR,c=其他药目标 ADR,d=N−a−b−c。"
         "信号判定:a≥3 且(ROR 95%CI 下限>1 或(PRR≥2 且 χ²≥4))。"
     )
-    headers = ["ADR", "来源", "a", "E", "ROR [95%CI]", "PRR", "χ²", "IC (IC025)", "EBGM (EB05)", "信号"]
+    headers = ["ADR", "类别", "来源", "a", "E", "ROR [95%CI]", "PRR", "χ²", "IC (IC025)", "EBGM (EB05)", "信号", "临床信号"]
+    if result.indication_stratum is not None:
+        headers += ["同适应证 ROR [95%CI]", "同适应证信号"]
     table = document.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
     for cell, text in zip(table.rows[0].cells, headers, strict=True):
@@ -180,6 +191,7 @@ def _docx_signals(document, result: AnalysisResult) -> None:
         shown = row.display
         values = [
             row.reaction,
+            CATEGORY_LABELS_ZH.get(row.pt_category, row.pt_category),
             "指定" if row.source == "user-specified" else "top",
             shown["a"],
             shown["expected_count"] or "—",
@@ -189,7 +201,18 @@ def _docx_signals(document, result: AnalysisResult) -> None:
             f"{shown['ic']} ({shown['ic025']})",
             f"{shown['ebgm']} ({shown['eb05']})",
             "是" if row.is_signal else "否",
+            "是" if row.clinical_signal else "否",
         ]
+        if result.indication_stratum is not None:
+            values += (
+                ["—", "—"]
+                if row.ror_same_indication is None
+                else [
+                    f"{shown['ror_same_indication']} [{shown['ror_same_indication_ci95_lower']}, "
+                    f"{shown['ror_same_indication_ci95_upper']}]",
+                    "是" if row.is_signal_same_indication else "否",
+                ]
+            )
         for cell, text in zip(cells, values, strict=True):
             cell.text = text
     example = next((row for row in result.signals if row.expected_count_calculation["worked_example"] is not None), None)

@@ -123,7 +123,43 @@ def test_runner_passes_reproducible_faers_scope_controls(tmp_path, monkeypatch):
     assert observed["administration_routes"] == ("048",)
     assert observed["background_date_from"] == "2004-01-01"
     result = json.loads((out / "result.json").read_text(encoding="utf-8"))
-    assert result["scope"]["studyDateFrom"] == "2019-11-14"
+    assert result["requestedScope"]["studyDateFrom"] == "2019-11-14"
+
+
+def test_result_scope_is_the_effective_scope_not_the_request_echo(tmp_path, monkeypatch):
+    """M9: a request without roles used to come back as suspectRoles [] while
+    PS and SS were what the live filter actually applied."""
+
+    async def run_with_provenance(drug, reactions, **kwargs):
+        artifacts = _fake_artifacts(kwargs["outdir"])
+        provenance = kwargs["outdir"] / "signal-provenance.json"
+        provenance.write_text(
+            json.dumps(
+                {
+                    "data_source": "openfda_live",
+                    "modules": {},
+                    "scope": {
+                        "suspectRoles": ["PS", "SS"],
+                        "administrationRoutes": ["048"],
+                        "studyDateFrom": "2020-01-01",
+                        "drugFieldUsed": "union",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        return {**artifacts, "provenance": provenance}
+
+    _patch(monkeypatch, run_with_provenance)
+    request = tmp_path / "request.json"
+    request.write_text(json.dumps({"drug": "metformin"}), encoding="utf-8")
+    out = tmp_path / "out"
+    assert evimed_runner.run(request, out) == 0
+    result = json.loads((out / "result.json").read_text(encoding="utf-8"))
+    assert result["scope"]["suspectRoles"] == ["PS", "SS"]
+    assert result["scope"]["administrationRoutes"] == ["048"]
+    assert result["scope"]["drugFieldUsed"] == "union"
+    assert result["requestedScope"]["suspectRoles"] == []
 
 
 def test_runner_reports_what_the_job_spent_on_either_outcome(tmp_path, monkeypatch):

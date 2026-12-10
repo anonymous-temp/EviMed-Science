@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -26,5 +26,9 @@ class EvidenceLayerResult(BaseModel):
     """Outcome of the (optional) EviMed evidence retrieval layer."""
 
     enabled: bool
+    #: What actually happened: ``disabled`` (not configured), ``failed`` (the
+    #: search raised) or ``ok``. The module ledger reports this, not the
+    #: presence of the object.
+    status: Literal["ok", "disabled", "failed"] = "ok"
     items: list[EvidenceItem] = Field(default_factory=list)
     note: str = ""  # why the layer was skipped or what it returned

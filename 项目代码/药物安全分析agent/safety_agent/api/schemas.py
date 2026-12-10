@@ -15,8 +15,22 @@ from pydantic import BaseModel, Field, field_validator
 class AnalyzeRequest(BaseModel):
     drug: str = Field(min_length=1, max_length=200)
     reactions: list[str] = Field(default_factory=list, max_length=20)
-    indication: str | None = Field(default=None, max_length=300)
-    language: Literal["zh", "en"] = "zh"
+    indication: str | None = Field(
+        default=None,
+        max_length=300,
+        description=(
+            "Optional. When given (live openFDA tier), every signal row also gets a "
+            "same-indication 2x2: the drug set and the background are both restricted "
+            "to reports listing this indication (report-level)."
+        ),
+    )
+    language: Literal["zh", "en"] = Field(
+        default="zh",
+        description=(
+            "Only 'zh' is implemented. 'en' is accepted by the schema but the report "
+            "and the model prompts are still Chinese; it is NOT a working English mode."
+        ),
+    )
 
     @field_validator("drug")
     @classmethod
@@ -94,6 +108,9 @@ class JobStatusResponse(BaseModel):
 
 class SignalRowOut(BaseModel):
     reaction: str
+    pt_category: str = "reaction"
+    #: is_signal (the statistical rule) and the PT is a reaction.
+    clinical_signal: bool = False
     a: float
     b: float
     c: float
@@ -114,12 +131,44 @@ class SignalRowOut(BaseModel):
     haldane_anscombe_applied: bool
     gps_prior_id: str | None = None
     is_signal: bool
+    a_same_indication: float | None = None
+    ror_same_indication: float | None = None
+    ror_same_indication_ci95_lower: float | None = None
+    ror_same_indication_ci95_upper: float | None = None
+    ic025_same_indication: float | None = None
+    is_signal_same_indication: bool | None = None
+
+
+class SignalInput(BaseModel):
+    """How one input reaction was understood."""
+
+    query: str
+    normalized: str
+    method: str
+    confidence: float
+    duplicate_of_earlier_input: bool = False
+
+
+class UnresolvedInput(BaseModel):
+    query: str
+    method: str
+    confidence: float = 0.0
+    candidates: list[str] = Field(default_factory=list)
 
 
 class SignalsResponse(BaseModel):
     drug: str
     drug_normalized: str
-    drug_field_used: Literal["openfda_generic", "medicinalproduct", "frozen_normalized"]
+    drug_field_used: Literal[
+        "union", "openfda_generic", "activesubstance", "medicinalproduct", "frozen_normalized"
+    ]
+    drug_normalization: dict | None = None
+    #: Live exposure-set coverage: reports per name field and their union.
+    drug_coverage: dict | None = None
+    indication: str | None = None
+    indication_stratum: dict | None = None
+    inputs: list[SignalInput] = Field(default_factory=list)
+    unresolved: list[UnresolvedInput] = Field(default_factory=list)
     ps_only: bool
     data_source: Literal["openfda_live", "frozen_faers"]
     suspect_binding: Literal[

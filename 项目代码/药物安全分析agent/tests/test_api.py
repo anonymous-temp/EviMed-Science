@@ -161,7 +161,7 @@ def test_analyze_wait_returns_full_result(client):
     assert response.status_code == 200
     body = response.json()
     assert body["drug_normalized"] == "atorvastatin"
-    assert body["drug_field_used"] == "medicinalproduct"
+    assert body["drug_field_used"] == "union"
     assert body["ps_only"] is False
     assert body["data_source"] == "openfda_live"
     assert body["suspect_binding"] == "report_contains_suspect_approximation"

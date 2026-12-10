@@ -29,6 +29,7 @@ from safety_agent.analysis.models import (
     NormalizedReaction,
     SignalRow,
     UnresolvedReaction,
+    signal_row_from_analysis,
 )
 from safety_agent.analysis.overview import OverviewBuilder
 from safety_agent.core.exceptions import (
@@ -45,17 +46,30 @@ from safety_agent.faers import DrugScope, FrozenFAERSSnapshot
 from safety_agent.normalize.adr import normalize_adr_async
 from safety_agent.normalize.drugs import normalize_drug
 from safety_agent.normalize.routes import describe_routes
+from safety_agent.openfda.live_counts import (
+    DrugCoverage,
+    IndicationStratum,
+    count_reaction,
+    drug_coverage,
+    event_url,
+    indication_stratum,
+    reaction_searches,
+)
 from safety_agent.openfda.queries import (
     DRUG_FIELD_MEDICINALPRODUCT,
     DRUG_FIELD_OPENFDA_GENERIC,
+    DRUG_FIELD_UNION,
     FIELD_REACTION_EXACT,
     LiveDrugScope,
     characterization_roles,
     date_range_clause,
-    drug_clause,
     openfda_search_name,
     reaction_clause,
     role_filter_codes,
+)
+from safety_agent.signals.pt_categories import (
+    CATEGORY_LABELS_ZH,
+    pt_category,
 )
 from safety_agent.signals import (
     DEFAULT_MGPS_PRIOR,
@@ -71,6 +85,17 @@ logger = get_logger(__name__)
 StageCallback = Callable[[str, str, dict[str, Any]], "Awaitable[None] | None"]
 
 DEFAULT_TIMEOUT_SECONDS = 300.0
+
+#: Automatic candidates are drawn from the drug's own most-reported PTs and
+#: ranked by IC025 (not by report count): count order surfaces the PTs every
+#: drug has (death, drug ineffective, product issues) ahead of the ones that
+#: are disproportionate to this drug.
+CANDIDATE_POOL = 100
+#: openFDA's count limit; one background query gives the event total of every
+#: PT frequent enough to be in it.
+BACKGROUND_TERM_LIMIT = 1000
+#: The signal rule needs a >= 3, so a candidate with fewer reports cannot be one.
+MIN_CANDIDATE_REPORTS = 3
 
 
 class AnalysisPipeline:
@@ -89,8 +114,9 @@ class AnalysisPipeline:
         openfda_base_url: str = "https://api.fda.gov",
         name_fallback: "object | None" = None,
         adr_fallback: "object | None" = None,
-        drug_field: str = DRUG_FIELD_OPENFDA_GENERIC,
+        drug_field: str = DRUG_FIELD_UNION,
         ps_only: bool = True,
+        indication: str | None = None,
         faers_snapshot: FrozenFAERSSnapshot | None = None,
         drug_aliases: tuple[str, ...] = (),
         suspect_roles: frozenset[str] = frozenset({"PS"}),
@@ -118,6 +144,7 @@ class AnalysisPipeline:
         # drugcharacterization:1 covers PS+SS — see queries.py notes.
         self._drug_field = drug_field
         self._ps_only = ps_only
+        self._indication = " ".join(indication.split()) if indication and indication.strip() else None
         self._faers_snapshot = faers_snapshot
         self._drug_aliases = drug_aliases
         validated_scope = DrugScope(
@@ -139,6 +166,8 @@ class AnalysisPipeline:
         # Reaction terms that matched no FAERS report at all. Reported as
         # unmatched instead of becoming a zero-cell-corrected ROR row.
         self._unmatched_reactions: list[str] = []
+        self._candidate_notes: list[str] = []
+        self._indication_stratum: IndicationStratum | None = None
 
     async def run(
         self,
@@ -158,6 +187,10 @@ class AnalysisPipeline:
         self, drug: str, reaction_queries: list[str], *, language: str
     ) -> AnalysisResult:
         notes: list[str] = []
+        self._unmatched_reactions = []
+        self._candidate_notes = []
+        self._indication_stratum = None
+        coverage: DrugCoverage | None = None
 
         # 1) normalize
         await self._emit("normalize", "started")
@@ -236,11 +269,12 @@ class AnalysisPipeline:
             )
         await self._emit("normalize", "finished", normalized=drug_norm.normalized)
 
-        # 2) case overview (also proves data availability). When the
-        # standardized generic-name field yields nothing, fall back to the
-        # raw medicinalproduct field and say so — never silently.
+        # 2) case overview (also proves data availability). The live exposure
+        # set is the union of every drug-name field (see LiveDrugScope), so no
+        # field has to be empty before another is tried.
         await self._emit("overview", "started")
         snapshot_scope: DrugScope | None = None
+        drug_search = ""
         if self._faers_snapshot is not None:
             snapshot_scope = DrugScope(
                 names=(drug_norm.normalized, *self._drug_aliases),
@@ -255,10 +289,14 @@ class AnalysisPipeline:
                 self._faers_snapshot.overview, snapshot_scope
             )
             drug_field_used = "frozen_normalized"
-            drug_search = drug_clause(drug_norm.normalized, field=self._drug_field)
             notes.append(
                 "信号统计使用冻结 FAERS 逐报告快照;药名与 ROLE_COD 在同一药品对象上精确匹配。"
             )
+            if self._indication:
+                notes.append(
+                    "同适应证对照仅在 live openFDA 档计算;冻结快照档未按适应证限定,"
+                    f"适应证「{self._indication}」未参与计算。"
+                )
         else:
             live_scope = self._live_scope(drug_norm.normalized)
             if live_scope.unsearchable_aliases:
@@ -274,30 +312,10 @@ class AnalysisPipeline:
                 overview = await builder.build(
                     drug_search,
                     drug_norm.normalized,
-                    drug_aliases=self._drug_aliases,
+                    drug_aliases=await self._target_names(drug_norm.normalized),
                 )
             except NoResults:
                 overview = None
-            if (overview is None or overview.total_reports == 0) and (
-                drug_field_used == DRUG_FIELD_OPENFDA_GENERIC
-            ):
-                logger.warning(
-                    "no reports via openfda_generic for %r; falling back to medicinalproduct",
-                    drug_norm.normalized,
-                )
-                notes.append(
-                    "openfda.generic_name 字段未检索到报告,已回退为 medicinalproduct 原始药名字段。"
-                )
-                drug_field_used = DRUG_FIELD_MEDICINALPRODUCT
-                drug_search = live_scope.search(drug_field_used)
-                try:
-                    overview = await builder.build(
-                        drug_search,
-                        drug_norm.normalized,
-                        drug_aliases=self._drug_aliases,
-                    )
-                except NoResults:
-                    overview = None
             if self._ps_only:
                 notes.append(
                     "openFDA live 聚合仅表示报告同时含目标药和 suspect 药,无法保证二者属于同一 drug 对象;"
@@ -314,6 +332,16 @@ class AnalysisPipeline:
                 raise NoDataError(
                     await explain_empty_scope(self._count, live_scope, self._drug_field)
                 )
+            if drug_field_used == DRUG_FIELD_UNION:
+                coverage = await drug_coverage(self._count, live_scope)
+                generic_share = coverage.fields.get(DRUG_FIELD_OPENFDA_GENERIC, 0)
+                if coverage.union and generic_share / coverage.union < 0.9:
+                    notes.append(
+                        "openfda.generic_name 只覆盖该药暴露集的 "
+                        f"{generic_share / coverage.union:.1%}"
+                        f"({generic_share:,} / {coverage.union:,} 份);"
+                        "暴露集取 generic_name、activesubstancename 与 medicinalproduct 的并集。"
+                    )
         if overview is None or overview.total_reports == 0:
             raise NoDataError(f"FAERS 中未检索到 {drug_norm.normalized} 的任何报告")
         await self._emit("overview", "finished", total=overview.total_reports)
@@ -326,6 +354,7 @@ class AnalysisPipeline:
             signals = await self._signals(
                 drug_search, overview.total_reports, normalized_reactions
             )
+        notes.extend(self._candidate_notes)
         await self._emit("signals", "finished", rows=len(signals))
 
         # 4) label cross-check (LLM flash) + optional EviMed evidence
@@ -361,6 +390,7 @@ class AnalysisPipeline:
                     signals=signals,
                     label_check=label_report,
                     focus_reactions=focus,
+                    data_source="frozen_faers" if snapshot_scope is not None else "openfda_live",
                 )
                 await self._emit("interpret", "finished")
             except LLMError as exc:
@@ -415,6 +445,14 @@ class AnalysisPipeline:
                 snapshot_scope is not None and self._suspect_roles == frozenset({"PS"})
             ),
             drug_field_used=drug_field_used,
+            drug_aliases=list(self._drug_aliases),
+            drug_coverage=coverage.as_dict() if coverage is not None else None,
+            indication=self._indication,
+            indication_stratum=(
+                self._indication_stratum.as_dict()
+                if self._indication_stratum is not None
+                else None
+            ),
             data_source="frozen_faers" if snapshot_scope is not None else "openfda_live",
             suspect_binding=(
                 "same_drug_object"
@@ -494,6 +532,47 @@ class AnalysisPipeline:
 
     # -- signal computation ---------------------------------------------------
 
+    async def _target_names(self, drug_name: str) -> tuple[str, ...]:
+        """Aliases plus the brand names the FDA label gives the target drug.
+
+        The overview's co-medication list drops the target's own products; a
+        brand the user never typed (NUBEQA for darolutamide) was ranked first
+        among "other" drugs until the label's brand names were added here.
+        Only single-ingredient labels count: a combination product's other
+        ingredient is a genuine co-medication.
+        """
+        names = list(self._drug_aliases)
+        search_labels = getattr(self._openfda, "search_labels", None)
+        if search_labels is not None:
+            try:
+                labels = await search_labels(drug_name, limit=5)
+            except Exception as exc:  # label names are an enrichment, never a failure
+                logger.warning("label brand names unavailable for %r: %s", drug_name, exc)
+                labels = []
+            needle = drug_name.casefold()
+            for label in labels:
+                generics = [g.casefold() for g in label.generic_names]
+                if generics and all(needle in generic for generic in generics):
+                    names.extend(label.brand_names)
+        return tuple(dict.fromkeys(name for name in names if name.strip()))
+
+    async def _same_indication(
+        self, drug_search: str, background_search: str | None
+    ) -> IndicationStratum | None:
+        if not self._indication:
+            return None
+        stratum = await indication_stratum(
+            self._count, drug_search, self._indication, background_search
+        )
+        self._indication_stratum = stratum
+        if stratum.drug_total == 0:
+            self._candidate_notes.append(
+                f"同适应证对照:报告中没有目标药与适应证「{self._indication}」同时出现的报告,"
+                "同适应证列为空。"
+            )
+            return None
+        return stratum
+
     async def _signals(
         self,
         drug_search: str,
@@ -502,27 +581,31 @@ class AnalysisPipeline:
     ) -> list[SignalRow]:
         background_search = self._background_search()
         grand_total = await self._count(background_search)
+        stratum = await self._same_indication(drug_search, background_search)
         user_pts = [r.normalized for r in normalized_reactions if r.normalized]
-        top_pts = await self._top_pts(drug_search, user_pts)
-        targets: list[tuple[str, str]] = [(pt, "user-specified") for pt in user_pts]
-        targets += [(pt, "top-pt") for pt in top_pts]
 
-        async def one(reaction: str, source: str) -> SignalRow | None:
-            # .exact, matching how the Top-PT candidates are counted. Without it
-            # the term is tokenised: "Pain" also matched "Back pain", "Chest
-            # pain" and the rest, so the a that scored a PT was not the a that
-            # selected it (live openFDA, 2026-09-10: 2,213,074 vs 607,158).
-            clause = reaction_clause(reaction, exact=True)
+        async def stratum_for(reaction: str):
+            """The same PT's 2x2 inside the indication stratum, or None."""
+            if stratum is None:
+                return None
             async with self._sem:
-                joint, event_total = await asyncio.gather(
-                    self._count(f"({drug_search}) AND ({clause})"),
-                    self._count(
-                        f"({clause}) AND ({background_search})"
-                        if background_search
-                        else clause
-                    ),
+                counts = await count_reaction(
+                    self._count, stratum.drug_search, reaction, stratum.background_search
                 )
-            if event_total == 0:
+            if counts.event_total == 0:
+                return None
+            table = build_table_from_counts(
+                counts.joint, stratum.drug_total, counts.event_total, stratum.grand_total
+            )
+            metrics = analyze(table, prior=self._gps_prior)
+            return table, metrics, evaluate(metrics)
+
+        async def user_row(reaction: str) -> SignalRow | None:
+            async with self._sem:
+                counts = await count_reaction(
+                    self._count, drug_search, reaction, background_search
+                )
+            if counts.event_total == 0:
                 # The term matched no report in the background at all: it is not
                 # a MedDRA PT as spelled. A row here would be zero-cell-corrected
                 # into ROR = d/b, which reads as an enormous signal.
@@ -531,38 +614,103 @@ class AnalysisPipeline:
                     "reaction %r matched no FAERS report; no signal row produced", reaction
                 )
                 return None
-            table = build_table_from_counts(joint, drug_total, event_total, grand_total)
+            table = build_table_from_counts(
+                counts.joint, drug_total, counts.event_total, grand_total
+            )
             metrics = analyze(table, prior=self._gps_prior)
-            decision = evaluate(metrics)
-            return SignalRow(
-                reaction=reaction,
-                source=source,  # type: ignore[arg-type]
-                a=table.a,
-                b=table.b,
-                c=table.c,
-                d=table.d,
-                n=table.n,
-                haldane_anscombe_applied=metrics.haldane_anscombe_applied,
-                ror=metrics.ror.value,
-                ror_ci95_lower=metrics.ror.ci95_lower,
-                ror_ci95_upper=metrics.ror.ci95_upper,
-                prr=metrics.prr.value,
-                prr_ci95_lower=metrics.prr.ci95_lower,
-                prr_ci95_upper=metrics.prr.ci95_upper,
-                chi2=metrics.chi2.value,
-                ic=metrics.ic.value,
-                ic025=metrics.ic.ic025,
-                ebgm=metrics.ebgm.value,
-                eb05=metrics.ebgm.eb05,
-                is_signal=decision.is_signal,
-                expected_count=metrics.ebgm.expected,
+            return signal_row_from_analysis(
+                reaction, "user-specified", table, metrics, evaluate(metrics),
                 gps_prior_id=self._gps_prior.fit_id,
+                stratum=await stratum_for(reaction),
             )
 
-        produced = await asyncio.gather(*(one(pt, src) for pt, src in targets))
-        rows = [row for row in produced if row is not None]
-        # user-specified first, then top PTs; both ranked by case count
-        return sorted(rows, key=lambda r: (r.source != "user-specified", -r.a))
+        produced = await asyncio.gather(*(user_row(pt) for pt in user_pts))
+        rows = sorted(
+            (row for row in produced if row is not None), key=lambda r: -r.a
+        )
+        candidates = await self._auto_candidates(
+            drug_search, drug_total, grand_total, background_search, user_pts
+        )
+        top_rows: list[SignalRow] = []
+        for reaction, table, metrics in candidates:
+            top_rows.append(
+                signal_row_from_analysis(
+                    reaction, "top-pt", table, metrics, evaluate(metrics),
+                    gps_prior_id=self._gps_prior.fit_id,
+                    stratum=await stratum_for(reaction),
+                )
+            )
+        return rows + top_rows
+
+    async def _auto_candidates(
+        self,
+        drug_search: str,
+        drug_total: int,
+        grand_total: int,
+        background_search: str | None,
+        exclude: list[str],
+    ) -> list[tuple[str, Any, Any]]:
+        """The drug's most disproportionate reaction PTs among its top 100.
+
+        Every PT in the drug's 100 most reported gets its 2x2 (a from the
+        drug-scoped count, the event total from one background count plus one
+        query for each PT too rare to be in it), non-reaction categories are
+        set aside, and the rest are ranked by IC025. Nothing here is chosen by
+        report count.
+        """
+        if self._top_pt_count <= 0:
+            return []
+        excluded = {pt.casefold() for pt in exclude}
+        drug_terms = await self._openfda.count_terms(
+            FIELD_REACTION_EXACT, drug_search, limit=CANDIDATE_POOL
+        )
+        pool: dict[str, int] = {}
+        for term in drug_terms:
+            pt = " ".join(term.term.split()).lower()
+            if pt and pt not in excluded and pt not in pool:
+                pool[pt] = term.count
+        pool = {pt: a for pt, a in pool.items() if a >= MIN_CANDIDATE_REPORTS}
+        set_aside = {pt: a for pt, a in pool.items() if pt_category(pt) != "reaction"}
+        pool = {pt: a for pt, a in pool.items() if pt not in set_aside}
+        if set_aside:
+            listed = "、".join(
+                f"{pt}({CATEGORY_LABELS_ZH[pt_category(pt)]})"
+                for pt, _ in sorted(set_aside.items(), key=lambda item: -item[1])[:12]
+            )
+            self._candidate_notes.append(
+                f"自动候选已排除 {len(set_aside)} 个非反应类 PT(产品问题、用药错误、使用情形、"
+                f"疗效不佳、结局、疾病进程;表见 data/pt_categories.json): {listed}"
+            )
+        if not pool:
+            return []
+        try:
+            background_terms = await self._openfda.count_terms(
+                FIELD_REACTION_EXACT, background_search, limit=BACKGROUND_TERM_LIMIT
+            )
+        except NoResults:
+            background_terms = []
+        event_totals = {
+            " ".join(term.term.split()).lower(): term.count for term in background_terms
+        }
+
+        async def event_total(pt: str, a: int) -> int:
+            known = event_totals.get(pt)
+            if known is not None and known >= a:
+                return known
+            # Too rare for the background top list: ask for it.
+            async with self._sem:
+                _, search = reaction_searches(drug_search, pt, background_search)
+                return await self._count(search)
+
+        totals = await asyncio.gather(*(event_total(pt, a) for pt, a in pool.items()))
+        scored: list[tuple[str, Any, Any]] = []
+        for (pt, a), total in zip(pool.items(), totals):
+            if total < a:
+                continue
+            table = build_table_from_counts(a, drug_total, total, grand_total)
+            scored.append((pt, table, analyze(table, prior=self._gps_prior)))
+        scored.sort(key=lambda item: (-item[2].ic.ic025, -item[1].a, item[0]))
+        return scored[: self._top_pt_count]
 
     async def _snapshot_signals(
         self,
@@ -574,20 +722,8 @@ class AnalysisPipeline:
             raise RuntimeError("frozen FAERS snapshot is not configured")
         user_pts = [reaction.normalized for reaction in normalized_reactions if reaction.normalized]
         excluded = {pt.casefold() for pt in user_pts}
-        top_buckets = await asyncio.to_thread(
-            self._faers_snapshot.top_reactions,
-            scope,
-            limit=self._top_pt_count + len(excluded),
-        )
-        top_pts = [
-            bucket.term
-            for bucket in top_buckets
-            if bucket.term.casefold() not in excluded
-        ][: self._top_pt_count]
-        targets = [(pt, "user-specified") for pt in user_pts]
-        targets += [(pt, "top-pt") for pt in top_pts]
 
-        async def one(reaction: str, source: str) -> SignalRow:
+        async def row(reaction: str, source: str):
             counts = await asyncio.to_thread(
                 self._faers_snapshot.contingency, scope, reaction
             )
@@ -598,49 +734,39 @@ class AnalysisPipeline:
                 counts.grand_total,
             )
             metrics = analyze(table, prior=self._gps_prior)
-            decision = evaluate(metrics)
-            return SignalRow(
-                reaction=reaction,
-                source=source,  # type: ignore[arg-type]
-                a=table.a,
-                b=table.b,
-                c=table.c,
-                d=table.d,
-                n=table.n,
-                haldane_anscombe_applied=metrics.haldane_anscombe_applied,
-                ror=metrics.ror.value,
-                ror_ci95_lower=metrics.ror.ci95_lower,
-                ror_ci95_upper=metrics.ror.ci95_upper,
-                prr=metrics.prr.value,
-                prr_ci95_lower=metrics.prr.ci95_lower,
-                prr_ci95_upper=metrics.prr.ci95_upper,
-                chi2=metrics.chi2.value,
-                ic=metrics.ic.value,
-                ic025=metrics.ic.ic025,
-                ebgm=metrics.ebgm.value,
-                eb05=metrics.ebgm.eb05,
-                is_signal=decision.is_signal,
-                expected_count=metrics.ebgm.expected,
+            return signal_row_from_analysis(
+                reaction, source, table, metrics, evaluate(metrics),
                 gps_prior_id=self._gps_prior.fit_id,
             )
 
-        rows = await asyncio.gather(*(one(reaction, source) for reaction, source in targets))
-        return sorted(rows, key=lambda row: (row.source != "user-specified", -row.a))
-
-    async def _top_pts(self, drug_search: str, exclude: list[str]) -> list[str]:
-        excluded = {pt.lower() for pt in exclude}
-        terms = await self._openfda.count_terms(
-            FIELD_REACTION_EXACT, drug_search, limit=100
+        user_rows = list(await asyncio.gather(*(row(pt, "user-specified") for pt in user_pts)))
+        user_rows.sort(key=lambda r: -r.a)
+        if self._top_pt_count <= 0:
+            return user_rows
+        top_buckets = await asyncio.to_thread(
+            self._faers_snapshot.top_reactions,
+            scope,
+            limit=CANDIDATE_POOL + len(excluded),
         )
-        picked: list[str] = []
-        for term in terms:
-            pt = term.term.strip().lower()
-            if pt and pt not in excluded:
-                picked.append(pt)
-                excluded.add(pt)
-            if len(picked) >= self._top_pt_count:
-                break
-        return picked
+        pool = [
+            bucket.term
+            for bucket in top_buckets
+            if bucket.term.casefold() not in excluded
+            and bucket.count >= MIN_CANDIDATE_REPORTS
+        ][:CANDIDATE_POOL]
+        set_aside = [pt for pt in pool if pt_category(pt) != "reaction"]
+        if set_aside:
+            self._candidate_notes.append(
+                f"自动候选已排除 {len(set_aside)} 个非反应类 PT: "
+                + "、".join(
+                    f"{pt}({CATEGORY_LABELS_ZH[pt_category(pt)]})" for pt in set_aside[:12]
+                )
+            )
+        candidates = await asyncio.gather(
+            *(row(pt, "top-pt") for pt in pool if pt_category(pt) == "reaction")
+        )
+        candidates = sorted(candidates, key=lambda r: (-r.ic025, -r.a, r.reaction))
+        return user_rows + candidates[: self._top_pt_count]
 
     async def _count(self, search: str | None) -> int:
         try:
@@ -657,6 +783,7 @@ class AnalysisPipeline:
         if client is None or not getattr(client, "enabled", False):
             result = EvidenceLayerResult(
                 enabled=False,
+                status="disabled",
                 note="未配置 EVIMED_EVIDENCE_SEARCH_URL/EVIMED_EVIDENCE_SEARCH_KEY,循证证据检索层未启用。",
             )
             notes.append(result.note)
@@ -668,7 +795,7 @@ class AnalysisPipeline:
             note = f"循证证据检索失败({exc.message}),已跳过该层。"
             logger.warning("evidence layer failed: %s", exc)
             notes.append(note)
-            return EvidenceLayerResult(enabled=True, note=note)
+            return EvidenceLayerResult(enabled=True, status="failed", note=note)
         return EvidenceLayerResult(
             enabled=True, items=items, note=f"检索到 {len(items)} 条指南/证据记录。"
         )
@@ -681,15 +808,12 @@ class AnalysisPipeline:
         drug_name: str,
         user_pts: list[str],
     ) -> dict[str, str]:
-        def event_url(search: str | None) -> str:
-            base = f"{self._base_url}/drug/event.json?limit=1"
-            return base if not search else base + "&search=" + quote(search)
-
+        background_search = self._background_search()
         urls: dict[str, str] = {
-            "drug_total": event_url(drug_search),
-            "grand_total": event_url(self._background_search()),
+            "drug_total": event_url(self._base_url, drug_search),
+            "grand_total": event_url(self._base_url, background_search),
             "top_pt_counts": (
-                f"{self._base_url}/drug/event.json?limit=100"
+                f"{self._base_url}/drug/event.json?limit={CANDIDATE_POOL}"
                 f"&count={FIELD_REACTION_EXACT}&search=" + quote(drug_search)
             ),
             "label_search": (
@@ -699,15 +823,20 @@ class AnalysisPipeline:
                 )
             ),
         }
-        for pt in user_pts:
-            urls[f"signal_joint[{pt}]"] = event_url(
-                f"({drug_search}) AND ({reaction_clause(pt, exact=True)})"
+        if self._top_pt_count > 0:
+            urls["background_pt_counts"] = (
+                f"{self._base_url}/drug/event.json?limit={BACKGROUND_TERM_LIMIT}"
+                f"&count={FIELD_REACTION_EXACT}"
+                + (f"&search={quote(background_search)}" if background_search else "")
             )
-            event_search = reaction_clause(pt, exact=True)
-            background_search = self._background_search()
-            if background_search:
-                event_search = f"({event_search}) AND ({background_search})"
-            urls[f"signal_event[{pt}]"] = event_url(event_search)
+        for pt in user_pts:
+            joint_search, event_search = reaction_searches(drug_search, pt, background_search)
+            urls[f"signal_joint[{pt}]"] = event_url(self._base_url, joint_search)
+            urls[f"signal_event[{pt}]"] = event_url(self._base_url, event_search)
+        stratum = self._indication_stratum
+        if stratum is not None:
+            urls["indication_drug_total"] = event_url(self._base_url, stratum.drug_search)
+            urls["indication_grand_total"] = event_url(self._base_url, stratum.background_search)
         return urls
 
     def _label_query_url(self, drug_name: str) -> dict[str, str]:
@@ -756,9 +885,9 @@ async def explain_empty_scope(
     with every step's count, so the caller corrects that filter instead of
     concluding the drug has no reports.
     """
-    fields = dict.fromkeys(
-        (preferred_field, DRUG_FIELD_OPENFDA_GENERIC, DRUG_FIELD_MEDICINALPRODUCT)
-    )
+    # The union contains every single field, so when the preferred one finds
+    # nothing the union is the widest name search there is.
+    fields = dict.fromkeys((preferred_field, DRUG_FIELD_UNION))
     for field in fields:
         if not scope.names(field):
             continue
@@ -788,11 +917,13 @@ async def explain_empty_scope(
 
 
 def _focus_reactions(signals: list[SignalRow], user_pts: list[str]) -> list[str]:
-    """ADRs the Pro model must cover: user-specified + strongest signals."""
+    """ADRs the Pro model must cover: user-specified + strongest clinical signals."""
     focus = list(user_pts)
+    # A product issue, a medication error, "death" or the disease's own course
+    # is not a reaction to interpret; only a user's explicit request keeps one.
     ranked = sorted(
-        (r for r in signals if r.is_signal and r.reaction not in focus),
-        key=lambda r: -r.ror,
+        (r for r in signals if r.clinical_signal and r.reaction not in focus),
+        key=lambda r: (-r.ic025, -r.ror),
     )
     focus.extend(r.reaction for r in ranked[:5])
     return focus

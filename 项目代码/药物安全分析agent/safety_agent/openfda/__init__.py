@@ -7,8 +7,10 @@ from .client import (
     OpenFDAClient,
 )
 from .queries import (
+    DRUG_FIELD_ACTIVESUBSTANCE,
     DRUG_FIELD_MEDICINALPRODUCT,
     DRUG_FIELD_OPENFDA_GENERIC,
+    DRUG_FIELD_UNION,
     FIELD_DRUG,
     FIELD_DRUG_EXACT,
     FIELD_REACTION,
@@ -29,8 +31,10 @@ from .queries import (
 
 __all__ = [
     "CountTerm",
+    "DRUG_FIELD_ACTIVESUBSTANCE",
     "DRUG_FIELD_MEDICINALPRODUCT",
     "DRUG_FIELD_OPENFDA_GENERIC",
+    "DRUG_FIELD_UNION",
     "DrugLabel",
     "EventQuery",
     "EventSearchResult",

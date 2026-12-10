@@ -47,8 +47,12 @@ def build_interpretation_context(
     signals: list[SignalRow],
     label_check: LabelCheckReport | None,
     focus_reactions: list[str],
+    data_source: str = "frozen_faers",
 ) -> dict:
     """Compact JSON context handed to the Pro model (numbers as-is)."""
+    # openFDA flattens patient.drug[]: live counts are of the products named in
+    # the same reports, not of C-role co-medication, and the key says so.
+    live = data_source == "openfda_live"
     return {
         "drug": drug,
         "total_faers_reports": overview.total_reports,
@@ -58,8 +62,16 @@ def build_interpretation_context(
         "age_distribution": [b.model_dump() for b in overview.age_buckets],
         "outcome_distribution": [b.model_dump() for b in overview.outcomes],
         "top_countries": [b.model_dump() for b in overview.countries[:5]],
-        "top_concomitant_drugs": [b.model_dump() for b in overview.concomitant_drugs[:5]],
-        "top_indications": [b.model_dump() for b in overview.indications[:5]],
+        (
+            "top_other_products_in_same_reports"
+            if live
+            else "top_concomitant_drugs"
+        ): [b.model_dump() for b in overview.concomitant_drugs[:5]],
+        (
+            "top_indications_listed_in_same_reports"
+            if live
+            else "top_indications"
+        ): [b.model_dump() for b in overview.indications[:5]],
         "signal_table": [
             row.model_dump(exclude={"haldane_anscombe_applied"}) for row in signals
         ],
@@ -88,6 +100,7 @@ async def interpret_results(
     signals: list[SignalRow],
     label_check: LabelCheckReport | None,
     focus_reactions: list[str],
+    data_source: str = "frozen_faers",
     max_tokens: int = 8192,
 ) -> Interpretation:
     """Run the Pro-tier interpretation; raises LLMError on failure."""
@@ -102,6 +115,7 @@ async def interpret_results(
                     signals=signals,
                     label_check=label_check,
                     focus_reactions=focus_reactions,
+                    data_source=data_source,
                 ),
                 ensure_ascii=False,
             ),

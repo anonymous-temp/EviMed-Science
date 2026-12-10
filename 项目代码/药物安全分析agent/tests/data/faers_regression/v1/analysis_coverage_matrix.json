@@ -95,7 +95,14 @@
         "signals.ebgm",
         "signals.eb05",
         "signals.expected_count",
-        "signals.gps_prior_id"
+        "signals.gps_prior_id",
+        "signals.pt_category",
+        "signals.a_same_indication",
+        "signals.ror_same_indication",
+        "signals.ror_same_indication_ci95_lower",
+        "signals.ror_same_indication_ci95_upper",
+        "signals.ic025_same_indication",
+        "signals.is_signal_same_indication"
       ],
       "limitation": "Published confidence intervals, BCPNN and GPS/EBGM values are not exact numerical oracles unless the raw cohort and estimator/prior are identical; known-answer and fitted-prior tests own these fields.",
       "tests": [
@@ -132,6 +139,10 @@
         "drug_field",
         "ps_only",
         "drug_field_used",
+        "drug_aliases",
+        "drug_coverage",
+        "indication",
+        "indication_stratum",
         "data_source",
         "suspect_binding",
         "suspect_roles",

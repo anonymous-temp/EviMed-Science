@@ -49,6 +49,11 @@ logger = get_logger(__name__)
 
 AGENT_TYPE = "drug-safety-analysis"
 
+#: /signals input bounds: at most this many reactions, each at most this long
+#: (the drug string shares the length bound).
+MAX_SIGNAL_REACTIONS = 20
+MAX_TERM_LENGTH = 200
+
 _DOCX_MEDIA = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -72,7 +77,9 @@ def create_app(
     async def analyze(request: Request, body: AnalyzeRequest, wait: bool = Query(False)):
         svc = _service(request)
         if wait:
-            result, artifacts = await svc.run_sync(body.drug, body.reactions, body.language)
+            result, artifacts = await svc.run_sync(
+                body.drug, body.reactions, body.language, body.indication
+            )
             payload = result.model_dump(mode="json")
             payload["artifacts"] = {
                 name: str(path) for name, path in artifacts.items() if path is not None
@@ -116,14 +123,28 @@ def create_app(
     @app.get("/api/v1/adr/signals", response_model=None)
     async def signals(
         request: Request,
-        drug: str = Query(..., min_length=1),
+        drug: str = Query(..., min_length=1, max_length=MAX_TERM_LENGTH),
         reaction: str = Query(..., min_length=1),
+        indication: str | None = Query(
+            None,
+            max_length=300,
+            description=(
+                "Optional (live openFDA tier): also compute a same-indication 2x2 per "
+                "reaction, drug set and background both restricted to reports listing it."
+            ),
+        ),
     ):
         svc = _service(request)
         reactions = [item.strip() for item in reaction.split(",") if item.strip()]
         if not reactions:
             return _error(400, "reaction 参数不能为空")
-        computation = await svc.compute_signals(drug, reactions)
+        if len(reactions) > MAX_SIGNAL_REACTIONS:
+            return _error(
+                422, f"reaction 最多 {MAX_SIGNAL_REACTIONS} 个(收到 {len(reactions)} 个)"
+            )
+        if any(len(item) > MAX_TERM_LENGTH for item in reactions):
+            return _error(422, f"每个 reaction 不超过 {MAX_TERM_LENGTH} 个字符")
+        computation = await svc.compute_signals(drug, reactions, indication=indication)
         return SignalsResponse(
             drug=drug,
             drug_normalized=computation.drug_normalized,
@@ -150,6 +171,12 @@ def create_app(
             gps_prior_id=computation.gps_prior_id,
             rows=computation.rows,
             query_urls=computation.query_urls,
+            drug_normalization=computation.drug_normalization,
+            drug_coverage=computation.drug_coverage,
+            indication=computation.indication,
+            indication_stratum=computation.indication_stratum,
+            inputs=computation.inputs,
+            unresolved=computation.unresolved,
         )
 
     @app.get("/api/v1/adr/classes", response_model=None)

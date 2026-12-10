@@ -57,7 +57,10 @@ class StubOpenFDA:
 
     async def count_terms(self, field: str, search: str | None = None, *, limit: int = 100):
         if field == "patient.reaction.reactionmeddrapt.exact":
-            return [CountTerm("Nausea", 40), CountTerm("Myalgia", 35), CountTerm("Headache", 20)]
+            # Drug-scoped: a = 10 for each PT. Background (no search): the event
+            # total 30 of the T1 panel, so every row reproduces T1.
+            reports = T1["a"] if search else T1["a"] + T1["c"]
+            return [CountTerm("Nausea", reports), CountTerm("Myalgia", reports), CountTerm("Headache", reports)]
         if field == "patient.drug.medicinalproduct.exact":
             return [CountTerm("ATORVASTATIN", 100), CountTerm("ASPIRIN", 50)]
         if field == "patient.patientsex":
