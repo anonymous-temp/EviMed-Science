@@ -53,7 +53,7 @@ cp .env.example .env          # 填 DEEPSEEK_API_KEY 后启用 LLM;JAVA_WS_URL/T
 
 ```bash
 .venv/bin/python start.py                    # 默认 0.0.0.0:6010;仅当 JAVA_WS_URL 非空时才启动出站 WS
-.venv/bin/python start.py --no-ws            # 只起 REST
+.venv/bin/python start.py --no-ws            # 只起 REST(不连出站 WS,日志里的 port 是实际监听端口)
 ```
 
 ### REST 端点
@@ -61,11 +61,11 @@ cp .env.example .env          # 填 DEEPSEEK_API_KEY 后启用 LLM;JAVA_WS_URL/T
 | 端点 | 说明 |
 |---|---|
 | `GET /health` | `{"status":"ok","service":"drug-safety-analysis"}` |
-| `POST /api/v1/adr/analyze` | body `{drug, reactions?, indication?, language?=zh}`。默认 202 `{"jobId"}` 异步;`?wait=true` 同步返回完整结果 JSON |
+| `POST /api/v1/adr/analyze` | body `{drug, reactions?, indication?, language?=zh}`。默认 202 `{"jobId"}` 异步;`?wait=true` 同步返回完整结果 JSON。`indication`(live 档)给出同适应证对照,见下;**`language` 只实现了 `zh`:`en` 被接受但报告与提示词仍是中文,不是英文模式** |
 | `GET /api/v1/adr/jobs/{id}` | `{status: queued/running/succeeded/failed, progress, stage, error, result}`;未知 id → 404 `{code,msg}` |
 | `GET /api/v1/adr/jobs/{id}/report` | text/markdown 报告;未完成 → 409 |
 | `GET /api/v1/adr/jobs/{id}/report.docx` / `.pdf` | 文件流(产物在 `jobs/<id>/` 下) |
-| `GET /api/v1/adr/signals?drug=&reaction=` | 轻量同步信号表 JSON(归一+2×2+指标,无概览/LLM);reaction 可逗号分隔多个 |
+| `GET /api/v1/adr/signals?drug=&reaction=&indication=` | 轻量同步信号表 JSON(归一+2×2+指标,无概览/LLM);reaction 可逗号分隔,**最多 20 个、每个 ≤200 字符**,drug ≤200 字符;归一后去重;一个词归一失败不再让整个请求失败:其余行照常返回,失败的词列在 `unresolved`;每个输入词返回 `inputs[]`(query、normalized、method、confidence);`indication`(可选,live 档)额外给出同适应证 ROR/CI、IC025 与信号列 |
 | `GET /api/v1/adr/classes` | 列出版本化类药定义、ATC 与成员 |
 | `POST /api/v1/adr/classes/analyze` | body `{class_id,reactions?,role_codes?}`;冻结报告级 FAERS 上执行类药全流程;`?report=true` 返回 Markdown。PT 最多 20 项/每项 200 字符,受全局并发门限与 300s 超时保护 |
 
@@ -229,8 +229,10 @@ SQLite v1/v2 仍可运行信号分析,但会明示降级跳过只有 v3 时间�
 
 ### P4 分析链与报告
 - **六步管线**:归一 → 病例概览(总量/年度趋势/性别/年龄/结局/国别/合并用药/
-  适应症,约 45 路并发 count,缓存后零网络)→ 目标 ADR 集(用户指定 + top10 PT)
-  信号计算(共享边际,每 PT 仅 2 路新查询)→ 说明书对照(+可选 EviMed 证据检索)
+  适应症,约 40 个 count,缓存后零网络;一次分析冷缓存共约 56–60 次 openFDA 请求)
+  → 目标 ADR 集(用户指定 + 自动候选)信号计算(共享边际,每个指定 PT 2 路新查询;
+  自动候选在该药报告数前 100 的 PT 中排除非反应类后按 IC025 取前 10,
+  事件总数取自 1 次背景 count 加个别罕见 PT 的补查)→ 说明书对照(+可选 EviMed 证据检索)
   → LLM 解读(Pro)→ 组装。配置冻结快照时病例概览、top PT 与四格表全部来自同一
   immutable snapshot;未配置时 live openFDA 结果显式携带 approximate binding。
   阶段回调(供 P5 进度推送)+ 总超时(默认 300s)。
@@ -260,9 +262,47 @@ SQLite v1/v2 仍可运行信号分析,但会明示降级跳过只有 v3 时间�
   药品角色、给药途径或 EBGM 定义不同时,回归必须标记为方法不兼容或漂移,
   不得用放大容差伪装精确复现。
 
+## live 档的统计口径(2026-12-10 评审后)
+
+- **暴露集是三个药名字段的并集**(`LiveDrugScope`,概览、管线与 `/signals` 共用):
+  `patient.drug.openfda.generic_name` OR `patient.drug.activesubstance.activesubstancename`
+  OR `patient.drug.medicinalproduct`(别名与品牌名挂在 medicinalproduct 上)。
+  原先只在 generic_name 计数为 0 时才回退,而 generic_name 对阿托伐他汀只覆盖 47.7%
+  (252,401 / 529,197),其余用了该药的报告被算进对照组。每次运行把各字段与并集的报告数
+  写进 `result.drug_coverage`、`signals.csv` 首行与 `signal-provenance.json`,
+  generic_name 低于并集 90% 时另写一条降级说明。
+- **PT 类别**:`safety_agent/data/pt_categories.json` 是可编辑的闭合表(精确 FAERS PT,
+  小写 → `product_issue` / `medication_error` / `use_issue` / `lack_of_efficacy` /
+  `outcome` / `disease_course`),表外的 PT 都是 `reaction`。每个信号行带 `pt_category`;
+  `is_signal` 仍是统计规则,`clinical_signal = is_signal 且 pt_category == "reaction"`。
+  自动候选与 LLM 重点解读排除非反应类 PT;用户明确指定的 PT 不受影响。
+- **自动候选按 IC025 排序**,不按报告数:取该药报告数前 100 的 PT,排除非反应类,
+  各算一张 2×2,取 IC025 最高的 10 个。
+- **同适应证对照**(`indication`,live 档,可选):药物组与背景同时限定为
+  `patient.drug.drugindication:"<适应证>"`(报告级:报告里某个药品的适应证是它),
+  每个 PT 另算一张 2×2,结果、CSV(`ROR_same_indication*`)和报告表都有对应列。
+  冻结快照档不按适应证限定,会在降级说明里写明。
+- openFDA 的 404("无匹配记录")缓存 7 天(新 FAERS 版本即作废)。
+
+## 外部调用清单
+
+| 服务 | 调用 | 何时 |
+|---|---|---|
+| openFDA drug/event | `count_total`(`limit=1`,读 `meta.results.total`)与 `count_terms`(`count=<field>`);另每个进程首次查询时问一次 `meta.last_updated` | 每次分析冷缓存约 56–60 次;404 缓存 7 天 |
+| openFDA drug/label | 按 generic/brand 名查说明书,`limit=2..5` | 说明书对照、药名归一(品牌→成分)、合并用药剔除品牌名 |
+| DeepSeek `/chat/completions` | flash:每个需要翻译的药名/ADR 词 1 次;flash:说明书对照 1 次(JSON);pro:解读 1 次(JSON,thinking) | 配了 `DEEPSEEK_API_KEY` 时 |
+| EviMed 证据 API | `POST {base}/review/api/guide` | 配了 URL 与 key 时 |
+| **Jev judge 网关(J20)** | `POST $EVIMED_JUDGE_GATEWAY_URL`,**发送用户输入的 ADR 原词和最多 254 个候选 PT 字符串** | 能导入 `evimed_judge`(specialist-adapter 镜像会复制 `项目代码/evimed_judge.py`)且配置了 `EVIMED_JUDGE_GATEWAY_URL` / `EVIMED_JUDGE_GATEWAY_TOKEN` 时;服务目录单独运行时它什么也不做 |
+| 阿里云 OSS | `put_object` | WS 交付报告时 |
+| Java token 与 WS | GET token、建 WS 连接 | `JAVA_WS_URL` 非空且未用 `--no-ws` 时 |
+
 ## openFDA 连通性结论(2026-07-20 实测,macOS arm64,无代理)
 
 - `https://api.fda.gov` **直连可达**,单次 count 查询约 1–1.9s。
+- `reactionmeddrapt.exact` 对大小写**不敏感**(2026-12-10 实测 "fatigue"、"FATIGUE"、
+  "Fatigue" 均为 779,364);`.exact` 匹配的是整个字符串,不分词——不加 `.exact` 时 "pain"
+  还会命中 "back pain"、"chest pain"(达罗他胺:728 对 160)。所有 live 反应计数
+  (管线与 `/signals`)只在 `openfda/live_counts.py` 一处组装。
 - drug/event 检索必须用全限定字段路径(`patient.drug.medicinalproduct`,
   裸 `medicinalproduct:...` 会 404);count 聚合文本字段必须加 `.exact`
   (如 `occurcountry.exact`,否则 openFDA 返回 500+illegal_argument_exception);
