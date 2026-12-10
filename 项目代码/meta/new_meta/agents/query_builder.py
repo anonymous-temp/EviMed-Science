@@ -431,23 +431,57 @@ def _normalized_pubmed_language_filter(value: str | None) -> str:
     return "" if normalized in unrestricted else language
 
 
-def _study_design_filter(value: str | None) -> str:
-    """Resolve natural-language planner output to a validated PubMed filter."""
-    normalized = re.sub(r"[^a-z0-9]+", "_", str(value or "").casefold()).strip("_")
-    if normalized in {"rct", "randomized", "randomised"} or any(
-        marker in normalized
-        for marker in (
-            "randomized_controlled",
-            "randomised_controlled",
-            "randomized_trial",
-            "randomised_trial",
+# Designs of the diagnostic, prognostic and prediction-model families are not found by
+# a study-design filter (their records are indexed by accuracy/prognosis terms), so a
+# protocol naming any of them gets no design filter at all.
+_UNFILTERABLE_DESIGN_MARKERS = (
+    "diagnostic", "two_gate", "prognostic", "case_cohort", "prediction",
+)
+
+
+def _design_kind(token: str) -> str:
+    """Classify one canonical or natural-language design name (closed vocabulary)."""
+    normalized = re.sub(r"[^a-z0-9]+", "_", str(token or "").casefold()).strip("_")
+    if any(marker in normalized for marker in _UNFILTERABLE_DESIGN_MARKERS):
+        return "none"
+    if any(marker in normalized for marker in ("both", "randomized_and_observational", "mixed_design")):
+        return "both"
+    if (
+        normalized in {"rct", "randomized", "randomised"}
+        or "rct" in normalized.split("_")
+        or any(
+            marker in normalized
+            for marker in (
+                "randomized_controlled",
+                "randomised_controlled",
+                "randomized_trial",
+                "randomised_trial",
+            )
         )
     ):
-        return _STUDY_DESIGN_FILTERS["RCT"]
+        return "RCT"
     if any(marker in normalized for marker in ("observational", "cohort", "case_control", "cross_sectional")):
+        return "observational"
+    return ""
+
+
+def _study_design_filter(value: str | None) -> str:
+    """Resolve the protocol's design list to a validated PubMed filter.
+
+    ``value`` is the " / "-joined canonical design list; the filter is the OR of the
+    per-design blocks present, so a mixed RCT + observational protocol keeps both.
+    """
+    kinds = {_design_kind(part) for part in re.split(r"\s*/\s*", str(value or ""))}
+    if "none" in kinds:
+        return ""
+    if "both" in kinds or {"RCT", "observational"} <= kinds:
+        if "both" in kinds:
+            return _STUDY_DESIGN_FILTERS["both"]
+        return f'({_STUDY_DESIGN_FILTERS["RCT"]} OR {_STUDY_DESIGN_FILTERS["observational"]})'
+    if "RCT" in kinds:
+        return _STUDY_DESIGN_FILTERS["RCT"]
+    if "observational" in kinds:
         return _STUDY_DESIGN_FILTERS["observational"]
-    if any(marker in normalized for marker in ("both", "randomized_and_observational", "mixed_design")):
-        return _STUDY_DESIGN_FILTERS["both"]
     return _STUDY_DESIGN_FILTERS.get(str(value or ""), "")
 
 

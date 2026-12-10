@@ -8,6 +8,7 @@ import json
 import threading
 
 from new_meta.core.result_rob import load_effective_rob_assessments
+from new_meta.core.rob_policy import normalize_rob_judgment
 from new_meta.schemas.method_certainty import (
     CertaintyDomainRating,
     MethodCertaintyAssessment,
@@ -1432,10 +1433,12 @@ def save_method_certainty_adjudication(
 def _risk_of_bias_rating(judgments: list[str], *, required: int) -> CertaintyDomainRating:
     if len(judgments) != required:
         return CertaintyDomainRating.NOT_ASSESSED
-    lowered = " ".join(judgments).lower()
-    if "high" in lowered:
+    levels = {normalize_rob_judgment(item) for item in judgments}
+    if "unknown" in levels:
+        return CertaintyDomainRating.NOT_ASSESSED
+    if "high" in levels:
         return CertaintyDomainRating.VERY_SERIOUS
-    if "some concern" in lowered or "moderate" in lowered:
+    if "some_concerns" in levels:
         return CertaintyDomainRating.SERIOUS
     return CertaintyDomainRating.NO_CONCERN
 

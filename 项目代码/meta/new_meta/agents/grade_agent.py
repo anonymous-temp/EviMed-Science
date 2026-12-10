@@ -7,6 +7,7 @@ import re
 import traceback
 
 from new_meta.core.agent_base import BaseAgent
+from new_meta.core.rob_policy import normalize_rob_judgment
 from new_meta.schemas.grade import GRADEDomain, GRADEOutcome, GRADEProfile
 from new_meta.schemas.meta_result import MetaAnalysisResults, PooledEffect, PublicationBiasResult
 from new_meta.schemas.risk_of_bias import StudyRoB
@@ -391,10 +392,11 @@ class GRADEAgent(BaseAgent):
                 details=details,
             )
 
-        n_high = sum(1 for r in relevant if r.overall_judgment.lower().startswith("high"))
-        n_some = sum(1 for r in relevant if "some" in r.overall_judgment.lower())
-        n_low = sum(1 for r in relevant if "low" in r.overall_judgment.lower())
-        n_unknown = n - n_high - n_some - n_low  # non-standard judgments treated conservatively
+        levels = [normalize_rob_judgment(r.overall_judgment) for r in relevant]
+        n_high = levels.count("high")
+        n_some = levels.count("some_concerns")
+        n_low = levels.count("low")
+        n_unknown = levels.count("unknown")  # not assessed; never counted as low
 
         pct_high = n_high / n
         pct_some = n_some / n
@@ -405,6 +407,8 @@ class GRADEAgent(BaseAgent):
             rating = "serious"
         else:
             rating = "no concern"
+        if rating == "no concern" and n_unknown * 2 > n:
+            rating = "serious"  # most judgments are not on the instrument's scale
         if denominator_note and rating == "no concern":
             rating = "serious"
 
@@ -481,7 +485,10 @@ class GRADEAgent(BaseAgent):
             pi_lo, pi_hi = pooled.prediction_interval
             ratio_measures = {"OR", "RR", "HR", "IRR"}
             null_val = 1.0 if pooled.effect_measure in ratio_measures else 0.0
-            if prediction_interval_used_for_rating and pi_lo <= null_val <= pi_hi:
+            # With tau^2 = 0 the PI is only a wider CI; that is imprecision, not inconsistency.
+            tau2_val = pooled.tau_squared
+            tau2_positive = tau2_val is not None and math.isfinite(float(tau2_val)) and float(tau2_val) > 0
+            if prediction_interval_used_for_rating and tau2_positive and pi_lo <= null_val <= pi_hi:
                 rating = "serious"
 
         details = {
