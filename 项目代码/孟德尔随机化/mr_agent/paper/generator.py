@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from mr_agent.source_context import scale_sentence, scientific_context
+from mr_agent.source_context import effect_type_sentence, scale_sentence, scientific_context, threshold_sentence
 
 import logging
 from pathlib import Path
@@ -519,6 +519,8 @@ class PaperGenerator:
                 sensitivity.append("leave-one-out plot")
             sensitivity_text = ", ".join(sensitivity) or "N/A"
             threshold = f"{result.pval_threshold:.1e}"
+            relaxed = threshold_sentence(result, zh=zh)
+            relaxed = relaxed + (" " if relaxed and not zh else "")
             selection = result.instrument_selection
             if selection.get("mode") == "provided_preclumped" and selection.get("ld_rechecked") is False:
                 clumping = (
@@ -556,7 +558,7 @@ class PaperGenerator:
                     f"样本量：{self._metadata_value(om, 'sample_size')}；人群：{self._metadata_value(om, 'population')}；"
                     f"年份：{self._metadata_value(om, 'year')}；SNP总数：{self._metadata_value(om, 'nsnp')}）。{metadata_note}{overlap}\n\n"
                     f"### {analysis_section}. 工具变量与统计分析\n"
-                    f"暴露相关SNP的筛选阈值为p < {threshold}。{clumping}"
+                    f"暴露相关SNP的筛选阈值为p < {threshold}。{relaxed}{clumping}"
                     f"经等位基因协调，最终进入分析的工具变量为{result.n_instruments}个。"
                     f"当前结构化结果仅记录平均F统计量"
                     f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}，"
@@ -582,7 +584,7 @@ class PaperGenerator:
                     f"sample size: {self._metadata_value(om, 'sample_size')}; population: {self._metadata_value(om, 'population')}; "
                     f"year: {self._metadata_value(om, 'year')}; total SNPs: {self._metadata_value(om, 'nsnp')}). {metadata_note}{overlap}\n\n"
                     f"### {analysis_section}. Instruments and analysis\n"
-                    f"Exposure-associated variants were selected at p < {threshold}. {clumping}"
+                    f"Exposure-associated variants were selected at p < {threshold}. {relaxed}{clumping}"
                     f"After allele harmonization, the analysis retained "
                     f"{result.n_instruments} instruments. The runtime recorded a mean F-statistic of "
                     f"{f'{result.f_statistic_mean:.3f}' if result.f_statistic_mean is not None else 'N/A'}; "
@@ -623,6 +625,9 @@ class PaperGenerator:
                         if method.ci_lower is not None and method.ci_upper is not None else
                         f"OR={method.or_value:.3f}"
                     )
+                    estimate += (f"，{ci}" if zh else f", {ci}")
+                else:
+                    ci = f"95% CI {method.beta - 1.96 * method.se:.4f}–{method.beta + 1.96 * method.se:.4f}"
                     estimate += (f"，{ci}" if zh else f", {ci}")
                 lines.append(f"- {method.method}：{estimate}" if zh else f"- {method.method}: {estimate}")
             ivw = find_ivw(result.mr_results)
@@ -736,7 +741,10 @@ class PaperGenerator:
                     )
                     estimate = f"OR={ivw.or_value:.3f}{ci}, p={self._fmt_p(ivw.pval)}"
                 else:
-                    estimate = f"beta={ivw.beta:.4f}, SE={ivw.se:.4f}, p={self._fmt_p(ivw.pval)}"
+                    estimate = (
+                        f"beta={ivw.beta:.4f}, 95% CI {ivw.beta - 1.96 * ivw.se:.4f}–{ivw.beta + 1.96 * ivw.se:.4f}, "
+                        f"SE={ivw.se:.4f}, p={self._fmt_p(ivw.pval)}"
+                    )
             heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
             pleiotropy = (
                 f"MR-Egger intercept p={self._fmt_p(result.pleiotropy.pval)}"
@@ -988,6 +996,9 @@ class PaperGenerator:
         paragraphs: list[str] = []
         for result in results:
             paragraphs.append(scale_sentence(result, zh=zh))
+            for note in (effect_type_sentence(result, zh=zh), threshold_sentence(result, zh=zh)):
+                if note:
+                    paragraphs.append(note)
             paragraphs.append("目录样本量与逐变异样本量属于不同观测，不能推算实际分析人群的精确血统比例。" if zh else "Catalogue and per-variant sample sizes are distinct observations; they do not establish exact analyzed ancestry proportions.")
             exp_pop = self._metadata_value(result.exposure_metadata, "population")
             out_pop = self._metadata_value(result.outcome_metadata, "population")
@@ -1070,22 +1081,38 @@ class PaperGenerator:
         return "\n".join(rows)
 
     def _grounded_table2(self, results: list[MRAnalysisResult]) -> str:
-        rows = [
-            "| Exposure GWAS | Outcome GWAS | Method | nSNP | beta | SE | OR | 95% CI | p-value |",
-            "|---|---|---|---:|---:|---:|---:|---|---:|",
-        ]
+        # Odds-ratio columns only when some result has an odds ratio (a binary
+        # outcome); otherwise the table is beta (95% CI) alone.
+        with_or = any(item.or_value is not None for result in results for item in result.mr_results)
+        if with_or:
+            rows = [
+                "| Exposure GWAS | Outcome GWAS | Method | nSNP | beta | SE | OR | 95% CI | p-value |",
+                "|---|---|---|---:|---:|---:|---:|---|---:|",
+            ]
+        else:
+            rows = [
+                "| Exposure GWAS | Outcome GWAS | Method | nSNP | beta | SE | beta 95% CI | p-value |",
+                "|---|---|---|---:|---:|---:|---|---:|",
+            ]
         for result in results:
             for item in result.mr_results:
-                ci = (
-                    f"{item.ci_lower:.3f}–{item.ci_upper:.3f}"
-                    if item.ci_lower is not None and item.ci_upper is not None else "N/A"
-                )
-                or_value = f"{item.or_value:.3f}" if item.or_value is not None else "N/A"
-                rows.append(
-                    f"| {result.exposure_id} | {result.outcome_id} | {item.method} | {item.nsnp} | "
-                    f"{item.beta:.4f} | {item.se:.4f} | "
-                    f"{or_value} | {ci} | {self._fmt_p(item.pval)} |"
-                )
+                if with_or:
+                    ci = (
+                        f"{item.ci_lower:.3f}–{item.ci_upper:.3f}"
+                        if item.ci_lower is not None and item.ci_upper is not None else "N/A"
+                    )
+                    or_value = f"{item.or_value:.3f}" if item.or_value is not None else "N/A"
+                    rows.append(
+                        f"| {result.exposure_id} | {result.outcome_id} | {item.method} | {item.nsnp} | "
+                        f"{item.beta:.4f} | {item.se:.4f} | "
+                        f"{or_value} | {ci} | {self._fmt_p(item.pval)} |"
+                    )
+                else:
+                    ci = f"{item.beta - 1.96 * item.se:.4f}–{item.beta + 1.96 * item.se:.4f}"
+                    rows.append(
+                        f"| {result.exposure_id} | {result.outcome_id} | {item.method} | {item.nsnp} | "
+                        f"{item.beta:.4f} | {item.se:.4f} | {ci} | {self._fmt_p(item.pval)} |"
+                    )
         return "\n".join(rows)
 
     def _enforce_structured_grounding(self, paper: dict[str, str]) -> dict[str, str]:

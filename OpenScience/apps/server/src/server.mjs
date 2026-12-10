@@ -127,7 +127,7 @@ import { ExtensionConnections } from "./extensionConnections.mjs";
 import { PersonalSkillGenerationService } from "./personalSkillGenerationService.mjs";
 import { PersonalSkillGenerationWorker } from "./personalSkillGenerationWorker.mjs";
 import { personalSkillRuntimeIdentity } from "./personalSkillRuntimeIdentity.mjs";
-import { removePrivateExtensionFiles } from "./extensionPrivateCleanup.mjs";
+import { removePrivateExtensionFiles, removeProjectGenerationFiles } from "./extensionPrivateCleanup.mjs";
 import { createServer } from "node:http";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -2929,6 +2929,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     await removeGeoScreenshotFiles(config.dataDir, geoScreenshots, (code) => process.stderr.write(`geo screenshot cleanup: ${code}\n`));
     await removeVcrArtifacts({ dataPlaneDir: config.vcrDataPlaneDir, artifacts: vcrArtifacts, engineRemove: vcr?.removeEngineJob ?? null,
       report: (code) => process.stderr.write(`vcr deletion cleanup: ${code}\n`) });
+    // One extracted package copy per generation lived on in the data volume after the project was gone; the rows are gone, so a
+    // failure here is only reported and never undoes the deletion.
+    await removeProjectGenerationFiles(config.dataDir, user.id, projectId)
+      .catch((/** @type {any} */ error) => process.stderr.write(`project generation cleanup: ${error?.code ?? "failed"}\n`));
     taskManager.purgeProject(project);
     return data;
   }

@@ -89,10 +89,10 @@ _add(Scale("ckd_epi_2009", "CKD-EPI 2009 (creatinine)", "Renal",
            [CREATININE, AGE, SEX, Bool("black_race", "Black race (the equation's race term)", 0)],
            list(ckd_epi_2009_versions.values()), source=_LEVEY_2009,
            scope="Adults with stable creatinine; not valid in acute kidney injury, pregnancy or extremes of muscle mass. Race term is part of the 2009 equation.",
-           aliases=("ckd-epi", "egfr", "ckd epi 2009")))
+           aliases=("ckd epi 2009",)))
 _add(Scale("ckd_epi_2021", "CKD-EPI 2021 (creatinine, race-free)", "Renal",
            [CREATININE, AGE, SEX], [ckd_epi_2021_version], source=_INKER_2021,
-           scope="Adults with stable creatinine; not valid in acute kidney injury or pregnancy.", aliases=("ckd-epi 2021", "egfr")))
+           scope="Adults with stable creatinine; not valid in acute kidney injury or pregnancy.", aliases=("ckd-epi", "ckd-epi 2021", "egfr")))
 
 
 _LEVEY_1999 = "Levey AS et al. A more accurate method to estimate glomerular filtration rate from serum creatinine. Ann Intern Med 1999;130:461-470."
@@ -116,7 +116,7 @@ _add(Scale("mdrd", "MDRD study equation (4-variable)", "Renal",
            [Version("idms_175", "IDMS-traceable creatinine (leading constant 175)", _LEVEY_2006, _mdrd(175, _LEVEY_2006), ("creatinine", "age", "sex", "black_race")),
             Version("original_186", "Original calibration (leading constant 186)", _LEVEY_1999, _mdrd(186, _LEVEY_1999), ("creatinine", "age", "sex", "black_race"),
                     note="186 was fitted to non-standardised creatinine; with an IDMS-traceable creatinine it over-estimates by about 6%.")],
-           source=_LEVEY_2006, scope="Adults with chronic kidney disease; not validated above 90 mL/min/1.73 m2 or in acute kidney injury.", aliases=("mdrd gfr", "egfr")))
+           source=_LEVEY_2006, scope="Adults with chronic kidney disease; not validated above 90 mL/min/1.73 m2 or in acute kidney injury.", aliases=("mdrd gfr",)))
 
 
 def _cockcroft_gault(basis):

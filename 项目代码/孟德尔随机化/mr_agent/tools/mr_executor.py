@@ -202,19 +202,27 @@ def run_mr_analysis(
     output_dir: Path,
     gwas_token: str = "",
     pval_thresholds: list[float] | None = None,
+    outcome_effect_type: str = "unknown",
 ) -> MRAnalysisResult:
-    """Execute standard MR analysis via R."""
+    """Execute standard MR analysis via R.
+
+    ``outcome_effect_type`` is the outcome dataset's scale from its metadata;
+    only "binary" yields odds-ratio columns.
+    """
     output_dir.mkdir(parents=True, exist_ok=True)
     if pval_thresholds is None:
         pval_thresholds = DEFAULT_PVAL_THRESHOLDS
     r_script = _build_standard_script(
-        exposure_id, outcome_id, output_dir, gwas_token, pval_thresholds
+        exposure_id, outcome_id, output_dir, gwas_token, pval_thresholds,
+        outcome_effect_type,
     )
     previous = _fence_previous_outputs(output_dir)
     success = _execute_r_script(r_script, output_dir)
     # A classified failure exits non-zero on purpose, so the error file must be
     # read before the exit code is treated as "nothing to parse".
     result = _parse_results(exposure_id, outcome_id, output_dir, previous=previous)
+    result.outcome_effect_type = outcome_effect_type
+    _drop_ratio_scale(result)
     if not result.mr_results and not any(name in _output_identities(output_dir) and _output_identities(output_dir)[name] != previous.get(name) for name in ("selected-source-rows.csv", "harmonised-rows.csv")):
         raise_for_source_failure(output_dir, previous=previous)
     if not success:
@@ -226,9 +234,10 @@ def run_mr_analysis(
 def _build_standard_script(
     exposure_id: str, outcome_id: str, output_dir: Path,
     gwas_token: str, pval_thresholds: list[float],
+    outcome_effect_type: str = "unknown",
 ) -> str:
     """Build R script from template for standard MR."""
-    from r_scripts.templates import MR_STANDARD_TEMPLATE
+    from r_scripts.templates import MR_STANDARD_TEMPLATE, effect_format_args
     token_line = _token_line(gwas_token)
     thresholds = ", ".join(str(t) for t in pval_thresholds)
     out = _r_path(output_dir)
@@ -236,6 +245,7 @@ def _build_standard_script(
         token_line=token_line, output_dir=out,
         exposure_id=exposure_id, outcome_id=outcome_id,
         thresholds=thresholds,
+        **effect_format_args(outcome_effect_type),
     )
 
 
@@ -365,6 +375,8 @@ def run_mr_local(
         result.analysis_error_code = str(read_error_file(parsed_dir, previous=previous).get("code") or "analysis_failed")
     result.exposure_source_type = exposure_source.source_type
     result.outcome_source_type = outcome_source.source_type
+    result.outcome_effect_type = outcome_source.effect_type
+    _drop_ratio_scale(result)
     for label, source in (("exposure", exposure_source), ("outcome", outcome_source)):
         setattr(result, f"{label}_scale", source.effect_scale)
         if source.is_local():
@@ -377,6 +389,17 @@ def run_mr_local(
             if source.sample_size is not None:
                 setattr(result, f"sample_size_{label}", source.sample_size)
     return result
+
+
+def _drop_ratio_scale(result: MRAnalysisResult) -> None:
+    """Odds ratios belong to a binary outcome only; never carry exp(beta) otherwise."""
+    if result.outcome_effect_type == "binary":
+        return
+    for item in result.mr_results:
+        item.or_value = item.ci_lower = item.ci_upper = None
+    if result.presso_correction is not None:
+        result.presso_correction.or_value = None
+        result.presso_correction.ci_lower = result.presso_correction.ci_upper = None
 
 
 def _select_local_template(
@@ -498,6 +521,7 @@ def _parse_summary(result: MRAnalysisResult, output_dir: Path) -> None:
     result.n_instruments = data.get("n_instruments", 0)
     result.f_statistic_mean = data.get("mean_f_statistic")
     result.pval_threshold = data.get("pval_threshold", 5e-8)
+    result.instrument_threshold_relaxed = data.get("pval_threshold_relaxed") is True
     # Parse sample sizes if available
     n_exp = safe_int(data.get("sample_size_exposure"))
     n_out = safe_int(data.get("sample_size_outcome"))
@@ -846,6 +870,8 @@ def _build_zscore_block(mapping: ColumnMapping, data_var: str = "raw_exp") -> st
         z_col=mapping.z_score_column,
         col_beta=mapping.beta,
         col_se=mapping.se,
+        col_eaf=mapping.eaf,
+        n_col=mapping.samplesize or "",
         data_var=data_var,
     )
 
@@ -867,7 +893,7 @@ def _build_local_exposure_script(
     output_dir: Path, gwas_token: str, pval_thresholds: list[float],
 ) -> str:
     """Build R script: local exposure + remote outcome."""
-    from r_scripts.templates import MR_LOCAL_EXPOSURE_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_EXPOSURE_TEMPLATE, effect_format_args
     mapping = exp_src.column_mapping or ColumnMapping()
     exp_args = _column_mapping_to_r_args(mapping)
     out = _r_path(output_dir)
@@ -889,6 +915,7 @@ def _build_local_exposure_script(
         zscore_block=_build_zscore_block(mapping),
         log10p_block=_build_log10p_block(mapping),
         clumping_block=_build_local_clumping(exp_src),
+        **effect_format_args(out_src.effect_type),
         **exp_args,
     )
 
@@ -899,7 +926,7 @@ def _build_local_outcome_script(
     pval_thresholds: list[float],
 ) -> str:
     """Build R script: remote exposure + local outcome."""
-    from r_scripts.templates import MR_LOCAL_OUTCOME_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_OUTCOME_TEMPLATE, effect_format_args
     mapping = out_src.column_mapping or ColumnMapping()
     out_args = _column_mapping_to_r_args(mapping, prefix="out_")
     out = _r_path(output_dir)
@@ -922,6 +949,7 @@ def _build_local_outcome_script(
         outcome_label=out_src.display_id(),
         out_zscore_block=_build_zscore_block(mapping, "raw_out"),
         out_log10p_block=_build_log10p_block(mapping, "raw_out"),
+        **effect_format_args(out_src.effect_type),
         **out_args,
     )
 
@@ -931,7 +959,7 @@ def _build_local_both_script(
     output_dir: Path, gwas_token: str, pval_thresholds: list[float],
 ) -> str:
     """Build R script: both local exposure and outcome."""
-    from r_scripts.templates import MR_LOCAL_BOTH_TEMPLATE
+    from r_scripts.templates import MR_LOCAL_BOTH_TEMPLATE, effect_format_args
     exp_mapping = exp_src.column_mapping or ColumnMapping()
     out_mapping = out_src.column_mapping or ColumnMapping()
     exp_args = _column_mapping_to_r_args(exp_mapping)
@@ -952,6 +980,7 @@ def _build_local_both_script(
         clumping_block=_build_local_clumping(exp_src),
         out_zscore_block=_build_zscore_block(out_mapping, "raw_out"),
         out_log10p_block=_build_log10p_block(out_mapping, "raw_out"),
+        **effect_format_args(out_src.effect_type),
         **exp_args,
         **out_args,
     )
@@ -1038,6 +1067,7 @@ def run_summary_forest(
     """Generate summary forest plot across all MR results."""
     csv_paths = []
     labels = []
+    kinds = []
     for r in results:
         if not r.raw_data_path:
             continue
@@ -1045,13 +1075,15 @@ def run_summary_forest(
         if csv_file.exists():
             csv_paths.append(_r_path(csv_file))
             labels.append(f"{r.exposure_name} → {r.outcome_name}")
+            kinds.append(r.outcome_effect_type)
     if len(csv_paths) < 2:
         return False
-    from r_scripts.templates import MR_FOREST_SUMMARY_TEMPLATE
+    from r_scripts.templates import MR_FOREST_SUMMARY_TEMPLATE, forest_format_args
     paths_str = ", ".join(f'"{p}"' for p in csv_paths)
     labels_str = ", ".join(f'"{label}"' for label in labels)
     out = _r_path(output_dir)
     script = MR_FOREST_SUMMARY_TEMPLATE.format(
         output_dir=out, result_csv_paths=paths_str, pair_labels=labels_str,
+        **forest_format_args(kinds),
     )
     return _execute_r_script(script, output_dir)

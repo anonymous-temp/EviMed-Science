@@ -17,7 +17,7 @@ import pytest
 
 from mr_agent.models import MRAnalysisResult
 from mr_agent.tools.mr_executor import _parse_presso_csv, _parse_steiger_csv, _r_subprocess_env
-from r_scripts.templates import _DIRECTION_AND_OUTLIER_BLOCK, _SKIP_TRACKING_BLOCK
+from r_scripts.templates import _DIRECTION_AND_OUTLIER_BLOCK, _SKIP_TRACKING_BLOCK, effect_format_args
 
 
 def _run_block(tmp_path, *, outcome_samplesize: bool, outlier: bool) -> dict:
@@ -52,7 +52,7 @@ def _run_block(tmp_path, *, outcome_samplesize: bool, outlier: bool) -> dict:
         "dat <- suppressMessages(harmonise_data(exposure_dat, outcome_dat))\n"
         "dat <- dat[dat$mr_keep == TRUE, ]\n"
         + _SKIP_TRACKING_BLOCK.format()
-        + _DIRECTION_AND_OUTLIER_BLOCK.format()
+        + _DIRECTION_AND_OUTLIER_BLOCK.format(**effect_format_args("binary"))
         + 'write(toJSON(list(skipped=I(sensitivity_skipped)), auto_unbox=TRUE), file.path(output_dir, "skips.json"))\n'
     )
     script_file = tmp_path / "block.R"

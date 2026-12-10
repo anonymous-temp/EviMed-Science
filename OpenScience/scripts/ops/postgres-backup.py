@@ -467,7 +467,23 @@ def clear_drill(base: list[str], role: str, database: str, drill: str, identity:
         raise BackupError("postgres_restore_cleanup_failed")
 
 
-def command(args: list[str], *, source=None, target=None, timeout=900, capture=False) -> str:
+def long_command_seconds() -> int:
+    """The bound on one dump, restore or cipher pass.
+
+    It was a fixed 900 s, sized for the database of 2026-10. The restore drill of a 6 GB database on a busy
+    four-core host took 13 minutes on a quiet night and failed the next under load (2026-12-10). The unit's own
+    TimeoutStartSec bounds the whole run, so this bound only has to stop one hung command.
+    """
+    raw = os.environ.get("EVIMED_POSTGRES_COMMAND_TIMEOUT_SECONDS", "").strip()
+    if not raw:
+        return 2700
+    if not re.fullmatch(r"[1-9][0-9]{1,4}", raw) or not 60 <= int(raw) <= 21600:
+        raise BackupError("postgres_backup_configuration_invalid")
+    return int(raw)
+
+
+def command(args: list[str], *, source=None, target=None, timeout=None, capture=False) -> str:
+    timeout = long_command_seconds() if timeout is None else timeout
     try:
         completed = subprocess.run(args, stdin=source if source is not None else subprocess.DEVNULL,
                                    stdout=target if target is not None else (subprocess.PIPE if capture else subprocess.DEVNULL),

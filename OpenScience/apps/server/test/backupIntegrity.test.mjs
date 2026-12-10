@@ -180,7 +180,7 @@ with tarfile.open(sys.argv[1], 'w:gz') as archive:
     root.type=tarfile.DIRTYPE
     archive.addfile(root)
     member=tarfile.TarInfo(sys.argv[2])
-    member.size=64 * 1024 * 1024 + 1
+    member.size=262144 * 512 + 1
     archive.addfile(member, Zeroes())
 `, archive, manifestName]);
   const digest = createHash("sha256").update(await readFile(archive)).digest("hex");
@@ -377,4 +377,26 @@ for (const encrypted of [false, true]) test(`install failure cleans already rest
     assert.deepEqual(await readdir(temporary), []);
     await assert.rejects(stat(target), { code: "ENOENT" });
   } finally { await chmod(restricted, 0o700); }
+});
+
+test("writer and reader share one manifest bound, and the limit error names what grew", async t => {
+  const writer = await readFile(path.join(ops, "backup-archive.mjs"), "utf8");
+  const reader = await readFile(path.join(ops, "backup_integrity.py"), "utf8");
+  const wPer = Number(/manifestBytesPerEntry = (\d+);/.exec(writer)[1]);
+  const wEntries = Number(/maximumManifestEntries = ([\d_]+);/.exec(writer)[1].replaceAll("_", ""));
+  const rPer = Number(/^MANIFEST_BYTES_PER_ENTRY = (\d+)$/m.exec(reader)[1]);
+  const rEntries = Number(/^MAX_MANIFEST_ENTRIES = ([\d_]+)$/m.exec(reader)[1].replaceAll("_", ""));
+  assert.equal(wPer, rPer);
+  assert.equal(wEntries, rEntries);
+  assert.match(writer, /maximumManifestBytes = maximumManifestEntries \* manifestBytesPerEntry;/);
+  assert.match(reader, /^MAX_MANIFEST_BYTES = MAX_MANIFEST_ENTRIES \* MANIFEST_BYTES_PER_ENTRY$/m);
+  // One entry past the cap: the error names the count and the directory that holds most of them.
+  const f = await fixture(t);
+  const inventory = path.join(f.root, "inventory.json");
+  const stamp = { dev: "1", ino: "1", size: "0", mtimeNs: "0", mode: "448", uid: "0", gid: "0" };
+  const entries = [{ path: ".", type: "directory", ...stamp }];
+  for (let i = 0; i < wEntries; i += 1) entries.push({ path: `big/sub/file-${i}`, type: "file", ...stamp });
+  await writeFile(inventory, JSON.stringify({ entries, omitted: [] }));
+  await assert.rejects(execute("node", [path.join(ops, "backup-archive.mjs"), f.data, inventory, path.join(f.root, "o.tar"), "false"],
+    { maxBuffer: 1 << 28 }), error => new RegExp(`exceeds its size limit: ${wEntries + 1} entries.*big/sub \\(${wEntries} entries\\)`).test(error.stderr));
 });

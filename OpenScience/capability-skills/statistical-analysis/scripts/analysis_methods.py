@@ -391,11 +391,20 @@ def contingency_test(table: Any, *, correct_zero_cells: bool = False, family_siz
     )
     values.update(riskDifference=float(p1 - p2), riskDifferenceInterval=[float(bound) for bound in rd_interval],
                   riskDifferenceIntervalMethod="newcombe-wilson")
-    p_value = values["fisherP"] if values["primaryTest"] == "fisher_exact" else values["pearsonP"]
-    return _entry(method, label, status="complete" if values["oddsRatio"] is not None else "partial",
+    fisher_primary = values["primaryTest"] == "fisher_exact"
+    p_value = values["fisherP"] if fisher_primary else values["pearsonP"]
+    estimate, interval = values["oddsRatio"], values["oddsRatioInterval"]
+    values["estimateMethod"] = "woolf"
+    # Fisher's exact p belongs with the conditional (exact) interval: a Woolf interval beside a Fisher p can
+    # exclude 1 while p does not. The Woolf values stay in `values`.
+    # A zero-cell table keeps its stated policy (no ratio unless a correction was asked for).
+    if fisher_primary and estimable and values["conditionalOddsRatio"] is not None and None not in values["conditionalOddsRatioInterval"]:
+        estimate, interval = values["conditionalOddsRatio"], values["conditionalOddsRatioInterval"]
+        values["estimateMethod"] = "conditional_mle"
+    return _entry(method, label, status="complete" if estimate is not None else "partial",
                   estimand="odds ratio of the event, first row against second (rows are groups, the event is the first column)", n=n,
-                  estimate=values["oddsRatio"], interval=tuple(values["oddsRatioInterval"]) if values["oddsRatioInterval"] else None, level=level,
-                  p_value=p_value, values=values, diagnostics=diagnostics, reason=None if values["oddsRatio"] is not None else "zero_cell_ratio_not_estimable")
+                  estimate=estimate, interval=tuple(interval) if interval else None, level=level,
+                  p_value=p_value, values=values, diagnostics=diagnostics, reason=None if estimate is not None else "zero_cell_ratio_not_estimable")
 
 
 # -- regression ---------------------------------------------------------------------------------------------------

@@ -226,11 +226,7 @@ tryCatch({{
             corrected_beta = if (corrected) presso_fixed$`Causal Estimate` else NA,
             corrected_se = if (corrected) presso_fixed$Sd else NA,
             corrected_p = if (corrected) presso_fixed$`P-value` else NA,
-            # On the ratio scale, as mr_results.csv states its estimates.
-            corrected_or = if (corrected) exp(presso_fixed$`Causal Estimate`) else NA,
-            corrected_ci_lower = if (corrected) exp(presso_fixed$`Causal Estimate` - 1.96 * presso_fixed$Sd) else NA,
-            corrected_ci_upper = if (corrected) exp(presso_fixed$`Causal Estimate` + 1.96 * presso_fixed$Sd) else NA,
-            distortion_coefficient = if (corrected) unname(presso_tests$`Distortion Test`$`Distortion Coefficient`) else NA,
+{presso_or_columns}            distortion_coefficient = if (corrected) unname(presso_tests$`Distortion Test`$`Distortion Coefficient`) else NA,
             distortion_p = if (corrected) presso_tests$`Distortion Test`$Pvalue else NA,
             corrected_reason = presso_reason),
             file.path(output_dir, "mrpresso.csv"), row.names=FALSE)
@@ -296,6 +292,33 @@ render_diagnostic("loo_plot", function() mr_leaveoneout_plot(mr_leaveoneout(dat)
 write(toJSON(diagnostic_plots, auto_unbox=TRUE),
     file.path(output_dir, "diagnostic-plots.json"))
 """
+
+# --- Effect scale: odds ratios exist only for a binary outcome ---
+
+_OR_LINES = """mr_res$or <- exp(mr_res$b)
+mr_res$ci_lower <- exp(mr_res$b - 1.96 * mr_res$se)
+mr_res$ci_upper <- exp(mr_res$b + 1.96 * mr_res$se)
+"""
+
+_PRESSO_OR_COLUMNS = """            # On the ratio scale, as mr_results.csv states its estimates.
+            corrected_or = if (corrected) exp(presso_fixed$`Causal Estimate`) else NA,
+            corrected_ci_lower = if (corrected) exp(presso_fixed$`Causal Estimate` - 1.96 * presso_fixed$Sd) else NA,
+            corrected_ci_upper = if (corrected) exp(presso_fixed$`Causal Estimate` + 1.96 * presso_fixed$Sd) else NA,
+"""
+
+
+def effect_format_args(outcome_effect_type: str = "unknown") -> dict[str, str]:
+    """Template fields that write ratio-scale columns only for a binary outcome.
+
+    A continuous or unknown outcome keeps beta/se alone, so no writer downstream
+    can print exp(beta) as an odds ratio.
+    """
+    binary = outcome_effect_type == "binary"
+    return {
+        "or_lines": _OR_LINES if binary else "",
+        "presso_or_columns": _PRESSO_OR_COLUMNS if binary else "",
+    }
+
 
 MR_STANDARD_TEMPLATE = """
 library(TwoSampleMR)
@@ -374,10 +397,7 @@ if (nrow(dat) < 3) {{
 }}
 
 mr_res <- mr(dat)
-mr_res$or <- exp(mr_res$b)
-mr_res$ci_lower <- exp(mr_res$b - 1.96 * mr_res$se)
-mr_res$ci_upper <- exp(mr_res$b + 1.96 * mr_res$se)
-write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
+{or_lines}write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
 
 het <- mr_heterogeneity(dat)
 write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
@@ -388,8 +408,8 @@ write.csv(plt, file.path(output_dir, "pleiotropy.csv"), row.names=FALSE)
 """ + _SKIP_TRACKING_BLOCK + _DIRECTION_AND_OUTLIER_BLOCK + _SENSITIVITY_BLOCK + _PLOT_BLOCK + """
 summary <- list(exposure_id="{exposure_id}", outcome_id="{outcome_id}",
     n_instruments=nrow(dat), mean_f_statistic=mean(exposure_dat$F_stat),
-    pval_threshold=thresh, status="success",
-    skipped_analyses=I(sensitivity_skipped))
+    pval_threshold=thresh, pval_threshold_relaxed=(thresh > thresholds[1]),
+    status="success", skipped_analyses=I(sensitivity_skipped))
 write(toJSON(summary, auto_unbox=TRUE), file.path(output_dir, "mr_summary.json"))
 cat("MR analysis completed successfully\\n")
 """
@@ -434,10 +454,7 @@ if (nrow(dat) < 3) {{
 }}
 
 mr_res <- mr(dat)
-mr_res$or <- exp(mr_res$b)
-mr_res$ci_lower <- exp(mr_res$b - 1.96 * mr_res$se)
-mr_res$ci_upper <- exp(mr_res$b + 1.96 * mr_res$se)
-write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
+{or_lines}write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
 
 het <- mr_heterogeneity(dat)
 write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
@@ -450,8 +467,8 @@ summary <- list(
     exposure_id="{exposure_label}", outcome_id="{outcome_label}",
     n_instruments=nrow(dat),
     mean_f_statistic=mean(exposure_dat$F_stat),
-    pval_threshold={pval_threshold}, status="success",
-    skipped_analyses=I(sensitivity_skipped))
+    pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed,
+    status="success", skipped_analyses=I(sensitivity_skipped))
 write(toJSON(summary, auto_unbox=TRUE), file.path(output_dir, "mr_summary.json"))
 cat("MR analysis completed successfully\\n")
 """
@@ -460,8 +477,14 @@ cat("MR analysis completed successfully\\n")
 
 _LOCAL_EXPOSURE_READ = """
 # --- Read local exposure data ---
+used_pval_threshold <- {pval_threshold}
+used_pval_relaxed <- FALSE
 raw_exp <- read.csv("{exposure_file}", stringsAsFactors=FALSE)
 cat(sprintf("Loaded exposure file: %d rows, %d columns\\n", nrow(raw_exp), ncol(raw_exp)))
+
+# Derived columns are added to the raw table BEFORE format_data reads it.
+{zscore_block}
+{log10p_block}
 
 exposure_dat <- format_data(
     raw_exp,
@@ -475,9 +498,6 @@ exposure_dat <- format_data(
     pval_col = "{col_pval}"
     {extra_format_args}
 )
-
-{zscore_block}
-{log10p_block}
 
 # Filter by p-value threshold
 exposure_dat <- exposure_dat[exposure_dat$pval.exposure < {pval_threshold}, ]
@@ -510,6 +530,10 @@ _LOCAL_OUTCOME_READ = """
 raw_out <- read.csv("{outcome_file}", stringsAsFactors=FALSE)
 cat(sprintf("Loaded outcome file: %d rows, %d columns\\n", nrow(raw_out), ncol(raw_out)))
 
+# Derived columns are added to the raw table BEFORE format_data reads it.
+{out_zscore_block}
+{out_log10p_block}
+
 outcome_dat <- format_data(
     raw_out,
     type = "outcome",
@@ -523,9 +547,6 @@ outcome_dat <- format_data(
     {out_extra_format_args}
 )
 
-{out_zscore_block}
-{out_log10p_block}
-
 # Filter outcome to exposure SNPs
 outcome_dat <- outcome_dat[outcome_dat$SNP %in% exposure_dat$SNP, ]
 if (nrow(outcome_dat) == 0) {{
@@ -536,10 +557,23 @@ if (nrow(outcome_dat) == 0) {{
 # --- Z-score derivation block ---
 
 ZSCORE_DERIVE_BLOCK = """
-# Derive beta from Z-score: beta = z * se (approximate)
+# Derive beta (and se) from Z when the file has no beta column.
 if ("{z_col}" %in% colnames({data_var}) && !("{col_beta}" %in% colnames({data_var}))) {{
-    {data_var}${col_beta} <- {data_var}${z_col} * {data_var}${col_se}
-    cat("Derived beta from Z-score\\n")
+    z_vals <- as.numeric({data_var}[["{z_col}"]])
+    if ("{col_se}" %in% colnames({data_var})) {{
+        {data_var}[["{col_beta}"]] <- z_vals * as.numeric({data_var}[["{col_se}"]])
+        cat("Derived beta from Z-score and se\\n")
+    }} else if (nzchar("{n_col}") && "{n_col}" %in% colnames({data_var}) && "{col_eaf}" %in% colnames({data_var})) {{
+        # Zhu et al. 2016: beta = z / sqrt(2p(1-p)(n+z^2)), se = 1 / sqrt(2p(1-p)(n+z^2))
+        af <- as.numeric({data_var}[["{col_eaf}"]])
+        n_vals <- as.numeric({data_var}[["{n_col}"]])
+        denom <- sqrt(2 * af * (1 - af) * (n_vals + z_vals^2))
+        {data_var}[["{col_beta}"]] <- z_vals / denom
+        {data_var}[["{col_se}"]] <- 1 / denom
+        cat("Derived beta and se from Z-score, sample size and allele frequency\\n")
+    }} else {{
+        cat("Z-score present but neither se nor sample size with allele frequency is available; beta not derived\\n")
+    }}
 }}
 """
 
@@ -548,7 +582,7 @@ if ("{z_col}" %in% colnames({data_var}) && !("{col_beta}" %in% colnames({data_va
 LOG10P_DERIVE_BLOCK = """
 # Derive p-value from -log10(p)
 if ("{log10p_col}" %in% colnames({data_var})) {{
-    {data_var}${col_pval} <- 10^(-{data_var}${log10p_col})
+    {data_var}[["{col_pval}"]] <- 10^(-as.numeric({data_var}[["{log10p_col}"]]))
     cat("Derived p-value from LOG10P\\n")
 }}
 """
@@ -622,6 +656,9 @@ if (is.null(exposure_dat) || nrow(exposure_dat) < 3) {{
     }}
     mr_fail("no_instruments", "Insufficient IVs from OpenGWAS")
 }}
+# The threshold that actually selected the instruments, and whether it was relaxed.
+used_pval_threshold <- thresh
+used_pval_relaxed <- (thresh > thresholds[1])
 
 exposure_dat$F_stat <- (exposure_dat$beta.exposure / exposure_dat$se.exposure)^2
 f_stats <- data.frame(
@@ -718,6 +755,22 @@ cat("MVMR analysis completed\\n")
 
 # --- Summary forest plot template ---
 
+_FOREST_RATIO = """    all_data$est <- exp(all_data$b)
+    all_data$ci_lo <- exp(all_data$b - 1.96 * all_data$se)
+    all_data$ci_hi <- exp(all_data$b + 1.96 * all_data$se)"""
+
+_FOREST_BETA = """    all_data$est <- all_data$b
+    all_data$ci_lo <- all_data$b - 1.96 * all_data$se
+    all_data$ci_hi <- all_data$b + 1.96 * all_data$se"""
+
+
+def forest_format_args(outcome_effect_types) -> dict[str, str]:
+    """A ratio axis only when every pooled outcome is binary; otherwise beta."""
+    if outcome_effect_types and all(kind == "binary" for kind in outcome_effect_types):
+        return {"forest_effect_lines": _FOREST_RATIO, "forest_null": "1", "forest_label": "Odds Ratio (95% CI)"}
+    return {"forest_effect_lines": _FOREST_BETA, "forest_null": "0", "forest_label": "Beta (95% CI)"}
+
+
 MR_FOREST_SUMMARY_TEMPLATE = """
 library(ggplot2)
 library(jsonlite)
@@ -741,14 +794,12 @@ for (i in seq_along(result_files)) {{
 }}
 
 if (nrow(all_data) > 0) {{
-    all_data$or <- exp(all_data$b)
-    all_data$ci_lo <- exp(all_data$b - 1.96 * all_data$se)
-    all_data$ci_hi <- exp(all_data$b + 1.96 * all_data$se)
-    p <- ggplot(all_data, aes(x=or, y=pair)) +
+{forest_effect_lines}
+    p <- ggplot(all_data, aes(x=est, y=pair)) +
         geom_point(size=3) +
         geom_errorbarh(aes(xmin=ci_lo, xmax=ci_hi), height=0.2) +
-        geom_vline(xintercept=1, linetype="dashed") +
-        labs(x="Odds Ratio (95% CI)", y="", title="Summary Forest Plot") +
+        geom_vline(xintercept={forest_null}, linetype="dashed") +
+        labs(x="{forest_label}", y="", title="Summary Forest Plot") +
         theme_minimal()
     ggsave(file.path(output_dir, "summary_forest.pdf"), p, width=10, height=6)
     ggsave(file.path(output_dir, "summary_forest.png"), p,

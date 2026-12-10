@@ -4,6 +4,8 @@ All computations are deterministic (numpy/scipy), no LLM involved.
 """
 from __future__ import annotations
 
+import re
+
 import numpy as np
 from typing import NamedTuple
 from scipy import optimize, stats
@@ -144,7 +146,7 @@ def random_effects_dl(studies: list[StudyEffect], effect_measure: str, outcome_n
         studies=updated,
         requested_method="DL",
     )
-    result.prediction_interval = (_to_original(pred_lower, effect_measure), _to_original(pred_upper, effect_measure))
+    result.prediction_interval = (_to_original(pred_lower, effect_measure, n=_prop_harmonic_n(result.studies)), _to_original(pred_upper, effect_measure, n=_prop_harmonic_n(result.studies)))
     return result
 
 
@@ -353,7 +355,7 @@ def random_effects_reml(studies: list[StudyEffect], effect_measure: str, outcome
         fallback_reason=None if tau_fit.converged else "reml_optimizer_failed",
         tau_estimation_converged=tau_fit.converged,
     )
-    result.prediction_interval = (_to_original(pred_lower, effect_measure), _to_original(pred_upper, effect_measure))
+    result.prediction_interval = (_to_original(pred_lower, effect_measure, n=_prop_harmonic_n(result.studies)), _to_original(pred_upper, effect_measure, n=_prop_harmonic_n(result.studies)))
     return result
 
 
@@ -452,11 +454,11 @@ def random_effects_hksj(
         tau_estimation_converged=converged,
     )
     # _build_pooled makes a normal interval; the adjusted one is t-based.
-    result.ci_lower = _to_original(ci_lower, effect_measure)
-    result.ci_upper = _to_original(ci_upper, effect_measure)
+    result.ci_lower = _to_original(ci_lower, effect_measure, n=_prop_harmonic_n(result.studies))
+    result.ci_upper = _to_original(ci_upper, effect_measure, n=_prop_harmonic_n(result.studies))
     result.ci_lower_log = ci_lower
     result.ci_upper_log = ci_upper
-    result.prediction_interval = (_to_original(pred_lower, effect_measure), _to_original(pred_upper, effect_measure))
+    result.prediction_interval = (_to_original(pred_lower, effect_measure, n=_prop_harmonic_n(result.studies)), _to_original(pred_upper, effect_measure, n=_prop_harmonic_n(result.studies)))
     return result
 
 
@@ -559,6 +561,17 @@ def meta_regression(
 # Cumulative Meta-Analysis
 # =============================================================================
 
+def _year_label_key(study) -> tuple:
+    """Sort key (year, label); the year is the trailing 4 digits of 'Author YYYY'."""
+    label = study.study_label or ""
+    year = getattr(study, "year", None)
+    if not isinstance(year, int):
+        m = re.search(r"(\d{4})\s*[a-z]?$", label.strip())
+        year = int(m.group(1)) if m else None
+    # studies without a year go last, ordered by label
+    return (year is None, year or 0, label)
+
+
 def cumulative_meta_analysis(
     studies: list[StudyEffect],
     effect_measure: str,
@@ -576,7 +589,7 @@ def cumulative_meta_analysis(
 
     # Sort studies
     if sort_by == "year":
-        sorted_studies = sorted(studies, key=lambda s: s.study_label)
+        sorted_studies = sorted(studies, key=_year_label_key)
     elif sort_by == "effect":
         sorted_studies = sorted(studies, key=lambda s: s.yi)
     elif sort_by == "precision":
@@ -627,8 +640,27 @@ def _is_log_measure(effect_measure: str) -> bool:
     return effect_measure.upper() in {"OR", "RR", "HR", "IRR"}
 
 
-def _to_original(val: float, effect_measure: str, vi: float | None = None) -> float:
-    """Convert an analysis-scale effect to its reporting scale."""
+def _prop_harmonic_n(studies) -> float | None:
+    """Harmonic mean of the study sample sizes behind Freeman-Tukey rows.
+
+    The transform's variance is 1/(n+0.5), so each study's n is recoverable from vi.
+    Miller's inverse needs this harmonic mean, not the pooled precision.
+    """
+    ns = []
+    for s in studies or []:
+        vi = getattr(s, "vi", None)
+        if vi is not None and np.isfinite(vi) and vi > 0 and 1.0 / vi - 0.5 > 0:
+            ns.append(1.0 / vi - 0.5)
+    if not ns:
+        return None
+    return len(ns) / sum(1.0 / n for n in ns)
+
+
+def _to_original(val: float, effect_measure: str, vi: float | None = None, n: float | None = None) -> float:
+    """Convert an analysis-scale effect to its reporting scale.
+
+    For PROP, `n` is the harmonic mean of the study sizes (Miller's inverse).
+    """
     measure = (effect_measure or "").upper()
     if not np.isfinite(val):
         return float(val)
@@ -637,11 +669,11 @@ def _to_original(val: float, effect_measure: str, vi: float | None = None) -> fl
     if measure == "COR":
         return float(np.tanh(val))
     if measure == "PROP":
-        if vi is not None and np.isfinite(vi) and vi > 0:
+        if n is None and vi is not None and np.isfinite(vi) and vi > 0:
             n = max(1.0, (1.0 / vi) - 0.5)
+        if n is not None and n > 0:
             sin_yi = float(np.sin(val))
-            n_tilde = n + 0.5
-            inner = sin_yi + (sin_yi - 1.0 / sin_yi) / n_tilde if abs(sin_yi) > 1e-10 else 0.0
+            inner = sin_yi + (sin_yi - 1.0 / sin_yi) / n if abs(sin_yi) > 1e-10 else 0.0
             bounded = max(-1.0, min(1.0, inner))
             p = 0.5 * (
                 1.0 - np.copysign(1.0, np.cos(val)) * np.sqrt(max(0.0, 1.0 - bounded ** 2))
@@ -671,9 +703,9 @@ def _build_pooled(
         outcome_name=outcome_name,
         n_studies=n_studies,
         effect_measure=effect_measure,
-        pooled_effect=_to_original(pooled_log, effect_measure, se ** 2),
-        ci_lower=_to_original(ci_lower_log, effect_measure, se ** 2),
-        ci_upper=_to_original(ci_upper_log, effect_measure, se ** 2),
+        pooled_effect=_to_original(pooled_log, effect_measure, n=_prop_harmonic_n(studies)),
+        ci_lower=_to_original(ci_lower_log, effect_measure, n=_prop_harmonic_n(studies)),
+        ci_upper=_to_original(ci_upper_log, effect_measure, n=_prop_harmonic_n(studies)),
         p_value=p_value,
         pooled_log=pooled_log,
         ci_lower_log=ci_lower_log,

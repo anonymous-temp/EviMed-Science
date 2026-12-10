@@ -190,6 +190,25 @@ def test_the_physicians_health_study_table_matches_the_printed_statistics():
     assert codes(entry) == set() and entry["values"]["primaryTest"] == "pearson"
 
 
+def test_a_sparse_table_reports_fishers_p_with_the_conditional_exact_interval():
+    # Woolf gave CI 0.00-0.88 (excludes 1) beside Fisher p = 0.072: a contradiction.
+    entry = am.contingency_test([[1, 4], [6, 1]])
+    values = entry["values"]
+    assert values["primaryTest"] == "fisher_exact" and entry["pValue"] == pytest.approx(values["fisherP"])
+    assert entry["estimate"] == pytest.approx(values["conditionalOddsRatio"])
+    low, high = values["conditionalOddsRatioInterval"]
+    assert (entry["interval"]["lower"], entry["interval"]["upper"]) == pytest.approx((low, high))
+    assert values["estimateMethod"] == "conditional_mle"
+    assert entry["interval"]["lower"] <= 1 <= entry["interval"]["upper"]  # agrees with p > 0.05
+    assert values["oddsRatio"] is not None and values["oddsRatioInterval"][1] < 1  # Woolf kept as a secondary value
+
+
+def test_a_table_with_large_expected_counts_keeps_the_woolf_interval_with_pearson():
+    entry = am.contingency_test([[189, 10845], [104, 10933]])
+    assert entry["values"]["primaryTest"] == "pearson" and entry["values"]["estimateMethod"] == "woolf"
+    assert entry["estimate"] == pytest.approx(entry["values"]["oddsRatio"])
+
+
 def test_a_larger_table_gets_pearsons_chi_square_and_no_invented_effect_size():
     entry = am.contingency_test([[762, 327, 468], [484, 239, 477]])  # Agresti: party identification by gender
     assert entry["values"]["pearsonChi2"] == pytest.approx(30.1, abs=0.05) and entry["values"]["pearsonDf"] == 2
