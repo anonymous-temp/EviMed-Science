@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from safety_agent.core.exceptions import LLMError, NoResults, OpenFDAError
 from safety_agent.core.logging import get_logger
+from safety_agent.normalize.vocabulary import american_variants, spelling_variants
 from safety_agent.openfda.client import DrugLabel, OpenFDAClient
 
 logger = get_logger(__name__)
@@ -33,6 +34,16 @@ LABEL_SECTIONS = ("boxed_warning", "adverse_reactions", "warnings", "warnings_an
 _HEAD_CHARS = 2000
 _HIT_WINDOW = 600
 _MAX_SECTION_CHARS = 8000
+#: Words of a multi-word PT that say nothing about which reaction it is; a hit
+#: on them alone would flood the prompt with unrelated windows.
+_GENERIC_PT_WORDS = frozenset(
+    {
+        "increased", "decreased", "abnormal", "disorder", "disease", "syndrome",
+        "issue", "event", "reaction", "associated", "related", "other", "with",
+        "and", "due", "the", "of", "in", "for", "from", "site", "level", "levels",
+    }
+)
+_MIN_WORD_CHARS = 4
 
 
 class LabelQuote(BaseModel):
@@ -42,7 +53,9 @@ class LabelQuote(BaseModel):
 
 class LabelCheckResult(BaseModel):
     reaction: str
-    status: Literal["labeled", "partially_labeled", "unlabeled"]
+    #: ``undetermined``: the label text shown to the model was truncated and no
+    #: mention was found in it, so "not labeled" cannot be concluded.
+    status: Literal["labeled", "partially_labeled", "unlabeled", "undetermined"]
     quotes: list[LabelQuote] = Field(default_factory=list)
 
 
@@ -136,11 +149,24 @@ async def check_label_coverage(
         )
 
     checks, dropped, missing = _verify_output(output, reactions, sections)
+    undetermined = 0
+    if truncated:
+        # The model saw an excerpt. Finding nothing in an excerpt is not finding
+        # nothing in the label, and "unlabeled" next to a signal reads as a new one.
+        undetermined = sum(1 for check in checks if check.status == "unlabeled")
+        checks = [
+            check.model_copy(update={"status": "undetermined"})
+            if check.status == "unlabeled"
+            else check
+            for check in checks
+        ]
     note = ""
     if dropped:
         note += f"已剔除 {dropped} 条无法在说明书原文中定位的引用句(防编造校验)。"
     if missing:
         note += "LLM 未给出判定的 ADR:" + "、".join(missing) + "。"
+    if undetermined:
+        note += f"{undetermined} 个 ADR 在节选文本中未找到,记为「未确定」而非「未标注」。"
     if truncation_note:
         note += truncation_note
     return LabelCheckReport(
@@ -173,11 +199,14 @@ def _collect_sections(
         if not text.strip():
             continue
         chunks = [text[:_HEAD_CHARS]]
-        for term in reactions:
-            term = term.strip()
-            if not term:
-                continue
-            for match in re.finditer(re.escape(term), text, re.IGNORECASE):
+        # The PT's own words first, then its US/UK spelling variants ("diarrhoea"
+        # is "diarrhea" in a US label, so the American form is searched too), then its content words ("prostatic
+        # specific antigen increased" -> "prostatic", "specific", "antigen").
+        needles: list[str] = []
+        for tier in _needle_tiers(reactions):
+            needles.extend(tier)
+        for needle in dict.fromkeys(needles):
+            for match in re.finditer(re.escape(needle), text, re.IGNORECASE):
                 start = max(0, match.start() - _HIT_WINDOW)
                 chunks.append(text[start : match.end() + _HIT_WINDOW])
         merged_chunks: list[str] = []
@@ -189,6 +218,31 @@ def _collect_sections(
             truncated = True
         sections[name] = prompt_text
     return sections, truncated
+
+
+def _needle_tiers(
+    reactions: list[str] | tuple[str, ...],
+) -> tuple[list[str], list[str], list[str]]:
+    """(the PT itself, its spelling variants, its content words) over all PTs."""
+    terms: list[str] = []
+    variants: list[str] = []
+    words: list[str] = []
+    for reaction in reactions:
+        term = " ".join(reaction.split()).casefold()
+        if not term:
+            continue
+        terms.append(term)
+        variants.extend(spelling_variants(term))
+        variants.extend(american_variants(term))
+        if " " in term:
+            words.extend(
+                word
+                for word in term.split(" ")
+                if len(word) >= _MIN_WORD_CHARS
+                and word not in _GENERIC_PT_WORDS
+                and word.isalpha()
+            )
+    return terms, variants, words
 
 
 def _label_refs(labels: list[DrugLabel]) -> list[str]:

@@ -67,6 +67,36 @@ _US_TO_UK: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     )
 )
 
+#: British (MedDRA) -> American spelling: the inverse of ``_US_TO_UK``, for
+#: reading a US-English text (an FDA label) with a MedDRA PT.
+_UK_TO_US_TEXT: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern), replacement)
+    for pattern, replacement in (
+        (r"\bhaem(?=[aeo])", "hem"),
+        (r"aemi(?=a|c)", "emi"),
+        (r"\boedem", "edem"),
+        (r"\boesophag", "esophag"),
+        (r"\boestr", "estr"),
+        (r"\bfoet", "fet"),
+        (r"\bfaec", "fec"),
+        (r"pnoea\b", "pnea"),
+        (r"rrhoea\b", "rrhea"),
+        (r"\bpaediatr", "pediatr"),
+        (r"\borthopaed", "orthoped"),
+        (r"\banaesthe", "anesthe"),
+        (r"\bgynaec", "gynec"),
+        (r"\bcaesarean", "cesarean"),
+        (r"\bcoeliac", "celiac"),
+        (r"\btumour", "tumor"),
+        (r"\bbehaviour", "behavior"),
+        (r"\bcolour", "color"),
+        (r"\blabour\b", "labor"),
+        (r"\bodour", "odor"),
+        (r"\baluminium", "aluminum"),
+        (r"(?<=[a-z])is(?=e\b|ed\b|es\b|ing\b|ation)", "iz"),
+    )
+)
+
 #: The few places FAERS keeps the American form a British writer would not.
 _UK_TO_US: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(pattern), replacement)
@@ -101,6 +131,24 @@ def spelling_variants(term: str) -> list[str]:
                 variants.append(single)
         if combined != term:
             variants.insert(0, combined)
+    return list(dict.fromkeys(variants))
+
+
+def american_variants(term: str) -> list[str]:
+    """The MedDRA (British) term rewritten into American spelling, as a US label writes it.
+
+    Every rule together, then each rule alone; a variant is only a search needle
+    for label text, so an over-eager rule costs nothing.
+    """
+    variants: list[str] = []
+    combined = term
+    for pattern, replacement in _UK_TO_US_TEXT:
+        combined = pattern.sub(replacement, combined)
+        single = pattern.sub(replacement, term)
+        if single != term:
+            variants.append(single)
+    if combined != term:
+        variants.insert(0, combined)
     return list(dict.fromkeys(variants))
 
 
