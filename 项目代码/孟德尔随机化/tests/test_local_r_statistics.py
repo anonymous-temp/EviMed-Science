@@ -7,6 +7,8 @@ import subprocess
 
 import pytest
 
+from r_scripts.templates import effect_format_args
+
 from mr_agent.tools.mr_executor import _r_subprocess_env
 from r_scripts.templates import (
     _LOCAL_EXPOSURE_READ,
@@ -67,7 +69,7 @@ def test_local_formatting_uses_the_installed_twosamplemr_api(tmp_path):
     )}
     mapping["col_snp"] = "SNP"
     exposure = _LOCAL_EXPOSURE_READ.split("# Filter by p-value threshold", 1)[0].format(
-        exposure_file=data.as_posix(), extra_format_args="", zscore_block="", log10p_block="", **mapping,
+        exposure_file=data.as_posix(), pval_threshold=5e-8, extra_format_args="", zscore_block="", log10p_block="", **mapping,
     )
     outcome = _LOCAL_OUTCOME_READ.split("# Filter outcome to exposure SNPs", 1)[0].format(
         outcome_file=data.as_posix(), out_extra_format_args="", out_zscore_block="", out_log10p_block="",
@@ -85,7 +87,7 @@ def test_local_formatting_uses_the_installed_twosamplemr_api(tmp_path):
 @pytest.mark.parametrize("outlier_count", [0, 1, 10, "none", "unknown"])
 def test_radial_summary_reports_heterogeneity_and_outlier_rows(tmp_path, outlier_count):
     """An effect-test p-value and data-frame column count are different quantities."""
-    expression = "radial_df <-" + _SENSITIVITY_BLOCK.format().split("radial_df <-", 1)[1].split("write.csv", 1)[0]
+    expression = "radial_df <-" + _SENSITIVITY_BLOCK.format(**effect_format_args("binary")).split("radial_df <-", 1)[1].split("write.csv", 1)[0]
     output = tmp_path / "radial.csv"
     outliers = (
         '"No significant outliers"' if outlier_count == "none" else 'NULL'

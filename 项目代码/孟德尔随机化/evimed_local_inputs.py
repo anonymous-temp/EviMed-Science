@@ -90,13 +90,19 @@ def relative_parts(value: Any) -> tuple[str, ...]:
     return parts
 
 
+def _declared_effect_type(source: dict[str, Any]) -> str:
+    from mr_agent.source_context import outcome_effect_type
+    return outcome_effect_type(declared=(source.get("effectScale") or {}).get("outcomeType"))
+
+
 def _validate_source(source: Any) -> None:
     if not isinstance(source, dict):
         raise _invalid("Each GWAS source must be an object.")
     scale = source.get("effectScale")
-    if "effectScale" in source and (not isinstance(scale, dict) or not scale or set(scale) - {"unit", "transformation", "evidence"}
-                              or any(not _text(value, 1000) for value in scale.values())):
-        raise _invalid("effectScale accepts only bounded unit, transformation and evidence declarations.")
+    if "effectScale" in source and (not isinstance(scale, dict) or not scale or set(scale) - {"unit", "transformation", "evidence", "outcomeType"}
+                              or any(not _text(value, 1000) for value in scale.values())
+                              or scale.get("outcomeType", "binary") not in ("binary", "continuous")):
+        raise _invalid("effectScale accepts only bounded unit, transformation, evidence and outcomeType (binary or continuous) declarations.")
     if source.get("type") == "opengwas":
         if (
             set(source) - {"effectScale"} != {"type", "gwasId"}
@@ -673,6 +679,7 @@ def runner_sources(
                             source_type=DataSourceType.OPENGWAS,
                             gwas_id=source["gwasId"],
                             effect_scale=declared_scale(source.get("effectScale")),
+                            effect_type=_declared_effect_type(source),
                             trait_name=request[role],
                         )
                         continue
@@ -683,6 +690,7 @@ def runner_sources(
                         file_path=str(private_root / f"{role}.csv"),
                         column_mapping=ColumnMapping(**source["columnMapping"]),
                         effect_scale=declared_scale(source.get("effectScale")),
+                        effect_type=_declared_effect_type(source),
                         trait_name=request[role],
                         sample_size=source.get("sampleSize"),
                         population=source.get("population"),
@@ -713,7 +721,7 @@ def open_catalog_sources(
     replay package re-run offline.
     """
     from mr_agent.models import ColumnMapping, DataSource, DataSourceType
-    from mr_agent.source_context import declared_scale, unknown_scale
+    from mr_agent.source_context import declared_scale, outcome_effect_type, unknown_scale
     from mr_agent.tools import open_sumstats
 
     if (
@@ -780,6 +788,12 @@ def open_catalog_sources(
             selection=open_sumstats.selection_record(pair.record) if role == "exposure" else None,
             sample_size=(study.get("sampleMetadata") or {}).get("sampleSize"),
             effect_scale=(study.get("sampleMetadata") or {}).get("effectScale") or unknown_scale(),
+            effect_type=outcome_effect_type(
+                case_count=(study.get("sampleMetadata") or {}).get("caseCount"),
+                control_count=(study.get("sampleMetadata") or {}).get("controlCount"),
+                case_control_study=(study.get("sampleMetadata") or {}).get("caseControlStudy"),
+                declared=(request[f"{role}Source"].get("effectScale") or {}).get("outcomeType"),
+            ),
         )
     return sources, pair.record
 
@@ -874,6 +888,8 @@ def remote_metadata(sources: dict[str, Any]) -> dict[str, dict[str, Any]]:
             metadata[source.gwas_id] = gwas.fetch_gwas_metadata(source.gwas_id)
             metadata[source.gwas_id]["effect_scale"] = merge_scale(source.effect_scale, metadata[source.gwas_id].get("effect_scale") or unknown_scale())
             source.effect_scale = copy.deepcopy(metadata[source.gwas_id]["effect_scale"])
+            if source.effect_type == "unknown":
+                source.effect_type = metadata[source.gwas_id].get("effect_type") or "unknown"
             source.sample_size = metadata[source.gwas_id]["sample_size"]
             source.population = metadata[source.gwas_id]["population"]
         except gwas.OpenGwasAuthError:

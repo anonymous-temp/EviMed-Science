@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from mr_agent.source_context import repository_scale
+from mr_agent.source_context import outcome_effect_type, repository_scale
 
 import json
 import logging
@@ -342,6 +342,8 @@ def _dict_to_gwas_entry(item: dict) -> GWASEntry | None:
         nsnp=safe_int(item.get("nsnp")),
         population=str(item.get("population", "")),
         effect_scale=repository_scale(item, source=f"OpenGWAS:{gwas_id}"),
+        # OpenGWAS carries ncase/ncontrol for case-control datasets only.
+        effect_type=outcome_effect_type(case_count=item.get("ncase"), control_count=item.get("ncontrol")),
     )
 
 

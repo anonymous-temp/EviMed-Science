@@ -587,6 +587,7 @@ class MRPipeline:
     ) -> MRAnalysisResult:
         """Run MR for a single exposure-outcome GWAS ID pair."""
         pair_dir = output_dir / f"{eid}_{oid}"
+        outcome_type = self._metadata_for_gwas_id(oid).get("effect_type") or "unknown"
         if slots.mr_method == MRMethod.MVMR:
             logger.warning(
                 "MVMR requires multiple exposures; falling back to standard MR "
@@ -595,11 +596,13 @@ class MRPipeline:
             result = run_mr_analysis(
                 exposure_id=eid, outcome_id=oid,
                 output_dir=pair_dir, gwas_token=slots.gwas_token or "",
+                outcome_effect_type=outcome_type,
             )
         else:
             result = run_mr_analysis(
                 exposure_id=eid, outcome_id=oid,
                 output_dir=pair_dir, gwas_token=slots.gwas_token or "",
+                outcome_effect_type=outcome_type,
             )
         result.exposure_name = exp_name
         result.outcome_name = out_name

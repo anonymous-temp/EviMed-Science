@@ -124,6 +124,8 @@ class DataSource(BaseModel):
     #: "provided by the supplier, not rechecked" declaration.
     selection: dict[str, Any] | None = None
     effect_scale: dict[str, Any] = Field(default_factory=unknown_scale)
+    #: Scale of this dataset as an outcome: binary (log-odds), continuous (beta) or unknown.
+    effect_type: Literal["binary", "continuous", "unknown"] = "unknown"
 
     @model_validator(mode="after")
     def require_preclumped_provenance(self) -> "DataSource":
@@ -152,6 +154,7 @@ class GWASEntry(BaseModel):
     nsnp: int | None = None
     population: str | None = None
     effect_scale: dict[str, Any] = Field(default_factory=unknown_scale)
+    effect_type: Literal["binary", "continuous", "unknown"] = "unknown"
 
 
 # Every result that carries numbers carries `display` beside them: the strings
@@ -293,6 +296,10 @@ class MRAnalysisResult(BaseModel):
     n_instruments: int = 0
     f_statistic_mean: float | None = None
     pval_threshold: float = 5e-8
+    #: True when too few instruments passed the first threshold and a laxer one was used.
+    instrument_threshold_relaxed: bool = False
+    #: Scale of the outcome; odds ratios exist only when it is "binary".
+    outcome_effect_type: Literal["binary", "continuous", "unknown"] = "unknown"
     plots: dict[str, Path] = Field(default_factory=dict)
     raw_data_path: Path | None = None
     interpretation: str = ""
