@@ -32,7 +32,6 @@ import { isVcrTab, vcrTabPath } from "@/components/vcr/vcrTabs";
 import { locateSourceQuote } from "@/lib/sourceClient";
 import { PreservedConversation } from "@/components/chat/PreservedConversation";
 import { cancelWebAgentRun, dispatchWebAgentRun, putWebResearchSession } from "@/lib/apiClient";
-import { announceRunsChanged } from "@/lib/runPresentation";
 
 /** What a refused start asks of the reader (`runtimeStartRecovery`). */
 type StartRecovery = ReturnType<typeof runtimeStartRecovery>;
