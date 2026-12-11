@@ -1661,7 +1661,6 @@
           gatewayUrl: !!js process.env.EVIMED_EXTENSION_GATEWAY_URL ?? ''
           tokenFile: !!js process.env.EVIMED_WORKLOAD_TOKEN_FILE ?? ''
           generationTokenFile: !!js process.env.EVIMED_MODEL_GATEWAY_TOKEN_FILE ?? ''
-
 # == dsh-cite
 - id: cite
   name: dsh-cite
