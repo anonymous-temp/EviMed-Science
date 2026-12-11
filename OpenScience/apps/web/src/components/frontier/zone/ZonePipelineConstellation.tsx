@@ -108,13 +108,13 @@ function PipelineNodePreview({
       <aside aria-label="试验节点透视" className="min-w-0 rounded-card border border-faint bg-star-panel p-4 shadow-e3 backdrop-blur-md" aria-live="polite">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <a href={trial.url} target="_blank" rel="noreferrer" className={`${linkClass} font-mono text-caption font-semibold tabular-nums`}>
+            <a href={trial.url} target="_blank" rel="noreferrer" className={`${linkClass} font-mono text-caption tabular-nums`}>
               {trial.id}<ExternalLink size={16} aria-hidden="true" />
             </a>
             <button
               type="button"
               onClick={() => onSelectId(`phase:${phaseRaw}`)}
-              className="rounded-tag bg-surface-2 px-2 py-0.5 text-caption font-semibold text-accent hover:bg-accent-soft focus-visible:outline-focus"
+              className="rounded-tag bg-surface-2 px-2 py-0.5 text-caption text-accent hover:bg-accent-soft focus-visible:outline-focus"
             >
               {phaseLabel}
             </button>
@@ -145,14 +145,7 @@ function PipelineNodePreview({
               {trial.interventions?.length ? trial.interventions.map((item) => {
                 const key = item.trim().replace(/\s+/g, " ").toLowerCase();
                 return (
-                  <button
-                    key={item}
-                    type="button"
-                    onClick={() => onSelectId(`intervention:${key}`)}
-                    className="rounded-full border border-faint bg-surface-2 px-2.5 py-0.5 text-caption text-text hover:border-accent hover:text-accent focus-visible:outline-focus"
-                  >
-                    {item}
-                  </button>
+                  <FilterChip key={item} onClick={() => onSelectId(`intervention:${key}`)}>{item}</FilterChip>
                 );
               }) : <span className="text-text-3">{MISSING}</span>}
             </dd>
@@ -217,7 +210,7 @@ function PipelineNodePreview({
             <dd className="mt-0.5 text-ui font-semibold tabular-nums text-text">{formatNumber(meta.sponsorCount)} 家</dd>
           </div>
         </dl>
-        <p className="mt-3 text-caption leading-relaxed text-text-2">点击任意分期枢纽、试验星体、干预药物或申办方节点，镜头会自动推进并展示对应详情。</p>
+        <p className="mt-3 text-caption leading-relaxed text-text-2">点击节点查看对应详情</p>
       </aside>
     );
   }
@@ -274,10 +267,10 @@ function PipelineNodePreview({
                 <button
                   type="button"
                   onClick={() => onSelectId(`trial:${trial.id}`)}
-                  className="flex w-full flex-col gap-0.5 rounded-card border border-transparent bg-surface-2 px-2.5 py-2 text-left hover:border-accent focus-visible:outline-focus"
+                  className="flex w-full flex-col gap-0.5 rounded-card bg-surface-2 px-2.5 py-2 text-left hover:bg-surface-3 focus-visible:outline-focus"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-caption font-semibold tabular-nums text-accent">{trial.id}</span>
+                    <span className="font-mono text-caption tabular-nums text-accent">{trial.id}</span>
                     <span className="inline-flex items-center gap-1 text-caption text-text-2">
                       <span aria-hidden="true" data-status-tone={tone} className="zone-trial-status-dot h-1.5 w-1.5 shrink-0 rounded-full" />
                       {formatLabel(trial.status)}
@@ -493,7 +486,7 @@ export function ZonePipelineConstellation({
       {/* Unified Observatory Head: view switch + compact metrics + stage controls */}
       <div className="memory-stage-head flex flex-wrap items-center justify-between gap-2 border-b border-faint px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="管线视图切换" className="inline-flex flex-wrap items-center gap-0.5 rounded-full border border-faint bg-surface-2 p-0.5">
+          <div role="group" aria-label="管线视图切换" className="inline-flex flex-wrap items-center gap-0.5 rounded-full bg-surface-2 p-0.5">
             <Button size="sm" variant="text" aria-pressed={viewMode === "graph"} onClick={() => setViewMode("graph")}>
               <Network size={16} aria-hidden="true" />管线图谱
             </Button>
@@ -510,7 +503,7 @@ export function ZonePipelineConstellation({
           {data && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-2 tabular-nums">
               <span>已读取 <strong className="text-text">{data.records.length}</strong> 项</span>
-              {data.totalMatches !== null && <span>候选 <strong className="text-text">{data.totalMatches.toLocaleString("zh-CN")}</strong> 项</span>}
+              {data.totalMatches !== null && <span>共匹配 <strong className="text-text">{data.totalMatches.toLocaleString("zh-CN")}</strong> 项</span>}
               <span className="font-mono text-text-3">ClinicalTrials.gov · {formatDay(data.queriedAt) || MISSING}</span>
             </div>
           )}
@@ -571,7 +564,7 @@ export function ZonePipelineConstellation({
         {data && data.records.length > 0 && (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1">
             <div role="group" aria-label="研究分期" className="flex flex-wrap items-center gap-1.5">
-              <span className="text-caption font-semibold text-text-3">分期</span>
+              <span className="text-caption text-text-3">分期</span>
               {sortedPhases.map((item) => {
                 const pressed = phaseFilter === item.label;
                 return (
@@ -589,7 +582,7 @@ export function ZonePipelineConstellation({
             </div>
 
             <div role="group" aria-label="研究状态" className="flex flex-wrap items-center gap-1.5">
-              <span className="text-caption font-semibold text-text-3">状态</span>
+              <span className="text-caption text-text-3">状态</span>
               {data.statusCounts.map((item) => {
                 const pressed = statusFilter === item.label;
                 return (
@@ -680,14 +673,14 @@ export function ZonePipelineConstellation({
                   <table className="zone-comparison-matrix w-full border-collapse text-left text-ui">
                     <thead>
                       <tr>
-                        <th scope="col" className="px-4 py-3 text-caption font-semibold text-text-2">注册号 / 研究标题</th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption font-semibold text-text-2">分期</th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption font-semibold text-text-2">研究状态</th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption font-semibold text-text-2">入组规模</th>
-                        <th scope="col" className="px-4 py-3 text-caption font-semibold text-text-2">登记干预</th>
-                        <th scope="col" className="px-4 py-3 text-caption font-semibold text-text-2">主要申办方</th>
-                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption font-semibold text-text-2">研究完成</th>
-                        {paintable && <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption font-semibold text-text-2">定位</th>}
+                        <th scope="col" className="px-4 py-3 text-caption text-text-2">注册号 / 研究标题</th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption text-text-2">分期</th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption text-text-2">研究状态</th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption text-text-2">入组规模</th>
+                        <th scope="col" className="px-4 py-3 text-caption text-text-2">登记干预</th>
+                        <th scope="col" className="px-4 py-3 text-caption text-text-2">主要申办方</th>
+                        <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption text-text-2">研究完成</th>
+                        {paintable && <th scope="col" className="whitespace-nowrap px-4 py-3 text-caption text-text-2">定位</th>}
                       </tr>
                     </thead>
                     <tbody>
@@ -702,7 +695,7 @@ export function ZonePipelineConstellation({
                               {trial.resultsAvailable === true && <Tag>已报告结果</Tag>}
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 align-top text-caption font-semibold">{formatLabel(trial.phase)}</td>
+                          <td className="whitespace-nowrap px-4 py-3 align-top text-caption">{formatLabel(trial.phase)}</td>
                           <td className="whitespace-nowrap px-4 py-3 align-top text-caption">
                             <span className="inline-flex items-center gap-1.5">
                               <span aria-hidden="true" data-status-tone={pipelineStatusTone(trial.status)} className="zone-trial-status-dot h-2 w-2 shrink-0 rounded-full" />
@@ -760,19 +753,19 @@ export function ZonePipelineConstellation({
                         {renderMilestoneTrack(trial.milestones)}
                         <dl className="mt-4 grid min-w-0 gap-x-6 gap-y-3 border-t border-border pt-3.5 [@container(min-width:36rem)]:grid-cols-2">
                           <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <dt className="mb-1 text-caption font-semibold text-text-3">入组规模</dt>
+                            <dt className="mb-1 text-caption text-text-3">入组规模</dt>
                             <dd className="text-ui leading-relaxed tabular-nums text-text">{enrollmentText(trial, formatLabel)}</dd>
                           </div>
                           <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <dt className="mb-1 text-caption font-semibold text-text-3">主要申办方</dt>
+                            <dt className="mb-1 text-caption text-text-3">主要申办方</dt>
                             <dd className="text-ui leading-relaxed text-text">{trial.leadSponsor ?? MISSING}</dd>
                           </div>
                           <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <dt className="mb-1 text-caption font-semibold text-text-3">疾病 / 人群</dt>
+                            <dt className="mb-1 text-caption text-text-3">疾病 / 人群</dt>
                             <dd className="text-ui leading-relaxed text-text">{trial.conditions?.length ? trial.conditions.join("；") : MISSING}</dd>
                           </div>
                           <div className="min-w-0 [overflow-wrap:anywhere]">
-                            <dt className="mb-1 text-caption font-semibold text-text-3">登记干预</dt>
+                            <dt className="mb-1 text-caption text-text-3">登记干预</dt>
                             <dd className="text-ui leading-relaxed text-text">{trial.interventions?.length ? trial.interventions.join("；") : MISSING}</dd>
                           </div>
                         </dl>
@@ -794,7 +787,7 @@ export function ZonePipelineConstellation({
 
       {data?.truncated && (
         <p className="border-t border-faint bg-surface-2 px-4 py-2 text-caption leading-relaxed text-text-2">
-          当前仅展示部分研究。分期与状态统计只包含下方成功读取的详情。
+          统计仅含已读取的研究
         </p>
       )}
     </section>

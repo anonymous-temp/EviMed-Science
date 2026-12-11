@@ -383,7 +383,7 @@ function InteractiveComputeConsole({
  * 3-Step Sequential Real AI QA Score Badge:
  * - Never fabricates or inflates a score when backend score is null (displays "待评分").
  * - When a newly generated card drops in (animate=true), steps sequentially through
- *   01 溯源核验 (+s1) -> 02 安全审查 (+s2) -> 03 规范校验 (+s3), summing strictly to exact backend score.
+ *   01 溯源核对 (+s1) -> 02 安全审查 (+s2) -> 03 规范校验 (+s3), summing strictly to exact backend score.
  * - For existing recorded cards (animate=false), renders immediately at exact real score with zero animation.
  */
 function RealAiScoreBadge({

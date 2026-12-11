@@ -235,7 +235,7 @@ function TrialWorkspace({ zoneId, zoneTitle, mode, active = true, defaultRead }:
             </dl>
             <p className="font-mono text-caption leading-relaxed text-text-2"><span className="block font-semibold text-accent">ClinicalTrials.gov</span>读取日期：{formatDay(data.queriedAt) || MISSING}</p>
           </div>
-          {data.truncated && <p className="border-t border-faint bg-surface-2 px-4 py-2 text-caption leading-relaxed text-text-2">当前仅对照本次成功读取的研究。</p>}
+          {data.truncated && <p className="border-t border-faint bg-surface-2 px-4 py-2 text-caption leading-relaxed text-text-2">仅对照已读取的研究</p>}
         </section>}
         <form aria-label="检索临床注册研究" onSubmit={event => { event.preventDefault(); void search(query); }} className="zone-core-filter-panel grid items-end gap-3 rounded-panel p-4 [@container(min-width:30rem)]:grid-cols-[minmax(0,1fr)_auto]">
           <Input label="英文检索词或 NCT 注册号" value={query} maxLength={200} onChange={event => setQuery(event.target.value)} placeholder="在当前专区内缩小范围" disabled={scopeUnavailable} />
@@ -380,7 +380,7 @@ function TrialWorkspace({ zoneId, zoneTitle, mode, active = true, defaultRead }:
                 })}
               </ul>
             )
-          ) : <p className="rounded-card bg-home-rail px-4 py-5 text-ui text-text-2">没有找到符合本次检索条件的注册研究，可调整检索词再试。</p>}
+          ) : <p className="rounded-card bg-home-rail px-4 py-5 text-ui text-text">没有找到符合本次检索条件的注册研究，可调整检索词再试。</p>}
         </section>}
       </>
     )}

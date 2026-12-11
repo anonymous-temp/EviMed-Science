@@ -4676,7 +4676,7 @@ html[data-theme="dark"] [data-search-canvas] [data-search-home] [data-search-com
 }
 
 [data-search-canvas] [data-search-home] [data-search-composer] textarea:focus {
-  outline: none;
+  outline-color: transparent;
 }
 
 [data-search-canvas] [data-search-home] [data-search-composer] button.astryx-button[data-variant="primary"] {
@@ -5091,6 +5091,11 @@ html[data-theme="dark"] [data-evidence-cards-canvas] .evidence-cards-result-card
 
 .evidence-cards-clue-banner {
   background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+/* The score ring's glow takes the ring's own colour (`--ring-glow`), set by the drawer. */
+.evidence-ring-glow {
+  filter: drop-shadow(0 0 8px var(--ring-glow));
 }
 
 /* Radar sonar live dot */

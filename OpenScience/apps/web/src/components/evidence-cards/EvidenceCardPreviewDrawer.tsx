@@ -99,7 +99,7 @@ export interface EvidenceCardPreviewDrawerProps {
 
 /**
  * 3-Step Sequential AI QA Score Meter:
- * - Step 1 (溯源核验) scores 0 -> s1 (0..380ms)
+ * - Step 1 (溯源核对) scores 0 -> s1 (0..380ms)
  * - Step 2 (安全审查) scores 0 -> s2 (420..800ms)
  * - Step 3 (规范校验) scores 0 -> s3 (840..1220ms)
  * Running total strictly equals step1 + step2 + step3 === exact backend score.
@@ -208,7 +208,8 @@ function AiQaThreeStepMeter({ score, cardKey }: { score: number; cardKey: string
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={offset}
-              style={{ filter: `drop-shadow(0 0 8px ${ringColor})` }}
+              className="evidence-ring-glow"
+              style={{ "--ring-glow": ringColor } as CSSProperties}
             />
           </svg>
           <span className="absolute font-mono text-ui font-semibold text-white tabular-nums">
@@ -221,7 +222,7 @@ function AiQaThreeStepMeter({ score, cardKey }: { score: number; cardKey: string
             <span>AI 质检总分</span>
           </div>
           <div className="mt-0.5 font-mono text-caption text-text-3 tabular-nums">
-            {allSettled ? `3 步核验 · 共 ${clampedTarget} 分` : "正在逐项核验三步"}
+            {allSettled ? `3 步核对 · 共 ${clampedTarget} 分` : "正在逐项核对三步"}
           </div>
         </div>
       </div>
@@ -553,7 +554,7 @@ export function EvidenceCardPreviewDrawer({
               {score !== null && <span>AI 质检 {score} 分</span>}
             </div>
             <div className="relative my-auto space-y-4">
-              <div className="line-clamp-3 text-h1 font-semibold leading-snug text-white">
+              <div className="line-clamp-3 text-doc-title font-semibold leading-snug text-white">
                 {title}
               </div>
               <p className="font-mono text-body text-text-2">
@@ -646,7 +647,7 @@ export function EvidenceCardPreviewDrawer({
 
           {/* Title + 3-Step AI QA Breakdown */}
           <div className="relative mt-3.5 space-y-3">
-            <h2 className="text-h2 font-semibold leading-snug text-white">{title}</h2>
+            <h2 className="text-heading font-semibold leading-snug text-white">{title}</h2>
 
             {score !== null ? (
               <AiQaThreeStepMeter score={score} cardKey={detail?.id || card.id} />

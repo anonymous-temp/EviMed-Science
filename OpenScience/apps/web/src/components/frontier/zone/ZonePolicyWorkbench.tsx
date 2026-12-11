@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Building2, ExternalLink, Star } from "lucide-react";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FilterChip } from "@/components/ui/FilterChips";
 import { Input } from "@/components/ui/Input";
 import { MenuSelect } from "@/components/ui/MenuSelect";
 import { Section } from "@/components/ui/Section";
@@ -86,30 +87,13 @@ export function ZonePolicyWorkbench({ zoneId, from, active = true }: PolicyWorkb
           >
             {/* 11-Category Quick Ribbon */}
             <div role="group" aria-label="官方机构分类" className="mb-3 flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                aria-pressed={category === "all"}
-                onClick={() => setCategory("all")}
-                className={`rounded-full border px-2.5 py-1 text-caption transition-colors focus-visible:outline-focus ${
-                  category === "all" ? "border-accent bg-accent-soft text-white" : "border-border bg-surface-2 text-text-2 hover:text-white"
-                }`}
-              >
-                全部 11 类
-              </button>
+              <FilterChip pressed={category === "all"} onClick={() => setCategory("all")}>全部 11 类</FilterChip>
               {AGENCY_CATEGORY_COUNTS.map((item) => {
                 const pressed = category === item.category;
                 return (
-                  <button
-                    key={item.category}
-                    type="button"
-                    aria-pressed={pressed}
-                    onClick={() => setCategory(pressed ? "all" : item.category)}
-                    className={`rounded-full border px-2.5 py-1 text-caption transition-colors focus-visible:outline-focus ${
-                      pressed ? "border-accent bg-accent-soft text-white" : "border-border bg-surface-2 text-text-2 hover:text-white"
-                    }`}
-                  >
+                  <FilterChip key={item.category} pressed={pressed} onClick={() => setCategory(pressed ? "all" : item.category)}>
                     {item.category} <span className="font-mono text-text-3">{item.totalInDirectory}</span>
-                  </button>
+                  </FilterChip>
                 );
               })}
             </div>
@@ -189,7 +173,7 @@ export function ZonePolicyWorkbench({ zoneId, from, active = true }: PolicyWorkb
               </ul>
             ) : (
               <p className="mt-3 rounded-card bg-surface-2 px-3 py-4 text-caption text-text-2">
-                当前筛选下没有匹配的官方机构；下方同步展示本专区已收录的政策动态。
+                筛选下没有匹配的官方机构
               </p>
             )}
           </Section>

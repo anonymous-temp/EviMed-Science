@@ -434,12 +434,12 @@ function CongressRow({ congress }: { congress: FrontierCongress }) {
         className={cn(TRACK_CARD, "group flex h-full min-h-control items-center gap-3.5 rounded-panel px-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus sm:px-5")}
       >
         <span aria-hidden="true" className="frontier-congress-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-card">
-          <CalendarDays size={18} />
+          <CalendarDays size={20} />
         </span>
         <span className="min-w-0 flex-1">
           <span className={TRACK_META}>
             {congress.status === "ongoing" && (
-              <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-meta font-semibold">
+              <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-meta">
                 <span aria-hidden="true" className="frontier-live-dot h-1.5 w-1.5 rounded-full" />
                 <span>进行中</span>
               </span>
@@ -450,7 +450,7 @@ function CongressRow({ congress }: { congress: FrontierCongress }) {
             {congress.code}{congress.name && congress.name !== congress.code ? ` · ${congress.name}` : ""}
           </span>
           <span className="mt-2 inline-flex items-center">
-            <span className="frontier-congress-stat-pill inline-flex items-center rounded-full px-2.5 py-0.5 text-caption font-medium tabular-nums">
+            <span className="frontier-congress-stat-pill inline-flex items-center rounded-full px-2.5 py-0.5 text-caption tabular-nums">
               {countLabel}
             </span>
           </span>

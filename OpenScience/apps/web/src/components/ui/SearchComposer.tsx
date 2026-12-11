@@ -3,6 +3,7 @@ import { ArrowUp, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Textarea } from "@/components/ui/Input";
+import { Tooltip } from "@/components/ui/Tooltip";
 
 /** One query surface: the editor and its submit action below. The category is the sidebar's directory (2026-11-08), not a control here. */
 export const SearchComposer = forwardRef<HTMLTextAreaElement, Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "onSubmit"> & {
@@ -39,7 +40,7 @@ export const SearchComposer = forwardRef<HTMLTextAreaElement, Omit<TextareaHTMLA
         <div className="flex justify-end px-4 pb-4 md:px-6">
           <div className="flex h-form-primary shrink-0 items-center justify-end gap-2">
             {filled && <IconButton icon={X} label="清除搜索" onClick={() => { onClear(); input.current?.focus(); }} />}
-            <Button size="lg" aria-label="检索" title="检索" disabled={props.disabled || !filled} onClick={onSubmit}><ArrowUp size={22} aria-hidden="true" /></Button>
+            <Tooltip content="检索" kind="label"><Button size="lg" aria-label="检索" disabled={props.disabled || !filled} onClick={onSubmit}><ArrowUp size={20} aria-hidden="true" /></Button></Tooltip>
           </div>
         </div>
       </div>

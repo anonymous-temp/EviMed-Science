@@ -67,13 +67,17 @@ export function EvidenceCardClueDrawer({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !query || event.nativeEvent.isComposing) return;
+              event.preventDefault(); event.stopPropagation(); setQuery("");
+            }}
             placeholder="搜索线索内容、检索阶段或系统名称"
             aria-label="搜索线索内容"
             className="evidence-cards-search-input h-control w-full bg-surface pl-9 pr-9 text-ui text-text placeholder:text-text-3 focus:outline-none"
           />
           {query && (
             <div className="absolute right-1">
-              <IconButton icon={X} label="清空线索搜索" size="sm" onClick={() => setQuery("")} />
+              <IconButton icon={X} label="清除搜索" size="sm" onClick={() => setQuery("")} />
             </div>
           )}
         </div>

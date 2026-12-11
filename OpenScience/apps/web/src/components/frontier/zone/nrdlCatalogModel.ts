@@ -40,7 +40,7 @@ export const NRDL_2027_TIMELINE: readonly NrdlTimelineStage[] = [
     monthLabel: "5 月",
     title: "形式审查与公示",
     targetDate: "2027-05-20",
-    summary: "核验初审与复审公示名单，及时回应形式审查补正与社会公示异议。",
+    summary: "核对初审与复审公示名单，及时回应形式审查补正与社会公示异议。",
   },
   {
     id: "expert-review",
@@ -93,7 +93,7 @@ export const NRDL_2027_TODOS: readonly NrdlTodoItem[] = [
   { id: "t19", stageId: "negotiate", category: "合规复核", title: "完成企业内部价格授权审批与谈判代表授权书", deliverable: "内部授权审批单" },
   { id: "t20", stageId: "negotiate", category: "报价测算", title: "开展全流程模拟谈判演练与限定支付范围口径确认", deliverable: "模拟谈判纪要" },
   // 10月 公布与落地 (2)
-  { id: "t21", stageId: "publish", category: "合规复核", title: "核对正式目录条款、限定支付范围与协议起止日期", deliverable: "目录条款核验单" },
+  { id: "t21", stageId: "publish", category: "合规复核", title: "核对正式目录条款、限定支付范围与协议起止日期", deliverable: "目录条款核对单" },
   { id: "t22", stageId: "publish", category: "申报材料", title: "启动各省挂网、双通道申报与医院药事会准入资料包发放", deliverable: "省域落地执行包" },
 ];
 

@@ -8,7 +8,7 @@ export interface AiQaStepScore {
 
 /**
  * Splits a real backend AI QA total score (0–100) into 3 sequential evaluation steps:
- *   01 溯源核验 (max 35)
+ *   01 溯源核对 (max 35)
  *   02 安全审查 (max 33)
  *   03 规范校验 (max 32)
  *
@@ -41,7 +41,7 @@ export function splitAiQaScore(total: number | null): readonly AiQaStepScore[] |
   }
 
   return [
-    { key: "provenance", step: "01", label: "溯源核验", max: max1, score: s1 },
+    { key: "provenance", step: "01", label: "溯源核对", max: max1, score: s1 },
     { key: "safety", step: "02", label: "安全审查", max: max2, score: s2 },
     { key: "compliance", step: "03", label: "规范校验", max: max3, score: s3 },
   ] as const;

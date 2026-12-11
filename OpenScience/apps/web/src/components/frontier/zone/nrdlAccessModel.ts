@@ -51,7 +51,7 @@ export const NRDL_PATHWAYS: readonly NrdlPathway[] = [
     pricingRule: "依据基金实际支出 / 预算比值（≤110%、110%–140%、140%–170%、170%–200% 及 >200%）分档核算降幅，或满足条件转入常规目录。",
     requiredDocs: [
       "协议期内医保基金实际支出与患者覆盖情况汇总",
-      "简易续约降幅测算表（含 4 年/8 年降幅减半规则核验）",
+      "简易续约降幅测算表（含 4 年/8 年降幅减半规则核对）",
       "真实世界临床使用与安全性监测摘要",
       "是否申请调整限定支付范围的补充临床证据",
       "续约确认函与企业报价授权书",
@@ -85,7 +85,7 @@ export const NRDL_ASSESSMENT_STEPS: ReadonlyArray<{
   { key: "comparator", index: 2, label: "参照药建议", shortDesc: "从专区现行目录锁定参照药与证据" },
   { key: "value", index: 3, label: "准入价值挖掘", shortDesc: "临床、经济、创新与公平性四维提炼" },
   { key: "expert", index: 4, label: "专家覆盖", shortDesc: "临床与药学评审关键覆盖动作" },
-  { key: "submission", index: 5, label: "材料递交", shortDesc: "按准入方式逐项核验申报附件" },
+  { key: "submission", index: 5, label: "材料递交", shortDesc: "按准入方式逐项核对申报附件" },
   { key: "pricing", index: 6, label: "谈判报价", shortDesc: "参照药年费比值与谈判底价区间测算" },
 ];
 

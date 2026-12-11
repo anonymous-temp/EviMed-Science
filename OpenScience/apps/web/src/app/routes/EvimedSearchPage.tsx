@@ -111,7 +111,7 @@ export function EvimedSearchPage() {
   return (
     <div ref={rootRef} data-search-canvas="" data-search-results-page="" className="h-full min-h-0"><PageShell title="医学检索" headerVisibility="sr-only" width="wide" spacing="compact" fullWidthStickyChrome contentClassName="mt-2"
       contextBar={<div data-search-results-controls="" data-toolbar="" role="group" aria-label="检索条件" className="flex min-w-0 items-center gap-2">
-        <Link to={`/app/search/${category}`} data-search-back="" aria-label="检索首页" title="检索首页" className="inline-flex h-control w-9 shrink-0 items-center justify-center rounded-full text-text-2 transition-colors duration-fast hover:text-text"><ChevronLeft size={16} aria-hidden="true" /></Link>
+        <Tooltip content="检索首页" kind="label"><Link to={`/app/search/${category}`} data-search-back="" aria-label="检索首页" className="inline-flex h-control w-9 shrink-0 items-center justify-center rounded-full text-text-2 transition-colors duration-fast hover:text-text"><ChevronLeft size={16} aria-hidden="true" /></Link></Tooltip>
         <ToolbarSearchField className="min-w-0 flex-1 sm:w-full sm:max-w-[36rem] sm:flex-1" search={{
           label: "检索关键词", placeholder: category === "drugs" ? "药品名称" : "输入关键词", value: draft, maxLength: 200,
           onChange: setDraft, onClear: clearSearch, onSubmit: submitSearch,

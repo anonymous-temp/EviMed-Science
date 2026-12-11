@@ -18,11 +18,11 @@ export const ACCESS_PIPELINE_STAGES: ReadonlyArray<{
   shortLabel: string;
   tone: string;
 }> = [
-  { key: "pre-launch", label: "未上市在研", shortLabel: "未上市在研", tone: "#89d8fe" },
-  { key: "missed-window", label: "非医保已过申报期", shortLabel: "已过申报期", tone: "#f59e0b" },
-  { key: "in-window", label: "非医保在申报期", shortLabel: "在申报期", tone: "#c6b5fe" },
-  { key: "negotiated-active", label: "谈判目录协议期", shortLabel: "谈判协议期", tone: "#38bdf8" },
-  { key: "routine-nrdl", label: "常规医保", shortLabel: "常规医保", tone: "#8be7ca" },
+  { key: "pre-launch", label: "未上市在研", shortLabel: "未上市在研", tone: "var(--info)" },
+  { key: "missed-window", label: "非医保已过申报期", shortLabel: "已过申报期", tone: "var(--warn)" },
+  { key: "in-window", label: "非医保在申报期", shortLabel: "在申报期", tone: "var(--accent)" },
+  { key: "negotiated-active", label: "谈判目录协议期", shortLabel: "谈判协议期", tone: "var(--favorite)" },
+  { key: "routine-nrdl", label: "常规医保", shortLabel: "常规医保", tone: "var(--ok)" },
 ];
 
 export interface ScoreFactor {

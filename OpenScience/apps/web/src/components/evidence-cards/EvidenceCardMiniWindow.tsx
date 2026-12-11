@@ -110,7 +110,7 @@ export function EvidenceCardMiniWindow() {
                   "max-w-36 truncate rounded-full px-2.5 py-1 text-caption transition-colors",
                   active
                     ? "bg-accent font-semibold text-white"
-                    : "text-text-2 hover:bg-hover hover:text-text",
+                    : "text-text-2 hover:bg-surface-2 hover:text-text",
                 )}
               >
                 {task.title || task.taskId}

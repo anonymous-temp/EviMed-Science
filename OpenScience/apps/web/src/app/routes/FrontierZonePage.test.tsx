@@ -410,7 +410,9 @@ describe("a zone's overview", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-29T08:00:00Z"));
     mount();
-    const rail = await screen.findByRole("complementary", { name: "专区侧栏" });
+    // A placeholder holds the rail's place (and is replaced by the rail) while the overview is read, so take the rail once its own content is in.
+    await screen.findByRole("list", { name: "常见药物" });
+    const rail = screen.getByRole("complementary", { name: "专区侧栏" });
     expect(within(rail).getByRole("link", { name: "GLP-1 受体激动剂与 MASH" })).toHaveAttribute("href", "/app/frontier/zones/zone-mash");
     const drugs = within(rail).getByRole("list", { name: "常见药物" });
     expect(within(drugs).getByRole("link", { name: /司美格鲁肽/ })).toHaveAttribute("href", `/app/frontier/zones/s/glp1-obesity?tab=items&window=30d&q=${encodeURIComponent("司美格鲁肽")}`);

@@ -3,9 +3,10 @@ import { Link, useLocation } from "react-router";
 import { Newspaper, Star } from "lucide-react";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
-import { buttonClasses } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { List, ListRow } from "@/components/ui/ListRow";
+import { Note } from "@/components/ui/Note";
 import { ShowMore } from "@/components/ui/ShowMore";
 import { frontierErrorMessage, listFrontierItems, unstarFrontierItem, type FrontierItem } from "@/lib/frontierClient";
 import { formatDate } from "@/lib/format";
@@ -95,9 +96,9 @@ export function FrontierCollections({ enabled, refreshKey = 0 }: { enabled: bool
   };
   return <div>
     {error && <LoadError className="mb-3" message={error.message} onRetry={retry} />}
-    {items === null && !error && <p role="status" className="px-3 py-5 text-ui text-text-2">正在读取前沿收藏…</p>}
+    {items === null && !error && <p role="status" className="px-3 py-5 text-ui text-text-2">正在读取前沿收藏</p>}
     {items?.length === 0 && (cursor
-      ? <p className="px-3 py-5 text-ui text-text-2">已加载的动态没有收藏，继续显示更多。</p>
+      ? <Note className="px-3 py-5" action={<Button size="sm" variant="secondary" disabled={loadingMore} onClick={() => void more()}>显示更多</Button>}>已加载的动态没有收藏。</Note>
       : <EmptyState icon={Newspaper} title="还没有收藏前沿动态" action={<Link to="/app/frontier" className={buttonClasses({ variant: "secondary" })}>浏览前沿动态</Link>} />)}
     {items && items.length > 0 && <List label="前沿收藏列表" divided>{items.map(item => <ListRow key={item.id}
       to={`/app/frontier/items/${encodeURIComponent(item.id)}`}

@@ -78,13 +78,13 @@ export function ZonePipelineAccessView({
               type="button"
               aria-pressed={pressed}
               onClick={() => setStageFilter(pressed ? null : stage.key)}
-              className={`rounded-card border px-3 py-2 text-left transition-colors focus-visible:outline-focus ${
-                pressed ? "border-accent bg-accent-soft" : "border-faint bg-surface-2 hover:border-border-control"
+              className={`rounded-card px-3 py-2 text-left transition-colors focus-visible:outline-focus ${
+                pressed ? "bg-accent-soft" : "bg-surface-2 hover:bg-surface-3"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-caption font-semibold text-white">{stage.shortLabel}</span>
-                <span className="font-mono text-caption font-semibold tabular-nums" style={{ color: stage.tone }}>{count}</span>
+                <span className="text-caption text-white">{stage.shortLabel}</span>
+                <span className="font-mono text-caption tabular-nums" style={{ color: stage.tone }}>{count}</span>
               </div>
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
                 <div
@@ -137,7 +137,7 @@ export function ZonePipelineAccessView({
               </div>
 
               <details className="mt-3">
-                <summary className="cursor-pointer text-caption font-medium text-accent hover:underline">
+                <summary className="cursor-pointer text-caption text-accent hover:underline">
                   查看 6 因子可追溯评分明细（非黑箱预测）
                 </summary>
                 <div className="mt-2.5 grid gap-2 [@container(min-width:40rem)]:grid-cols-3">

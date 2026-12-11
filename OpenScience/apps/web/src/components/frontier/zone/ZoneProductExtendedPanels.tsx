@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import { Award, CalendarDays, Coins, FileText, Users } from "lucide-react";
 import { FRONTIER_CONGRESSES } from "@evimed/domain";
+import { Note } from "@/components/ui/Note";
 import { Tag } from "@/components/ui/Tag";
 import type { ZoneDetail } from "@/lib/evidenceTopicClient";
 import type { ZoneProductProfile } from "@/lib/evidenceZoneWorkspaceClient";
@@ -42,9 +43,7 @@ export function ZoneProductExtendedPanels({
           </span>
           <Tag tone="accent">{score} 分</Tag>
         </div>
-        <p className="mt-2 text-caption leading-relaxed text-text-2">
-          基于已核验的 {selected.approvals.length} 条审批、{selected.guidelines.length} 条指南、{selected.reimbursement.length} 条医保目录与 {selected.research.length} 项研究综合推演，各维度均可溯源至上方原始条目。
-        </p>
+        <Note className="mt-2" result={["基于已核对的 ", { n: selected.approvals.length }, " 条审批、", { n: selected.guidelines.length }, " 条指南、", { n: selected.reimbursement.length }, " 条医保目录与 ", { n: selected.research.length }, " 项研究综合推演。"]} />
       </div>
 
       <div className="zone-cockpit-wing rounded-panel p-3.5">
@@ -56,7 +55,7 @@ export function ZoneProductExtendedPanels({
         </div>
         <p className="mt-2 text-caption leading-relaxed text-text-2">
           {selected.reimbursement.length > 0
-            ? `医保目录已收录 ${selected.reimbursement.length} 条相关支付条款（谈判保密价格以目录原文为准）；分省挂网价数据源当前待接入，可在「竞品分析」中维护竞品价格。`
+            ? `医保目录已收录 ${selected.reimbursement.length} 条相关支付条款（谈判保密价格以目录原文为准）；分省挂网价数据源当前待接入，可在“竞品分析”中维护竞品价格。`
             : "当前未检索到公开支付标准；分省挂网价与竞品挂网价格数据源待接入。"}
         </p>
       </div>
@@ -80,7 +79,7 @@ export function ZoneProductExtendedPanels({
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-caption text-text-2">暂未匹配到近期关联学术会议，可在「学术会议动态」中按日期检索。</p>
+          <p className="mt-2 text-caption text-text-2">暂无近期关联学术会议</p>
         )}
       </div>
 
@@ -91,9 +90,6 @@ export function ZoneProductExtendedPanels({
           </span>
           <Tag>KOL 专家库待接入</Tag>
         </div>
-        <p className="mt-2 text-caption leading-relaxed text-text-2">
-          重点 KOL 专家库数据源尚未接入（页面明确标注缺口）。相关医保与药监政策原文可一键前往本专区政策列表查看。
-        </p>
         <div className="mt-2">
           <Link to={itemsHref(path, { role: "policy", window: "all" })} className="inline-flex items-center gap-1 text-caption text-link hover:underline">
             <FileText size={16} aria-hidden="true" />查看本专区政策动态

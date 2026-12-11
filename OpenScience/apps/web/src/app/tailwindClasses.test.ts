@@ -50,6 +50,7 @@ const NOT_UTILITIES: Readonly<Record<string, string>> = {
   "not-in": "a zone item's feedback kind (lib/evidenceTopicClient.ts)",
   "max-tokens": "a kernel turn-end kind (lib/researchObservation.ts)",
   "self-adapting": "a word of an authored example label in vcrScenarioHelp.mjs that components/vcr/vcrMethodChoiceText.ts uses as a lookup key; the reader sees the Chinese label",
+  "list-task": "an action name of the evidence-cards service wire (lib/evimedEvidenceCardsClient.ts), sent as a request field",
   "width:max-content": "CSS text written into a rendered Office document",
   "line-relates": "a --star-* colour token name a ring's link carries, read as a CSS variable by components/charts/ring/ringScene.ts",
   "line-replaces": "a --star-* colour token name a ring's link carries, read as a CSS variable by components/charts/ring/ringScene.ts",

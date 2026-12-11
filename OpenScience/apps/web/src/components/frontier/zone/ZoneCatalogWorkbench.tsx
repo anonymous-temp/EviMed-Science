@@ -5,6 +5,7 @@ import { LoadError } from "@/components/cards/LoadError";
 import { useEvidenceZoneData } from "@/components/evidence-zone/useEvidenceZoneData";
 import { Button, buttonClasses } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { FilterChip } from "@/components/ui/FilterChips";
 import { Input } from "@/components/ui/Input";
 import { MenuSelect } from "@/components/ui/MenuSelect";
 import { PendingFeedback } from "@/components/ui/PendingFeedback";
@@ -183,30 +184,16 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
 
   return <div className="space-y-4">
     <div role="group" aria-label="医保目录视图切换" className="flex flex-wrap items-center justify-between gap-2">
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface-2 p-1">
+      <div className="inline-flex flex-wrap items-center gap-1">
         {([
           { key: "changes", label: "版本变更对照", icon: ClipboardList },
           { key: "timeline", label: `2027 年度时间轴 · ${doneCount}/${NRDL_2027_TODOS.length}`, icon: CalendarClock },
           { key: "atc", label: `ATC 分类浏览${clusters.length ? ` · ${clusters.length}` : ""}`, icon: GitBranch },
-        ] as const).map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={subView === key}
-            onClick={() => setSubView(key)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-caption font-medium transition-colors focus-visible:outline-focus ${
-              subView === key ? "bg-accent text-accent-fg" : "text-text-2 hover:text-white"
-            }`}
-          >
-            <Icon size={16} aria-hidden="true" />
-            {label}
-          </button>
+        ] as const).map(({ key, label, icon }) => (
+          <FilterChip key={key} icon={icon} pressed={subView === key} onClick={() => setSubView(key)}>{label}</FilterChip>
         ))}
       </div>
-      <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-2 px-3 py-1 text-caption text-text-2">
-        <Zap size={16} className="text-accent" aria-hidden="true" />
-        2027 年度节奏提速：谈判由 11 月提前至 9 月中旬
-      </span>
+      <Tag><Zap size={16} className="mr-1.5 text-accent" aria-hidden="true" />2027 年度节奏提速：谈判由 11 月提前至 9 月中旬</Tag>
     </div>
 
     {subView === "timeline" && (
@@ -225,12 +212,12 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
                     type="button"
                     aria-pressed={activeStage}
                     onClick={() => setSelectedStage(activeStage ? "all" : stage.id)}
-                    className={`flex flex-col gap-2 rounded-card border p-3 text-left transition-colors focus-visible:outline-focus ${
-                      activeStage ? "border-accent bg-accent-soft" : "border-border bg-surface-2 hover:border-border-control"
+                    className={`flex flex-col gap-2 rounded-card p-3 text-left transition-colors focus-visible:outline-focus ${
+                      activeStage ? "bg-accent-soft" : "bg-surface-2 hover:bg-surface-3"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-caption font-semibold text-accent">{stage.monthLabel}</span>
+                      <span className="font-mono text-caption text-accent">{stage.monthLabel}</span>
                       <Tag tone={countdown.state === "soon" ? "accent" : "neutral"}>{countdown.label}</Tag>
                     </div>
                     <p className="text-ui font-semibold text-white">{stage.title}</p>
@@ -265,13 +252,13 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
                       type="button"
                       aria-pressed={checked}
                       onClick={() => toggleTodo(todo.id)}
-                      className="flex w-full items-start gap-3 rounded-card border border-border bg-surface-2 px-3 py-2.5 text-left transition-colors hover:border-border-control focus-visible:outline-focus"
+                      className="flex w-full items-start gap-3 rounded-card bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-surface-3 focus-visible:outline-focus"
                     >
                       {checked
                         ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-accent" aria-hidden="true" />
                         : <Circle size={16} className="mt-0.5 shrink-0 text-text-3" aria-hidden="true" />}
                       <div className="min-w-0 flex-1">
-                        <p className={`text-ui font-medium ${checked ? "line-through text-text-3" : "text-white"}`}>{todo.title}</p>
+                        <p className={`text-ui font-semibold ${checked ? "line-through text-text-3" : "text-white"}`}>{todo.title}</p>
                         <p className="mt-0.5 text-caption text-text-3">
                           {stage?.monthLabel} {stage?.title} · 产出物：{todo.deliverable}
                         </p>
@@ -302,8 +289,8 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
                       type="button"
                       aria-pressed={activeCluster}
                       onClick={() => setSelectedCluster(activeCluster ? null : cluster)}
-                      className={`rounded-card border p-3 text-left transition-colors focus-visible:outline-focus ${
-                        activeCluster ? "border-accent bg-accent-soft" : "border-border bg-surface-2 hover:border-border-control"
+                      className={`rounded-card p-3 text-left transition-colors focus-visible:outline-focus ${
+                        activeCluster ? "bg-accent-soft" : "bg-surface-2 hover:bg-surface-3"
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -324,7 +311,7 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
               )}
             </div>
           ) : (
-            <EmptyState icon={Layers} title="当前目录筛选结果暂无可归类条目" description="可切换回「版本变更对照」调整目录类型或筛选词。" />
+            <EmptyState icon={Layers} title="当前目录筛选结果暂无可归类条目" description="可切换回“版本变更对照”调整目录类型或筛选词。" />
           )}
         </Section>
       </Card>

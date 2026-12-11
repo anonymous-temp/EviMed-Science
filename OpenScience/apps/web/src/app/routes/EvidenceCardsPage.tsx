@@ -711,10 +711,19 @@ function EvidenceCardTaskView({ taskId }: { taskId: string }) {
                           type="search"
                           value={switcherQuery}
                           onChange={(event) => setSwitcherQuery(event.target.value)}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Escape" || !switcherQuery || event.nativeEvent.isComposing) return;
+                            event.preventDefault(); event.stopPropagation(); setSwitcherQuery("");
+                          }}
                           placeholder="搜索历史或进行中任务"
                           aria-label="搜索任务"
-                          className="evidence-vault-popover-search h-sm w-full rounded-input pl-8 pr-3 text-caption focus:outline-none"
+                          className="evidence-vault-popover-search h-sm w-full rounded-input pl-8 pr-9 text-caption focus:outline-none"
                         />
+                        {switcherQuery && (
+                          <div className="absolute right-1">
+                            <IconButton icon={X} label="清除搜索" size="sm" className="text-white" onClick={() => setSwitcherQuery("")} />
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="max-h-72 overflow-y-auto p-1.5" role="listbox" aria-label="切换任务">

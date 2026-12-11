@@ -327,7 +327,7 @@ export function GlassLayerCenterpiece({
                 {qaInspecting && (
                   <div className="flex flex-wrap items-center justify-between gap-3 rounded-input bg-black/25 px-3.5 py-2.5">
                     <div className="flex flex-wrap items-center gap-3 text-caption">
-                      {(["溯源核验", "安全审查", "规范校验"] as const).map((label, idx) => {
+                      {(["溯源核对", "安全审查", "规范校验"] as const).map((label, idx) => {
                         const checked = qaSteps !== null || qaStagePct >= (idx + 1) * 30;
                         const stepScore = qaSteps ? qaSteps[idx].score : null;
                         return (

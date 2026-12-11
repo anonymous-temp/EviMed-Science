@@ -117,8 +117,8 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
                 type="button"
                 aria-pressed={selected}
                 onClick={() => updateSaved(prev => ({ ...prev, pathway: item.key }))}
-                className={`flex flex-col gap-1 rounded-card border p-3 text-left transition-colors focus-visible:outline-focus ${
-                  selected ? "border-accent bg-accent-soft" : "border-border bg-surface-2 hover:border-border-control"
+                className={`flex flex-col gap-1 rounded-card p-3 text-left transition-colors focus-visible:outline-focus ${
+                  selected ? "bg-accent-soft" : "bg-surface-2 hover:bg-surface-3"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -149,12 +149,12 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setStep(item.key)}
-                className={`rounded-card border px-2.5 py-2 text-left transition-colors focus-visible:outline-focus ${
-                  selected ? "border-accent bg-accent-soft text-white" : "border-border bg-surface-2 text-text-2 hover:border-border-control"
+                className={`rounded-card px-2.5 py-2 text-left transition-colors focus-visible:outline-focus ${
+                  selected ? "bg-accent-soft text-white" : "bg-surface-2 text-text-2 hover:bg-surface-3"
                 }`}
               >
                 <span className="font-mono text-caption text-accent">0{item.index}</span>
-                <p className="mt-0.5 text-caption font-semibold">{item.label}</p>
+                <p className="mt-0.5 text-caption">{item.label}</p>
               </button>
             );
           })}
@@ -185,7 +185,7 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
                 <div className="rounded-card bg-surface p-3">
                   <p className="text-caption text-text-3">准入路径匹配</p>
                   <p className="mt-1 text-body font-semibold text-accent">{pathway.label}</p>
-                  <p className="mt-1 text-caption text-text-2">需满足对应年度申报窗口与基金预算影响测算要求</p>
+                  <p className="mt-1 text-caption text-text-2">需满足申报窗口与预算测算</p>
                 </div>
               </div>
             </div>
@@ -203,11 +203,11 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
                   <p className="mt-1 text-caption text-text-2">{comparator.detail}</p>
                   {comparator.quote && <p className="mt-1 text-caption text-text-2">限定范围：{comparator.quote}</p>}
                   <p className="mt-1 text-caption text-text-3">
-                    {comparator.paymentStandard === "*" ? "支付标准未公开（谈判保密）" : comparator.paymentStandard ? `支付标准：${comparator.paymentStandard}` : "可直接在下方目录列表中点击「设为参照药」切换。"}
+                    {comparator.paymentStandard === "*" ? "支付标准未公开（谈判保密）" : comparator.paymentStandard ? `支付标准：${comparator.paymentStandard}` : "可直接在下方目录列表中点击“设为参照药”切换。"}
                   </p>
                 </div>
               ) : (
-                <p className="text-caption text-text-2">下方暂未召回目录条目，可通过筛选检索指定参照药。</p>
+                <p className="text-caption text-text-2">暂无目录条目，请先筛选检索</p>
               )}
             </div>
           )}
@@ -237,7 +237,7 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
           {step === "expert" && (
             <div className="space-y-2">
               <p className="text-ui font-semibold text-white">专家覆盖动作清单</p>
-              <p className="text-caption text-text-2">外部 KOL 专家库数据源当前待接入；以下为综合组 / 专业组评审前标准覆盖动作：</p>
+              <p className="text-caption text-text-2">专家库暂未接入，列出标准动作</p>
               <ul className="grid gap-2 text-caption text-text-2 [@container(min-width:40rem)]:grid-cols-2">
                 <li className="rounded-card bg-surface p-2.5">1. 临床专业组：梳理核心适应证未满足需求与指南推荐证据</li>
                 <li className="rounded-card bg-surface p-2.5">2. 药学与医保专家：核对参照药选择口径与剂型规格换算</li>
@@ -317,13 +317,13 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
                 <div className="rounded-card bg-surface p-3">
                   <p className="text-caption text-text-3">目标谈判后年费</p>
                   <p className="mt-1 font-mono text-section font-semibold tabular-nums text-accent">
-                    {pricingSummary.targetCost !== null ? `¥${pricingSummary.targetCost.toLocaleString("zh-CN")}` : "—"}
+                    {pricingSummary.targetCost !== null ? `${pricingSummary.targetCost.toLocaleString("zh-CN")} 元` : "—"}
                   </p>
                 </div>
                 <div className="rounded-card bg-surface p-3">
                   <p className="text-caption text-text-3">底线报价年费</p>
                   <p className="mt-1 font-mono text-section font-semibold tabular-nums text-white">
-                    {pricingSummary.floorCost !== null ? `¥${pricingSummary.floorCost.toLocaleString("zh-CN")}` : "—"}
+                    {pricingSummary.floorCost !== null ? `${pricingSummary.floorCost.toLocaleString("zh-CN")} 元` : "—"}
                   </p>
                 </div>
                 <div className="rounded-card bg-surface p-3">

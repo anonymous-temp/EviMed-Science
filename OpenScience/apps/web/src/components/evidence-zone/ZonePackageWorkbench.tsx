@@ -264,7 +264,7 @@ function Workbench({ zoneId, active }: PackageWorkbenchProps) {
               {items.slice(0, 5).map(item => (
                 <li key={`promo-${item.id}`} className="flex items-start justify-between gap-2 rounded-card bg-surface px-2.5 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="line-clamp-1 font-medium text-white">{item.title}</p>
+                    <p className="line-clamp-1 font-semibold text-white">{item.title}</p>
                     <p className="mt-0.5 text-text-3">出处：{item.source.name}</p>
                   </div>
                   <Button size="sm" variant="text" onClick={() => { void navigator.clipboard?.writeText(`${item.title}（来源：${item.source.name}）`).then(() => toast.success("已复制带出处的推广素材")); }}>

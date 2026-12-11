@@ -193,14 +193,14 @@ function HubBody({ hub, onItem }: { hub: FrontierCongressHub; onItem: (item: Fro
       facts={(
         <div data-frontier-congress-meta="" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 rounded-panel px-4 py-2.5 text-caption text-text-3">
           {congress.status === "ongoing" ? (
-            <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-meta font-semibold">
+            <span className="frontier-live-pill inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-meta">
               <span aria-hidden="true" className="frontier-live-dot h-1.5 w-1.5 rounded-full" />
               <span>{statusLabel}</span>
             </span>
           ) : (
             <Tag tone="neutral">{statusLabel}</Tag>
           )}
-          <span className="font-medium tabular-nums text-text-2">{congressDates(congress.start, congress.end)}</span>
+          <span className="tabular-nums text-text-2">{congressDates(congress.start, congress.end)}</span>
           {congress.city && <><span aria-hidden="true">·</span><span>{congress.city}</span></>}
           {congress.specialtyLabel && <><span aria-hidden="true">·</span><span>{congress.specialtyLabel}</span></>}
           {/* The congress's own count, the one its list line says (owner, 2026-10-27: this said 400 where that said 624); where the
@@ -283,7 +283,7 @@ function DayRecap({ recap }: { recap: FrontierCongressRecap }) {
   const parts = overviewParts(recap.text, recap.refs);
   return (
     <div data-frontier-congress-recap="" className="frontier-brief-minute mb-5 rounded-panel p-5 sm:p-6">
-      <p className="mb-1.5 text-caption font-semibold text-accent">AI 速递</p>
+      <p className="mb-1.5 text-caption text-accent">AI 速递</p>
       <p data-prose="" className="max-w-measure-body whitespace-pre-line break-words text-reading text-text">
         {parts.map((part, index) => (typeof part === "string" ? part : (
           <sup key={index} className="text-caption leading-none">

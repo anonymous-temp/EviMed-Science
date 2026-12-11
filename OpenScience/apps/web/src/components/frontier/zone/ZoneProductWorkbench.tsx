@@ -175,7 +175,7 @@ export function ZoneProductWorkbench({ zoneId, revision, path, zone, active = tr
   const scopeKey = `${zoneId}:${revision}`;
   const read = useEvidenceZoneData(`workspace-product:${scopeKey}`, signal => fetchZoneProductWorkspace(zoneId, signal),
     { sharedScope: "native-zones" });
-  const profiles = read.data?.profiles ?? [];
+  const profiles = useMemo(() => read.data?.profiles ?? [], [read.data]);
   const matchedProfiles = useMemo(() => {
     const term = productSearch.normalize("NFKC").trim().toLowerCase();
     if (!term) return profiles;

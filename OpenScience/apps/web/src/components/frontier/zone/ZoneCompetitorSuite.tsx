@@ -86,14 +86,17 @@ export function ZoneCompetitorSuite({
 }) {
   const [step, setStep] = useState<WorkflowStep>("analyze");
   const [engine, setEngine] = useState<EngineKey>("compare");
-  const [goal, setGoal] = useState(`对比「${zoneTitle || "当前专区"}」核心竞品的临床证据、医保状态与价格竞争格局`);
+  const [goal, setGoal] = useState(`对比“${zoneTitle || "当前专区"}”核心竞品的临床证据、医保状态与价格竞争格局`);
   const [rows, setRows] = useState<CompetitorPriceRow[]>(() => loadRows(zoneId, records));
   const [newName, setNewName] = useState("");
   const [newPrice, setNewPrice] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // Reload when the zone or the number of registered studies changes, reading the latest records without a new array re-triggering it.
+  const latestRecords = useRef(records);
+  latestRecords.current = records;
   useEffect(() => {
-    setRows(loadRows(zoneId, records));
+    setRows(loadRows(zoneId, latestRecords.current));
   }, [zoneId, records.length]);
 
   const persist = (next: CompetitorPriceRow[]) => {
@@ -164,15 +167,15 @@ export function ZoneCompetitorSuite({
     if (format === "csv") { exportCsv(); return; }
     const md = buildMarkdown();
     if (format === "md") { triggerDownload(`${base}.md`, md, "text/markdown;charset=utf-8"); return; }
-    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${base}</title><style>body{font-family:system-ui,sans-serif;padding:24px;line-height:1.6}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:8px;text-align:left}</style></head><body><h1>${base}</h1><p>${goal}</p><table><thead><tr><th>竞品名称</th><th>规格剂量</th><th>年治疗费用(元)</th><th>医保状态</th><th>临床备注</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.name}</td><td>${r.spec}</td><td>${r.annualPrice || "待补充"}</td><td>${r.nrdlStatus}</td><td>${r.clinicalNote}</td></tr>`).join("")}</tbody></table></body></html>`;
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>${base}</title><style>body{font-family:system-ui,sans-serif;padding:24px;line-height:1.6}table{border-collapse:collapse;width:100%}th,td{border:1px solid lightgray;padding:8px;text-align:left}</style></head><body><h1>${base}</h1><p>${goal}</p><table><thead><tr><th>竞品名称</th><th>规格剂量</th><th>年治疗费用(元)</th><th>医保状态</th><th>临床备注</th></tr></thead><tbody>${rows.map(r => `<tr><td>${r.name}</td><td>${r.spec}</td><td>${r.annualPrice || "待补充"}</td><td>${r.nrdlStatus}</td><td>${r.clinicalNote}</td></tr>`).join("")}</tbody></table></body></html>`;
     if (format === "html") triggerDownload(`${base}.html`, html, "text/html;charset=utf-8");
     else triggerDownload(`${base}.doc`, html, "application/msword;charset=utf-8");
   };
 
   const promoPoints = useMemo(() => [
-    { label: "产品定位", text: `聚焦「${zoneTitle || "当前专区"}」核心治疗场景，覆盖 ${rows.length} 个在管/对照品种格局。` },
-    { label: "临床差异", text: `基于 ClinicalTrials.gov ${records.length} 项登记研究，支持按分期、入组规模与已报告终点逐项核验。` },
-    { label: "经济性与价格", text: rows.some(r => r.annualPrice) ? `已维护 ${rows.filter(r => r.annualPrice).length} 个竞品年治疗费用，可用于参照药比值测算。` : "可在「收集信息」中补录或导入竞品价格以生成经济性话术。" },
+    { label: "产品定位", text: `聚焦“${zoneTitle || "当前专区"}”核心治疗场景，覆盖 ${rows.length} 个在管/对照品种格局。` },
+    { label: "临床差异", text: `基于 ClinicalTrials.gov ${records.length} 项登记研究，支持按分期、入组规模与已报告终点逐项核对。` },
+    { label: "经济性与价格", text: rows.some(r => r.annualPrice) ? `已维护 ${rows.filter(r => r.annualPrice).length} 个竞品年治疗费用，可用于参照药比值测算。` : "可在“收集信息”中补录或导入竞品价格以生成经济性话术。" },
     { label: "合规沟通话术", text: "所有临床结论均标注原始 NCT 注册号与出处链接，不作跨试验非头对头疗效排序。" },
   ], [zoneTitle, rows, records.length]);
 
@@ -189,12 +192,12 @@ export function ZoneCompetitorSuite({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setStep(item.key)}
-                className={`rounded-card border px-3 py-2 text-left transition-colors focus-visible:outline-focus ${
-                  active ? "border-accent bg-accent-soft text-white" : "border-border bg-surface-2 text-text-2 hover:border-border-control"
+                className={`rounded-card px-3 py-2 text-left transition-colors focus-visible:outline-focus ${
+                  active ? "bg-accent-soft text-white" : "bg-surface-2 text-text-2 hover:bg-surface-3"
                 }`}
               >
                 <span className="font-mono text-caption text-accent">{item.num}</span>
-                <p className="mt-0.5 text-caption font-semibold">{item.label}</p>
+                <p className="mt-0.5 text-caption">{item.label}</p>
               </button>
             );
           })}
@@ -204,7 +207,7 @@ export function ZoneCompetitorSuite({
           {step === "goal" && (
             <div className="space-y-2">
               <Input label="本次竞品分析目标" value={goal} onChange={event => setGoal(event.target.value)} maxLength={200} />
-              <p className="text-caption text-text-3">目标描述将自动写入第 5 步导出的多格式竞品分析报告。</p>
+              <p className="text-caption text-text-3">写入第 5 步的导出报告</p>
             </div>
           )}
 
@@ -270,7 +273,7 @@ export function ZoneCompetitorSuite({
                         <span className="text-ui font-semibold text-white">{row.name}</span>
                         <Tag>{row.nrdlStatus}</Tag>
                       </div>
-                      <p className="mt-1 text-caption text-text-2">年治疗费：{row.annualPrice ? `¥${row.annualPrice}` : "待维护"} · {row.clinicalNote}</p>
+                      <p className="mt-1 text-caption text-text-2">年治疗费：{row.annualPrice ? `${row.annualPrice} 元` : "待维护"} · {row.clinicalNote}</p>
                     </div>
                   ))}
                 </div>
@@ -281,7 +284,7 @@ export function ZoneCompetitorSuite({
                   <table className="w-full border-collapse text-left text-caption">
                     <thead><tr className="bg-surface text-text-3"><th className="px-3 py-2">维度</th>{rows.slice(0, 4).map(r => <th key={r.id} className="px-3 py-2 text-white">{r.name}</th>)}</tr></thead>
                     <tbody>
-                      <tr className="border-t border-faint"><td className="px-3 py-2 text-text-3">年治疗费用</td>{rows.slice(0, 4).map(r => <td key={r.id} className="px-3 py-2 font-mono">{r.annualPrice ? `¥${r.annualPrice}` : "待维护"}</td>)}</tr>
+                      <tr className="border-t border-faint"><td className="px-3 py-2 text-text-3">年治疗费用</td>{rows.slice(0, 4).map(r => <td key={r.id} className="px-3 py-2 font-mono">{r.annualPrice ? `${r.annualPrice} 元` : "待维护"}</td>)}</tr>
                       <tr className="border-t border-faint"><td className="px-3 py-2 text-text-3">医保状态</td>{rows.slice(0, 4).map(r => <td key={r.id} className="px-3 py-2">{r.nrdlStatus}</td>)}</tr>
                       <tr className="border-t border-faint"><td className="px-3 py-2 text-text-3">临床登记证据</td>{rows.slice(0, 4).map(r => <td key={r.id} className="px-3 py-2">{r.clinicalNote}</td>)}</tr>
                     </tbody>
@@ -293,7 +296,7 @@ export function ZoneCompetitorSuite({
                 <div className="grid gap-2 [@container(min-width:40rem)]:grid-cols-2">
                   {[
                     { k: "S · 优势", d: `当前专区已汇总 ${records.length} 项注册试验，具备可溯源终点字段与原文链接。` },
-                    { k: "W · 劣势", d: "部分竞品挂网价格与未公布试验结果尚需在「收集信息」步手工补充。" },
+                    { k: "W · 劣势", d: "部分竞品挂网价格与未公布试验结果尚需在“收集信息”步手工补充。" },
                     { k: "O · 机会", d: "结合 2027 医保调整窗口与未满足人群，可重点挖掘差异化临床价值。" },
                     { k: "T · 威胁", d: `同类在管/已上市竞品已识别 ${rows.length} 个，谈判降幅与参照药锚定压力较高。` },
                   ].map(card => (
@@ -307,12 +310,12 @@ export function ZoneCompetitorSuite({
 
               {engine === "radar" && (
                 <div className="space-y-2">
-                  <p className="text-caption text-text-2">竞品与价格雷达：按已维护年治疗费用与临床登记数量并列监测（高价/高活跃竞品优先提示）。</p>
+                  <p className="text-caption text-text-2">按年费用与登记数并列监测</p>
                   {rows.map(r => (
                     <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-card bg-surface px-3 py-2 text-caption">
                       <span className="font-semibold text-white">{r.name}</span>
                       <span className="text-text-2">{r.nrdlStatus} · {r.clinicalNote}</span>
-                      <Tag tone={r.annualPrice ? "accent" : "neutral"}>{r.annualPrice ? `¥${r.annualPrice}/年` : "价格待填"}</Tag>
+                      <Tag tone={r.annualPrice ? "accent" : "neutral"}>{r.annualPrice ? `${r.annualPrice} 元/年` : "价格待填"}</Tag>
                     </div>
                   ))}
                 </div>
@@ -336,7 +339,7 @@ export function ZoneCompetitorSuite({
               <div className="grid gap-2 [@container(min-width:40rem)]:grid-cols-2">
                 {promoPoints.map(item => (
                   <div key={item.label} className="rounded-card bg-surface p-3">
-                    <p className="text-caption font-semibold text-accent">{item.label}</p>
+                    <p className="text-caption text-accent">{item.label}</p>
                     <p className="mt-1 text-caption leading-relaxed text-text-2">{item.text}</p>
                   </div>
                 ))}
