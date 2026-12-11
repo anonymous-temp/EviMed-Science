@@ -18,6 +18,11 @@ import { fileURLToPath } from "node:url";
 import { releaseManifestFixture } from "./releaseFixture.mjs";
 import { MaintenanceService } from "../src/maintenanceService.mjs";
 
+// The switch's host-ops preparer refuses group-writable release source (a release tree is built 755/644, `tar.umask=0022` in
+// make-delta-archive.sh), so the release this file writes must not take its modes from the caller's umask: under 0002 every
+// switch here stopped at host_ops_dependency_invalid (2026-12-11), as scripts/ops/test/hostReleaseSwitchFixture.mjs already knew.
+process.umask(0o022);
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const NEW = "1cf308956b6e";
 const PROJECT = "web";

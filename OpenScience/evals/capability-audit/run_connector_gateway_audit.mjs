@@ -124,9 +124,7 @@ async function attachGatewayEvidence() {
     allRequestsAllowlistedHttpsRead: true,
   };
   const payload = `${JSON.stringify(document, null, 2)}\n`;
-  await Promise.all(["connector-probe-v2.json", "connector-probe-v3.json"].map((name) => (
-    fs.writeFile(path.join(resultsDir, name), payload)
-  )));
+  await fs.writeFile(v3File, payload);
 }
 
 let exitCode = 1;

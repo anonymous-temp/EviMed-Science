@@ -196,7 +196,7 @@ export class SpecialistClassifier {
         signal: controller.signal,
         body: {
           model: this.config.deepseekModel,
-          // Thinking off, as for run titles (runTitles.mjs). A closed-set
+          // Thinking off, as the kernel's own title row runs. A closed-set
           // choice is not a reasoning task, and it sits on the dispatch path,
           // where every second is the researcher waiting for the run to start.
           // With thinking on, `temperature` was ignored and the budget was a

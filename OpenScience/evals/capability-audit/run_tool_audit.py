@@ -698,8 +698,7 @@ def main():
     if complete or args.record_incomplete:
         snapshot_evidence(ordered, args.output_dir / "evidence")
         payload = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
-        for filename in ("tool-probe-v2.json", "tool-probe-v3.json"):
-            (args.output_dir / filename).write_text(payload, encoding="utf-8")
+        (args.output_dir / "tool-probe-v3.json").write_text(payload, encoding="utf-8")
         if not complete:
             print("recorded incomplete: %d of %d tools uncertified (%s); the release gate refuses this document "
                   "until every one is certified" % (len(uncertified), len(declared), ", ".join(uncertified)),

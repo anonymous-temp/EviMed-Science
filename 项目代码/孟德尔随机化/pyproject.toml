@@ -32,9 +32,6 @@ dependencies = [
 web = ["streamlit>=1.30"]
 dev = ["pytest>=8.0", "ruff>=0.5"]
 
-[project.scripts]
-mr-agent = "start:main"
-
 [tool.ruff]
 line-length = 100
 target-version = "py310"

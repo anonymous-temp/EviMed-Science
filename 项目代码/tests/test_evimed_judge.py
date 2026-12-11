@@ -101,7 +101,9 @@ class JudgeTests(unittest.TestCase):
 
     def test_greetings_are_whole_messages(self):
         import re
-        for path, variable in [('meta/start.py','_GREETING_PATTERNS'),('孟德尔随机化/start.py','_GREETING_PATTERNS_MR'),('科研选题/app/main.py','_GREETING_PATTERNS')]:
+        # Only meta's service still answers a greeting: the Mendelian-randomization and research-topic service modes that
+        # carried the other two patterns were deleted with the Java-era services (2026-12-11).
+        for path, variable in [('meta/start.py','_GREETING_PATTERNS')]:
             tree = ast.parse((ROOT/path).read_text())
             assignment = next(node for node in tree.body if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == variable for target in node.targets))
             pattern = re.compile(ast.literal_eval(assignment.value.args[0]), re.I)

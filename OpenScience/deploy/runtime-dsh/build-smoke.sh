@@ -154,6 +154,9 @@ export EVIMED_LOOPX_ENABLED=1 EVIMED_LOOPX_ROOT=/opt/evimed/loopx
 export EVIMED_GEO_SKILLS=1
 export LOOPX_BIN=/opt/evimed/venv/bin/loopx LOOPX_USAGE_PING=0 DO_NOT_TRACK=1
 export EVIMED_DELIVERY_ATTEMPT_LIMIT=3 EVIMED_MAX_CHILDREN_TOTAL=30 EVIMED_MAX_CONCURRENT_CHILDREN=30
+# The kernel's clock zone, the `tool-jobs` row's cap on consecutive wake-ups and one sub-agent child's wall clock, at the
+# control plane's defaults (runtimeEnvironment in apps/server/src/dshProfilePatch.mjs).
+export EVIMED_TIME_ZONE=Asia/Shanghai EVIMED_MAX_CONSECUTIVE_JOB_WAKES=3 EVIMED_CHILD_MAX_MS=2700000
 export EVIMED_MAX_STEPS=0 EVIMED_MAX_TOKENS=0
 export EVIMED_EVIDENCE_STALE_MINUTES=10 EVIMED_SCREENING_BATCH_SIZE=50
 # Every socket plugin on, as a run gets it unless the deployment switches one off.

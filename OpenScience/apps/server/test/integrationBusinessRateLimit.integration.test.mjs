@@ -22,7 +22,7 @@ for (const [route, expected] of [["/api/agent-memory/v1", 200], ["/api/data-anal
       const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
         bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
         agentMemoryApiEnabled: true, dataAnalysisApiEnabled: true, businessRateLimitsEnabled: enabled,
-        rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000, runTitlesEnabled: false });
+        rateLimitMaxRequests: 1, rateLimitWindowMs: 60_000 });
       const username = `rate${randomUUID().replaceAll("-", "").slice(0, 16)}`;
       const user = await app.store.createUser(username, "test-only-integration-password", "Rate fixture");
       const keys = new AgentApiKeyStore(app.store.database);

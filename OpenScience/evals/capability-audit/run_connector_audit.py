@@ -330,8 +330,7 @@ def main():
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(document, ensure_ascii=False, indent=2) + "\n"
-    for filename in ("connector-probe-v2.json", "connector-probe-v3.json"):
-        (args.output_dir / filename).write_text(payload, encoding="utf-8")
+    (args.output_dir / "connector-probe-v3.json").write_text(payload, encoding="utf-8")
     raise SystemExit(0 if passed == len(registry) else 1)
 
 

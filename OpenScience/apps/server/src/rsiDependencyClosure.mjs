@@ -7,10 +7,10 @@ import { rsiDigest } from './rsiCampaignBundle.mjs'
 
 /**
  * The module policies a campaign can change (evals/rsi-campaigns/module_campaign.mjs): what the prompt under test runs in, from the class that sends it. security.mjs's filesystem
- * helpers read caller-owned workspace files, never an executable or configuration input to a decision: the editor is handed its input. Re-audit when the digest moves (2026-11-10: `cloneFileNoFollow` added for patient-record copies; the helpers the editor uses are unchanged).
+ * helpers read caller-owned workspace files, never an executable or configuration input to a decision: the editor is handed its input. Re-audit when the digest moves (2026-11-10: `cloneFileNoFollow` added for patient-record copies; the helpers the editor uses are unchanged. 2026-12-11: `DEFAULT_SCAN_ENTRIES`, a constant, added; no filesystem read changed).
  */
 const moduleResources = Object.freeze(['apps/server/package.json', 'packages/domain/package.json', 'pnpm-lock.yaml'])
-const securityFiles = Object.freeze({ 'apps/server/src/security.mjs': { sourceDigest: 'be1a1a2166fb6d68c9da6eced79c9e311a1f3bb447f21308ef1af570c4371761', resources: [] } })
+const securityFiles = Object.freeze({ 'apps/server/src/security.mjs': { sourceDigest: '82aa36d27ebcfd84fe4a3184d074e46c9a8315c90d3c6b6cd0f237211634f15a', resources: [] } })
 const frontierEditorProfile = Object.freeze({ roots: ['apps/server/src/frontierEditor.mjs'], resources: moduleResources, requiredSettings: ['model', 'provider'], requiredPins: [], runtimeFileDependencies: securityFiles })
 /** The registry is deployment code, never campaign input. Runtime surfaces remain unqualified until their complete kernel profile is registered. */
 export const RSI_DEPENDENCY_PROFILES = Object.freeze({

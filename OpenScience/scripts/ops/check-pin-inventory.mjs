@@ -130,6 +130,14 @@ export const RULES = [
     why: "the compaction thresholds were read off this exact backend package; moving the version without re-reading them would claim defaults the named release never shipped",
   },
   {
+    // `DEEPSEEK_MODEL_NATIVE_UPDATES` and `DEEPSEEK_MESSAGES_NATIVE_SHAPES` name what the kernel's DeepSeek adapter
+    // declares and writes at the release named beside them (its DEFAULT_MODELS and its Messages `serialize`).
+    kind: "provenance",
+    where: /^OpenScience\/packages\/domain\/src\/constants\.mjs$/,
+    line: /@deepseek-ai\/dsh-llm-deepseek/,
+    why: "the DeepSeek adapter's native update modes and Messages-route shapes were read off this exact package; moving the version without re-reading them would claim a catalogue the named release never shipped",
+  },
+  {
     kind: "provenance",
     where: /^OpenScience\/packages\/harness-port\/src\/runtimeUi[A-Za-z]*\.mjs$/,
     why: "the frame layer's slot contracts, service providers, token readers and layout selectors were read off this exact kernel client; a test holds the recorded version equal to the pin, so moving the pin fails until they are re-read — they never move with it",
