@@ -2,7 +2,7 @@
 
 EviMed 平台药物警戒专项 agent —「安全性分析」Java 旧服务的 Python 重构。
 当前已交付 **P2(骨架 + openFDA 数据层 + 输入归一)、P3(信号统计层)、
-P4(LLM 分析链 + 报告生成)、P5(服务接入:REST + 出站 WS + evimed_runner)、
+P4(LLM 分析链 + 报告生成)、P5(服务接入:evimed_runner)、
 P6(OpenScience 开放域技能路由)**。
 
 核心原则:**所有数字都来自确定性代码路径(openFDA + numpy/pandas),LLM 只做
@@ -25,13 +25,9 @@ P6(OpenScience 开放域技能路由)**。
 │   ├── analysis/              # 六步编排管线 + overview 聚合 + interpret + CLI runner
 │   ├── report/                # Markdown/CSV 渲染 + docx + pdf(LibreOffice)
 │   └── api/                   # 服务接入层(P5)
-│       ├── app.py             # FastAPI 路由 + 统一 {code,msg} 异常包装
 │       ├── service.py         # ServiceContext:共享客户端/任务执行/轻量信号计算
-│       ├── jobs.py            # 内存 job 注册表(阶段→progress 映射)
-│       ├── ws_client.py       # 出站 Java WS 客户端(clientType=drug-safety-analysis)
-│       └── oss.py             # OSS 报告上传(失败降级 base64)
+│       └── jobs.py            # 内存 job 注册表(阶段→progress 映射)
 ├── tests/                     # pytest 离线单测 + 冻结 FAERS/论文回归基准
-├── start.py                   # 服务入口(uvicorn + lifespan 内 WS 客户端)
 ├── evimed_runner.py           # OpenScience specialist_jobs 契约适配器
 ├── requirements.txt  pytest.ini  conftest.py  .env.example  .gitignore
 └── README.md
@@ -43,47 +39,10 @@ P6(OpenScience 开放域技能路由)**。
 cd 项目代码/药物安全分析agent
 ~/.local/bin/uv venv --python 3.12 .venv
 ~/.local/bin/uv pip install --python .venv/bin/python -r requirements.txt
-cp .env.example .env          # 填 DEEPSEEK_API_KEY 后启用 LLM;JAVA_WS_URL/TOKEN_URL 控制 WS
+cp .env.example .env          # 填 DEEPSEEK_API_KEY 后启用 LLM
 
 .venv/bin/python -m pytest tests/ -q     # 全部测试(无网络)
 ```
-
-### 启动服务(REST + WS 并存)
-
-```bash
-.venv/bin/python start.py                    # 默认 0.0.0.0:6010;仅当 JAVA_WS_URL 非空时才启动出站 WS
-.venv/bin/python start.py --no-ws            # 只起 REST
-```
-
-### REST 端点
-
-| 端点 | 说明 |
-|---|---|
-| `GET /health` | `{"status":"ok","service":"drug-safety-analysis"}` |
-| `POST /api/v1/adr/analyze` | body `{drug, reactions?, indication?, language?=zh}`。默认 202 `{"jobId"}` 异步;`?wait=true` 同步返回完整结果 JSON |
-| `GET /api/v1/adr/jobs/{id}` | `{status: queued/running/succeeded/failed, progress, stage, error, result}`;未知 id → 404 `{code,msg}` |
-| `GET /api/v1/adr/jobs/{id}/report` | text/markdown 报告;未完成 → 409 |
-| `GET /api/v1/adr/jobs/{id}/report.docx` / `.pdf` | 文件流(产物在 `jobs/<id>/` 下) |
-| `GET /api/v1/adr/signals?drug=&reaction=` | 轻量同步信号表 JSON(归一+2×2+指标,无概览/LLM);reaction 可逗号分隔多个 |
-| `GET /api/v1/adr/classes` | 列出版本化类药定义、ATC 与成员 |
-| `POST /api/v1/adr/classes/analyze` | body `{class_id,reactions?,role_codes?}`;冻结报告级 FAERS 上执行类药全流程;`?report=true` 返回 Markdown。PT 最多 20 项/每项 200 字符,受全局并发门限与 300s 超时保护 |
-
-错误统一为 `{code, msg}`:400 归一失败 / 404 无数据或未知 job / 409 job 未完成 /
-422 参数校验 / 429 openFDA 限流 / 502 openFDA 不可用;不透传堆栈与内部细节。
-
-### 出站 WS 客户端
-
-clientType=`drug-safety-analysis`,协议与其余 Python agent 一致:
-`JAVA_TOKEN_URL` 轮询取 token → `websockets.connect(JAVA_WS_URL)`(显式 `proxy=None`
-直连,规避 macOS 系统代理需要 python-socks 的问题)→ auth 帧 → 15s 心跳 →
-按 parentId 分发会话。用户问题经规则提取药品名/ADR(「的ADR/的不良反应」等后缀剥离;
-无后缀的「药的某反应」仅在该反应能确定性命中 MedDRA PT 时才拆分)。**CJK 处理链**:
-提取的药名/ADR 词含中文时,经 `llm/fallbacks.py` 的 DeepSeek flash 翻译器
-(极短 prompt、输出消毒、拒绝仍为中文的答案)译为英文通用名/MedDRA PT;
-药名译文需经 openFDA 计数确认才提升为归一结果(ADR 译文见下节「ADR 术语归一」),
-确认不了就保留原文、由管线给出明确"未检索到"——不静默、不猜词。
-`finish.data.md` 为 OSS URL(OSS 未配置/失败时降级 base64 data URL)。
-`MAX_CONCURRENT_SESSIONS` 控制会话上限。
 
 ### evimed_runner(OpenScience specialist_jobs 契约)
 

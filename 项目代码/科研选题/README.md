@@ -36,7 +36,7 @@
 - **托管路径的报告**：`evimed_runner.py` 以 `TaskService(narrative_report=False)` 运行，`research-topic-report.md`
   是代码按模块输出拼成的结构化摘要（封面、检索背景、摘要、方法、各模块关键发现、结论、参考文献、图表索引），
   不请求大纲和各章正文——能力的 SKILL 要求运行自己撰写报告，这些章节无人读取；结果的 `narrativeReport: false`
-  与 `reportNote` 如实说明。独立服务（`start.py`、`app/`）仍生成完整章节化报告，各章并行请求、按章节顺序拼接
+  与 `reportNote` 如实说明
 - **判定调用**：研究设计（J19）在去重和相关性筛选之后，对留在证据集里且封闭词表没有定论的记录一次并行询问
   （并发上限 `LLM_MAX_CONCURRENT`，每条各自有结果、失败只记在该条；`designUnjudged` 列出没有取得判定的记录）；
   调用本身抛错时按 `JUDGE_CALL_ATTEMPTS` 次有界重试，间隔 `JUDGE_RETRY_BACKOFF_SECONDS` 起逐次翻倍
@@ -103,78 +103,12 @@ DEEPSEEK_FLASH_MODEL=deepseek-v4-flash
 DEEPSEEK_PRO_MODEL=deepseek-v4-pro
 ```
 
-**可选配置**：`NCBI_API_KEY`（提升 PubMed 频率限制）、`ALLOWED_ORIGINS`、`LOG_LEVEL`；本服务不使用数据库、Redis、Celery 或自建 Elasticsearch。
+**可选配置**：`NCBI_API_KEY`（提升 PubMed 频率限制）；本服务不使用数据库、Redis、Celery 或自建 Elasticsearch。
 
-### 3. 启动服务
-
-```bash
-# 开发模式
-python3 start.py --reload
-
-# 生产模式
-python start.py
-```
-
----
-
-## API接口
-
-### 提交分析任务
+### 3. 运行
 
 ```bash
-curl -X POST http://localhost:8000/api/v1/analysis/submit \
-  -H "Content-Type: application/json" \
-  -d '{"input_text": "利妥昔单抗治疗肾病综合征"}'
-```
-
-响应：
-```json
-{
-  "status": "accepted",
-  "task_id": "TASK_20260208_XXXXXX",
-  "message": "任务已提交，正在处理中。",
-  "estimated_completion_time_seconds": 180
-}
-```
-
-### 查询任务状态
-
-```bash
-curl http://localhost:8000/api/v1/analysis/status/{task_id}
-```
-
-### 获取分析报告
-
-```bash
-curl http://localhost:8000/api/v1/analysis/report/{task_id}
-```
-
-### 快速分析（同步）
-
-```bash
-curl -X POST http://localhost:8000/api/v1/analysis/quick \
-  -H "Content-Type: application/json" \
-  -d '{"input_text": "利妥昔单抗治疗肾病综合征"}'
-```
-
----
-
-## Docker部署
-
-### 1. 构建并启动
-
-```bash
-# 构建并启动所有服务
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f api
-```
-
-### 2. 仅启动 API 服务
-
-```bash
-docker-compose up -d api
+python evimed_runner.py --request request.json --output-dir out/
 ```
 
 ---
@@ -190,8 +124,6 @@ docker-compose up -d api
 | `DEEPSEEK_FLASH_MODEL` | 轻量任务模型 | ✅ |
 | `DEEPSEEK_PRO_MODEL` | 复杂分析与报告模型 | ✅ |
 | `NCBI_API_KEY` | PubMed NCBI API Key（提升频率限制到10次/秒） | ❌ |
-| `ALLOWED_ORIGINS` | CORS允许的前端域名列表 | ❌ |
-| `LOG_LEVEL` | 日志级别（DEBUG/INFO/WARNING/ERROR） | ❌ |
 
 ### LLM模型配置
 
@@ -206,9 +138,6 @@ docker-compose up -d api
 
 ```
 research_topic_agent/
-├── app/                      # FastAPI应用
-│   ├── main.py              # API路由（含输入校验、CORS、速率限制）
-│   └── http_stream.py       # 流式输出
 ├── config/                   # 配置
 │   ├── settings.py          # 系统配置（Pydantic Settings，环境变量驱动）
 │   └── prompts.py           # Prompt配置（通用化，无硬编码领域）
@@ -229,13 +158,9 @@ research_topic_agent/
 │   └── task_service.py      # 任务服务（UUID任务ID+搜索诊断）
 ├── utils/                    # 工具函数
 │   └── __init__.py          # safe_parse_json 等
-├── deploy/                   # 部署配置
-│   └── k8s-deployment.yaml  # Kubernetes配置
 ├── charts/                   # 生成的图表目录
 ├── requirements.txt          # 依赖
-├── Dockerfile               # Docker镜像
-├── docker-compose.yml       # Docker编排
-├── start.py                 # 启动脚本
+├── evimed_runner.py         # 平台调用的固定参数入口
 ├── .env.example             # 环境变量模板
 ├── .gitignore               # Git忽略规则
 └── README.md                # 说明文档

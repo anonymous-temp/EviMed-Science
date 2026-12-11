@@ -19,10 +19,8 @@ must inject its own credentials.
 ## 启动与验证
 
 ```bash
-python start.py
-curl http://127.0.0.1:8003/health
 python -m pytest tests/test_deepseek_routing.py -q
-python -m compileall mr_agent start.py
+python -m compileall mr_agent evimed_runner.py
 ```
 
 ## Local summary-statistics analysis

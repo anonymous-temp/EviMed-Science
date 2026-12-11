@@ -142,24 +142,6 @@ def test_CL_14_the_dead_keyword_intent_classifier_is_gone_and_preprocessing_stil
     assert processed.cleaned == "metformin and CKD progression" and processed.language == "en"
 
 
-# ----------------------------------------------------------------------------- CL-15
-
-@settings(max_examples=100, deadline=None)
-@given(text=TEXT)
-@example(text="肠道菌群与阿尔茨海默病有关吗")
-def test_CL_15_without_a_model_a_message_is_a_new_topic_whatever_its_wording(text):
-    from app import main
-
-    assert not hasattr(main, "_fallback_intent")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(main.llm_service, "client", None)
-        intent = asyncio.run(main._classify_intent(text, {"last_report": "an earlier report"}))
-    if main._GREETING_PATTERNS.match(text.strip()):
-        assert intent == "greeting"
-    else:
-        assert intent == "new_topic"
-
-
 # ----------------------------------------------------------------------------- CL-16
 
 @settings(max_examples=200, deadline=None)

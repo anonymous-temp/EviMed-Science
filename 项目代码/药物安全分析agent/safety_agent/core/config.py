@@ -1,6 +1,6 @@
 """Runtime configuration loaded from environment variables / .env.
 
-Secret fields (API keys, OSS credentials) are never logged or serialized
+Secret fields (API keys) are never logged or serialized
 into outputs; they default to empty strings so the data + statistics
 layers work without any secret material.
 """
@@ -72,26 +72,13 @@ class Settings(BaseSettings):
     cache_faers_ttl_hours: float = Field(default=2208.0, ge=0.0)
     cache_max_memory_entries: int = Field(default=2048, ge=1, le=100_000)
 
-    # Java WebSocket backend (P5)
-    java_ws_url: str = ""
-    java_token_url: str = ""
-
-    # OSS report upload (P5)
-    oss_access_key_id: SecretStr = SecretStr("")
-    oss_access_key_secret: SecretStr = SecretStr("")
-    oss_endpoint: str = "https://oss-cn-beijing.aliyuncs.com"
-    oss_bucket_name: str = ""
-    oss_public_base_url: str = ""
-
     # EviMed evidence retrieval API (P4, optional)
     evimed_evidence_search_url: str = ""
     evimed_evidence_search_key: SecretStr = SecretStr("")
     evimed_evidence_search_key_file: Path | None = None
 
     # Service
-    service_port: int = Field(default=6010, ge=1, le=65535)
     log_level: str = "INFO"
-    max_concurrent_sessions: int = Field(default=8, ge=1, le=64)
 
     @property
     def resolved_cache_dir(self) -> Path:

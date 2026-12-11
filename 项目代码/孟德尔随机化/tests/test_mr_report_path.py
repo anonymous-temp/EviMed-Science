@@ -139,14 +139,12 @@ CONSUMED_MODEL_CALLS = {
     ("mr_agent/paper/generator.py", "_llm_chat"): "revise / strobe-fix of the introduction",
     ("mr_agent/paper/generator.py", "_review_coherence"): "which issues the introduction is revised for",
     ("mr_agent/analysis/strobe_mr.py", "_evaluate_items"): "strobe_report (standalone summary) and the introduction's patch",
-    ("start.py", "_extract_slots_from_input"): "exposure and outcome of a standalone request",
-    ("start.py", "_handle_session"): "the answer to a follow-up question of the standalone chat",
 }
 
 
 def _model_call_sites() -> set[tuple[str, str]]:
     sites: set[tuple[str, str]] = set()
-    files = [*(ROOT / "mr_agent").rglob("*.py"), ROOT / "start.py", ROOT / "evimed_runner.py"]
+    files = [*(ROOT / "mr_agent").rglob("*.py"), ROOT / "evimed_runner.py"]
     for path in files:
         tree = ast.parse(path.read_text(encoding="utf-8"))
         stack: list[str] = []
@@ -178,9 +176,9 @@ def test_MR_P1_every_call_to_the_model_is_one_whose_answer_something_reads():
 
 
 def test_MR_P1_a_call_site_names_only_parameters_the_constructor_has():
-    """start.py's timeout fallback built the generator with ``on_message=``, a TypeError swallowed by its own except."""
+    """A timeout fallback once built the generator with ``on_message=``, a TypeError swallowed by its own except."""
     parameters = set(inspect.signature(PaperGenerator.__init__).parameters)
-    for relative in ("start.py", "mr_agent/core/engine.py"):
+    for relative in ("mr_agent/core/engine.py",):
         tree = ast.parse((ROOT / relative).read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "PaperGenerator":

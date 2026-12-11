@@ -16,8 +16,7 @@ no DeepSeek key the narrative falls back to templates.
 - `src/bibliometric/`: `cli.py` (click CLI), `pipeline.py` (`AnalysisPipeline`), `config.py`,
   and the steps `pubmed/`, `cleaning/` (including ROR institution lookup), `analysis/`,
   `export/` (VOSviewer files), `visualization/`, `insight/`, `report/` and `llm/`.
-- `start.py`, `main.py`: FastAPI service on port 6066. `evimed_runner.py`: fixed-argument
-  adapter. `tests/`: pytest suite.
+- `evimed_runner.py`: fixed-argument adapter. `tests/`: pytest suite.
 
 A run writes `report.md` plus `data/` (search metadata, raw and cleaned records, citation
 coverage), `figures/`, `tables/` and `vosviewer/` under its output directory.
@@ -33,20 +32,12 @@ pip install -r requirements.txt
 # CLI
 PYTHONPATH=src python3 -m bibliometric analyze "semaglutide obesity" \
   --date-range 2018-2025 --max-records 2000
-
-# FastAPI service (also: pip install -r requirements_ws.txt), port 6066
-python start.py
 ```
 
 CLI options: `--date-range/-d YYYY-YYYY`, `--max-records/-n`, `--output-dir/-o`,
 `--modules/-m` (`trend,network,burst,timeline,frontier,insight,report`; default all),
 `--api-key` and `--email` (NCBI; override the environment), `--verbose/-v`. `pyproject.toml`
 also declares the console script `evimed-bibliometric`.
-
-`start.py` serves `GET /health` and keeps an outbound WebSocket to the gateway of the archived
-Java platform, uploading finished reports to object storage. That mode belongs to the archived
-platform, and `FRONTEND_DEV_GUIDE.md` documents the message protocol of that platform's web
-front end, not the hosted product's.
 
 The adapter is what the hosted platform runs:
 
@@ -77,12 +68,8 @@ are git-ignored and `.env.example` lists the names. Never commit values.
   `DEEPSEEK_PRO_TIMEOUT_SECONDS`, `DEEPSEEK_FLASH_TIMEOUT_SECONDS`.
 - Limits: `MAX_RECORDS`, `NETWORK_MAX_NODES_KEYWORD`, `_AUTHOR`, `_INSTITUTION`, `_COUNTRY`,
   `ROR_TOP_N`, `OUTPUT_DIR`.
-- Service: `WORKERS`, `RELOAD`, `BIBLIOMETRIC_ROOT`, `INTERNAL_DB_URL`, `CLEANUP_LOCAL_REPORT`,
-  and for the archived gateway `JAVA_WS_URL`, `JAVA_TOKEN_URL`, `OSS_ACCESS_KEY_ID`,
-  `OSS_ACCESS_KEY_SECRET`, `OSS_ENDPOINT`, `OSS_BUCKET_NAME`, `OSS_PUBLIC_BASE_URL`.
 
-Requirements files: `requirements.txt` (engine), `requirements_ws.txt` (FastAPI service)
-and `requirements.lock` (generated for the hosted image
+Requirements files: `requirements.txt` (engine) and `requirements.lock` (generated for the hosted image
 by `OpenScience/scripts/ops/compile-engine-locks.sh bibliometric`; do not edit by hand).
 
 ## Tests
@@ -95,7 +82,7 @@ python -m pytest tests -q
 
 ## How the SaaS reaches it
 
-Not through `start.py`. `OpenScience/deploy/web/docker-compose.yml` builds the
+`OpenScience/deploy/web/docker-compose.yml` builds the
 `evimed-bibliometric-agent` service from `OpenScience/deploy/specialist-adapter/` with
 `AGENT_DIR=项目代码/文献剂量分析` and `AGENT_KIND=bibliometric-analysis`. The adapter serves
 `/api/v1/evimed/bibliometric-analysis`, runs `evimed_runner.py` for each job in an isolated

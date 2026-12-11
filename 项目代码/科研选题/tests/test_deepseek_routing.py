@@ -18,7 +18,6 @@ def test_deepseek_configuration_is_active():
     assert settings.DEEPSEEK_BASE_URL == "https://api.deepseek.com"
     assert settings.DEEPSEEK_FLASH_MODEL == "deepseek-flash"
     assert settings.DEEPSEEK_PRO_MODEL == "deepseek-flash"
-    assert settings.JAVA_WS_URL == settings.JAVA_WS_URL.strip()
     assert settings.LLM_MAX_CONCURRENT == 4  # B10: independent modules run together (was 2)
     assert settings.LLM_MAX_RETRIES == 2
     assert settings.MODULE_TIMEOUT_SECONDS >= (

@@ -264,33 +264,6 @@ async def test_stream_parses_content_and_checks_finish_reason(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_chat_uses_flash_without_report_and_pro_with_report(monkeypatch):
-    from src.api import main as api_main
-
-    tiers = []
-
-    class FakeGateway:
-        async def stream_text(self, messages, model_tier):
-            tiers.append(model_tier)
-            yield "ok"
-
-    monkeypatch.setattr(
-        api_main,
-        "get_orchestrator",
-        lambda: SimpleNamespace(llm_gateway=FakeGateway()),
-    )
-
-    async def send_msg(payload):
-        return None
-
-    await api_main._stream_reply_no_file("hello", send_msg, "m1", "s1")
-    await api_main._stream_reply_no_file(
-        "question", send_msg, "m2", "s2", report_context="report"
-    )
-    assert tiers == [ModelTier.FAST, ModelTier.ADVANCED]
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("policy", ["", "high-thinking"])
 async def test_shared_model_cache_keeps_reasoning_roles_separate(monkeypatch, policy):
     monkeypatch.setenv("EVIMED_MODEL_GATEWAY_POLICY", policy)

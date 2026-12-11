@@ -272,7 +272,7 @@ def test_MR2_14_every_r_template_is_reachable_from_an_entry_point():
     from r_scripts import templates
     sources = "\n".join(
         path.read_text(encoding="utf-8")
-        for path in list((ROOT / "mr_agent").rglob("*.py")) + [ROOT / "evimed_runner.py", ROOT / "start.py"]
+        for path in list((ROOT / "mr_agent").rglob("*.py")) + [ROOT / "evimed_runner.py"]
     )
     for name in dir(templates):
         if name.startswith("MR_") and name.endswith("_TEMPLATE"):
