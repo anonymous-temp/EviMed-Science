@@ -865,17 +865,17 @@ test("N3: a provider's request-shape refusal reaches the kernel with the provide
   assert.deepEqual((await response.json()).error, overflow.error, "the provider's type, code and message pass through");
 
   // A credential the provider echoes never passes, whatever field it is in.
-  reply = { status: 400, body: JSON.stringify({ error: { type: "invalid_request_error", message: "bad key sk-abcdefghijklmnopqrstuvwxyz0123456789 in Bearer abcdefghijklmnop" } }) };
+  reply = { status: 400, body: JSON.stringify({ error: { type: "invalid_request_error", message: "bad key sk-test-only-abcdefghijklmnopqrstuvwxyz0123 in Bearer test-only-abcdefghijklmnop" } }) };
   response = await call();
   const echoed = (await response.json()).error;
-  assert.doesNotMatch(JSON.stringify(echoed), /sk-abcdef|Bearer abcdefgh/);
+  assert.doesNotMatch(JSON.stringify(echoed), /sk-test-only|Bearer test-only/);
   assert.match(echoed.message, /\[redacted\]/);
 
   // Authentication refusals and server errors keep the gateway's own sentence: their bodies can carry anything.
   for (const status of [401, 403, 503]) {
-    reply = { status, body: JSON.stringify({ error: { type: "authentication_error", message: "Incorrect API key provided: sk-live-secret-value-123456" } }) };
+    reply = { status, body: JSON.stringify({ error: { type: "authentication_error", message: "Incorrect API key provided: sk-test-only-secret-value-123456" } }) };
     response = await call();
-    assert.doesNotMatch(await response.text(), /sk-live|Incorrect API key/, `status ${status} never passes provider text`);
+    assert.doesNotMatch(await response.text(), /sk-test-only|Incorrect API key/, `status ${status} never passes provider text`);
   }
 
   // Not JSON: the gateway's own answer, nothing of the body.

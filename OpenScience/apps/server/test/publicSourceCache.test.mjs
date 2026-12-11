@@ -117,7 +117,7 @@ test("E8-cache-4: an address that carries a credential is never a cache key; an 
   assert.equal(publicSourceCacheKey("web-read", "https://example.org/page?token=abc"), null);
   assert.equal(publicSourceCacheKey("web-read", "https://example.org/report.pdf?X-Amz-Signature=abc&X-Amz-Credential=x"), null);
   assert.equal(publicSourceCacheKey("fetch", "https://eutils.ncbi.nlm.nih.gov/x?api_key=k"), null);
-  assert.equal(publicSourceCacheKey("fetch", "https://user:pass@example.org/"), null);
+  assert.equal(publicSourceCacheKey("fetch", "https://test-only-user:test-only-pass@example.org/"), null);
   assert.equal(publicSourceCacheKey("web-read", "ftp://example.org/"), null);
   assert.equal(
     publicSourceCacheKey("web-read", "https://WWW.Example.org/a?b=2&a=1#section"),
