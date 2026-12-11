@@ -2139,7 +2139,46 @@ test("kernel heartbeat stays readable throughout a stalled response projection",
   for (let index = 0; index < 140; index++) assert.equal((await c.next()).value, index);
 });
 
-test("a stalled response projection still enforces the queued frame limit", { timeout: 5000 }, async t => {
+test("one active follow carries a 257-frame replay across a slow projection without reconnecting", { timeout: 8000 }, async t => {
+  const gate = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.seq === 0) await gate.promise;
+    if (Number.isInteger(value?.seq) && value.seq % 32 === 0) await delay(2);
+    return { forward: true, value };
+  } });
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("follow", "session/follow"));
+  await c.next();
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, "close").then(([code, reason]) => `closed ${code} ${reason}`);
+  const pong = once(kernel, "pong").then(([value]) => value.toString());
+  const count = 257, totalBytes = 73481;
+  let wireBytes = 0;
+  for (let seq = 0; seq < count; seq++) {
+    const chunk = { type: "text-delta", text: "" };
+    const item = { type: "item", streamId: "follow", value: { seq, frame: { type: "assistant-stream", chunk } } };
+    const targetBytes = Math.floor(totalBytes / count) + (seq < totalBytes % count ? 1 : 0);
+    chunk.text = "x".repeat(targetBytes - Buffer.byteLength(JSON.stringify(item)));
+    const wire = JSON.stringify(item);
+    wireBytes += Buffer.byteLength(wire);
+    kernel.send(wire);
+  }
+  assert.equal(wireBytes, totalBytes);
+  // The ping follows the whole burst. Its pong proves the proxy read past
+  // those messages while the first item's policy check was still pending.
+  kernel.ping("after-replay");
+  try { assert.equal(await Promise.race([pong, closed]), "after-replay"); }
+  finally { gate.resolve(); }
+  const read = async () => {
+    for (let seq = 0; seq < count; seq++) assert.equal((await c.next()).value.seq, seq);
+    return "delivered";
+  };
+  assert.equal(await Promise.race([read(), closed]), "delivered");
+  assert.equal(c.ws.readyState, WebSocket.OPEN);
+});
+
+test("a stalled response projection still enforces the queued frame limit", { timeout: 8000 }, async t => {
   const entered = Promise.withResolvers();
   const projection = Promise.withResolvers();
   const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
@@ -2152,7 +2191,7 @@ test("a stalled response projection still enforces the queued frame limit", { ti
   const kernel = [...f.peers][0];
   const closed = once(c.ws, "close");
   try {
-    for (let index = 0; index < 260; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    for (let index = 0; index < 1025; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
     const [code, reason] = await closed;
     assert.equal(code, 1009);
     assert.equal(String(reason), "runtime_ui_queue_limit");
