@@ -53,7 +53,11 @@ test("E2-no-deadlock-3 for any schedule of holders, every waiter runs or is refu
   assert.equal(cases, 200);
 });
 
-test("E2-no-deadlock-3 a holder that never finishes refuses the waiters behind it by name, and the refusal is counted", async () => {
+test("E2-no-deadlock-3 a holder that never finishes refuses the waiters behind it by name, and the refusal is counted", async (t) => {
+  // The wait's own timer is unref'd (it must never hold a process open); here it is all the event loop has, and Node 22
+  // ends a test file whose promises wait on nothing that keeps the loop alive. A keep-alive handle for the test's length.
+  const keepAlive = setInterval(() => {}, 1_000);
+  t.after(() => clearInterval(keepAlive));
   const mutex = keyedMutex({ name: "hung-holder", timeoutMs: 20 });
   /** @type {() => void} */
   let finish = () => {};

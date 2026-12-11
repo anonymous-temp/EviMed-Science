@@ -1597,11 +1597,17 @@ test("a method over the cap reaches the child capped, each deferred section name
       id: `agent-${id}`,
       visible: options.toolFilter.allow,
       session: { id, header: { cwd: "/workspace", origin: "subagent", parentSession: "root-session" } },
-      ctx: { skills: { register: (/** @type {any} */ skill) => { registered.push({ sessionId: id, skill }); return () => {}; } } },
+      ctx: {
+        skills: { register: (/** @type {any} */ skill) => { registered.push({ sessionId: id, skill }); return () => {}; } },
+        // The child's own prompt sections, as the kernel gives every agent (`registerAgentSection`).
+        systemPrompt: { section: (/** @type {any} */ section) => { childSections.push(section.name); return () => {}; } },
+      },
     };
     for (const handler of fixtureCtx.listeners.get(SEAMS.events.sessionStart) ?? []) handler({ agent, source: "startup" });
     return { id, result: new Promise(() => {}) };
   };
+  /** @type {string[]} */
+  const childSections = [];
   const f = await combinedFixture({ subagentStart, skillBodies: { ...SKILL_BODIES, "bibliometric-analysis": bigBody } });
   fixtureCtx = f.ctx;
   /** @type {string[]} */
@@ -1631,6 +1637,8 @@ test("a method over the cap reaches the child capped, each deferred section name
   }
   assert.deepEqual(registered, [], "nothing is registered in the child's scope");
   assert.deepEqual(degraded, [], "and nothing fails to register");
+  // The plan holds an appraisal table, a clinical deliverable: the child of that work reads the evidence rules (N12).
+  assert.deepEqual(childSections, ["evimed-evidence-deliverable"], "the evidence rules are the one section the run policy gives the child");
 });
 
 /* ------------------------------------------------ claim-level evidence tools */
