@@ -197,3 +197,16 @@ test("3b: an engine without a lock keeps the old refusal when requirements.txt d
   assert.equal(ok.code, 0, ok.stdout + ok.stderr);
   assert.match(ok.stdout, /inputs: requirements\.txt is the image's \(the engine has no requirements\.lock\)/);
 });
+
+test("RELEASE-vcr-delta-user: the VCR engine delta replaces its tree as root and runs its self-check as the engine's user", async () => {
+  // The engine image ends `USER vcr` and /opt/vcr-engine is root's, so a delta run as the image's user could not remove
+  // the old tree (the first delta on the Aliyun host failed there, 2026-12-11).
+  const { readFile } = await import("node:fs/promises");
+  const script = await readFile(new URL("../host-engine-delta.sh", import.meta.url), "utf8");
+  const block = script.slice(script.indexOf("vcr_target=$(next_tag"), script.indexOf('} > "${WORK}/engine-delta-evimed-vcr-engine.Dockerfile"'));
+  assert.ok(block.length > 100, "the VCR delta recipe was found");
+  const at = (needle) => { const index = block.indexOf(needle); assert.ok(index >= 0, `the recipe writes ${needle}`); return index; };
+  assert.ok(at("printf 'USER root") < at("replace_dir '/opt/vcr-engine"), "root before the old tree is removed");
+  assert.ok(at("COPY README.md /opt/vcr-engine/") < at("printf 'USER vcr"), "the engine's user again after the copy");
+  assert.ok(at("printf 'USER vcr") < at("printf 'RUN Rscript"), "and the self-check runs as that user");
+});

@@ -201,8 +201,12 @@ if timeout "$DOCKER_SHORT" docker image inspect "$vcr_base" > /dev/null 2>&1; th
   vcr_target=$(next_tag "$vcr_base")
   {
     printf 'FROM %s\n' "$vcr_base"
+    # The engine image ends `USER vcr` (its Dockerfile) and /opt/vcr-engine is root's: the replacement runs as root, and the
+    # self-check runs as the user the engine serves as (found by the first delta on the Aliyun host, 2026-12-11).
+    printf 'USER root\n'
     replace_dir '/opt/vcr-engine/R /opt/vcr-engine/service /opt/vcr-engine/tests'
     printf 'COPY R/ /opt/vcr-engine/R/\nCOPY service/ /opt/vcr-engine/service/\nCOPY tests/ /opt/vcr-engine/tests/\nCOPY README.md /opt/vcr-engine/\n'
+    printf 'USER vcr\n'
     printf 'RUN Rscript -e %s\n' "'.libPaths(c(Sys.getenv(\"R_LIBS_SITE\"), .libPaths())); source(\"/opt/vcr-engine/R/engine.R\"); vcr_engine_load(\"/opt/vcr-engine\"); h <- vcr_engine_health(); if (!isTRUE(h\$ok)) stop(\"engine self-check failed\")'"
   } > "${WORK}/engine-delta-evimed-vcr-engine.Dockerfile"
   timeout "$DOCKER_BUILD" docker build -q -f "${WORK}/engine-delta-evimed-vcr-engine.Dockerfile" -t "$vcr_target" 项目代码/vcr-engine > /dev/null

@@ -3379,6 +3379,18 @@
    ],
    "kind": "not-property-testable",
    "reason": "test-harness"
+  },
+  {
+   "id": "RELEASE-vcr-delta-user",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the VCR engine delta replaces its tree as root and self-checks as the engine user",
+   "class": "config",
+   "source": [
+    "Aliyun release r1211a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/hostEngineDelta.test.mjs::RELEASE-vcr-delta-user: the VCR engine delta replaces its tree as root and runs its self-check as the engine's user"
   }
  ]
 }
