@@ -342,13 +342,6 @@ class EvidenceGateResult(BaseModel):
 # P2: Severity Calibration Data Structures
 # ============================================================================
 
-class SeverityCriteria(BaseModel):
-    """Criteria for determining severity level"""
-    level: Literal["CRITICAL", "MAJOR", "MINOR", "NONE"] = Field(...)
-    description: str = Field(...)
-    examples: List[str] = Field(default_factory=list)
-
-
 class SeverityCalibrationResult(BaseModel):
     """Result of severity calibration"""
     original_severity: str = Field(...)

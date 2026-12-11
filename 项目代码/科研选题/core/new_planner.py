@@ -11,11 +11,6 @@ from models.schemas import (
 )
 
 
-class PlanningError(Exception):
-    """规划错误"""
-    pass
-
-
 class AnalysisPlanner:
     """分析规划器 V5.0 - 真正的动态规划"""
 
@@ -351,10 +346,6 @@ class AnalysisPlanner:
         }
         return time_per_module.get(module_id, 40)
 
-    def _estimate_group_time(self, modules: Set[str]) -> int:
-        """估算执行组时间（向后兼容）"""
-        return max(self._estimate_module_time(m) for m in modules) if modules else 0
-
     def _estimate_resources(self, modules: Set[str]) -> Dict[str, Any]:
         """估算资源需求"""
         llm_calls_per_module = {
@@ -378,7 +369,3 @@ class AnalysisPlanner:
     def get_module_description(self, module_id: str) -> str:
         """获取模块描述"""
         return self.MODULE_DESCRIPTIONS.get(module_id, module_id)
-
-    def get_all_module_descriptions(self) -> Dict[str, str]:
-        """获取所有模块描述"""
-        return self.MODULE_DESCRIPTIONS.copy()

@@ -161,7 +161,7 @@ def test_a_clean_manuscript_produces_a_succeeded_result(tmp_path, monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
-        async def review_manuscript(self, path, is_review_article=False):
+        async def review_manuscript(self, path, **kwargs):
             return result
 
     import src.main_v2 as main_v2
@@ -240,7 +240,7 @@ def test_the_result_json_carries_the_ledger(tmp_path, monkeypatch):
         def __init__(self, *args, **kwargs):
             pass
 
-        async def review_manuscript(self, path, is_review_article=False):
+        async def review_manuscript(self, path, **kwargs):
             return result
 
     import src.main_v2 as main_v2

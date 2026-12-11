@@ -12,6 +12,7 @@ import sys
 import traceback
 from pathlib import Path
 from types import SimpleNamespace
+from config.language import set_output_language
 from core.research_context import CONTEXT_FIELDS, render_research_context, validate_research_context
 from core.research_portfolio import build_research_portfolio
 from services import llm_usage as provider_usage
@@ -477,11 +478,26 @@ def _validate_release(completed, content: str, direction: str = "", module_artif
             raise RuntimeError("adult-scoped research-topic evidence retained pediatric-only records")
 
 
+class NoInput(Exception):
+    """The request names nothing to analyse; the run ends as the named outcome ``no_input``."""
+
+    def __init__(self, missing: str, detail: str, how: str):
+        super().__init__(f"no_input: {detail} {how}")
+        self.missing, self.how = missing, how
+
+
 async def _analyze_with_service(request: dict, output_dir: Path, service) -> dict:
     direction = request.get("researchDirection")
-    if not isinstance(direction, str) or not direction.strip() or len(direction) > 4000:
-        raise ValueError("researchDirection is required")
+    if direction is None or (isinstance(direction, str) and not direction.strip()):
+        raise NoInput(
+            "researchDirection", "no research direction was given.",
+            "Pass `researchDirection` as one or two sentences naming the field or question to analyse.",
+        )
+    if not isinstance(direction, str) or len(direction) > 4000:
+        raise ValueError("researchDirection must be a string of at most 4000 characters")
     direction = direction.strip()
+    # The report is written in the requested language (outputLanguage), default Chinese.
+    set_output_language(request.get("outputLanguage"))
     context = validate_research_context({key: request[key] for key in CONTEXT_FIELDS if key in request})
 
     from models.schemas import TaskStatus
@@ -706,6 +722,11 @@ def run(request_path: Path, output_dir: Path) -> int:
         result = asyncio.run(_analyze(request, output_dir))
         _write_result(output_dir, result)
         return 0
+    except NoInput as empty:
+        _write_result(output_dir, {
+            "status": "no_input", "error": str(empty), "missing": empty.missing, "howToSupply": empty.how,
+        })
+        return 1
     except Exception as error:
         traceback.print_exc()
         failure = {"status": "failed", "error": str(error)}

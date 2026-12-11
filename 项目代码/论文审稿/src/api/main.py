@@ -1234,7 +1234,6 @@ async def process_review_job(job_id: str, file_path: str, use_ocr: bool = False,
             result = await orch_v2.review_manuscript(
                 manuscript_path=file_path,
                 job_id=job_id,
-                is_review_article=is_review_article
             )
 
             r = result.narrative_report

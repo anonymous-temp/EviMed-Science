@@ -163,9 +163,9 @@ class PubMedSearchService:
 
         if not sub_queries:
             return PubMedSearchResult(records=[], outcomes=[])
-        if date_range is None:
-            current_year = datetime.now().year
-            date_range = (current_year - 4, current_year)
+        # No date window unless the caller asks for one: a calendar window cut a narrow
+        # topic's evidence base and was never stated (W3-13). Results come newest
+        # first, capped at max_results per sub-query; evidence-stats.json says so.
 
         loop = asyncio.get_running_loop()
         deadline = loop.time() + float(settings.PUBMED_SEARCH_BUDGET_SECONDS)
@@ -173,7 +173,8 @@ class PubMedSearchService:
         records_by_query: Dict[int, List[LiteratureRecord]] = {}
 
         logger.info(
-            f"开始并行检索 {len(sub_queries)} 个子查询，时间范围: {date_range[0]}-{date_range[1]}..."
+            f"开始并行检索 {len(sub_queries)} 个子查询，时间范围: "
+            f"{'不限' if date_range is None else f'{date_range[0]}-{date_range[1]}'}..."
         )
         pending = list(range(len(sub_queries)))
         rounds = max(0, int(settings.PUBMED_RETRY_ROUNDS))
@@ -708,9 +709,18 @@ class PubMedSearchService:
 
     async def calculate_evidence_stats(
         self,
-        records: List[LiteratureRecord]
+        records: List[LiteratureRecord],
+        search_window: Optional[Dict[str, Any]] = None,
     ) -> EvidenceStats:
-        """计算证据统计 - V5.0增强"""
+        """计算证据统计 - V5.0增强；search_window 写入统计，报告据此说明检索范围"""
+        stats = await self._calculate_evidence_stats(records)
+        stats.search_window = dict(search_window or {})
+        return stats
+
+    async def _calculate_evidence_stats(
+        self,
+        records: List[LiteratureRecord],
+    ) -> EvidenceStats:
         if not records:
             return EvidenceStats(
                 evidence_count=0,

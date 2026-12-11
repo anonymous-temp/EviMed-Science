@@ -30,7 +30,6 @@ class PeerReviewFailureContractTests(unittest.IsolatedAsyncioTestCase):
     async def test_meta_review_upstream_failure_is_not_converted_to_a_review(self):
         reviewer = MetaReviewerAgent(_FailingGateway())
         reviewer._extract_issues_from_all_rubrics = lambda _results: []
-        reviewer._hard_filter_hallucinations = lambda issues, _document, _profile: issues
         reviewer._build_meta_review_prompt = lambda *_args: "prompt"
 
         with self.assertRaisesRegex(RuntimeError, "Meta-review synthesis failed"):
@@ -43,10 +42,6 @@ class PeerReviewFailureContractTests(unittest.IsolatedAsyncioTestCase):
     async def test_narrative_upstream_failure_is_not_converted_to_a_report(self):
         generator = NarrativeReportGenerator(_FailingGateway())
 
-        async def no_verified_issues(_issues, _document):
-            return []
-
-        generator._verify_issues_with_llm = no_verified_issues
         generator._build_prompt = lambda *_args: "prompt"
         document = SimpleNamespace(title="Test manuscript")
         meta = SimpleNamespace(

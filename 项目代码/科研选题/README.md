@@ -93,16 +93,7 @@ DEEPSEEK_FLASH_MODEL=deepseek-v4-flash
 DEEPSEEK_PRO_MODEL=deepseek-v4-pro
 ```
 
-**可选配置**（不使用时保持默认即可）：
-```env
-# 数据库
-MONGODB_URL=mongodb://localhost:27017
-REDIS_URL=redis://localhost:6379/0
-
-# Elasticsearch
-ES_HOST=localhost
-ES_PORT=9200
-```
+**可选配置**：`NCBI_API_KEY`（提升 PubMed 频率限制）、`ALLOWED_ORIGINS`、`LOG_LEVEL`；本服务不使用数据库、Redis、Celery 或自建 Elasticsearch。
 
 ### 3. 启动服务
 
@@ -170,10 +161,9 @@ docker-compose up -d
 docker-compose logs -f api
 ```
 
-### 2. 仅启动核心服务（无需MongoDB/Redis）
+### 2. 仅启动 API 服务
 
 ```bash
-# 修改docker-compose.yml注释掉不需要的服务
 docker-compose up -d api
 ```
 
@@ -192,9 +182,6 @@ docker-compose up -d api
 | `NCBI_API_KEY` | PubMed NCBI API Key（提升频率限制到10次/秒） | ❌ |
 | `ALLOWED_ORIGINS` | CORS允许的前端域名列表 | ❌ |
 | `LOG_LEVEL` | 日志级别（DEBUG/INFO/WARNING/ERROR） | ❌ |
-| `MONGODB_URL` | MongoDB连接URL | ❌ |
-| `REDIS_URL` | Redis连接URL | ❌ |
-| `ES_HOST` | Elasticsearch主机 | ❌ |
 
 ### LLM模型配置
 
@@ -211,8 +198,7 @@ docker-compose up -d api
 research_topic_agent/
 ├── app/                      # FastAPI应用
 │   ├── main.py              # API路由（含输入校验、CORS、速率限制）
-│   ├── celery_app.py        # Celery配置
-│   └── tasks.py             # 异步任务
+│   └── http_stream.py       # 流式输出
 ├── config/                   # 配置
 │   ├── settings.py          # 系统配置（Pydantic Settings，环境变量驱动）
 │   └── prompts.py           # Prompt配置（通用化，无硬编码领域）

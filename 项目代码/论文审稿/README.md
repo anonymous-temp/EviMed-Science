@@ -142,8 +142,9 @@ python
 │   │   ├── document_parser.py     # [Enhanced] Marker + pypdf 解析
 │   │   ├── severity_calibrator.py # [NEW] 严重性标定服务
 │   │   ├── llm_gateway.py         # LLM 统一接口
-│   │   ├── evidence_retriever.py  # 三阶段证据检索
-│   │   └── ocr_parser.py          # OCR 解析
+│   │   ├── quote_verification.py  # 引文核验（标注 located / not located，不丢弃问题）
+│   │   ├── finding_accounting.py  # 每个清单条目的去向：写入 / 带理由撤回 / 原样带入
+│   │   └── evidence_retriever.py  # 三阶段证据检索
 │   │
 │   ├── rubrics/                   # 15 个 Checklist YAML
 │   │   ├── consort_2025.yaml      # RCT

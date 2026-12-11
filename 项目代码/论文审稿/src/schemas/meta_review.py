@@ -1,7 +1,7 @@
 """
 Meta Review Schemas - 融合多规范审稿结果的数据结构
 """
-from typing import List, Dict, Optional
+from typing import Any, List, Dict, Optional
 from pydantic import BaseModel, Field
 from datetime import datetime
 
@@ -33,6 +33,10 @@ class ConsolidatedIssue(BaseModel):
         default_factory=dict,
         description="引文核验结果：checked/located/kept/dropped/verified（见 services/quote_verification.py）",
     )
+    location_status: str = Field(
+        default="",
+        description="located：至少一条引文能在稿件解析文本中找到；not_located：没有；空：尚未核验",
+    )
 
 
 class MetaReviewResult(BaseModel):
@@ -42,12 +46,23 @@ class MetaReviewResult(BaseModel):
     minor_issues: List[ConsolidatedIssue] = Field(default_factory=list, description="次要问题")
     key_strengths: List[str] = Field(default_factory=list, description="主要优点（自然语言）")
     overall_assessment: str = Field(default="", description="总体评价（自然语言段落）")
-    recommendation: str = Field(default="major_revision", description="推荐意见: accept/minor_revision/major_revision/reject")
+    recommendation: Optional[str] = Field(
+        default=None,
+        description="推荐意见: accept/minor_revision/major_revision/reject；模型没有给出时为空，不填默认值",
+    )
     confidence: float = Field(default=0.5, description="整体置信度")
     # 新增字段：模块二需要
     applied_rubrics: List[str] = Field(default_factory=list, description="实际采纳的规范列表")
     rejected_rubrics: List[Dict[str, str]] = Field(default_factory=list, description="被拒绝的规范及原因")
-    hallucination_rejected: List[Dict[str, str]] = Field(default_factory=list, description="被驳回的幻觉问题")
+    hallucination_rejected: List[Dict[str, Any]] = Field(
+        default_factory=list,
+        description="审稿模型自己撤回的问题：original_claim、rejection_reason、source_items、manuscript_quote，"
+                    "以及代码标注的 quote_found（引文能否在稿件中找到）",
+    )
+    findings_accounting: Dict = Field(
+        default_factory=dict,
+        description="每个候选条目的去向：reported / withdrawn（带理由）/ carried_over（审稿模型未交代，原样带入）",
+    )
     quote_verification: Dict = Field(
         default_factory=dict,
         description="全部问题的引文核验汇总：核验条数、定位数、丢弃数、降级数",
@@ -63,7 +78,7 @@ class NarrativeReport(BaseModel):
     critical_issues_narrative: str = Field(default="", description="修改意见（自然语言兜底）")
     minor_suggestions_narrative: str = Field(default="", description="次要建议")
     recommendation_narrative: str = Field(default="", description="推荐意见")
-    recommendation: str = Field(default="major_revision", description="推荐结果")
+    recommendation: Optional[str] = Field(default=None, description="推荐结果；没有则为空")
     generated_at: datetime = Field(default_factory=datetime.now)
     technical_appendix: Optional[Dict] = Field(default=None, description="条目级详细结果")
 
@@ -76,3 +91,8 @@ class MultiRubricReviewResult(BaseModel):
     narrative_report: NarrativeReport = Field(description="自然语言报告")
     rubrics_used: List[str] = Field(description="使用的规范列表")
     processing_time: float = Field(description="处理时间（秒）")
+    language: str = Field(default="zh", description="报告语言：zh / en")
+    review_notes: Dict = Field(
+        default_factory=dict,
+        description="解析覆盖、规范选择、清单名称与条数、统计精查读取量等运行记录（供运行台账使用）",
+    )

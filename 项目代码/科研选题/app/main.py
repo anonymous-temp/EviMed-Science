@@ -648,7 +648,7 @@ async def _handle_session(
                             await asyncio.sleep(_TW_DELAY)
                     # else: deep_analysis 内容已在 on_token 回调中实时发出；或模块被跳过
 
-                    import os, base64 as _b64
+                    import base64 as _b64
                     chart_markdown = ""
                     # 仅当模块成功时才尝试读取图表
                     if output and output.status == "success":

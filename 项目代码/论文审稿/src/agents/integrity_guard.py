@@ -144,29 +144,3 @@ class IntegrityEthicsGuard:
                 ))
 
         return alerts
-
-    def has_critical_alerts(self, alerts: List[SecurityAlert]) -> bool:
-        """Check if any alerts are critical severity"""
-        return any(alert.severity == "CRITICAL" for alert in alerts)
-
-    def get_summary(self, alerts: List[SecurityAlert]) -> str:
-        """Generate human-readable summary of alerts"""
-        if not alerts:
-            return "No security or ethics concerns detected."
-
-        critical = [a for a in alerts if a.severity == "CRITICAL"]
-        warnings = [a for a in alerts if a.severity == "WARNING"]
-
-        summary_parts = []
-
-        if critical:
-            summary_parts.append(f"**CRITICAL ALERTS: {len(critical)}**")
-            for alert in critical:
-                summary_parts.append(f"- {alert.alert_type}: {alert.evidence[:100]}")
-
-        if warnings:
-            summary_parts.append(f"**WARNINGS: {len(warnings)}**")
-            for alert in warnings:
-                summary_parts.append(f"- {alert.alert_type}: {alert.evidence[:100]}")
-
-        return "\n".join(summary_parts)

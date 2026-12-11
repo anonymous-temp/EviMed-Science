@@ -257,37 +257,6 @@ class SeverityCalibratorService:
             return "NONE"
         return severity
 
-    def calibrate_batch(
-        self,
-        findings: List[Dict],
-        study_types: List[str],
-        priors: Optional[List[SeverityPrior]] = None
-    ) -> List[SeverityCalibrationResult]:
-        """
-        Calibrate severity for multiple findings.
-
-        Args:
-            findings: List of dicts with finding_type, original_severity, confidence
-            study_types: List of study types
-            priors: List of priors to apply
-
-        Returns:
-            List of SeverityCalibrationResult
-        """
-        results = []
-
-        for finding in findings:
-            result = self.calibrate(
-                finding_type=finding.get("finding_type", "unknown"),
-                original_severity=finding.get("original_severity", SeverityLevel.MAJOR),
-                study_types=study_types,
-                priors=priors,
-                confidence=finding.get("confidence", 1.0)
-            )
-            results.append(result)
-
-        return results
-
     def get_severity_distribution(
         self,
         calibration_results: List[SeverityCalibrationResult]
@@ -306,33 +275,3 @@ class SeverityCalibratorService:
                 distribution[severity] += 1
 
         return distribution
-
-    def generate_calibration_report(
-        self,
-        calibration_results: List[SeverityCalibrationResult]
-    ) -> str:
-        """Generate a human-readable calibration report"""
-        total = len(calibration_results)
-        calibrated = sum(1 for r in calibration_results if r.was_calibrated)
-        distribution = self.get_severity_distribution(calibration_results)
-
-        report = f"""
-## Severity Calibration Report
-
-**Total Findings:** {total}
-**Calibrated:** {calibrated} ({100*calibrated/total:.1f}%)
-
-### Severity Distribution (After Calibration)
-- CRITICAL: {distribution['CRITICAL']}
-- MAJOR: {distribution['MAJOR']}
-- MINOR: {distribution['MINOR']}
-- NONE: {distribution['NONE']}
-
-### Calibration Details
-"""
-
-        for result in calibration_results:
-            if result.was_calibrated:
-                report += f"- {result.original_severity} → {result.calibrated_severity}: {result.calibration_reason}\n"
-
-        return report

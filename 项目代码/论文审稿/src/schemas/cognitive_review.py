@@ -170,7 +170,8 @@ class CognitiveReviewResult(BaseModel):
         description="Whether fatal flaws were found that checklists didn't cover"
     )
 
-    overall_recommendation: str = Field(default="major_revision", description="Overall recommendation: 'accept', 'minor_revision', 'major_revision', 'reject'")
+    overall_recommendation: str = Field(default="", description="Overall recommendation: 'accept', 'minor_revision', 'major_revision', 'reject'; empty when the review gave none")
+    error: str = Field(default="", description="Why this review could not be completed; empty when it was")
     recommendation_rationale: str = Field(default="", description="Rationale for the overall recommendation")
 
     class Config:

@@ -704,66 +704,6 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             charts=charts
         )
 
-    def _create_author_chart(self, author_counts: Counter) -> Optional[ChartInfo]:
-        """V5.0: 创建核心作者发文量图"""
-        if not MATPLOTLIB_AVAILABLE or not author_counts:
-            return None
-
-        try:
-            top_authors = author_counts.most_common(10)
-            names = [a[0][:20] for a in top_authors]  # 截断长名
-            counts = [a[1] for a in top_authors]
-
-            fig, ax = plt.subplots(figsize=(10, 6))
-            y_pos = range(len(names))
-            ax.barh(y_pos, counts, color='#A23B72')
-            ax.set_yticks(y_pos)
-            ax.set_yticklabels(names)
-            ax.invert_yaxis()
-            ax.set_xlabel('文献数量', fontsize=12)
-            ax.set_title('核心作者 Top10', fontsize=14, fontweight='bold')
-
-            # 添加数值标签
-            for i, v in enumerate(counts):
-                ax.text(v + 0.1, i, str(v), va='center', fontsize=9)
-
-            path = self._generate_chart(fig, self.MODULE_ID, "core_authors", "bar")
-            return self._create_chart_info(
-                "核心作者发文量图", path, "bar",
-                "展示该领域发文量最多的Top 10作者"
-            )
-        except Exception as e:
-            logger.warning(f"作者图生成失败: {e}")
-            return None
-
-    def _create_journal_chart(self, journal_counts: Counter) -> Optional[ChartInfo]:
-        """V5.0: 创建核心期刊发文量图"""
-        if not MATPLOTLIB_AVAILABLE or not journal_counts:
-            return None
-
-        try:
-            top_journals = journal_counts.most_common(10)
-            names = [j[0][:25] for j in top_journals]
-            counts = [j[1] for j in top_journals]
-
-            fig, ax = plt.subplots(figsize=(10, 6))
-            y_pos = range(len(names))
-            ax.barh(y_pos, counts, color='#F18F01')
-            ax.set_yticks(y_pos)
-            ax.set_yticklabels(names, fontsize=9)
-            ax.invert_yaxis()
-            ax.set_xlabel('文献数量', fontsize=12)
-            ax.set_title('核心期刊 Top10', fontsize=14, fontweight='bold')
-
-            path = self._generate_chart(fig, self.MODULE_ID, "core_journals", "bar")
-            return self._create_chart_info(
-                "核心期刊发文量图", path, "bar",
-                "展示该领域发文量最多的Top 10期刊"
-            )
-        except Exception as e:
-            logger.warning(f"期刊图生成失败: {e}")
-            return None
-
     def _classify_research_hotspots(self, records: List[LiteratureRecord]):
         """按研究方向（治疗/诊断/病理机制等）统计论文分布，同时收集"其他"类的高频关键词"""
         counts: Counter = Counter()
@@ -1857,59 +1797,6 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
                 item.pop(score_name, None)
             validated.append(item)
         return validated[:3]
-
-    def _create_opportunity_bubble_chart(
-        self,
-        opportunities: List[Dict]
-    ) -> Optional[ChartInfo]:
-        """V5.0: 创建突破机会气泡图"""
-        if not MATPLOTLIB_AVAILABLE or len(opportunities) < 2:
-            return None
-
-        try:
-            fig, ax = plt.subplots(figsize=(10, 8))
-
-            # 提取数据
-            feasibilities = [o.get("feasibility_score", 0.5) for o in opportunities]
-            novelties = [o.get("novelty_score", 0.5) for o in opportunities]
-            impacts = [o.get("clinical_impact_score", 0.5) * 500 for o in opportunities]  # 气泡大小
-            labels = [o.get("type", f"O{i+1}")[:20] for i, o in enumerate(opportunities)]
-
-            # 根据优先级着色
-            priorities = [o.get("priority_score", 0.5) for o in opportunities]
-            colors = plt.cm.viridis(priorities)
-
-            scatter = ax.scatter(feasibilities, novelties, s=impacts, c=colors,
-                                alpha=0.6, edgecolors='black', linewidth=1)
-
-            # 添加标签
-            for i, label in enumerate(labels):
-                ax.annotate(label, (feasibilities[i], novelties[i]),
-                           fontsize=9, ha='center', va='bottom')
-
-            ax.set_xlabel('可行性评分', fontsize=12)
-            ax.set_ylabel('新颖性评分', fontsize=12)
-            ax.set_title('突破机会分布图\n（气泡大小 = 临床影响力）',
-                        fontsize=14, fontweight='bold')
-            ax.set_xlim(0, 1)
-            ax.set_ylim(0, 1)
-            ax.grid(True, alpha=0.3)
-
-            # 添加象限标注
-            ax.axhline(y=0.5, color='gray', linestyle='--', alpha=0.5)
-            ax.axvline(x=0.5, color='gray', linestyle='--', alpha=0.5)
-            ax.text(0.25, 0.95, '低可行性\n高新颖性', ha='center', fontsize=9, alpha=0.7)
-            ax.text(0.75, 0.95, '高可行性\n高新颖性', ha='center', fontsize=9, alpha=0.7)
-
-            path = self._generate_chart(fig, self.MODULE_ID, "opportunity_bubble", "bubble")
-            n_opps = len(opportunities)
-            return self._create_chart_info(
-                "突破机会气泡图", path, "bubble",
-                f"共 {n_opps} 个突破机会，X轴为研究可行性，Y轴为科学新颖性，气泡大小为预期临床影响力（LLM基于本次筛选文献评估）"
-            )
-        except Exception as e:
-            logger.warning(f"气泡图生成失败: {e}")
-            return None
 
     async def _mine_breakthrough_opportunities(self, records, evidence_stats, m4_data, m3_data, query_context, stream_callback=None) -> Dict:
         """深度挖掘跨领域突破机会"""

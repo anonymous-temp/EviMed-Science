@@ -41,6 +41,18 @@ logger = logging.getLogger(__name__)
 class TaskService:
     """任务服务 V5.0 - 分阶段处理"""
 
+    #: Most PubMed hits fetched per sub-query, newest first.
+    PUBMED_MAX_PER_QUERY = 300
+    #: What the search covers, written into evidence-stats.json.
+    SEARCH_WINDOW = {
+        "restricted": False,
+        "from_year": None,
+        "to_year": None,
+        "order": "newest first",
+        "max_per_subquery": PUBMED_MAX_PER_QUERY,
+        "note": "no calendar window; a sub-query with more hits than the cap keeps only the newest",
+    }
+
     TASK_TTL_SECONDS = 3600  # 任务最长保留 1 小时
 
     def __init__(self):
@@ -210,7 +222,9 @@ class TaskService:
 
             # Step 7: 证据评估与统计
             task.current_phase = "证据评估与统计"
-            evidence_stats = await self.pubmed_service.calculate_evidence_stats(evidence_records)
+            evidence_stats = await self.pubmed_service.calculate_evidence_stats(
+                evidence_records, search_window=self.SEARCH_WINDOW
+            )
             task.evidence_stats = evidence_stats
 
             # 构建标准化输入
@@ -295,9 +309,8 @@ class TaskService:
             sub_queries = [*sub_queries, groups_query]
             logger.info("[检索] 追加按概念组组成的子查询: %s", groups_query)
 
-        current_year = datetime.now().year
         pubmed = await self.pubmed_service.search_with_subqueries(
-            sub_queries, max_results=300, date_range=(current_year - 4, current_year)
+            sub_queries, max_results=self.PUBMED_MAX_PER_QUERY, date_range=None
         )
         logger.info(
             "[检索] 多源合并：内部库 %d 篇 + PubMed %d 篇（%d/%d 个子查询未完成）",

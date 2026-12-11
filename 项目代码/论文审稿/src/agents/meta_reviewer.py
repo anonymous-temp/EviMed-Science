@@ -7,6 +7,15 @@ from ..schemas.rubric import BlockReviewResult, VerdictType
 from ..schemas.meta_review import MetaReviewResult, ConsolidatedIssue, RubricIssue
 from ..schemas.cognitive_review import CognitiveReviewResult
 from ..services.llm_gateway import LLMGateway, ModelTier
+from ..services.finding_accounting import account_for_findings, collect_candidates
+
+#: Severity words a model may use, mapped onto the three report buckets. A word
+#: outside this closed list is read as "major" and recorded, never dropped.
+_SEVERITY_BUCKET = {
+    "fatal": "fatal", "critical": "fatal",
+    "major": "major", "high": "major",
+    "minor": "minor", "low": "minor",
+}
 
 
 class MetaReviewerAgent:
@@ -20,30 +29,22 @@ class MetaReviewerAgent:
         document_ir: DocumentIR,
         multi_rubric_results: Dict[str, List[BlockReviewResult]],
         cognitive_result: CognitiveReviewResult,
-        study_profile: StudyProfile = None
+        study_profile: StudyProfile = None,
+        article_type: str = "",
+        design_note: str = "",
     ) -> MetaReviewResult:
         """融合多个规范的结果"""
 
         try:
-            # ── 调试指纹：确认当前 system prompt 版本 ──
-            _sp = self._get_system_prompt()
-            print(f"  → [MetaReviewer·指纹] "
-                  f"规范匹配检查={'Y' if '研究类型规范匹配检查' in _sp else 'N'} | "
-                  f"存在性幻觉检查={'Y' if '存在性幻觉检查' in _sp else 'N'} | "
-                  f"辩护律师={'Y' if '辩护律师' in _sp else 'N'} | "
-                  f"时间锚2026={'Y' if '2026年' in _sp else 'N'}")
-
             # 提取所有规范中的问题条目
             all_issues = self._extract_issues_from_all_rubrics(multi_rubric_results)
 
             print(f"  → 提取到 {len(all_issues)} 个问题条目")
 
-            # 【新增】硬性代码级幻觉过滤
-            all_issues = self._hard_filter_hallucinations(all_issues, document_ir, study_profile)
-            print(f"  → 过滤后剩余 {len(all_issues)} 个问题条目")
-
             # 构建融合 prompt
-            prompt = self._build_meta_review_prompt(document_ir, all_issues, cognitive_result, study_profile)
+            prompt = self._build_meta_review_prompt(
+                document_ir, all_issues, cognitive_result, study_profile, article_type, design_note
+            )
 
             # 调用 LLM 进行融合（最多重试2次）
             max_retries = 2
@@ -65,6 +66,7 @@ class MetaReviewerAgent:
 
                     # 幻觉防护断言：检查 evidence 字段
                     validated_result = self._validate_evidence(parsed_result, document_ir)
+                    account_for_findings(multi_rubric_results, validated_result)
 
                     return validated_result
 
@@ -85,320 +87,21 @@ class MetaReviewerAgent:
     ) -> List[RubricIssue]:
         """从所有规范中提取问题条目"""
         issues = []
-
-        for rubric_name, blocks in multi_rubric_results.items():
-            for block in blocks:
-                for item in block.results:
-                    # 提取 FAIL、PARTIAL 和 UNCERTAIN
-                    verdict = item.verdict.value if hasattr(item.verdict, "value") else str(item.verdict)
-                    if verdict in ["FAIL", "PARTIAL", "UNCERTAIN"]:
-                        # 使用正确的字段名：missing_detail / actionable_fix（不截断）
-                        missing  = getattr(item, "missing_detail", None) or ""
-                        fix      = getattr(item, "actionable_fix",  None) or ""
-                        severity = item.severity.value if hasattr(item.severity, "value") else str(item.severity)
-                        # question 字段在 RubricItemOutputSchema 中不存在，从 item_id 推断
-                        question = getattr(item, "question", item.item_id)
-                        issues.append(RubricIssue(
-                            rubric_name=rubric_name,
-                            item_id=item.item_id,
-                            item_question=question,
-                            verdict=verdict,
-                            evidence=missing,  # 不截断，保留完整信息
-                            reasoning=fix,     # 不截断，保留完整信息
-                            severity=severity
-                        ))
-                        print(f"  → 提取问题: {rubric_name} - {item.item_id} - {verdict} [{severity}]")
+        candidates, _unevaluated = collect_candidates(multi_rubric_results)
+        for rubric_name, item in candidates:
+            verdict = item.verdict.value if hasattr(item.verdict, "value") else str(item.verdict)
+            severity = item.severity.value if hasattr(item.severity, "value") else str(item.severity)
+            issues.append(RubricIssue(
+                rubric_name=rubric_name,
+                item_id=item.item_id,
+                item_question=getattr(item, "question", "") or item.item_id,
+                verdict=verdict,
+                evidence=getattr(item, "missing_detail", None) or "",
+                reasoning=getattr(item, "actionable_fix", None) or "",
+                severity=severity,
+            ))
 
         return issues
-
-    def _hard_filter_hallucinations(
-        self,
-        issues: List[RubricIssue],
-        document_ir: DocumentIR,
-        study_profile=None
-    ) -> List[RubricIssue]:
-        """硬性代码级幻觉过滤 - 物理防线
-
-        采用双轨过滤策略：
-        1. item_id 映射过滤（主要，最可靠）：根据规范条目ID直接判断
-        2. 关键词文本过滤（备用）：检查 evidence/reasoning 字段中的关键词
-        """
-
-        # 构建全文文本用于关键词检索
-        if document_ir.fulltext:
-            full_text = document_ir.fulltext.lower()
-        else:
-            full_text_parts = []
-            if document_ir.title:
-                full_text_parts.append(document_ir.title)
-            if document_ir.abstract and hasattr(document_ir.abstract, 'text'):
-                full_text_parts.extend(document_ir.abstract.text)
-            if document_ir.introduction and hasattr(document_ir.introduction, 'text'):
-                full_text_parts.extend(document_ir.introduction.text or [])
-            if document_ir.methods and hasattr(document_ir.methods, 'full_text') and document_ir.methods.full_text:
-                full_text_parts.extend(document_ir.methods.full_text.text or [])
-            if document_ir.results and hasattr(document_ir.results, 'full_text') and document_ir.results.full_text:
-                full_text_parts.extend(document_ir.results.full_text.text or [])
-            if document_ir.discussion and hasattr(document_ir.discussion, 'full_text') and document_ir.discussion.full_text:
-                full_text_parts.extend(document_ir.discussion.full_text.text or [])
-            if document_ir.conclusion and hasattr(document_ir.conclusion, 'text'):
-                full_text_parts.extend(document_ir.conclusion.text or [])
-            full_text = " ".join(full_text_parts).lower()
-        title_text = (document_ir.title or "").lower()
-
-        # ── 判断文章类型（用于叙述性综述 PRISMA 过滤）──
-        is_systematic_review = False
-        is_narrative_review = False
-        _st_sources = []
-        if study_profile and hasattr(study_profile, 'study_types'):
-            _st_sources = [t.lower() for t in (study_profile.study_types or [])]
-        if not _st_sources:
-            extracted = getattr(document_ir, 'extracted_info', {}) or {}
-            _st_sources = [t.lower() for t in extracted.get('study_types', [])]
-        if _st_sources:
-            is_systematic_review = any(
-                'systematic' in t or 'scoping' in t or 'meta-analysis' in t or 'meta analysis' in t
-                for t in _st_sources
-            )
-            is_narrative_review = (
-                any('review' in t or 'narrative' in t or 'literature' in t for t in _st_sources)
-                and not is_systematic_review
-            )
-        # 兜底：检查全文中的 "article types:review" 标记
-        if not is_narrative_review and not is_systematic_review:
-            _ft_compact = full_text.replace(' ', '').replace('\n', '')
-            if 'articletypes:review' in _ft_compact or 'articletype:review' in _ft_compact:
-                is_narrative_review = True
-        # 兜底2：通过标题特征识别叙述性综述（最可靠的二次防线）
-        if not is_narrative_review and not is_systematic_review:
-            _title_l = title_text.lower()
-            _narrative_title_signals = [
-                'recent advances', 'a review', 'review of', 'review on',
-                'current perspectives', 'current understanding', 'an overview',
-                'advances in', 'update on', 'overview of', 'insights into',
-                'progress in', 'emerging', 'new insights'
-            ]
-            _systematic_title_signals = ['systematic review', 'meta-analysis', 'scoping review']
-            if (any(k in _title_l for k in _narrative_title_signals)
-                    and not any(k in _title_l for k in _systematic_title_signals)):
-                is_narrative_review = True
-                print(f"  → [硬性过滤] 通过标题识别为叙述性综述: '{document_ir.title[:60]}'")
-        if is_narrative_review:
-            print(f"  → [硬性过滤] 识别为叙述性综述，将过滤 PRISMA 系统综述特定要求")
-
-        # ============================================================
-        # item_id 到"存在性检查函数"的映射表（主要防线）
-        # 每条规则：(item_id关键词列表, 存在性检查函数, 说明)
-        # 检查函数返回 True 表示原文已有该内容 → 驳回幻觉指控
-        # 注意：实际 item_id 格式为大写（如 PRISMA_SCR_1），代码会先 .lower() 转换
-        # ============================================================
-        ITEM_ID_EXISTENCE_RULES = [
-            # 标题含 Scoping Review（PRISMA-ScR Item 1）
-            (["prisma_scr_1"],
-             lambda ft, tt: "scoping review" in tt or "scoping review" in ft[:500],
-             "标题包含 Scoping Review"),
-
-            # 结构化摘要（PRISMA-ScR Item 2）
-            (["prisma_scr_2"],
-             lambda ft, tt: any(k in ft[:2000] for k in [
-                 "background", "methods", "findings", "interpretation",
-                 "结论", "目的", "方法", "结果", "背景"
-             ]),
-             "原文有结构化摘要"),
-
-            # 方法选择理由（PRISMA-ScR Item 3）
-            (["prisma_scr_3"],
-             lambda ft, tt: any(k in ft for k in [
-                 "scoping review", "范围综述", "rather than", "而非系统", "scoping"
-             ]),
-             "原文有方法选择理由"),
-
-            # PCC框架（PRISMA-ScR Item 4）
-            (["prisma_scr_4"],
-             lambda ft, tt: any(k in ft for k in [
-                 "pcc", "population", "concept", "context", "table 2", "表2", "表 2"
-             ]),
-             "原文有PCC框架"),
-
-            # 纳入排除标准（PRISMA-ScR Item 6）
-            (["prisma_scr_6"],
-             lambda ft, tt: any(k in ft for k in [
-                 "eligibility", "inclusion", "exclusion", "纳入标准", "排除标准", "纳入", "排除"
-             ]),
-             "原文有纳入排除标准"),
-
-            # 检索式/布尔逻辑（PRISMA-ScR Item 8）
-            (["prisma_scr_8"],
-             lambda ft, tt: any(k in ft for k in [
-                 " and ", " or ", "table 1", "检索式", "query", "布尔", "boolean"
-             ]),
-             "原文有布尔检索式"),
-
-            # 双人独立筛选（PRISMA-ScR Item 9）
-            (["prisma_scr_9"],
-             lambda ft, tt: any(k in ft for k in [
-                 "2名", "两名", "独立", "independent", "two reviewers",
-                 "two researchers", "两位", "2位"
-             ]),
-             "原文有双人独立筛选"),
-
-            # 双人独立提取（PRISMA-ScR Item 10）
-            (["prisma_scr_10"],
-             lambda ft, tt: any(k in ft for k in [
-                 "2名", "两名", "独立", "independent", "two reviewers",
-                 "two researchers", "两位", "2位"
-             ]),
-             "原文有双人独立提取"),
-
-            # 数据提取变量清单（PRISMA-ScR Item 11）
-            (["prisma_scr_11"],
-             lambda ft, tt: any(k in ft for k in [
-                 "data charting", "data extraction", "提取变量",
-                 "charting fields", "信息提取表", "提取表", "table 3", "表3", "表 3"
-             ]),
-             "原文有数据提取表"),
-
-            # PRISMA流程图（PRISMA-ScR Item 14/17）
-            (["prisma_scr_14", "prisma_scr_17"],
-             lambda ft, tt: any(k in ft for k in [
-                 "流程图", "flowchart", "图1", "图 1", "figure 1",
-                 "fig. 1", "fig 1", "筛选流程"
-             ]),
-             "原文有流程图"),
-        ]
-
-        print(f"  → [硬性过滤] 开始过滤 {len(issues)} 个问题，全文字数: {len(full_text)}")
-
-        filtered_issues = []
-        for issue in issues:
-            item_id_lower = issue.item_id.lower()
-            is_hallucination = False
-
-            # ---- 叙述性综述：PRISMA 系统综述要求不适用 ----
-            if is_narrative_review and any(
-                pat in item_id_lower
-                for pat in ['prisma_scr', 'prisma_2020', 'prisma_', 'prospero']
-            ):
-                is_hallucination = True
-                print(f"  → [硬性过滤·叙述综述] 拦截: {issue.item_id} - 叙述性综述不适用PRISMA要求")
-
-            # ---- 主要防线：item_id 映射检查（不依赖 evidence 字段内容）----
-            if not is_hallucination:
-                for id_patterns, existence_fn, reason in ITEM_ID_EXISTENCE_RULES:
-                    if any(pat in item_id_lower for pat in id_patterns):
-                        try:
-                            if existence_fn(full_text, title_text):
-                                is_hallucination = True
-                                print(f"  → [硬性过滤·item_id] 拦截: {issue.item_id} - {reason}")
-                        except Exception:
-                            pass
-                        break  # 每个 issue 只匹配第一条命中的规则
-
-            # ---- 备用防线：文本关键词检查（evidence/reasoning 有内容时）----
-            if not is_hallucination:
-                evidence_text = (issue.evidence or "").lower()
-                reasoning_text = (issue.reasoning or "").lower()
-                combined_text = evidence_text + " " + reasoning_text
-
-                if combined_text.strip():  # 只有字段非空才做文本匹配
-                    # 拦截"没有方法/结果/讨论"
-                    if any(k in combined_text for k in [
-                        "缺乏讨论部分", "没有讨论", "无讨论", "未提供方法部分", "没有方法部分", "无方法"
-                    ]):
-                        if any(k in full_text for k in [
-                            "讨论", "discussion", "方法", "methods"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 方法/讨论已存在")
-
-                    # 拦截"没有统计结果展示"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "未展示统计结果", "统计分析仅停留概念", "缺乏统计结果", "无统计分析", "没有统计分析", "缺乏统计分析"
-                    ]):
-                        if any(k in full_text for k in [
-                            "χ²", "p值", "p<", "p >", "卡方", "chi-square", "fisher", "χ2", "p ="
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 统计结果已存在")
-
-                    # 拦截"没有检索策略"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "未提供检索策略", "没有检索策略", "缺少检索式", "无检索策略", "未报告检索策略"
-                    ]):
-                        if any(k in full_text for k in [
-                            "检索策略", "检索式", "search strategy", "pubmed", "cnki", "web of science", "embase"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 检索策略已存在")
-
-                    # 拦截"没有纳入排除标准"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "未说明纳入", "没有纳入标准", "缺少排除标准", "无纳入排除", "未报告纳入"
-                    ]):
-                        if any(k in full_text for k in [
-                            "纳入标准", "排除标准", "inclusion criteria", "exclusion criteria", "纳入", "排除"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 纳入排除标准已存在")
-
-                    # 拦截"没有利益冲突声明"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "未声明资助", "未声明利益冲突", "缺少利益冲突声明", "无利益冲突声明",
-                        "no conflict of interest", "no funding statement"
-                    ]):
-                        if any(k in full_text for k in [
-                            "利益冲突", "conflict of interest", "funding", "资助",
-                            "声明不存在", "no conflict", "no competing"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 利益冲突声明已存在")
-
-                    # 拦截"摘要缺失"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "摘要缺失", "缺少摘要", "没有摘要", "无摘要", "abstract is missing", "no abstract", "缺乏摘要"
-                    ]):
-                        if any(k in full_text[:3000] for k in [
-                            "abstract", "摘要", "background", "objective", "purpose", "aim"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 摘要已存在")
-
-                    # 拦截"结论章节缺失"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "结论章节缺失", "没有结论", "无结论", "缺少结论章节", "conclusion is missing",
-                        "结论部分缺失", "未提供结论", "无结论章节"
-                    ]):
-                        if any(k in full_text for k in [
-                            "conclusion", "结论", "in summary", "in conclusion", "总结", "7.", "7、"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 结论章节已存在")
-
-                    # 拦截"作者贡献声明缺失"
-                    if not is_hallucination and any(k in combined_text for k in [
-                        "作者贡献缺失", "未声明作者贡献", "缺少作者贡献", "author contributions missing"
-                    ]):
-                        if any(k in full_text for k in [
-                            "author contributions", "作者贡献", "contributions:", "writing—original"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·文本] 拦截: {issue.item_id} - 作者贡献声明已存在")
-
-                    # 叙述性综述特有：拦截"未提供PRISMA流程图/检索式/PROSPERO注册"
-                    if not is_hallucination and is_narrative_review:
-                        if any(k in combined_text for k in [
-                            "prisma流程图", "flowchart", "筛选流程图", "prospero", "注册号",
-                            "双人独立筛选", "kappa", "dual reviewer", "布尔逻辑",
-                            "检索式", "boolean", "mesh term", "检索策略不完整"
-                        ]):
-                            is_hallucination = True
-                            print(f"  → [硬性过滤·叙述综述文本] 拦截: {issue.item_id} - 叙述性综述不需要此要求")
-
-            if not is_hallucination:
-                filtered_issues.append(issue)
-
-        print(f"  → [硬性过滤] 完成：保留 {len(filtered_issues)} 个，过滤 {len(issues) - len(filtered_issues)} 个幻觉")
-        return filtered_issues
 
     def _get_system_prompt(self) -> str:
         """系统提示"""
@@ -427,16 +130,10 @@ class MetaReviewerAgent:
 - 任何批评"未提供Boolean search expression"或"未说明single/dual reviewer screening"的意见
 判断依据：研究类型字段含 "Narrative Review"、"Literature Review"、"Review" 且不含 "Systematic"/"Scoping"/"Meta"；或标题含 "Recent Advances"/"A Review"/"Review of"/"Overview of"/"Advances in"。
 
-【过滤二：存在性幻觉检查（只过滤A类幻觉）】
-只有当底层意见属于以下明确幻觉时才删除：
-- 底层说"无统计数据/无表格"，但原文有"表""Table""p<""χ²"等字眼 → 删除
-- 底层说"无方法/结果/讨论/结论章节"，但原文有对应章节编号或关键词 → 删除
-- 底层说"无摘要"，但原文有 Abstract/摘要 段落 → 删除
-- 底层说"无检索策略"，但原文有数据库名称 → 删除
-- 底层说"无纳入排除标准"，但原文有对应标题 → 删除
-- 底层说"无利益冲突声明"，但原文末尾有相关声明 → 删除
-- 底层说"无资金来源声明"，但原文有 Funding/资助 段落 → 删除
-- 底层说"无作者贡献声明"，但原文有 Author Contributions/作者贡献 段落 → 删除
+【过滤二：存在性核查（只撤回A类：原文明确存在被指"缺失"的内容）】
+撤回一条底层意见，只能是你在原文中读到了说明该内容确实存在的那一段话，并把这段话逐字抄进 manuscript_quote。
+抄不出这段话，就不得撤回，必须保留。不要因为原文里出现了某个相关的词就撤回：有该词不等于满足规范要求。
+每条撤回必须写明 source_items（被撤回的条目ID）、rejection_reason 和 manuscript_quote。没有理由的撤回无效，该条目会被原样保留。
 
 注意：C类问题（有该内容但不符合规范要求）必须保留，例如：有检索策略但缺MeSH词、有样本量但无计算依据、有统计分析但未校正多重比较。这些是真实的学术缺陷，不是幻觉。
 
@@ -467,11 +164,8 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 对于每一条底层批评意见，执行以下核查：
 
 **核查1：存在性核查（只针对A类）**
-底层批评文章"完全缺少 X 内容"时，确认原文是否真的完全没有：
-- 如果文章方法部分明确写了"两名研究人员独立筛选"，则删除"未说明双人筛选"的批评。
-- 如果文章提供了检索式（即使格式不标准），则将"未提供任何检索策略"改为"检索式不够规范"（降为C类，保留）。
-- 如果文章已有流程图，则删除"缺少流程图"的批评。
-- 如果文章末尾有 Conflict of Interest / Funding / Author Contributions 段落，则删除声称这些缺失的批评。
+底层批评文章"完全缺少 X 内容"时，确认原文是否真的完全没有。原文有对应内容时，撤回该批评并抄出那段原文（manuscript_quote）；
+内容存在但不规范的，改为C类保留。
 
 **核查2：质量核查（针对C类，保留）**
 底层批评内容"存在但不规范"时，这属于C类，必须保留：
@@ -524,7 +218,9 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
         document_ir: DocumentIR,
         all_issues: List[RubricIssue],
         cognitive_result: CognitiveReviewResult,
-        study_profile: StudyProfile = None
+        study_profile: StudyProfile = None,
+        article_type: str = "",
+        design_note: str = "",
     ) -> str:
         """构建融合 prompt（包含原文用于事实核查）"""
 
@@ -647,6 +343,8 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
         return f"""
 稿件标题: {document_ir.title}
 研究类型: {study_types_str}
+投稿人声明的文章类型: {article_type or "（未声明）"}
+{("声明类型与方法部分描述的设计不一致：" + design_note + "。请把这一点作为一条设计问题写入 verified_issues（引文取方法部分的原文）。") if design_note else ""}
 
 【DocumentIR 原文摘要（用于事实核查）】
 {doc_abstract}
@@ -686,14 +384,14 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
       "severity": "major",
       "source_rubrics": ["prisma_scr"],
       "source_items": ["PRISMA-ScR_17"],
-      "evidence_quotes": ["方法部分未提及流程图"],
+      "evidence_quotes": [],
       "confidence": 0.9,
       "standard_reference": "PRISMA-ScR 第17条：应提供文献筛选流程图",
       "location_in_paper": "方法部分，第4页"
     }}
   ],
   "hallucination_rejected": [
-    {{"original_claim": "未提供完整检索式", "rejection_reason": "DocumentIR 摘要中提到'检索策略见Table 1'，已提供"}}
+    {{"original_claim": "未提供完整检索式", "source_items": ["PRISMA_SCR_8"], "rejection_reason": "原文已给出检索策略", "manuscript_quote": "检索策略见Table 1"}}
   ],
   "fatal_issues": [...],
   "major_issues": [...],
@@ -705,6 +403,9 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 }}
 
 要求:
+00. recommendation 只能是 accept/minor_revision/major_revision/reject 之一；证据不足以判断时写 null，不要默认填"大修"。
+0. evidence_quotes 只能放逐字抄自原文的语句；问题是"原文缺少某内容"时没有可抄的原文，evidence_quotes 留空数组，不要自拟。
+   上面【多规范条目审查结果】里的每个条目，要么出现在某个 verified_issues 的 source_items 里，要么出现在 hallucination_rejected 里（写明理由）。
 1. 必须对照 DocumentIR 原文核查每个问题，驳回不成立的意见
 2. 如果【文末声明】段落显示 COI/Funding/Author Contributions 已存在，必须驳回声称这些内容缺失的批评
 3. 核查参考文献：如正文引用某文献作为人群研究依据，但参考文献标题显示该文献是动物研究（mice/rats/mouse model等），标记为引用不一致（citation mismatch），作为 major 问题保留
@@ -723,45 +424,45 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 
     def _parse_result(self, data: dict) -> MetaReviewResult:
         """解析 LLM 返回结果（支持新的 verified_issues 结构）"""
+        unparsed: list = []
+
         def _parse_issues(raw_list: list) -> List[ConsolidatedIssue]:
             issues = []
-            for item in raw_list:
+            known = set(ConsolidatedIssue.model_fields) - {"quote_verification", "location_status"}
+            for item in raw_list if isinstance(raw_list, list) else []:
                 try:
-                    # 确保必填字段有值
-                    item.setdefault("issue_type", "unknown")
-                    item.setdefault("title", "未知问题")
-                    item.setdefault("description", "")
-                    item.setdefault("severity", "major")
-                    item.setdefault("source_rubrics", [])
-                    item.setdefault("source_items", [])
-                    item.setdefault("evidence_quotes", [])
-                    item.setdefault("confidence", 0.7)
-                    item.setdefault("standard_reference", "")
-                    item.setdefault("location_in_paper", "")
-                    issues.append(ConsolidatedIssue(**item))
-                except Exception as e:
+                    fields = {k: v for k, v in dict(item).items() if k in known}
+                    if "severity" in fields:
+                        fields["severity"] = _SEVERITY_BUCKET.get(str(fields["severity"]).strip().lower(), "major")
+                    issues.append(ConsolidatedIssue(**fields))
+                except Exception as e:  # noqa: BLE001 — recorded in the accounting, not dropped silently
+                    unparsed.append({"error": str(e)[:200], "item": str(item)[:300]})
                     print(f"  → 解析问题条目失败: {e}, 原始数据: {item}")
             return issues
 
         # 优先使用 verified_issues，如果不存在则使用旧格式
         verified_issues = data.get("verified_issues", [])
         if verified_issues:
-            # 按 severity 分组
-            fatal_issues = [i for i in _parse_issues(verified_issues) if i.severity == "fatal"]
-            major_issues = [i for i in _parse_issues(verified_issues) if i.severity == "major"]
-            minor_issues = [i for i in _parse_issues(verified_issues) if i.severity == "minor"]
+            parsed = _parse_issues(verified_issues)
+            fatal_issues = [i for i in parsed if i.severity == "fatal"]
+            major_issues = [i for i in parsed if i.severity == "major"]
+            minor_issues = [i for i in parsed if i.severity == "minor"]
         else:
-            # 兜底：使用旧格式
             fatal_issues = _parse_issues(data.get("fatal_issues", []))
             major_issues = _parse_issues(data.get("major_issues", []))
             minor_issues = _parse_issues(data.get("minor_issues", []))
 
         print(f"  → 解析结果: 致命={len(fatal_issues)}, 主要={len(major_issues)}, 次要={len(minor_issues)}")
 
-        # 记录被驳回的幻觉问题
-        hallucination_rejected = data.get("hallucination_rejected", [])
+        hallucination_rejected = [
+            dict(entry) for entry in (data.get("hallucination_rejected") or []) if isinstance(entry, dict)
+        ]
         if hallucination_rejected:
-            print(f"  → 驳回幻觉问题 {len(hallucination_rejected)} 个")
+            print(f"  → 撤回问题 {len(hallucination_rejected)} 个")
+
+        recommendation = data.get("recommendation")
+        recommendation = recommendation.strip() if isinstance(recommendation, str) else ""
+        confidence = data.get("confidence", 0.5)
 
         return MetaReviewResult(
             fatal_issues=fatal_issues,
@@ -769,11 +470,13 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
             minor_issues=minor_issues,
             key_strengths=data.get("key_strengths", []),
             overall_assessment=data.get("overall_assessment", ""),
-            recommendation=data.get("recommendation", "major_revision"),
-            confidence=data.get("confidence", 0.5),
+            # No default verdict: when the model gives none, none is written.
+            recommendation=recommendation or None,
+            confidence=confidence if isinstance(confidence, (int, float)) else 0.5,
             applied_rubrics=data.get("applied_rubrics", []),
             rejected_rubrics=data.get("rejected_rubrics", []),
-            hallucination_rejected=hallucination_rejected
+            hallucination_rejected=hallucination_rejected,
+            findings_accounting={"unparsed": unparsed},
         )
 
     def _validate_evidence(

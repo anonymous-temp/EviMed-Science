@@ -140,22 +140,3 @@ class RubricOrchestrator:
         )
 
         return total_weight
-
-    def get_orchestration_summary(self, blocks: List[RubricBlock]) -> Dict:
-        """Generate a summary of orchestration results"""
-        total_items = sum(len(block.items) for block in blocks)
-        categories = set(block.block_name.rsplit('_', 1)[0] for block in blocks)
-
-        return {
-            "total_blocks": len(blocks),
-            "total_items": total_items,
-            "average_items_per_block": total_items / len(blocks) if blocks else 0,
-            "categories_covered": list(categories),
-            "highest_priority": max((b.priority for b in blocks), default=0),
-            "blocks_by_priority": sorted(
-                [{"block_id": b.block_id, "name": b.block_name, "priority": b.priority, "items": len(b.items)}
-                 for b in blocks],
-                key=lambda x: x["priority"],
-                reverse=True
-            )
-        }

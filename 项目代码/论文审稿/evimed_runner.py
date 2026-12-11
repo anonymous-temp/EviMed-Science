@@ -51,6 +51,31 @@ def _module(status: str, reason: str = "", *, fatal: bool = False) -> dict:
     return entry
 
 
+def _notes(result) -> dict:
+    notes = getattr(result, "review_notes", None)
+    return notes if isinstance(notes, dict) else {}
+
+
+def _document_parse_entry(parse: dict) -> dict:
+    """What the parser read: pages with no text layer are named, never silent."""
+    blank = list(parse.get("pages_without_text") or [])
+    pages = int(parse.get("page_count") or 0)
+    if blank:
+        return _module(
+            "degraded",
+            f"{len(blank)} of {pages} pages have no text layer and were not read "
+            f"(pages {', '.join(str(n) for n in blank[:20])}"
+            f"{'…' if len(blank) > 20 else ''}); tables_found={parse.get('tables_found', 0)}; "
+            "items that depend on those pages may be reported as missing",
+        )
+    if parse.get("parse_method") == "pypdf":
+        return _module(
+            "ok",
+            f"text layer of {pages} pages read; tables are read as text only (tables_found={parse.get('tables_found', 0)})",
+        )
+    return _module("ok")
+
+
 def _module_ledger(result) -> dict:
     """Per-step ledger for the specialist-job receipt.
 
@@ -59,13 +84,22 @@ def _module_ledger(result) -> dict:
     ledger.
     """
     meta = getattr(result, "meta_review", None)
-    modules: dict[str, dict] = {"documentParse": _module("ok")}
+    notes = _notes(result)
+    modules: dict[str, dict] = {"documentParse": _document_parse_entry(notes.get("parse") or {})}
 
     rubrics = list(getattr(result, "rubrics_used", None) or [])
-    modules["rubricEvaluation"] = (
-        _module("ok") if rubrics
-        else _module("failed", "no reporting checklist was applied", fatal=True)
-    )
+    checklists = notes.get("checklists") or []
+    failed_items = sum(int(row.get("items_failed") or 0) for row in checklists)
+    rubric_failures = notes.get("rubric_failures") or {}
+    if not rubrics:
+        modules["rubricEvaluation"] = _module("failed", "no reporting checklist was applied", fatal=True)
+    elif rubric_failures or failed_items:
+        parts = [f"{name}: {reason}" for name, reason in rubric_failures.items()]
+        if failed_items:
+            parts.append(f"{failed_items} checklist items could not be evaluated")
+        modules["rubricEvaluation"] = _module("degraded", "; ".join(parts))
+    else:
+        modules["rubricEvaluation"] = _module("ok")
 
     verification = dict(getattr(meta, "quote_verification", None) or {}) if meta else {}
     if not verification:
@@ -82,16 +116,51 @@ def _module_ledger(result) -> dict:
     else:
         modules["quoteVerification"] = _module("ok")
 
+    selection = notes.get("selection") or {}
     rejected = list(getattr(meta, "rejected_rubrics", None) or []) if meta else []
-    if rejected:
-        modules["rubricSelection"] = _module(
+    selection_problems = [
+        f"{item.get('rubric', '?')}: {item.get('reason', 'rejected')}"
+        for item in rejected if isinstance(item, dict)
+    ]
+    selection_problems += [
+        f"requested {item.get('rubric', '?')}: {item.get('reason', 'rejected')}"
+        for item in selection.get("rejected_requests") or []
+    ]
+    if selection.get("status") == "degraded":
+        selection_problems.insert(0, selection.get("reason") or "the checklist selector failed")
+    if selection_problems:
+        modules["rubricSelection"] = _module("degraded", "; ".join(selection_problems))
+    elif selection:
+        modules["rubricSelection"] = _module("ok", selection.get("reason", ""))
+
+    accounting = dict(getattr(meta, "findings_accounting", None) or {}) if meta else {}
+    if accounting.get("unparsed") or accounting.get("unevaluated"):
+        modules["findingsAccounting"] = _module(
             "degraded",
-            "; ".join(
-                f"{item.get('rubric', '?')}: {item.get('reason', 'rejected')}"
-                for item in rejected
-                if isinstance(item, dict)
-            ) or "one or more checklists were rejected",
+            f"{len(accounting.get('unparsed') or [])} findings the review model wrote could not be "
+            f"parsed; {accounting.get('unevaluated', 0)} checklist items were not evaluated",
         )
+
+    stat = notes.get("statistical") or {}
+    if stat.get("status") == "degraded":
+        modules["statisticalReview"] = _module(
+            "degraded",
+            f"{stat.get('chunks_failed', 0)} of {stat.get('chunks', 0)} passages failed "
+            f"({stat.get('chars_read', 0)} of {stat.get('chars_total', 0)} characters read): {stat.get('reason', '')}",
+        )
+    elif stat.get("status") == "skipped":
+        modules["statisticalReview"] = _module("skipped", stat.get("reason", ""))
+    elif stat:
+        modules["statisticalReview"] = _module(
+            "ok", f"{stat.get('chars_read', 0)} of {stat.get('chars_total', 0)} characters read"
+        )
+
+    if notes.get("cognitive_error"):
+        modules["cognitiveReview"] = _module("degraded", notes["cognitive_error"])
+
+    context = (notes.get("analysis_context") or {}).get("status")
+    if context == "failed":
+        modules["studyTypeDetection"] = _module("degraded", notes["analysis_context"].get("reason", ""))
 
     # No statistic in the manuscript is recomputed; the reviewer only reads them.
     modules["statisticalRecomputation"] = _module(
@@ -111,6 +180,47 @@ def _issue_count(result) -> int:
     return len(meta.fatal_issues) + len(meta.major_issues) + len(meta.minor_issues)
 
 
+_HEADINGS = {
+    "zh": {
+        "overall": "总体评价", "strengths": "主要优点", "critical": "修改意见",
+        "minor": "次要建议", "recommendation": "推荐意见", "findings": "问题清单",
+        "basis": "审稿依据", "coverage": "清单逐条结果",
+        "no_strengths": "未识别到可由手稿原文充分支持的明确优势。",
+        "no_critical": "未发现关键问题。",
+        "critical_missing": "核查后的问题未能生成叙述文本。",
+        "no_minor": "未识别到独立于上述关键问题之外、且有充分证据支持的次要建议。",
+        "no_recommendation": "本次运行未能生成推荐意见，报告不附默认结论。",
+        "not_located": "未定位（稿件解析文本中找不到可核对的引文）",
+        "located": "位置", "quote": "原文引文",
+        "severity": {"fatal": "致命", "major": "主要", "minor": "次要"},
+    },
+    "en": {
+        "overall": "Overall evaluation", "strengths": "Key strengths", "critical": "Critical issues",
+        "minor": "Minor suggestions", "recommendation": "Recommendation", "findings": "Findings",
+        "basis": "Review basis", "coverage": "Checklist coverage",
+        "no_strengths": "No clear strength could be supported by the manuscript text.",
+        "no_critical": "No critical issues were found.",
+        "critical_missing": "The verified issues could not be written up as text.",
+        "no_minor": "No further minor suggestion is supported by the evidence.",
+        "no_recommendation": "No recommendation could be generated in this run; the report carries no default verdict.",
+        "not_located": "not located (no quotable passage found in the parsed manuscript)",
+        "located": "Location", "quote": "Quoted passage",
+        "severity": {"fatal": "Fatal", "major": "Major", "minor": "Minor"},
+    },
+}
+
+
+def _words(result) -> dict:
+    return _HEADINGS["en" if str(getattr(result, "language", "zh")).startswith("en") else "zh"]
+
+
+def _all_issues(result) -> list:
+    meta = getattr(result, "meta_review", None)
+    if meta is None:
+        return []
+    return list(meta.fatal_issues) + list(meta.major_issues) + list(meta.minor_issues)
+
+
 def _coverage_table(result) -> str:
     """Per-item coverage, so a review with no findings is still a deliverable.
 
@@ -128,37 +238,111 @@ def _coverage_table(result) -> str:
                 counted += 1
     if not counted:
         return ""
-    return "## Checklist coverage\n\n" + "\n".join(rows)
+    return f"## {_words(result)['coverage']}\n\n" + "\n".join(rows)
+
+
+def _findings_section(result) -> str:
+    """Every reported finding with where it is: a located quote, or "not located".
+
+    The counts in the heading are recomputed from the items listed.
+    """
+    issues = _all_issues(result)
+    if not issues:
+        return ""
+    words = _words(result)
+    lines = [f"## {words['findings']} ({len(issues)})", ""]
+    for number, issue in enumerate(issues, 1):
+        label = words["severity"].get(issue.severity, issue.severity)
+        located = getattr(issue, "location_status", "") == "located"
+        lines.append(f"{number}. **[{label}] {issue.title}**")
+        if located:
+            where = (issue.location_in_paper or "").strip()
+            quote = next((q for q in issue.evidence_quotes if str(q).strip()), "")
+            lines.append(f"   - {words['located']}: {where}".rstrip(": ").rstrip())
+            lines.append(f"   - {words['quote']}: “{quote}”")
+        else:
+            lines.append(f"   - {words['located']}: {words['not_located']}")
+    return "\n".join(lines)
+
+
+def _basis_section(result) -> str:
+    """Which checklists were applied, how many findings each outcome has, what was read."""
+    notes = _notes(result)
+    meta = getattr(result, "meta_review", None)
+    zh = _words(result) is _HEADINGS["zh"]
+    lines = [f"## {_words(result)['basis']}", ""]
+    checklists = notes.get("checklists") or []
+    if checklists:
+        names = "; ".join(f"{row['name']} ({row['id']}, {row['items']})" for row in checklists)
+        lines.append(("适用清单：" if zh else "Checklists applied: ") + names)
+    accounting = dict(getattr(meta, "findings_accounting", None) or {}) if meta else {}
+    if accounting.get("candidates") is not None:
+        if zh:
+            lines.append(
+                f"需要关注的清单条目 {accounting['candidates']} 条：已写入问题清单 {accounting['reported']} 条"
+                f"（其中 {accounting.get('carried_over', 0)} 条审稿模型未交代、原样带入），"
+                f"审稿模型自行撤回并写明理由 {accounting['withdrawn']} 条。"
+            )
+        else:
+            lines.append(
+                f"{accounting['candidates']} checklist items needed attention: {accounting['reported']} are in the findings "
+                f"({accounting.get('carried_over', 0)} carried over as judged because the review model did not account for them), "
+                f"{accounting['withdrawn']} were withdrawn by the review model with a stated reason."
+            )
+        for entry in (getattr(meta, "hallucination_rejected", None) or []):
+            if isinstance(entry, dict) and (entry.get("rejection_reason") or entry.get("reason")):
+                claim = entry.get("original_claim", "")
+                reason = entry.get("rejection_reason") or entry.get("reason")
+                found = {"found": "引文已在稿件中找到", "not_found": "引文未在稿件中找到", "no_quote": "未给引文"} if zh else \
+                        {"found": "quote found in the manuscript", "not_found": "quote not found in the manuscript", "no_quote": "no quote given"}
+                lines.append(f"- {'撤回' if zh else 'Withdrawn'}: {claim} — {reason} ({found.get(entry.get('quote_found'), '')})")
+    parse = notes.get("parse") or {}
+    if parse:
+        blank = parse.get("pages_without_text") or []
+        pages = parse.get("page_count")
+        if zh:
+            lines.append(
+                f"稿件解析：{parse.get('parse_method', '')}，共 {pages or '?'} 页，无文字层页 {len(blank)} 页"
+                f"，识别表格 {parse.get('tables_found', 0)} 个。"
+            )
+        else:
+            lines.append(
+                f"Parsing: {parse.get('parse_method', '')}, {pages or '?'} pages, {len(blank)} pages without a text layer, "
+                f"{parse.get('tables_found', 0)} tables recognised."
+            )
+    stat = notes.get("statistical") or {}
+    if stat:
+        lines.append(
+            (f"统计精查读取 {stat.get('chars_read', 0)} / {stat.get('chars_total', 0)} 字符。" if zh else
+             f"Statistical pass read {stat.get('chars_read', 0)} of {stat.get('chars_total', 0)} characters.")
+        )
+    return "\n".join(lines) if len(lines) > 2 else ""
 
 
 def _report_markdown(result) -> str:
+    words = _words(result)
     narrative = result.narrative_report
     key_strengths = narrative.key_strengths_narrative.strip()
     minor_suggestions = narrative.minor_suggestions_narrative.strip()
     critical_issues = narrative.critical_issues_narrative.strip()
+    recommendation = narrative.recommendation_narrative.strip()
     if not critical_issues:
         critical_issues = (
-            "未发现关键问题。"
+            words["no_critical"]
             if _issue_count(result) == 0
-            else "核查后的问题未能生成叙述文本。"
+            else words["critical_missing"]
         )
     sections = [
         f"# {narrative.title or result.document_title}",
-        "## Overall evaluation\n\n" + narrative.overall_evaluation,
-        "## Key strengths\n\n" + (
-            key_strengths
-            or "未识别到可由手稿原文充分支持的明确优势。"
-        ),
-        "## Critical issues\n\n" + critical_issues,
-        "## Minor suggestions\n\n" + (
-            minor_suggestions
-            or "未识别到独立于上述关键问题之外、且有充分证据支持的次要建议。"
-        ),
-        "## Recommendation\n\n" + narrative.recommendation_narrative,
+        f"## {words['overall']}\n\n" + narrative.overall_evaluation,
+        f"## {words['strengths']}\n\n" + (key_strengths or words["no_strengths"]),
+        f"## {words['critical']}\n\n" + critical_issues,
+        f"## {words['minor']}\n\n" + (minor_suggestions or words["no_minor"]),
+        f"## {words['recommendation']}\n\n" + (recommendation or words["no_recommendation"]),
     ]
-    coverage = _coverage_table(result)
-    if coverage:
-        sections.append(coverage)
+    for extra in (_findings_section(result), _basis_section(result), _coverage_table(result)):
+        if extra:
+            sections.append(extra)
     return "\n\n".join(sections)
 
 
@@ -186,24 +370,54 @@ def _placeholder_reason(result) -> str:
             return f"report contains the failure placeholder {marker!r}"
     if len(narrative.overall_evaluation.strip()) < 30:
         return "overall evaluation is empty"
-    if not narrative.recommendation_narrative.strip():
-        return "no recommendation was written"
     return ""
 
 
+def _no_input(missing: str, detail: str, how: str, **extra) -> dict:
+    """A run with nothing to review ends as this named outcome, never as a review of nothing."""
+    return {
+        "status": "no_input",
+        "error": f"no_input: {detail} {how}",
+        "missing": missing,
+        "howToSupply": how,
+        **extra,
+    }
+
+
 async def _review(request: dict, output_dir: Path) -> dict:
-    manuscript = Path(str(request.get("manuscript") or ""))
+    raw_path = str(request.get("manuscript") or "").strip()
+    if not raw_path:
+        return _no_input(
+            "manuscript", "no manuscript was given.",
+            "Pass `manuscript` as the absolute path of a .pdf, .docx, .txt or .md file in the workspace.",
+        )
+    manuscript = Path(raw_path)
     if not manuscript.is_absolute() or not manuscript.is_file():
         raise ValueError("manuscript must be an existing managed file")
-    article_type = str(request.get("articleType") or "other")
+    article_type = str(request.get("articleType") or "").strip()
+    language = "en" if str(request.get("outputLanguage") or "zh").lower().startswith("en") else "zh"
+    requested = request.get("rubrics")
+    if isinstance(requested, str):
+        requested = [requested]
 
     from src.main_v2 import ReviewOrchestratorV2
+    from src.services.document_parser import NoManuscriptText
 
-    orchestrator = ReviewOrchestratorV2()
-    result = await orchestrator.review_manuscript(
-        str(manuscript),
-        is_review_article=article_type == "systematic-review",
-    )
+    orchestrator = ReviewOrchestratorV2(language=language)
+    try:
+        result = await orchestrator.review_manuscript(
+            str(manuscript),
+            rubrics=requested,
+            article_type=article_type,
+            language=language,
+        )
+    except NoManuscriptText as empty:
+        return _no_input(
+            "manuscript text", f"the file holds no readable text ({empty.detail}).",
+            "Supply a text-based PDF, a .docx, or the parsed .md/.txt of the manuscript; "
+            "a scanned PDF needs its text layer (OCR) first.",
+            pagesTotal=empty.pages_total, pagesWithoutText=empty.pages_without_text,
+        )
     reason = _placeholder_reason(result)
     if reason:
         raise RuntimeError(
@@ -218,18 +432,26 @@ async def _review(request: dict, output_dir: Path) -> dict:
     )
     meta = result.meta_review
     modules = _module_ledger(result)
+    notes = _notes(result)
     return {
         "status": "succeeded",
         "modules": modules,
         "degraded": _degraded(modules),
         "title": result.document_title,
-        "recommendation": str(meta.recommendation),
+        "recommendation": meta.recommendation or None,
         "rubrics": list(result.rubrics_used),
+        "checklists": notes.get("checklists", []),
+        "declaredArticleType": article_type or None,
+        "outputLanguage": language,
         "report": report_path.name,
         "issues": {
             "fatal": len(meta.fatal_issues),
             "major": len(meta.major_issues),
             "minor": len(meta.minor_issues),
+        },
+        "findings": {
+            key: value for key, value in (getattr(meta, "findings_accounting", None) or {}).items()
+            if key != "items"
         },
         "quoteVerification": getattr(meta, "quote_verification", {}) or {},
     }
@@ -241,7 +463,7 @@ def run(request_path: Path, output_dir: Path) -> int:
         request = json.loads(request_path.read_text(encoding="utf-8"))
         result = asyncio.run(_review(request, output_dir))
         _write_result(output_dir, result)
-        return 0
+        return 0 if result.get("status") == "succeeded" else 1
     except Exception as error:
         traceback.print_exc()
         _write_result(output_dir, {"status": "failed", "error": str(error)})

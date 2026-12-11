@@ -4,6 +4,7 @@ Statistical Deep Review Agent - 统计方法专项精查
 独立于 rubric 体系，直接基于原文统计内容做专项评审。
 只报告原文中可直接观察到的统计缺陷，不声称任何原文中不存在的内容。
 """
+import asyncio
 from typing import List
 from ..schemas.document_ir import DocumentIR
 from ..schemas.meta_review import ConsolidatedIssue
@@ -19,69 +20,115 @@ class StatisticalDeepReviewAgent:
     输出：List[ConsolidatedIssue]，直接追加到 MetaReview 问题列表
     """
 
+    #: Characters of Methods/Results sent in one request; longer text is read in
+    #: several requests so none of it goes unread.
+    CHUNK_CHARS = 6000
+
     def __init__(self, llm_gateway: LLMGateway):
         self.llm = llm_gateway
+        #: What the last review read: chars read of total, chunks, failures.
+        self.last_coverage: dict = {}
 
     async def review(self, document_ir: DocumentIR) -> List[ConsolidatedIssue]:
-        """执行统计精查，返回问题列表"""
-        text = self._extract_statistical_text(document_ir)
-        if not text or len(text) < 200:
-            print("  → [StatReviewer] 文本不足，跳过统计精查")
+        """执行统计精查，返回问题列表；读了多少、哪些块失败记在 last_coverage"""
+        chunks, total = self._statistical_chunks(document_ir)
+        self.last_coverage = {
+            "chars_total": total, "chars_read": 0, "chunks": len(chunks), "chunks_failed": 0,
+            "status": "skipped" if not chunks else "ok",
+        }
+        if not chunks:
+            self.last_coverage["reason"] = "no methods, results or abstract text was found to review"
+            print("  → [StatReviewer] 没有可审的统计文本，跳过统计精查")
             return []
 
-        try:
-            result = await self.llm.call_with_json_response(
-                messages=[
-                    {"role": "system", "content": self._system_prompt()},
-                    {"role": "user",   "content": self._build_prompt(text, document_ir)}
-                ],
-                model_tier=ModelTier.ADVANCED,
-                temperature=0.2,
-                max_tokens=4000
-            )
-            issues = self._parse_result(result.get("parsed_json", {}))
-            print(f"  → [StatReviewer] 精查完成，发现 {len(issues)} 条统计问题")
-            return issues
-        except Exception as e:
-            print(f"  → [StatReviewer] 统计精查失败（非致命）: {e}")
-            return []
+        async def one(chunk: tuple):
+            text, payload = chunk
+            try:
+                result = await self.llm.call_with_json_response(
+                    messages=[
+                        {"role": "system", "content": self._system_prompt()},
+                        {"role": "user",   "content": self._build_prompt(text, document_ir)}
+                    ],
+                    model_tier=ModelTier.ADVANCED,
+                    temperature=0.2,
+                    max_tokens=4000
+                )
+                return self._parse_result(result.get("parsed_json", {})), payload, ""
+            except Exception as e:  # noqa: BLE001 — recorded in last_coverage
+                print(f"  → [StatReviewer] 统计精查失败（非致命）: {e}")
+                return [], 0, f"{type(e).__name__}: {e}"[:200]
+
+        outcomes = await asyncio.gather(*(one(chunk) for chunk in chunks))
+        issues: List[ConsolidatedIssue] = []
+        reasons = []
+        for found, read, failure in outcomes:  # chunk order, whatever order they finished in
+            issues.extend(found)
+            self.last_coverage["chars_read"] += read
+            if failure:
+                self.last_coverage["chunks_failed"] += 1
+                reasons.append(failure)
+        if reasons:
+            self.last_coverage["status"] = "degraded"
+            self.last_coverage["reason"] = reasons[0]
+        print(f"  → [StatReviewer] 精查完成，发现 {len(issues)} 条统计问题")
+        return issues
 
     # ──────────────────────────────────────────────
     # 内部方法
     # ──────────────────────────────────────────────
 
-    def _extract_statistical_text(self, document_ir: DocumentIR) -> str:
-        """提取统计相关章节文本（方法 + 结果）"""
-        parts = []
-
-        def _get_texts(section) -> list:
-            if section is None:
-                return []
-            if hasattr(section, "full_text") and section.full_text is not None:
-                ft = section.full_text
-                if hasattr(ft, "text") and ft.text is not None:
-                    return ft.text
-            if hasattr(section, "text") and section.text is not None:
-                return section.text
+    @staticmethod
+    def _section_paragraphs(section) -> list:
+        if section is None:
             return []
+        if hasattr(section, "full_text") and section.full_text is not None:
+            ft = section.full_text
+            if hasattr(ft, "text") and ft.text is not None:
+                return list(ft.text)
+        if hasattr(section, "text") and section.text is not None:
+            return list(section.text)
+        return []
 
-        # 方法部分
-        methods_texts = _get_texts(document_ir.methods)
-        if methods_texts:
-            parts.append("【方法部分】\n" + " ".join(methods_texts)[:3000])
+    def _statistical_chunks(self, document_ir: DocumentIR) -> tuple[list, int]:  # [(text, payload chars)]
+        """Methods + Results (all of it) in chunks of at most CHUNK_CHARS, plus the abstract.
 
-        # 结果部分
-        results_texts = _get_texts(document_ir.results)
-        if results_texts:
-            parts.append("【结果部分】\n" + " ".join(results_texts)[:3000])
-
-        # 摘要（补充数据）
+        Returns (chunks, total characters of the sections that exist).
+        """
+        labelled = []
+        for label, section in (("方法部分", document_ir.methods), ("结果部分", document_ir.results)):
+            for paragraph in self._section_paragraphs(section):
+                if str(paragraph).strip():
+                    labelled.append((label, str(paragraph)))
+        abstract = ""
         if document_ir.abstract and hasattr(document_ir.abstract, "text"):
-            abstract_text = " ".join(document_ir.abstract.text[:2])
-            if abstract_text:
-                parts.append("【摘要】\n" + abstract_text[:800])
+            abstract = " ".join(document_ir.abstract.text[:2])[:800]
+        total = sum(len(text) for _, text in labelled) + len(abstract)
+        if not labelled and not abstract:
+            return [], 0
 
-        return "\n\n".join(parts)
+        chunks, current, size, current_label = [], [], 0, None
+
+        def flush():
+            nonlocal current, size, current_label
+            if current:
+                chunks.append(("\n".join(current), size))
+            current, size, current_label = [], 0, None
+
+        for label, paragraph in labelled:
+            # A paragraph longer than a chunk is split, never cut off.
+            pieces = [paragraph[i:i + self.CHUNK_CHARS] for i in range(0, len(paragraph), self.CHUNK_CHARS)]
+            for piece in pieces:
+                if size + len(piece) > self.CHUNK_CHARS and current:
+                    flush()
+                if label != current_label:
+                    current.append(f"【{label}】")
+                    current_label = label
+                current.append(piece)
+                size += len(piece)
+        flush()
+        if abstract:
+            chunks.append(("【摘要】\n" + abstract, len(abstract)))
+        return chunks, total
 
     def _system_prompt(self) -> str:
         return """【系统时间设定】当前真实世界时间为 2026年。绝对禁止以'时间发生在未来'为由批评任何 2026 年的日期！
@@ -129,6 +176,7 @@ class StatisticalDeepReviewAgent:
       "dimension": "维度名称（如'效应量报告'）",
       "title": "问题标题（15字以内）",
       "description": "问题详细描述，必须引用原文词句作为证据，200字以上",
+      "evidence_quotes": ["逐字抄自上面原文的词句；抄不出就留空数组"],
       "standard_reference": "违反的统计规范（如CONSORT第17条、ICMJE统计指南等）",
       "location": "问题所在章节（如'结果部分第2段'）",
       "severity": "major 或 minor"
@@ -165,8 +213,8 @@ class StatisticalDeepReviewAgent:
                 source_rubrics=["statistical_deep_review"],
                 source_items=["stat_review"],
                 standard_reference=item.get("standard_reference", "统计报告规范"),
-                location_in_paper=item.get("location", "统计分析部分"),
-                confidence=0.85
+                location_in_paper=str(item.get("location", "") or ""),
+                evidence_quotes=[q for q in (item.get("evidence_quotes") or []) if isinstance(q, str) and q.strip()],
             ))
 
         return issues
