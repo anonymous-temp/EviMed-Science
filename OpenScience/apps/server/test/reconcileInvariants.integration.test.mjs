@@ -53,8 +53,15 @@ test("INV-E7-D5: every reconciliation query runs on the migrated schema, and a c
   assert.equal(report.violations, 0);
 });
 
-test("INV-E7-D2: the row invariants are on their tables and validated on a fresh database", options, async () => {
-  for (const constraint of CONSISTENCY_CONSTRAINTS) {
+test("INV-E7-D2: the enforced row invariants are on their tables and validated on a fresh database; the watch-only ones are not", options, async () => {
+  const enforced = CONSISTENCY_CONSTRAINTS.filter((constraint) => constraint.enforced !== false);
+  assert.ok(enforced.length >= 3 && enforced.length < CONSISTENCY_CONSTRAINTS.length, "both kinds are walked");
+  for (const constraint of CONSISTENCY_CONSTRAINTS.filter((item) => item.enforced === false)) {
+    const { rows } = await database.query(`SELECT 1 FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+      WHERE n.nspname = $1 AND r.relname = $2 AND c.conname = $3`, [constraint.schema, constraint.table, constraint.name]);
+    assert.deepEqual(rows, [], `${constraint.name} is watch-only: the reconciliation lists its rows, no write is refused`);
+  }
+  for (const constraint of enforced) {
     const { rows } = await database.query(`SELECT c.convalidated FROM pg_constraint c JOIN pg_class r ON r.oid = c.conrelid JOIN pg_namespace n ON n.oid = r.relnamespace
       WHERE n.nspname = $1 AND r.relname = $2 AND c.conname = $3`, [constraint.schema, constraint.table, constraint.name]);
     assert.deepEqual(rows.map((row) => row.convalidated), [true], `${constraint.name} is present and validated`);

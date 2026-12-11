@@ -3391,6 +3391,18 @@
    ],
    "kind": "property",
    "test": "scripts/ops/test/hostEngineDelta.test.mjs::RELEASE-vcr-delta-user: the VCR engine delta replaces its tree as root and runs its self-check as the engine's user"
+  },
+  {
+   "id": "RELEASE-watch-only-invariants",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "row invariants real writers break are reconciled, not enforced on write",
+   "class": "migration",
+   "source": [
+    "PR #37 CI durable product state, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/reconcileInvariants.integration.test.mjs::INV-E7-D2: the enforced row invariants are on their tables and validated on a fresh database; the watch-only ones are not"
   }
  ]
 }

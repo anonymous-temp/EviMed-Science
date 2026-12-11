@@ -108,7 +108,9 @@ test("the RSI job kinds rebuild the kind check NOT VALID in the migration and va
     return result;
   } };
   await migrateProductStore(watched);
-  assert.equal(transactions, 2, "the migration, then the validation in a transaction of its own");
+  // The migration, the kind check's validation, then one validation per enforced row invariant of the schema (consistencyConstraints.mjs).
+  const { consistencyConstraintsOf } = await import("../src/consistencyConstraints.mjs");
+  assert.equal(transactions, 2 + consistencyConstraintsOf("evimed_product").length, "the migration, then each validation in a transaction of its own");
   assert.equal(between[0].convalidated, false, "the DDL adds the new check NOT VALID, so its exclusive lock lasts a moment");
   for (const kind of RSI_KINDS) assert.match(between[0].definition, new RegExp(`'${kind}'`), "and it already guards new rows with the full list");
   assert.equal((await kindCheckState()).convalidated, true, "the old rows are checked once the migration has committed");

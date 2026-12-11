@@ -233,7 +233,10 @@ test("a run's charge is taken and its hold released even when a step of its comp
   const scope = manager.boundedRuntimeScope.bind(manager);
   let asked = 0;
   manager.boundedRuntimeScope = (/** @type {any} */ project) => { if (asked++ === 0) throw new Error("a step before the settlement failed"); return scope(project); };
-  await assert.rejects(run.finish(), /a step before the settlement failed/);
+  // Each finishing step is its own (the durable run-finished job, 2026-12-11): the failing step is recorded and the ones after it
+  // still run, so the finish no longer rejects with it — what F7 holds is that the charge is taken and the hold released anyway.
+  await run.finish();
+  assert.ok(asked >= 1, "the step before the settlement was asked and failed");
   const hold = (await f.database.query("SELECT status,release_reason FROM evimed_credits.simulated_holds WHERE run_id=$1", [run.runId])).rows[0];
   assert.deepEqual([hold.status, hold.release_reason], ["released", "settled"], "the hold does not wait out its 24 hours");
   const settlement = (await f.database.query("SELECT status,credits::text AS credits FROM evimed_credits.settlements WHERE run_id=$1", [run.runId])).rows[0];

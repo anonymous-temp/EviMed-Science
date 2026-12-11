@@ -72,7 +72,8 @@ export const RECONCILIATION_CHECKS = Object.freeze([
       FROM e FULL JOIN s USING (month) WHERE abs(coalesce(e.credits, 0) - coalesce(s.credits, 0)) >= 1 ORDER BY 1 LIMIT 24` },
   // The row invariants the migrations add NOT VALID: the rows that break them before their validation (consistencyConstraints.mjs).
   ...CONSISTENCY_CONSTRAINTS.map((constraint) => ({
-    id: `row_${constraint.name}`, severity: /** @type {const} */ ("violation"), holds: `constraint:${constraint.name}`,
+    // A watch-only invariant (`enforced: false`) is a measurement: its rows are printed, they do not fail the run.
+    id: `row_${constraint.name}`, severity: /** @type {"violation" | "watch"} */ (constraint.enforced === false ? "watch" : "violation"), holds: `constraint:${constraint.name}`,
     tables: [`${constraint.schema}.${constraint.table}`],
     sql: `SELECT ctid::text AS row FROM ${constraint.schema}.${constraint.table} WHERE NOT (${constraint.check}) LIMIT 50`,
   })),

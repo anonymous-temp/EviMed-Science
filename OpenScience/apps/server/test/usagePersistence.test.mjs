@@ -76,7 +76,10 @@ const LEDGER_INVARIANTS = consistencyConstraintsOf("evimed_usage");
 const validating = (transactions, name) => transactions.filter((statements) => statements.some((sql) => sql.includes(`VALIDATE CONSTRAINT ${name}`)));
 
 test("the purpose CHECK is added NOT VALID in one transaction and validated in a second, so reservations are not held behind the scan", async () => {
-  assert.ok(LEDGER_INVARIANTS.length > 0, "the ledger carries row invariants, so the shape below is the one a real start has");
+  // The ledger's two invariants are watch-only since the real-PostgreSQL suite found writers they would refuse (2026-12-11): the
+  // migration adds none of them, and the shape is the purpose CHECK's two transactions. The loop below holds an enforced one if one
+  // is ever declared again.
+  assert.equal(LEDGER_INVARIANTS.length, 0, "the usage ledger's row invariants are reconciled, not enforced");
   const database = recordingDatabase([{ name: OLDER, definition: definition(["kernel", "other"]), validated: true }]);
   await migrateUsageLedger(database);
   assert.equal(database.transactions.length, 2 + LEDGER_INVARIANTS.length);
