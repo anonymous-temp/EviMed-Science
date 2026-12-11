@@ -2277,7 +2277,6 @@ export class FrontierEvents {
         // The cards name their event by its title; the hot list shows it with its 「最新进展」.
         await bumpFrontierVersion(client, FRONTIER_META_KEYS.contentVersion);
         if (hot.includes(String(event.id))) await bumpFrontierVersion(client, FRONTIER_META_KEYS.hotVersion);
-        if (hot.includes(String(event.id))) await bumpFrontierVersion(client, FRONTIER_META_KEYS.hotVersion);
       });
       summary.written += 1;
     }

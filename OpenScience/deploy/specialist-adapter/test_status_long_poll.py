@@ -27,7 +27,12 @@ def _result(status: str, stage: str | None, percent: int | None) -> dict:
     return {"data": data}
 
 
-STATES = st.tuples(st.sampled_from(["queued", "running", "succeeded", "failed"]), st.sampled_from([None, "search", "write"]), st.sampled_from([None, 10, 40]))
+_STATUS = st.sampled_from(["queued", "running", "succeeded", "failed"])
+# A percent is the engine's progress, and the engine reports progress with a stage: a state without a stage has no percent to see.
+STATES = st.one_of(
+    st.tuples(_STATUS, st.none(), st.none()),
+    st.tuples(_STATUS, st.sampled_from(["search", "write"]), st.sampled_from([None, 10, 40])),
+)
 
 
 @settings(max_examples=200, deadline=None)

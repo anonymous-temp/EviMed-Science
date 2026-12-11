@@ -5,6 +5,9 @@ After=docker.service
 
 [Service]
 Type=oneshot
+# The release tree is read-only to this unit (ProtectSystem=strict), so the dependency link the ops scripts import through is made
+# before it starts, outside the sandbox (`+`), from the real path of the current release; the helper insists on a real path.
+ExecStartPre=+/bin/sh -c 'exec /usr/bin/env node "$(readlink -f /srv/evimed-science/current)/OpenScience/scripts/ops/prepare-host-ops-dependencies.mjs" --source-root "$(readlink -f /srv/evimed-science/current)/OpenScience"'
 ExecStart=/usr/local/sbin/evimed-postgres-backup
 Environment=EVIMED_POSTGRES_DATABASE=evimed_knowledge
 Environment=EVIMED_POSTGRES_BACKUP_DIR=/srv/evimed-science/shared/backups/postgres-knowledge

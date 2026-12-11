@@ -342,18 +342,24 @@ test("rearm puts a kind's failed jobs back, and with createdWithinMs leaves the 
 test("a deferral refunds its attempt, so a job that never started its work is never exhausted by waiting", options, async () => {
   // 2026-09-20/21: a learning job that met a busy project, a reached cap, or a
   // run still working spent an attempt on every look, and was failed as
-  // exhausted within a minute while nothing had gone wrong.
-  const row = await jobs.enqueue(owner, "consolidate", { action: "sleep" }, { idempotencyKey: randomUUID(), maxAttempts: 2 });
+  // exhausted within a minute while nothing had gone wrong. Since 2026-12-11 the deferrals are counted and the wait between
+  // them grows (`productJobRetry.mjs`), so each look here brings the job due first, as the waiting worker's clock would.
+  const key = randomUUID();
+  const row = await jobs.enqueue(owner, "consolidate", { action: "sleep" }, { idempotencyKey: key, maxAttempts: 2 });
   for (let look = 0; look < 5; look += 1) {
+    if (look > 0) assert.equal(await jobs.bringForward(owner, key), true, `after look ${look} the job waits, it is not claimable yet`);
     const claimed = await jobs.claim(["consolidate"], "worker-a", { leaseMs: 5000 });
     assert.equal(claimed?.id, row.id, `look ${look + 1} still claims the job`);
     assert.equal(claimed.attempts, 1, "each claim counts one, and each deferral gives it back");
+    assert.equal(claimed.deferrals, look, "each deferral is counted");
     await jobs.fail(owner, row.id, claimed.leaseToken, { code: "runtime_busy", message: "waiting" }, { retry: true, delayMs: 0, refundAttempt: true });
     assert.equal((await jobs.get(owner, row.id)).status, "queued");
   }
   // A real failure still counts, and still ends the job at its limit.
+  await jobs.bringForward(owner, key);
   const first = await jobs.claim(["consolidate"], "worker-a", { leaseMs: 5000 });
   await jobs.fail(owner, row.id, first.leaseToken, { code: "learning_job_failed", message: "x" }, { retry: true, delayMs: 0 });
+  await jobs.bringForward(owner, key);
   const second = await jobs.claim(["consolidate"], "worker-a", { leaseMs: 5000 });
   await jobs.fail(owner, row.id, second.leaseToken, { code: "learning_job_failed", message: "x" }, { retry: true, delayMs: 0 });
   assert.equal((await jobs.get(owner, row.id)).status, "failed");

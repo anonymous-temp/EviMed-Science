@@ -123,7 +123,7 @@ export function ZoneAccessWorkbench({ zoneId, active = true }: { zoneId: string;
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ui font-semibold text-white">{item.label}</span>
-                  <Tag tone={selected ? "accent" : "neutral"}>{item.badge}</Tag>
+                  <span className={`shrink-0 text-caption ${selected ? "text-accent" : "text-text-2"}`}>{item.badge}</span>
                 </div>
                 <p className="line-clamp-2 text-caption text-text-2">{item.summary}</p>
               </button>

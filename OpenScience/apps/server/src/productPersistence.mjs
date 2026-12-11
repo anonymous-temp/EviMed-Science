@@ -224,7 +224,17 @@ CREATE TABLE IF NOT EXISTS evimed_product.jobs (
   FOREIGN KEY (user_id,project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE
 );
 -- Deferrals (a claim that did not start its work and was given back) are counted apart from attempts: they are bounded too (productJobRetry.mjs).
-ALTER TABLE evimed_product.jobs ADD COLUMN IF NOT EXISTS deferrals integer NOT NULL DEFAULT 0;
+-- ADD COLUMN IF NOT EXISTS takes the table's exclusive lock even when the column is there, and a lock that waits blocks every statement
+-- behind it, so the column is looked for in the catalogue first and added, for seconds at most, only on a table that lacks it.
+DO $jobs_deferrals$
+DECLARE previous_lock_timeout text := current_setting('lock_timeout');
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='evimed_product.jobs'::regclass AND attname='deferrals' AND NOT attisdropped) THEN
+    PERFORM set_config('lock_timeout', '5s', true);
+    ALTER TABLE evimed_product.jobs ADD COLUMN deferrals integer NOT NULL DEFAULT 0;
+    PERFORM set_config('lock_timeout', previous_lock_timeout, true);
+  END IF;
+END $jobs_deferrals$;
 CREATE INDEX IF NOT EXISTS product_jobs_claim_idx ON evimed_product.jobs(kind,run_after,id)
   WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS product_jobs_owner_idx ON evimed_product.jobs(user_id,created_at DESC,id DESC);

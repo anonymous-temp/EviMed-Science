@@ -1059,6 +1059,10 @@ test("the advisory lock keeps a second prober from asking at the same time", opt
 
     // Two workers, two pools, one moment: one asks, the other finds the lock.
     const second = { ...h.deps, store: new GeoMeasureStore(other), state: geoMeasureState() };
+    // A store's first use runs its idempotent DDL (`ready()`, ALTER TABLE … ADD COLUMN IF NOT EXISTS: an AccessExclusive lock). The
+    // second pool is a second process that has already started, so its DDL is done before the two probers meet; run inside the
+    // moment under test it deadlocks against the first prober's row locks, which says nothing about the advisory lock.
+    await second.store.ready();
     const [left, right] = await Promise.all([tickProbe({ ...h.deps, maxAsks: 3 }), tickProbe({ ...second, maxAsks: 3 })]);
     assert.deepEqual([left.probe, right.probe].sort(), [null, "locked"].sort());
     assert.equal(left.asked + right.asked, 3);

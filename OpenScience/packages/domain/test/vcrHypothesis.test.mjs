@@ -81,7 +81,10 @@ test("a margin on a mean or a risk states which way is better, and a hazard rati
   // a hazard ratio has its direction already (a lower ratio is the benefit): the key is not read, and a superiority design does not state one
   const tte = { design: { kind: "two_arm_fixed" }, endpoint: { type: "time_to_event" }, truth: { hazardRatio: 1, controlMedian: 12 }, accrual: { duration: 12, followup: 12 } };
   assert.deepEqual(keys(validateScenario("design.analytic", { ...tte, hypothesis: ni(1.3, "lower_better") })), ["scenario_field_unknown@scenario.hypothesis.direction"]);
-  assert.deepEqual(keys(validateScenario("design.analytic", analytic({ hypothesis: { kind: "superiority", direction: "higher_better" } }))), ["scenario_field_unknown@scenario.hypothesis.direction"]);
+  assert.deepEqual(keys(validateScenario("design.analytic", { ...tte, hypothesis: { kind: "superiority", direction: "lower_better" } })), ["scenario_field_unknown@scenario.hypothesis.direction"]);
+  // a superiority design on a mean or a risk may say which way is better (the effect the claim is about is on that side), and need not
+  assert.deepEqual(validateScenario("design.analytic", analytic({ hypothesis: { kind: "superiority", direction: "higher_better" } })), []);
+  assert.deepEqual(validateScenario("design.analytic", analytic({ hypothesis: { kind: "superiority" } })), []);
 });
 
 test("the null of a margin where lower is better is PLUS the margin", () => {

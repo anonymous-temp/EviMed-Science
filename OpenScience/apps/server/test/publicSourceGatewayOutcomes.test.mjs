@@ -303,10 +303,16 @@ test("every request the gateway refuses itself is one the runtime's transport wo
   const named = [...listed("GATEWAY_INVALID_REQUEST_CODES"), ...listed("GATEWAY_FORBIDDEN_REQUEST_CODES"), ...listed("GATEWAY_PROJECT_LIMIT_CODES")].sort();
   const gateway = fs.readFileSync(path.resolve(here, "../src/publicSourceGateway.mjs"), "utf8");
   // The 4xx codes the gateway raises about the request it was handed. The web-read mode's own codes belong to that
-  // mode, a credential nobody configured is read through `_not_configured_from_failure`, and 404 is an answer.
-  const raised = [...new Set([...gateway.matchAll(/gatewayError\(\s*(4\d\d),\s*"([a-z_0-9]+)"/g)]
+  // mode, the evidence-answer mode's `ai_react_*` codes are worded by that tool itself (`evidence_answer.py`, checked
+  // below), a credential nobody configured is read through `_not_configured_from_failure`, and 404 is an answer.
+  const raisedAll = [...new Set([...gateway.matchAll(/gatewayError\(\s*(4\d\d),\s*"([a-z_0-9]+)"/g)]
     .filter((match) => match[1] !== "404" && !match[2].startsWith("web_read_"))
     .map((match) => match[2]))].sort();
+  const raised = raisedAll.filter((code) => !code.startsWith("ai_react_"));
+  const evidenceAnswer = fs.readFileSync(path.resolve(here, "../../../runtime/mcp/evimed-research/evidence_answer.py"), "utf8");
+  const words = new Set([...(evidenceAnswer.match(/^UPSTREAM_ERROR_CODES = frozenset\(\{([^}]*)\}\)/m)?.[1] ?? "").matchAll(/"([a-z_]+)"/g)].map((match) => match[1]));
+  assert.ok(words.size > 0, "evidence_answer.py names the codes it words");
+  assert.deepEqual(raisedAll.filter((code) => code.startsWith("ai_react_") && !words.has(code)), [], "an evidence-answer refusal the tool does not word");
   assert.deepEqual(raised.filter((code) => !named.includes(code)), [], "a gateway refusal the transport would word as the source's");
   assert.deepEqual(named.filter((code) => !raised.includes(code)), [], "a code the transport lists that the gateway no longer raises");
 });

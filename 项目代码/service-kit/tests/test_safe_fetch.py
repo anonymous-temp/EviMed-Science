@@ -22,7 +22,7 @@ def test_only_allowlisted_https_hosts_pass() -> None:
         "https://evil.com/a.pdf",
         "https://files.example.com.evil.com/a.pdf",
         "https://cdn.example.com/a.pdf",
-        "https://user:pw@files.example.com/a.pdf",
+        "https://user:example-pw@files.example.com/a.pdf",
         "file:///etc/passwd",
         "gopher://files.example.com/",
         "https:///nohost",

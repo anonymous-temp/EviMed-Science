@@ -119,7 +119,7 @@ test("invalid config, absent/invalid input or an already cancelled signal do not
   let calls = 0;
   const fetchImpl = () => { calls++; throw new Error("unexpected fetch"); };
   for (const options of [{ endpoint: "", apiKey }, { endpoint, apiKey: "" }, { endpoint: "http://public.example.test/chat", apiKey },
-    { endpoint: "https://user:pass@example.test/chat", apiKey }, { endpoint: endpoint + "?key=secret", apiKey }]) {
+    { endpoint: "https://user:example-pass@example.test/chat", apiKey }, { endpoint: endpoint + "?key=secret", apiKey }]) {
     await assert.rejects(collect(createAiReactChatClient({ ...options, fetchImpl }).streamTurn(input)), { code: "ai_react_unconfigured" });
   }
   for (const changes of [{ message: "" }, { sessionId: " " }, { userId: 5773064745007712001n }]) {

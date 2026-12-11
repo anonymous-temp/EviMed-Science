@@ -42,7 +42,7 @@ it("checks registry data by current title on entry and forwards a refinement sep
   expect(api.request).toHaveBeenCalledWith("/frontier/zones/zone%2Fa/workspace?function=pipeline&q=NCT03548935", "GET", undefined, { signal: expect.any(AbortSignal) });
   expect(await screen.findByRole("link", { name: "NCT03548935" })).toHaveAttribute("href", "https://clinicaltrials.gov/study/NCT03548935");
   expect(screen.getByText(/最多检索 30 条结果、读取 12 条详情/)).toBeInTheDocument();
-  expect(screen.getByText(/分期与状态统计只包含下方成功读取的详情/)).toBeInTheDocument();
+  expect(screen.getByText(/统计仅含已读取的研究/)).toBeInTheDocument();
 });
 
 it("keeps refinements unavailable when the title has no complete registry terms", async () => {
