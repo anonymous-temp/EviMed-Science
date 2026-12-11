@@ -133,7 +133,7 @@ export const RULES = [
     // `DEEPSEEK_MODEL_NATIVE_UPDATES` and `DEEPSEEK_MESSAGES_NATIVE_SHAPES` name what the kernel's DeepSeek adapter
     // declares and writes at the release named beside them (its DEFAULT_MODELS and its Messages `serialize`).
     kind: "provenance",
-    where: /^OpenScience\/packages\/domain\/src\/constants\.mjs$/,
+    where: /^OpenScience\/packages\/domain\/src\/modelWire\.mjs$/,
     line: /@deepseek-ai\/dsh-llm-deepseek/,
     why: "the DeepSeek adapter's native update modes and Messages-route shapes were read off this exact package; moving the version without re-reading them would claim a catalogue the named release never shipped",
   },

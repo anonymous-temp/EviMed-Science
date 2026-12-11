@@ -12,7 +12,10 @@ import { resolveRetryPolicy } from '@deepseek-ai/dsh-llm'
 import { MODEL_RETRY_POLICY } from '@evimed/domain'
 
 test('N4: every code the kernel retries by default is retried by the platform policy', () => {
-  const kernel = resolveRetryPolicy(undefined, 'retryPolicy')
+  const resolved = resolveRetryPolicy(undefined, 'retryPolicy')
+  // The default is the bounded ("normal") policy; the "always" variant carries no code list.
+  assert.ok('retryableCodes' in resolved && 'maxRetries' in resolved, 'the kernel answered its bounded default policy')
+  const kernel = /** @type {{ retryableCodes: readonly string[], maxRetries: number }} */ (resolved)
   assert.ok(kernel.retryableCodes.length > 0, 'the kernel answered a default policy with codes in it')
   for (const code of kernel.retryableCodes) {
     assert.ok(MODEL_RETRY_POLICY.retryableCodes.includes(code), `the kernel retries ${code} by default; the platform policy dropped it`)
