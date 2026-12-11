@@ -146,6 +146,7 @@ async function main() {
     frontierModel: "deepseek-flash" }, { owner: { userId: "eval", projectId: "eval" }, callModel });
   const { rounds } = JSON.parse(await readFile(join(here, "cases.json"), "utf8"));
   const wanted = rounds.filter((/** @type {any} */ round) => !values.only || round.id === values.only);
+  if (!wanted.length) throw new Error(`no round to run${values.only ? ` (--only ${values.only} matched nothing)` : ""}`);
   const runs = [];
   for (let repeat = 0; repeat < Math.max(1, Number(values.repeat) || 1); repeat += 1) {
     const results = [];

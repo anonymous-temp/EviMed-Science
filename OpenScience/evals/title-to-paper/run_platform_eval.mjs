@@ -253,6 +253,7 @@ async function main() {
   const cases = requestedCaseIds.length > 0
     ? corpus.cases.filter((testCase) => requestedCaseIds.includes(testCase.caseId))
     : corpus.cases.slice(start, start + limit);
+  if (!cases.length) throw new Error(`no case selected (${requestedCaseIds.length ? `ids ${requestedCaseIds.join(",")}` : `start ${start}, limit ${limit}`})`);
   // Said out loud at the start, because "resumed 18 of 33" and "restarted all
   // 33" produce the same log for the first forty minutes otherwise.
   const alreadyDone = (await Promise.all(cases.map(async (testCase) => {

@@ -34,10 +34,20 @@
  * and fails with that said, and the per-test timeout has already named any test
  * that did not end. Without the flag the full server suite ends on its own today.
  *
+ * A run that executes nothing fails (2026-12-11, E6 B2 / E2 D5). The invariant
+ * proofs under `test/invariants/` were never run by CI because the collection read
+ * only the top level of `test/`, and a run whose name pattern matches nothing
+ * reported green. So the collection walks every subdirectory except `fixtures/`,
+ * an empty collection is an error (an empty file list would make `node --test`
+ * discover files by its own default glob), and each run carries a second, counting
+ * reporter (`testCountReporter.mjs`): a run that executed zero tests fails by name.
+ *
  * @module runServerTests
  */
-import { readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const testDirectory = new URL("../../apps/server/test/", import.meta.url);
@@ -80,24 +90,98 @@ export function partitionServerTests(files, { database }) {
   return { parallel: tests.filter((name) => !isIntegration(name)), serial: tests.filter(isIntegration) };
 }
 
-/** @param {readonly string[]} [args] extra `node --test` arguments */
-export function runServerTests(args = [], { execute = spawnSync, env = process.env } = {}) {
-  const { parallel, serial } = partitionServerTests(readdirSync(testDirectory), { database: Boolean(env.OPEN_SCIENCE_TEST_POSTGRES_URL) });
+/** Directories under `test/` that hold data, never test files. */
+const NOT_TEST_DIRECTORIES = new Set(["fixtures", "node_modules"]);
+
+/**
+ * Every test file under the server's `test/` directory, as paths relative to it
+ * (`agentRuns.test.mjs`, `invariants/runLifecycle.test.mjs`).
+ * @param {string | URL} [directory]
+ * @returns {string[]}
+ */
+export function collectServerTestFiles(directory = testDirectory) {
+  const root = directory instanceof URL ? fileURLToPath(directory) : directory;
+  /** @type {string[]} */
+  const found = [];
+  /** @param {string} relative */
+  const walk = (relative) => {
+    for (const entry of readdirSync(path.join(root, relative), { withFileTypes: true })) {
+      const name = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) { if (!NOT_TEST_DIRECTORIES.has(entry.name)) walk(name); }
+      else if (entry.isFile() && entry.name.endsWith(".test.mjs")) found.push(name);
+    }
+  };
+  walk("");
+  return found.sort();
+}
+
+/**
+ * The reporter flags that keep the caller's own reporters (or the default `spec`)
+ * on stdout and add the counting reporter writing to `destination`. Node pairs
+ * reporters and destinations by position, so the caller's reporters without a
+ * destination get stdout first.
+ * @param {readonly string[]} args the caller's extra `node --test` arguments
+ * @param {string} destination
+ * @returns {string[]}
+ */
+export function countingReporterFlags(args, destination) {
+  const count = (/** @type {string} */ flag) => args.filter((arg) => arg === flag || arg.startsWith(`${flag}=`)).length;
+  const reporters = count("--test-reporter");
+  const destinations = count("--test-reporter-destination");
+  const flags = reporters === 0 ? ["--test-reporter=spec", "--test-reporter-destination=stdout"] : [];
+  for (let index = destinations; index < reporters; index += 1) flags.push("--test-reporter-destination=stdout");
+  flags.push(`--test-reporter=${fileURLToPath(new URL("./testCountReporter.mjs", import.meta.url))}`, `--test-reporter-destination=${destination}`);
+  return flags;
+}
+
+/** @param {string} file @returns {import("./testCountReporter.mjs").TestCounts | null} */
+export function readCounts(file) {
+  try { return JSON.parse(readFileSync(file, "utf8").trim().split("\n").at(-1) ?? ""); } catch { return null; }
+}
+
+/**
+ * @param {readonly string[]} [args] extra `node --test` arguments
+ * @param {{ execute?: typeof spawnSync, env?: Record<string, string | undefined>, files?: readonly string[], counts?: (file: string) => import("./testCountReporter.mjs").TestCounts | null }} [options]
+ */
+export function runServerTests(args = [], { execute = spawnSync, env = process.env, files = collectServerTestFiles(), counts = readCounts } = {}) {
+  const { parallel, serial } = partitionServerTests(files, { database: Boolean(env.OPEN_SCIENCE_TEST_POSTGRES_URL) });
+  if (parallel.length + serial.length === 0) {
+    console.error("server tests: no test file was collected under apps/server/test — a run of nothing is not a pass.");
+    return 1;
+  }
   const guard = fileURLToPath(new URL("./localhostProbeGuard.mjs", import.meta.url));
   const cwd = fileURLToPath(new URL("../../apps/server/", import.meta.url));
-  /** @param {readonly string[]} flags @param {readonly string[]} names */
   const timeout = runTimeoutMs(env);
-  const run = (flags, names) => {
-    const result = execute(process.execPath, ["--import", guard, "--test", ...hangGuardFlags(env), ...flags, ...args, ...names.map((name) => `test/${name}`)],
+  const scratch = mkdtempSync(path.join(os.tmpdir(), "server-test-counts-"));
+  /** @param {string} label @param {readonly string[]} flags @param {readonly string[]} names */
+  const run = (label, flags, names) => {
+    const destination = path.join(scratch, `${label}.json`);
+    const result = execute(process.execPath, ["--import", guard, "--test", ...hangGuardFlags(env), ...flags, ...args, ...countingReporterFlags(args, destination), ...names.map((name) => `test/${name}`)],
       { stdio: "inherit", cwd, env, timeout, killSignal: "SIGKILL" });
     if (result.status === null) {
       console.error(`server tests: the run did not end within ${Math.round(timeout / 60_000)} minutes and was stopped — a test file kept its event loop busy after its tests (any test that itself did not end is named above).`);
+      return 1;
+    }
+    const counted = counts(destination);
+    if (!counted) {
+      console.error(`server tests: the ${label} run (${names.length} files) left no test count, so it cannot be told from a run of nothing — failed.`);
+      return result.status || 1;
+    }
+    if (counted.executed === 0) {
+      console.error(`server tests: the ${label} run collected ${names.length} files and executed no test (${counted.skipped} skipped) — a name pattern that matches nothing, or files that register no test, is not a pass.`);
+      return result.status || 1;
     }
     return result.status ?? 1;
   };
-  const statuses = [run([], parallel)];
-  if (serial.length) statuses.push(run(["--test-concurrency=1"], serial));
-  return statuses.find((status) => status !== 0) ?? 0;
+  try {
+    /** @type {number[]} */
+    const statuses = [];
+    if (parallel.length) statuses.push(run("parallel", [], parallel));
+    if (serial.length) statuses.push(run("serial", ["--test-concurrency=1"], serial));
+    return statuses.find((status) => status !== 0) ?? 0;
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

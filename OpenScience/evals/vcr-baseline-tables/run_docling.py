@@ -40,6 +40,8 @@ def main(argv):
             report.append({"id": pdf.stem, "ok": False, "error": type(error).__name__, "message": str(error)[:200], "seconds": round(time.time() - started, 1)})
         print(report[-1], flush=True)
         (out_dir / "_report.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    if not report:
+        sys.exit("no PDF to convert in %s%s" % (pdf_dir, (" for " + " ".join(sorted(only))) if only else ""))
 
 
 if __name__ == "__main__":

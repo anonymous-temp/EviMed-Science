@@ -6,6 +6,7 @@ import {
   HttpError,
   assertNoSymlinkPath,
   assertProjectCapacity,
+  DEFAULT_SCAN_ENTRIES,
   openScopedDirectoryNoFollow,
   openScopedFileNoFollow,
   resolveScopedPath,
@@ -40,7 +41,7 @@ async function knowledgeFiles(project, config) {
   await root.handle.close();
 
   const files = [];
-  const maxEntries = positiveLimit(config.maxWorkspaceScanEntries, 10_000);
+  const maxEntries = positiveLimit(config.maxWorkspaceScanEntries, DEFAULT_SCAN_ENTRIES);
   let entriesSeen = 0;
 
   async function walk(relative = "") {

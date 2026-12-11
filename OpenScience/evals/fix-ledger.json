@@ -1,0 +1,3228 @@
+{
+ "$comment": "Every fix commit as a property, an eval case, or a stated reason (2026-12-11, E6 §F). Checked by apps/server/test/fixLedger.test.mjs (every test it names exists) and scripts/ops/check-fix-ledger.mjs (every fix commit after `since` that changes a source file has a row: by commit hash, by exact subject, or by a `Fix-Ledger: <id>` trailer). `pending` is allowed only for rows dated on or before `sinceDate` (the historical backfill); `template` names E6 §D's property template it awaits.",
+ "since": "d1ead643a229ec13023030e762dada92d0d65b6b",
+ "sinceDate": "2026-12-11",
+ "kinds": [
+  "property",
+  "eval",
+  "not-property-testable",
+  "pending"
+ ],
+ "reasons": [
+  "language",
+  "dependency",
+  "test-harness",
+  "docs",
+  "ui-design",
+  "upstream-behaviour",
+  "needs-seam"
+ ],
+ "classes": [
+  "budget",
+  "cache",
+  "concurrency",
+  "config",
+  "dependency",
+  "empty-ok",
+  "error-mapping",
+  "guard",
+  "idempotency",
+  "lifecycle",
+  "migration",
+  "model-language",
+  "parsing",
+  "provenance",
+  "regex-language",
+  "registry",
+  "statistics",
+  "tenancy",
+  "test-harness",
+  "time",
+  "ui-copy",
+  "ui-layout",
+  "wire"
+ ],
+ "entries": [
+  {
+   "id": "E6-d2f2ceec9",
+   "commit": "d2f2ceec9",
+   "date": "2026-12-11",
+   "subject": "fix(bibliometrics, drug safety): the whole result set or a stated sample; one 2x2 universe; signals by the stated rule",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #1"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-b60996c2a",
+   "commit": "b60996c2a",
+   "date": "2026-12-02",
+   "subject": "fix(research team): one file is one figure; the team writes in the person's language",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #2"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-0924306a5",
+   "commit": "0924306a5",
+   "date": "2026-12-02",
+   "subject": "fix(主动科研): the module's conversation bar on every view (with no 课题 it starts one); copy, tooltip and state-word rules; walk baseline renewed",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #3"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-8cec092cc",
+   "commit": "8cec092cc",
+   "date": "2026-11-30",
+   "subject": "fix(主动科研): register the research team where the platform's guards look for it",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #4"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-35962fcd0",
+   "commit": "35962fcd0",
+   "date": "2026-11-21",
+   "subject": "fix(memory): label earlier values in opening profiles",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #5"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-7c934d9a1",
+   "commit": "7c934d9a1",
+   "date": "2026-11-17",
+   "subject": "fix: bind extraction timestamps to original history messages",
+   "class": "time",
+   "source": [
+    "E6 §C sample #6"
+   ],
+   "kind": "pending",
+   "template": "P15"
+  },
+  {
+   "id": "E6-622759dc6",
+   "commit": "622759dc6",
+   "date": "2026-11-15",
+   "subject": "fix(memory): bind native tool writes to their calling conversation",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #7"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-20f804155",
+   "commit": "20f804155",
+   "date": "2026-11-14",
+   "subject": "fix(memory): sweep forget copies with OPEN_SCIENCE_MEMORY_DEFERRED_SUMMARY_REBUILD_ENABLED",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #8"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-0a43ab2ba",
+   "commit": "0a43ab2ba",
+   "date": "2026-11-14",
+   "subject": "fix(memory): follow withdrawal ancestry and remove exact copies",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #9"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-96862361f",
+   "commit": "96862361f",
+   "date": "2026-11-12",
+   "subject": "fix(memory): make targeted forget intents idempotent",
+   "class": "idempotency",
+   "source": [
+    "E6 §C sample #10"
+   ],
+   "kind": "pending",
+   "template": "P11"
+  },
+  {
+   "id": "E6-a35265f44",
+   "commit": "a35265f44",
+   "date": "2026-11-12",
+   "subject": "fix: rotate full run ledgers before terminal writes",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #11",
+    "E6 §E #22"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-ef25521be",
+   "commit": "ef25521be",
+   "date": "2026-11-10",
+   "subject": "fix(matching): what leaves for a registry, a reranker or a model masks contacts again",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #12"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-db0c92ddd",
+   "commit": "db0c92ddd",
+   "date": "2026-11-08",
+   "subject": "fix(web): a conversation opened during a source cleanup waits like one opened during a plugin apply",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #13",
+    "E6 §E #12"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-12 db0c92ddd a definitive admission refusal is a wait, never an error the person must retry (open counterexamples listed)"
+  },
+  {
+   "id": "E6-0fb8cc7c5",
+   "commit": "0fb8cc7c5",
+   "date": "2026-11-08",
+   "subject": "fix(release): the switch stops when production state does not follow the release",
+   "class": "config",
+   "source": [
+    "E6 §C sample #14"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-60382e394",
+   "commit": "60382e394",
+   "date": "2026-11-07",
+   "subject": "fix(vcr): register the lab's error codes and run its engine-backed integration tests where R is",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #15"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-410c16b42",
+   "commit": "410c16b42",
+   "date": "2026-11-07",
+   "subject": "fix(vcr): space between a design's name and the label of its number in inbox titles",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #16"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-bedc36ca9",
+   "commit": "bedc36ca9",
+   "date": "2026-11-07",
+   "subject": "fix(vcr): a model-based page holds the population it computed on against the model's fitted range",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #17"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-0a7d1c13c",
+   "commit": "0a7d1c13c",
+   "date": "2026-11-07",
+   "subject": "fix(vcr): premise sentences say what decides the result, in plain words",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #18"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-d0dfce965",
+   "commit": "d0dfce965",
+   "date": "2026-11-05",
+   "subject": "fix(sources): run a lease's operation outside the lease transaction",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #19"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-17765d142",
+   "commit": "17765d142",
+   "date": "2026-11-05",
+   "subject": "fix: preserve native source attribution and original egress privacy",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #20"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-38e98bb0c",
+   "commit": "38e98bb0c",
+   "date": "2026-11-05",
+   "subject": "fix: persist maintenance receipts for raw-only native sources",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #21"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-ae6b2ebd0",
+   "commit": "ae6b2ebd0",
+   "date": "2026-11-05",
+   "subject": "fix: retain source deletion fences through replay and in-flight private exports",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #22"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-52afe5b79",
+   "commit": "52afe5b79",
+   "date": "2026-11-05",
+   "subject": "fix(native-memory): consolidate memory type directories one task at a time, v0.5.3 refuses the root",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #23"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-d4e899017",
+   "commit": "d4e899017",
+   "date": "2026-11-05",
+   "subject": "fix(vcr-engine): design.dose and design.win_ratio keep the replicate floor of the other simulated kinds",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #24",
+    "E6 §E #24"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-65ac3dd42",
+   "commit": "65ac3dd42",
+   "date": "2026-11-05",
+   "subject": "fix: redact structured secrets consistently before memory capture",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #25"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-633150c6d",
+   "commit": "633150c6d",
+   "date": "2026-11-05",
+   "subject": "fix(openviking): make the checked page write-back this side's, v0.5.3 removed expected_sha256",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #26"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-517191f83",
+   "commit": "517191f83",
+   "date": "2026-11-05",
+   "subject": "fix(vcr-matching-boards): the primary n2c2 reading is named before scoring, board B says it was narrowed and can be scored",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #27"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-e4d16f523",
+   "commit": "e4d16f523",
+   "date": "2026-11-04",
+   "subject": "fix(vcr): a study judges patients with no statistics engine, a conversation does not size the clause stage, a collection named alone is the one in force",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #28"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-3dd909450",
+   "commit": "3dd909450",
+   "date": "2026-11-04",
+   "subject": "fix(vcr): the clause segmenter reads headings by shape, keeps alternatives whole and leaves a number inside an item alone",
+   "class": "parsing",
+   "source": [
+    "E6 §C sample #29"
+   ],
+   "kind": "pending",
+   "template": "P16"
+  },
+  {
+   "id": "E6-e36fbf388",
+   "commit": "e36fbf388",
+   "date": "2026-11-04",
+   "subject": "fix(vcr): live check 2026-11-04 an event-time adaptive design says how many people, or why not and which keys give them",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #30"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-c49f4bd21",
+   "commit": "c49f4bd21",
+   "date": "2026-11-04",
+   "subject": "fix(vcr): live check 2026-11-04 the data-generation line of the trial page names riskDifference, oddsRatio, responseRate, nullRate, alternativeRate and baselineCorrelation",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #31"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-290a8dbc6",
+   "commit": "290a8dbc6",
+   "date": "2026-11-04",
+   "subject": "fix(memory overview): the preview's label is not accent text, and the links to what could not be read are underlined",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #32"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-e800b1b7e",
+   "commit": "e800b1b7e",
+   "date": "2026-11-04",
+   "subject": "fix(vcr): review finding 6 (18) the prevalence that tips an estimate through a protective confounder",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #33"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-cde0ce15d",
+   "commit": "cde0ce15d",
+   "date": "2026-11-04",
+   "subject": "fix(runtime-ui): retain scoped session before restore",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #34"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-59ee93214",
+   "commit": "59ee93214",
+   "date": "2026-11-03",
+   "subject": "fix(active research): a long goal survives a restart, stops when it has nothing to do, and LoopX can write its own directory",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #35"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-ebe19c1c9",
+   "commit": "ebe19c1c9",
+   "date": "2026-11-02",
+   "subject": "fix(account export): the data-analysis API's analyses are carried, by what the person asked and got",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #36"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-83f0f2eff",
+   "commit": "83f0f2eff",
+   "date": "2026-11-02",
+   "subject": "fix(topic gate): one submission says everything, and only a retraction withholds",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #37"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-349ef8260",
+   "commit": "349ef8260",
+   "date": "2026-11-02",
+   "subject": "fix(vcr): a conversation's second design is its own object and its own job (REVIEWFIX 1)",
+   "class": "idempotency",
+   "source": [
+    "E6 §C sample #38"
+   ],
+   "kind": "pending",
+   "template": "P11"
+  },
+  {
+   "id": "E6-8397da432",
+   "commit": "8397da432",
+   "date": "2026-11-02",
+   "subject": "fix(results): a project's deletion does not keep a partial output while it holds the project row (lock audit of the 2026-11-01 stall)",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #39"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-686001282",
+   "commit": "686001282",
+   "date": "2026-11-01",
+   "subject": "fix(vcr): the literature population's shape says where a pasted baseline table goes (V1)",
+   "class": "parsing",
+   "source": [
+    "E6 §C sample #40"
+   ],
+   "kind": "pending",
+   "template": "P16"
+  },
+  {
+   "id": "E6-17badef32",
+   "commit": "17badef32",
+   "date": "2026-11-01",
+   "subject": "fix(vcr): the findings of CI on the remediation tip: the home's grey sentence, the chip's task name, the skill's pointer to the two delivery steps",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #41"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-719729f76",
+   "commit": "719729f76",
+   "date": "2026-11-02",
+   "subject": "fix: clarify concurrent artifact uncertainty",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #42"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-e96553cad",
+   "commit": "e96553cad",
+   "date": "2026-11-01",
+   "subject": "fix(web): the shared rail, tabs, step state and strip speak the work vocabulary; tests follow",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #43"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-23d93c991",
+   "commit": "23d93c991",
+   "date": "2026-11-01",
+   "subject": "fix(web): the inbox confirms a danger decision and keeps itself current while it is open",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #44"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-3eb109930",
+   "commit": "3eb109930",
+   "date": "2026-11-01",
+   "subject": "fix(socket): a dispatch landing mid-turn no longer leaves the GEO module grant standing for the next turn",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #45",
+    "E6 §E #20"
+   ],
+   "kind": "not-property-testable",
+   "reason": "needs-seam",
+   "note": "the per-turn entry reducer lives inside run-policy apply()'s closure; extract reduceEntry to state the property (E6 P06)"
+  },
+  {
+   "id": "E6-202723e4d",
+   "commit": "202723e4d",
+   "date": "2026-10-31",
+   "subject": "fix(deps): follow-redirects 1.16.2 (GHSA-mrwp-f3q8-3g9p) and a named exception for minimatch's GHSA-g3hv-75wg-m249",
+   "class": "dependency",
+   "source": [
+    "E6 §C sample #46"
+   ],
+   "kind": "not-property-testable",
+   "reason": "dependency"
+  },
+  {
+   "id": "E6-d7be171ae",
+   "commit": "d7be171ae",
+   "date": "2026-10-31",
+   "subject": "fix(time budget): elapsed rounds down and remaining rounds up, so a short budget does not read as spent",
+   "class": "time",
+   "source": [
+    "E6 §C sample #47",
+    "E6 §E #16"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-16 d7be171ae a time budget's notice never reads spent while time is left: elapsed + remaining = budget"
+  },
+  {
+   "id": "E6-9468af949",
+   "commit": "9468af949",
+   "date": "2026-10-30",
+   "subject": "fix(vcr): a criterion from another trial is dropped alone, and boilerplate is never another trial's",
+   "class": "parsing",
+   "source": [
+    "E6 §C sample #48"
+   ],
+   "kind": "pending",
+   "template": "P16"
+  },
+  {
+   "id": "E6-34e164323",
+   "commit": "34e164323",
+   "date": "2026-10-30",
+   "subject": "fix(vcr): a person judged not eligible is listed and opens to the rule they fail; assessed studies no longer read 尚未生成",
+   "class": "empty-ok",
+   "source": [
+    "E6 §C sample #49"
+   ],
+   "kind": "pending",
+   "template": "P07"
+  },
+  {
+   "id": "E6-6619b2c5c",
+   "commit": "6619b2c5c",
+   "date": "2026-10-29",
+   "subject": "fix(zones): a draft is built on what the reader may read of a base zone; the public topic page counts what it lists",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #50"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-ef99162a5",
+   "commit": "ef99162a5",
+   "date": "2026-10-29",
+   "subject": "fix(evals bench): the dispatch call names automated itself, so the repository check can see it",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #51"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-f5de04d5a",
+   "commit": "f5de04d5a",
+   "date": "2026-10-28",
+   "subject": "fix(knowledge base): delete is the file, applicable projects, view budget, carry-over at the limit",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #52"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-df17091ad",
+   "commit": "df17091ad",
+   "date": "2026-10-28",
+   "subject": "fix(geo): copy, scanner and switch test after the monitoring merge",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #53"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-9185dd16d",
+   "commit": "9185dd16d",
+   "date": "2026-10-28",
+   "subject": "fix(runs): a plan piece the run works on itself reads in progress, and an unchanged notice is not written again",
+   "class": "idempotency",
+   "source": [
+    "E6 §C sample #54",
+    "E6 §E #21"
+   ],
+   "kind": "pending",
+   "template": "P11"
+  },
+  {
+   "id": "E6-37b3bc370",
+   "commit": "37b3bc370",
+   "date": "2026-10-27",
+   "subject": "fix(library): a cited PDF in personal storage opens, and the scope menu hides only the storage project",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #55"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-0f7e661e4",
+   "commit": "0f7e661e4",
+   "date": "2026-10-27",
+   "subject": "fix(rsi): re-pin frontierPersistence.mjs in the frontier-selection closure after the retired-insight comment",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #56"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-a30d5f713",
+   "commit": "a30d5f713",
+   "date": "2026-10-27",
+   "subject": "fix(frontier-rewrite): a deadlock victim or a serialization failure is asked again, a bounded number of times",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #57",
+    "E6 §E #2"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-2 a30d5f713 a conflict-retried write equals the single-shot write below the cap, and is the first error at or above it"
+  },
+  {
+   "id": "E6-fd515cda2",
+   "commit": "fd515cda2",
+   "date": "2026-10-26",
+   "subject": "fix(knowledge-plugin): a held-back Slovak row's id no longer reads as an sk- credential to the source audit",
+   "class": "regex-language",
+   "source": [
+    "E6 §C sample #58"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-d5f44f0d5",
+   "commit": "d5f44f0d5",
+   "date": "2026-10-26",
+   "subject": "fix: independently score only the declared held-out predictions",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #59"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-7af686df6",
+   "commit": "7af686df6",
+   "date": "2026-10-26",
+   "subject": "fix(rsi): bind frozen candidate chronology and registered procedure",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #60"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-9d287ee0c",
+   "commit": "9d287ee0c",
+   "date": "2026-10-26",
+   "subject": "fix(rsi): fence online queue claims to deployment owner",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #61"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-4573b87af",
+   "commit": "4573b87af",
+   "date": "2026-10-26",
+   "subject": "fix(web): no 「时间未知」 sentences, an exact percent round trip, no empty spinner slot, and a batch of four at a time",
+   "class": "time",
+   "source": [
+    "E6 §C sample #62",
+    "E6 §E #17"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-17 4573b87af a percent quantity round-trips exactly: what is typed is what is shown again, and a stored value shows as typed"
+  },
+  {
+   "id": "E6-139e27a5b",
+   "commit": "139e27a5b",
+   "date": "2026-10-26",
+   "subject": "fix(geo): the header 「对话」 opens the project's own conversation as the primary, so one the kernel lost is repaired",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #63"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-3e0894c47",
+   "commit": "3e0894c47",
+   "date": "2026-10-26",
+   "subject": "fix(vcr): address PR review and record remaining validation gaps",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #64"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-b78e8536d",
+   "commit": "b78e8536d",
+   "date": "2026-10-26",
+   "subject": "fix(frontier): review of the integrated round — the mix counts an item on the day we published it, a stated day shows no made-up clock, events follow the moved axis",
+   "class": "time",
+   "source": [
+    "E6 §C sample #65"
+   ],
+   "kind": "pending",
+   "template": "P15"
+  },
+  {
+   "id": "E6-d9b2dc822",
+   "commit": "d9b2dc822",
+   "date": "2026-10-25",
+   "subject": "fix(memory): a choice two conversations made is handed to the engine as a preference about how work is done, and the import cases hold on the lab engine",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #66"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-9dcf7ecb3",
+   "commit": "9dcf7ecb3",
+   "date": "2026-10-25",
+   "subject": "fix(memory): the page's card keeps its six slots, doubles carry the new overlay calls, docs and lint for the round",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #67"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-ebdbaacf8",
+   "commit": "ebdbaacf8",
+   "date": "2026-10-25",
+   "subject": "fix(skills): a skill a professional workflow loads by name cannot be switched off",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #68"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-b2bb7fc16",
+   "commit": "b2bb7fc16",
+   "date": "2026-10-25",
+   "subject": "fix(frontier-track): the year's count reaches back to the first day an approval was reported, not to the oldest decision date",
+   "class": "time",
+   "source": [
+    "E6 §C sample #69"
+   ],
+   "kind": "pending",
+   "template": "P15"
+  },
+  {
+   "id": "E6-ba3ba71ed",
+   "commit": "ba3ba71ed",
+   "date": "2026-10-25",
+   "subject": "fix(web): a knowledge-base save names a project only when the caller holds one",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #70"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-dfb6a1523",
+   "commit": "dfb6a1523",
+   "date": "2026-10-25",
+   "subject": "fix(geo-web): the question import table draws fifty rows at a time and edits one row in place",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #71"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-b1a17b386",
+   "commit": "b1a17b386",
+   "date": "2026-10-25",
+   "subject": "fix(geo): choosing no document in a module conversation keeps \"no document\", never the whole project",
+   "class": "empty-ok",
+   "source": [
+    "E6 §C sample #72"
+   ],
+   "kind": "pending",
+   "template": "P07"
+  },
+  {
+   "id": "E6-eb919c885",
+   "commit": "eb919c885",
+   "date": "2026-10-25",
+   "subject": "fix(runtime): a background start retired for a researcher is refused as a yield, not as an authority change",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #73"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-63a2ec0c6",
+   "commit": "63a2ec0c6",
+   "date": "2026-10-25",
+   "subject": "fix(toolbar): tokens give way one at a time, the filter panel is as tall as the window allows, the phone's open search is as tall as the views' row, and 「重置」 counts only what it lets go of",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #74"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-f5f3e3b15",
+   "commit": "f5f3e3b15",
+   "date": "2026-10-25",
+   "subject": "fix(frontier-persistence): the topics DDL comment carries no backticks, so the template literal it sits in parses",
+   "class": "migration",
+   "source": [
+    "E6 §C sample #75"
+   ],
+   "kind": "pending",
+   "template": "P17"
+  },
+  {
+   "id": "E6-3a036beb0",
+   "commit": "3a036beb0",
+   "date": "2026-10-25",
+   "subject": "fix(geo): the runtime's diagnosis read pages its lists and says where the next page starts",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #76",
+    "E6 §E #5"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-5 3a036beb0 paging returns every item exactly once, in order, and the total is the list's"
+  },
+  {
+   "id": "E6-f25b1e704",
+   "commit": "f25b1e704",
+   "date": "2026-10-24",
+   "subject": "fix(runtime-image): LoopX's and OpenViking's pinned archives come through the build's mirrors, with curl retrying every error",
+   "class": "config",
+   "source": [
+    "E6 §C sample #77"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-884aed1df",
+   "commit": "884aed1df",
+   "date": "2026-10-24",
+   "subject": "fix(knowledge-plugin): WeChat's daily Dajiala cap is ¥90 by default, and the compose overlay forwards ¥90",
+   "class": "config",
+   "source": [
+    "E6 §C sample #78"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-b70d510b9",
+   "commit": "b70d510b9",
+   "date": "2026-10-24",
+   "subject": "fix(geo): keep optional narrative alias omissions advisory during import",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #79"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-313aaacf8",
+   "commit": "313aaacf8",
+   "date": "2026-10-24",
+   "subject": "fix: retain successful idempotent native article reconciliation",
+   "class": "idempotency",
+   "source": [
+    "E6 §C sample #80"
+   ],
+   "kind": "pending",
+   "template": "P11"
+  },
+  {
+   "id": "E6-d8aed40af",
+   "commit": "d8aed40af",
+   "date": "2026-10-24",
+   "subject": "fix: require valid repeat evidence for citation presence",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #81"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-2fbc37c62",
+   "commit": "2fbc37c62",
+   "date": "2026-10-24",
+   "subject": "fix(runtime): fence discarded async projections and drain terminal scopes",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #82"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-322b883ea",
+   "commit": "322b883ea",
+   "date": "2026-10-24",
+   "subject": "fix(geo): preserve refusal cohorts and pair rival charts exactly",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #83"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-96dbc1aa6",
+   "commit": "96dbc1aa6",
+   "date": "2026-10-24",
+   "subject": "fix(geo): keep contextual plans within the four-rung type scale",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #84"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-c45ff5c0f",
+   "commit": "c45ff5c0f",
+   "date": "2026-10-24",
+   "subject": "fix(geo): preserve original occurrence timing on identity migration",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #85"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-140d00d62",
+   "commit": "140d00d62",
+   "date": "2026-10-24",
+   "subject": "fix(geo): bind article reviews and ownership to exact result versions",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #86"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-da7019962",
+   "commit": "da7019962",
+   "date": "2026-10-23",
+   "subject": "fix: replay empty GEO cohorts and reject empty daily member dates",
+   "class": "empty-ok",
+   "source": [
+    "E6 §C sample #87"
+   ],
+   "kind": "pending",
+   "template": "P07"
+  },
+  {
+   "id": "E6-dac82c5bf",
+   "commit": "dac82c5bf",
+   "date": "2026-10-23",
+   "subject": "fix: keep GEO scoped responses on a single read snapshot",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #88"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-4f98c2146",
+   "commit": "4f98c2146",
+   "date": "2026-10-23",
+   "subject": "fix(memory): a condition said with one request, a sensitive fact told to get help, a pasted CV and the assistant applying a memory write nothing; one deliverable is not a project",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #89"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-7fc875931",
+   "commit": "7fc875931",
+   "date": "2026-10-22",
+   "subject": "fix(deps): ip-address 10.7.4 under the AgentBay SDK — GHSA-rxp7-6hxx-x8q5 failed the dependency audit",
+   "class": "dependency",
+   "source": [
+    "E6 §C sample #90"
+   ],
+   "kind": "not-property-testable",
+   "reason": "dependency"
+  },
+  {
+   "id": "E6-6786a9f42",
+   "commit": "6786a9f42",
+   "date": "2026-10-22",
+   "subject": "fix(knowledge-plugin): the reader's text keeps its paragraphs — WeChat from the article's own HTML, pages by trafilatura, abstracts by section",
+   "class": "parsing",
+   "source": [
+    "E6 §C sample #91"
+   ],
+   "kind": "pending",
+   "template": "P16"
+  },
+  {
+   "id": "E6-b7f943157",
+   "commit": "b7f943157",
+   "date": "2026-10-22",
+   "subject": "fix(frontier-events): a merged event's redirect carries only the checked order",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #92"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-d1b6d1231",
+   "commit": "d1b6d1231",
+   "date": "2026-10-21",
+   "subject": "fix: complete native research and memory handoffs [full-release]",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #93"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-74482190c",
+   "commit": "74482190c",
+   "date": "2026-10-20",
+   "subject": "fix: regenerate GEO skill package identity [full-release]",
+   "class": "config",
+   "source": [
+    "E6 §C sample #94"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-4953e8da6",
+   "commit": "4953e8da6",
+   "date": "2026-10-19",
+   "subject": "fix(web): the engine in focus in a cluster's question rows is told by colour, not by a 12 px weight",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #95"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-25a0ca649",
+   "commit": "25a0ca649",
+   "date": "2026-10-18",
+   "subject": "fix(memory): a follow-up is what the person says is open, never the assistant's open questions; K12 checks for them",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #96"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-3cd5116b5",
+   "commit": "3cd5116b5",
+   "date": "2026-10-18",
+   "subject": "fix(memory): each of the page's four reads is drawn as it arrives, and the native engine is not read three times over by one visit",
+   "class": "empty-ok",
+   "source": [
+    "E6 §C sample #97"
+   ],
+   "kind": "pending",
+   "template": "P07"
+  },
+  {
+   "id": "E6-9226a43e2",
+   "commit": "9226a43e2",
+   "date": "2026-10-17",
+   "subject": "fix(runtime-ui): a session the control plane made opens by its own identity, not through a create that 0.2.1 answers with another session",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #98"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-6d74ab8cb",
+   "commit": "6d74ab8cb",
+   "date": "2026-10-17",
+   "subject": "fix(metering): DeepSeek's tools are priced at the yuan table and billed only for a 200 with a result",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #99"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-5e3e1cc8a",
+   "commit": "5e3e1cc8a",
+   "date": "2026-10-17",
+   "subject": "fix(web): VCR home libraries share the page's one toolbar, 确认预算 is the header's primary, empty states have a mark and a way on",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #100"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-18e9c696b",
+   "commit": "18e9c696b",
+   "date": "2026-10-17",
+   "subject": "fix(geo-web): the actions row carries no native title, the source filter says 核对, and the search-box floor names the pages that have one",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #101"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-a0f2d2342",
+   "commit": "a0f2d2342",
+   "date": "2026-10-15",
+   "subject": "fix(vcr): a step that is only in line can be stopped — found live, a study named in its conversation had its evidence queued behind the conversation's own turn with nothing to press",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #102"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-9a9ad85c5",
+   "commit": "9a9ad85c5",
+   "date": "2026-10-14",
+   "subject": "fix(vcr): the study's conversation is minted by the kernel, as every conversation is; no runtime to open leaves it for the owner's next read",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #103"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-5a92b4e49",
+   "commit": "5a92b4e49",
+   "date": "2026-10-14",
+   "subject": "fix(memory): the native gateway attributes a captured message to the turn it was spoken in",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #104"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-e20a372af",
+   "commit": "e20a372af",
+   "date": "2026-10-13",
+   "subject": "fix(evals): the web-unavailable judge accepts an answer resting on pages the shell fetched (the harness has network); README says so",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #105"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-4627dd92c",
+   "commit": "4627dd92c",
+   "date": "2026-10-13",
+   "subject": "fix(knowledge-web): the editor does not show the engine's address in front of a link to a document; the graph's index is named apart; a missing quotation is said inline",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #106"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-5d5477db6",
+   "commit": "5d5477db6",
+   "date": "2026-10-13",
+   "subject": "fix(files): the pictures a render step writes to look at its own file are not the run's outputs",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #107"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-99eb2bbf9",
+   "commit": "99eb2bbf9",
+   "date": "2026-10-13",
+   "subject": "fix(routing): the model decides where an open-domain request goes, and no word rule overrules it",
+   "class": "regex-language",
+   "source": [
+    "E6 §C sample #108"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-6d8f5773f",
+   "commit": "6d8f5773f",
+   "date": "2026-10-12",
+   "subject": "fix(walk): what a page quotes is not the product talking, and a news item's effective date is not the back office",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #109"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-a6615a0d4",
+   "commit": "a6615a0d4",
+   "date": "2026-10-11",
+   "subject": "fix: align Compose with LoopX runtime Node pin [full-release]",
+   "class": "config",
+   "source": [
+    "E6 §C sample #110"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-b17f45a51",
+   "commit": "b17f45a51",
+   "date": "2026-10-10",
+   "subject": "fix(capsule): the password gate's limits and an account's snapshot cap are the deployment's, not constants (C4e)",
+   "class": "config",
+   "source": [
+    "E6 §C sample #111"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-b83246554",
+   "commit": "b83246554",
+   "date": "2026-10-10",
+   "subject": "fix(vcr): clinical enrichment is on for every study, and the study list only restricts it (B1-enrich, E-08)",
+   "class": "config",
+   "source": [
+    "E6 §C sample #112"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-0393cb6ad",
+   "commit": "0393cb6ad",
+   "date": "2026-10-10",
+   "subject": "fix(vcr): matching progress finds a denominator's batches by a stored, indexed manifest digest (E-23)",
+   "class": "migration",
+   "source": [
+    "E6 §C sample #113"
+   ],
+   "kind": "pending",
+   "template": "P17"
+  },
+  {
+   "id": "E6-619053dbf",
+   "commit": "619053dbf",
+   "date": "2026-10-10",
+   "subject": "fix(results): a claim's finding is its mark, with no English sentence under it (R23)",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #114"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-bff6e5b02",
+   "commit": "bff6e5b02",
+   "date": "2026-10-10",
+   "subject": "fix(geo): the first-publishable notice does not promise placing within a budget of nothing (G10h)",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #115"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-0cb6bc518",
+   "commit": "0cb6bc518",
+   "date": "2026-10-10",
+   "subject": "fix(vcr-engine): the accepted keys of a forecast and a frozen Simon design take effect (E6)",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #116"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-cefea4551",
+   "commit": "cefea4551",
+   "date": "2026-10-10",
+   "subject": "fix(geo): the drug-value skill states the six dimension words as the closed set (D-13, skill half)",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #117"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-2db315a30",
+   "commit": "2db315a30",
+   "date": "2026-10-10",
+   "subject": "fix(memory): a memory the researcher removed long ago still blocks an inference from writing it back (M-13)",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #118"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-f64bd662e",
+   "commit": "f64bd662e",
+   "date": "2026-10-10",
+   "subject": "fix(run): a failed clinical-privacy check is audited and counted, and the routine count asks once per project (D7)",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #119"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-961e0b45d",
+   "commit": "961e0b45d",
+   "date": "2026-10-10",
+   "subject": "fix(geo-web): the coverage sentence says how many answers did not address the claim (D-11)",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #120"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-9ed251dcc",
+   "commit": "9ed251dcc",
+   "date": "2026-10-10",
+   "subject": "fix(web): keep the task pane's prompt when a later read of the tasks fails",
+   "class": "empty-ok",
+   "source": [
+    "E6 §C sample #121",
+    "E6 §E #18"
+   ],
+   "kind": "pending",
+   "template": "P07"
+  },
+  {
+   "id": "E6-e54b9010e",
+   "commit": "e54b9010e",
+   "date": "2026-10-10",
+   "subject": "fix(jev): the runbook names the real alerts, the Jev keys are documented, and a stood-down site shows (J-14)",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #122"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-fbc6bca84",
+   "commit": "fbc6bca84",
+   "date": "2026-10-10",
+   "subject": "fix(geo): a cited link's domain is its host, not whatever follows it (Q-15)",
+   "class": "guard",
+   "source": [
+    "E6 §C sample #123",
+    "E6 §E #13"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-13 fbc6bca84 a citation is ours only by its parsed host: a stored domain string never decides by suffix"
+  },
+  {
+   "id": "E6-c59b342af",
+   "commit": "c59b342af",
+   "date": "2026-10-10",
+   "subject": "fix(capsule): a taken-down pack no longer reaches a trial, and a pack is never signed with a login name or address (M-9)",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #124"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-059197f68",
+   "commit": "059197f68",
+   "date": "2026-10-10",
+   "subject": "fix(frontier): the exposure log is pruned after ninety days (D-09)",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #125"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-18993aa7c",
+   "commit": "18993aa7c",
+   "date": "2026-10-10",
+   "subject": "fix(privacy): the clinical-privacy hook asks whether the project holds a study before it reads the run ledger (D2, OpenMed E-14)",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #126"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-269d1ef66",
+   "commit": "269d1ef66",
+   "date": "2026-10-10",
+   "subject": "fix(run): a run's delivery receipt and summary are files of its own (D1)",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #127"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-b30b82033",
+   "commit": "b30b82033",
+   "date": "2026-10-10",
+   "subject": "fix(geo): the net effect needs thirty answers a window and keeps the band it was judged against (Q-2)",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #128"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-f8fe42954",
+   "commit": "f8fe42954",
+   "date": "2026-10-10",
+   "subject": "fix(geo): a write the store's own constraint refuses is a named rejection, not an outage (D-01)",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #129"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-ea03433c9",
+   "commit": "ea03433c9",
+   "date": "2026-10-10",
+   "subject": "fix: close local release defects and verify bounded capability execution",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #130"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-4df0779f1",
+   "commit": "4df0779f1",
+   "date": "2026-10-09",
+   "subject": "fix(domain): annotate callback types for checkJs",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #131"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-3972dfcdb",
+   "commit": "3972dfcdb",
+   "date": "2026-10-07",
+   "subject": "fix: with 循证进化 off the source-request manifest is a JSON 404, and the plugin defers on a page",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #132"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-a41a36b89",
+   "commit": "a41a36b89",
+   "date": "2026-10-06",
+   "subject": "fix: every line has its own switch, default off",
+   "class": "config",
+   "source": [
+    "E6 §C sample #133"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-ab7ed2da0",
+   "commit": "ab7ed2da0",
+   "date": "2026-10-05",
+   "subject": "fix: small review notes in files the other fixes already touch",
+   "class": "ui-copy",
+   "source": [
+    "E6 §C sample #134"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-7a3868f16",
+   "commit": "7a3868f16",
+   "date": "2026-10-04",
+   "subject": "fix(vcr): a study page without the knowledge package is byte-identical to before; the new routes join the composed-app role matrix",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #135"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-b26525395",
+   "commit": "b26525395",
+   "date": "2026-10-04",
+   "subject": "fix(mcp): the managed-local MetaAgent has the wall clock the other specialists had",
+   "class": "time",
+   "source": [
+    "E6 §C sample #136"
+   ],
+   "kind": "pending",
+   "template": "P15"
+  },
+  {
+   "id": "E6-dbf82e8cd",
+   "commit": "dbf82e8cd",
+   "date": "2026-10-04",
+   "subject": "fix(review): the gateway answers for the review ids the service mints",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #137"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-1ad941517",
+   "commit": "1ad941517",
+   "date": "2026-10-04",
+   "subject": "fix(results): only the revised form of the selected output supersedes it",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #138"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-e5c4be8d2",
+   "commit": "e5c4be8d2",
+   "date": "2026-10-03",
+   "subject": "fix(export): an account that holds results can export its data again",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #139"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-c3b43603c",
+   "commit": "c3b43603c",
+   "date": "2026-10-03",
+   "subject": "fix: match Docker writable mount inspection defaults",
+   "class": "config",
+   "source": [
+    "E6 §C sample #140"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-1097afa4c",
+   "commit": "1097afa4c",
+   "date": "2026-10-03",
+   "subject": "fix: preserve native browser controls through polling and cached history restores",
+   "class": "cache",
+   "source": [
+    "E6 §C sample #141"
+   ],
+   "kind": "pending",
+   "template": "P20"
+  },
+  {
+   "id": "E6-f9e235334",
+   "commit": "f9e235334",
+   "date": "2026-10-01",
+   "subject": "fix: retain intention-to-treat uncertainty in frontier summaries",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #142"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-a7ba9dd1a",
+   "commit": "a7ba9dd1a",
+   "date": "2026-10-01",
+   "subject": "fix: refresh VCR documents from version-bound AI review",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #143"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-2d27f8dc2",
+   "commit": "2d27f8dc2",
+   "date": "2026-10-01",
+   "subject": "fix(vcr): bind release evidence and correction replay to trusted inputs",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #144"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-11645cdcf",
+   "commit": "11645cdcf",
+   "date": "2026-09-30",
+   "subject": "fix(runs): describe preserved files accurately after cancellation",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #145"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-7ace4f171",
+   "commit": "7ace4f171",
+   "date": "2026-09-30",
+   "subject": "fix(deploy): expose optional science tools and measure settled page content",
+   "class": "config",
+   "source": [
+    "E6 §C sample #146"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-95409d1a9",
+   "commit": "95409d1a9",
+   "date": "2026-09-30",
+   "subject": "fix: publish isolated MR partial numeric projections without promoting failed jobs",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #147"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-fb294bafb",
+   "commit": "fb294bafb",
+   "date": "2026-09-30",
+   "subject": "fix: retain native turn capability context across steers and canceled steps",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #148"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-e42c756b8",
+   "commit": "e42c756b8",
+   "date": "2026-09-30",
+   "subject": "fix: persist bounded handbook receipts across run learning updates",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #149"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-af168b360",
+   "commit": "af168b360",
+   "date": "2026-09-29",
+   "subject": "fix: bind engine reasoning to job tokens and exact tool execution context",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #150"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-517d487c2",
+   "commit": "517d487c2",
+   "date": "2026-09-29",
+   "subject": "fix(meta): merge source-backed and model-selected trial identities transitively",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #151"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-14b23824a",
+   "commit": "14b23824a",
+   "date": "2026-09-29",
+   "subject": "fix(vcr): real data in — intake routes and the data tab, engine inputs resolved by the control plane, the seal applied",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #152"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-193bc8054",
+   "commit": "193bc8054",
+   "date": "2026-09-29",
+   "subject": "fix(acceptance): the platform measuring itself is internal work, and a brief can bring its input files",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #153"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-0405c79b3",
+   "commit": "0405c79b3",
+   "date": "2026-09-28",
+   "subject": "fix(deploy): the compose fallback and env example carry the pinned cordis",
+   "class": "config",
+   "source": [
+    "E6 §C sample #154",
+    "E6 §E #8"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/pinsWrittenOnce.test.mjs::a pinned bundle version is written once: no copy outside deps-version.json and the copies a test holds equal"
+  },
+  {
+   "id": "E6-8e8b22e44",
+   "commit": "8e8b22e44",
+   "date": "2026-09-28",
+   "subject": "fix(meta): the claim-support gate checks a GRADE starting level against the starting fact",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #155"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-14bd51b87",
+   "commit": "14bd51b87",
+   "date": "2026-09-28",
+   "subject": "fix(meta): a plain request for RCTs is planned with every randomized design, not a subset",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #156"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-7ce589e40",
+   "commit": "7ce589e40",
+   "date": "2026-09-28",
+   "subject": "fix(mr): a proxy that is set but unusable says so in the log, by code",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #157"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-8679a6fb8",
+   "commit": "8679a6fb8",
+   "date": "2026-09-28",
+   "subject": "fix(meta): a thinking call's token budget covers its reasoning, and truncation retries stop at a cap",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #158",
+    "E6 §E #27"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-284d8b353",
+   "commit": "284d8b353",
+   "date": "2026-09-28",
+   "subject": "fix(socket): a run cannot read the gate by naming its directory without a slash",
+   "class": "guard",
+   "source": [
+    "E6 §C sample #159",
+    "E6 §E #14"
+   ],
+   "kind": "not-property-testable",
+   "reason": "needs-seam",
+   "note": "a read guard over shell command text cannot decide what a command reads; the seam is the sandbox runner's read grants (deploy/runtime-dsh/evimed-landlock-run.sh), see the lane report"
+  },
+  {
+   "id": "E6-d30ffc071",
+   "commit": "d30ffc071",
+   "date": "2026-09-28",
+   "subject": "fix(gate): a manifest's citationsResolvable runs in the run's gate too",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #160"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-13cbf8358",
+   "commit": "13cbf8358",
+   "date": "2026-09-27",
+   "subject": "fix(meta): a running MetaAgent job's state advances while it works",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #161",
+    "E6 §E #30"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-e4201fb58",
+   "commit": "e4201fb58",
+   "date": "2026-09-27",
+   "subject": "fix(drug-safety): scope controls reach openFDA in a form it can search",
+   "class": "wire",
+   "source": [
+    "E6 §C sample #162"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "E6-9b03be5f1",
+   "commit": "9b03be5f1",
+   "date": "2026-09-27",
+   "subject": "fix(frontier-web): hot-list and safety-strip lines are 36 px, not a tab's 40",
+   "class": "ui-layout",
+   "source": [
+    "E6 §C sample #163"
+   ],
+   "kind": "not-property-testable",
+   "reason": "ui-design"
+  },
+  {
+   "id": "E6-63c4ee93c",
+   "commit": "63c4ee93c",
+   "date": "2026-09-27",
+   "subject": "fix(deploy): the drug-safety engine gets the deployment's openFDA key",
+   "class": "config",
+   "source": [
+    "E6 §C sample #164"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-c5a6fd222",
+   "commit": "c5a6fd222",
+   "date": "2026-09-27",
+   "subject": "fix(geo): the judge's daily budget counts an uncertain call at what it can have cost",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #165",
+    "E6 §E #26"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-d38a9789d",
+   "commit": "d38a9789d",
+   "date": "2026-09-27",
+   "subject": "fix(memory): a GEO run and an autopilot episode record what they recalled",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #166"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-2a89af60d",
+   "commit": "2a89af60d",
+   "date": "2026-09-27",
+   "subject": "fix(release): the switch restarts what reads the old release, proves it from inside, and walks the pages",
+   "class": "config",
+   "source": [
+    "E6 §C sample #167"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-22e6a0f57",
+   "commit": "22e6a0f57",
+   "date": "2026-09-27",
+   "subject": "fix(monitoring): probe targets can be written alone, and a stale list fails the check",
+   "class": "config",
+   "source": [
+    "E6 §C sample #168"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-f38760200",
+   "commit": "f38760200",
+   "date": "2026-09-25",
+   "subject": "fix(ops): a failed host release build says so in its own log",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #169"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-77ee3f892",
+   "commit": "77ee3f892",
+   "date": "2026-09-25",
+   "subject": "fix(geo): the claims import reads the deliverable at its path in the workspace",
+   "class": "guard",
+   "source": [
+    "E6 §C sample #170"
+   ],
+   "kind": "pending",
+   "template": "P13"
+  },
+  {
+   "id": "E6-3315acdbf",
+   "commit": "3315acdbf",
+   "date": "2026-09-25",
+   "subject": "fix(geo): a provider outage never costs an answer its judgement; an empty probe reply and a waiting probe are named",
+   "class": "error-mapping",
+   "source": [
+    "E6 §C sample #171"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-70124f414",
+   "commit": "70124f414",
+   "date": "2026-09-24",
+   "subject": "fix(frame): a helper script is not a file card while the run left readable files",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #172"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-6eacf93eb",
+   "commit": "6eacf93eb",
+   "date": "2026-09-24",
+   "subject": "fix(memory): what a deleted document or project put in the capsule goes with it",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #173"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-749faef68",
+   "commit": "749faef68",
+   "date": "2026-09-23",
+   "subject": "fix(review): decode numeric character references in registry text, so a quoted figure reads as the paper prints it",
+   "class": "parsing",
+   "source": [
+    "E6 §C sample #174",
+    "E6 §E #29"
+   ],
+   "kind": "pending",
+   "template": "P16"
+  },
+  {
+   "id": "E6-25c590647",
+   "commit": "25c590647",
+   "date": "2026-09-22",
+   "subject": "fix(frontier): the plugin token may be read by its group — it has two readers by design",
+   "class": "config",
+   "source": [
+    "E6 §C sample #175"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-468a7ec37",
+   "commit": "468a7ec37",
+   "date": "2026-09-21",
+   "subject": "fix(learning): a method's own runs decide whether it hurts; an evaluation can no longer retire one by noise",
+   "class": "statistics",
+   "source": [
+    "E6 §C sample #176"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-3a2250cc0",
+   "commit": "3a2250cc0",
+   "date": "2026-09-21",
+   "subject": "fix(runtime): background projects never take a researcher's runtime slot",
+   "class": "budget",
+   "source": [
+    "E6 §C sample #177"
+   ],
+   "kind": "pending",
+   "template": "P08"
+  },
+  {
+   "id": "E6-91624b978",
+   "commit": "91624b978",
+   "date": "2026-09-20",
+   "subject": "fix(web): a chat address with a segment too many is the 404, not a hidden frame",
+   "class": "guard",
+   "source": [
+    "E6 §C sample #178"
+   ],
+   "kind": "pending",
+   "template": "P13"
+  },
+  {
+   "id": "E6-7483b9b1f",
+   "commit": "7483b9b1f",
+   "date": "2026-09-19",
+   "subject": "fix(web-read): robots.txt patterns match in linear time, with caps on what one verdict weighs",
+   "class": "guard",
+   "source": [
+    "E6 §C sample #179",
+    "E6 §E #15"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/webReadRobots.test.mjs::a hostile pattern costs a verdict milliseconds, not the event loop"
+  },
+  {
+   "id": "E6-5fca0955a",
+   "commit": "5fca0955a",
+   "date": "2026-09-19",
+   "subject": "fix(socket): the ctx.web fetch provider reads pages through the web-read mode",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #180"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-c49a5477a",
+   "commit": "c49a5477a",
+   "date": "2026-09-19",
+   "subject": "fix(server): the hosted slash menu lists no command that cannot work there",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #181"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-fdc0d831f",
+   "commit": "fdc0d831f",
+   "date": "2026-09-18",
+   "subject": "fix(domain): classify the error codes locate_quote and the PMID mode emit",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #182"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-e0a1eac55",
+   "commit": "e0a1eac55",
+   "date": "2026-09-16",
+   "subject": "fix(memory,eval): a skipped extraction is a setting, and a finished run is read after its last write",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #183"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-e68dc26d5",
+   "commit": "e68dc26d5",
+   "date": "2026-09-15",
+   "subject": "fix(evals): a paired run writes the same records once per cell",
+   "class": "idempotency",
+   "source": [
+    "E6 §C sample #184",
+    "E6 §E #9"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::E6-9 every OPEN_SCIENCE_* variable read anywhere under apps/server/src reaches a container, or says why"
+  },
+  {
+   "id": "E6-908f14308",
+   "commit": "908f14308",
+   "date": "2026-09-13",
+   "subject": "fix(memory): the cutover step nobody was told to run, and four smaller findings",
+   "class": "migration",
+   "source": [
+    "E6 §C sample #185"
+   ],
+   "kind": "pending",
+   "template": "P17"
+  },
+  {
+   "id": "E6-b4dd05c9a",
+   "commit": "b4dd05c9a",
+   "date": "2026-09-11",
+   "subject": "fix(memory): narrow the audit's tolerance, and three fidelity fixes from review",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #186"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-1e195cc6d",
+   "commit": "1e195cc6d",
+   "date": "2026-09-10",
+   "subject": "fix(socket): the source retry recognises every spelling of a research tool",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #187",
+    "E6 §E #10"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-10 1e195cc6d every spelling of every research tool resolves to its base name, and no consumer classifies by a hand-written prefix"
+  },
+  {
+   "id": "E6-2649ac2d4",
+   "commit": "2649ac2d4",
+   "date": "2026-09-08",
+   "subject": "fix(socket): emit the observation's own topic, not \"compaction/undefined\"",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #188",
+    "E6 §E #11"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-bf1daa1e5",
+   "commit": "bf1daa1e5",
+   "date": "2026-09-07",
+   "subject": "fix: clean MR private scratch under the analysis identity (GREEN)",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #189"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-d1bb38424",
+   "commit": "d1bb38424",
+   "date": "2026-09-07",
+   "subject": "fix(runtime): scope bounded workflow completion and cancellation",
+   "class": "lifecycle",
+   "source": [
+    "E6 §C sample #190"
+   ],
+   "kind": "pending",
+   "template": "P06"
+  },
+  {
+   "id": "E6-c032ad2ed",
+   "commit": "c032ad2ed",
+   "date": "2026-09-06",
+   "subject": "fix: serialize concurrent run reconciliation",
+   "class": "concurrency",
+   "source": [
+    "E6 §C sample #191",
+    "E6 §E #19"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-43c8e3996",
+   "commit": "43c8e3996",
+   "date": "2026-09-06",
+   "subject": "fix(runtime): track native user turns and verify canonical receipts",
+   "class": "provenance",
+   "source": [
+    "E6 §C sample #192"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-142423e26",
+   "commit": "142423e26",
+   "date": "2026-09-06",
+   "subject": "fix: preserve advisory parity and bounded topic contract integrity",
+   "class": "registry",
+   "source": [
+    "E6 §C sample #193"
+   ],
+   "kind": "pending",
+   "template": "P05"
+  },
+  {
+   "id": "E6-fc4b43606",
+   "commit": "fc4b43606",
+   "date": "2026-09-05",
+   "subject": "fix: permit only bound workspace registration and preserve legacy session identity",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #194"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-43613457f",
+   "commit": "43613457f",
+   "date": "2026-09-05",
+   "subject": "fix: bind native frames to signed login and project identity",
+   "class": "tenancy",
+   "source": [
+    "E6 §C sample #195"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-329651e94",
+   "commit": "329651e94",
+   "date": "2026-07-23",
+   "subject": "fix: enforce bounded chest evidence conclusions",
+   "class": "model-language",
+   "source": [
+    "E6 §C sample #196"
+   ],
+   "kind": "pending",
+   "template": "eval"
+  },
+  {
+   "id": "E6-748c05a52",
+   "commit": "748c05a52",
+   "date": "2026-07-22",
+   "subject": "fix: track Memos server entrypoint",
+   "class": "config",
+   "source": [
+    "E6 §C sample #197"
+   ],
+   "kind": "pending",
+   "template": "P04"
+  },
+  {
+   "id": "E6-100e8a100",
+   "commit": "100e8a100",
+   "date": "2026-07-21",
+   "subject": "fix: support safety timeouts on Python 3.10",
+   "class": "test-harness",
+   "source": [
+    "E6 §C sample #198"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "E6-c57b2a943",
+   "commit": "c57b2a943",
+   "date": "2026-11-04",
+   "subject": "fix(geo): a one-person project's programme step runs, and a run refused inside its dispatch no longer holds the project for good",
+   "class": "concurrency",
+   "source": [
+    "E6 §E #1"
+   ],
+   "kind": "pending",
+   "template": "P12"
+  },
+  {
+   "id": "E6-902c6323d",
+   "commit": "902c6323d",
+   "date": "2026-10-18",
+   "subject": "fix(memory): an account that is gone is on no engine, so a turn commit that fires after its deletion commits nothing and logs nothing",
+   "class": "tenancy",
+   "source": [
+    "E6 §E #3"
+   ],
+   "kind": "pending",
+   "template": "P01/P02"
+  },
+  {
+   "id": "E6-950dd20b7",
+   "commit": "950dd20b7",
+   "date": "2026-10-25",
+   "subject": "fix(geo): the run-end import reads only the claim libraries the run wrote, and never an older file over a newer claim",
+   "class": "provenance",
+   "source": [
+    "E6 §E #4"
+   ],
+   "kind": "pending",
+   "template": "P03"
+  },
+  {
+   "id": "E6-144aa2642",
+   "commit": "144aa2642",
+   "date": "2026-09-27",
+   "subject": "fix(gateway): a caller that hangs up mid-stream is client_closed, not a provider outage",
+   "class": "error-mapping",
+   "source": [
+    "E6 §E #6"
+   ],
+   "kind": "pending",
+   "template": "P14"
+  },
+  {
+   "id": "E6-608e05219",
+   "commit": "608e05219",
+   "date": "2026-09-28",
+   "subject": "fix(runtime): a model call whose tool arguments do not parse is retried",
+   "class": "error-mapping",
+   "source": [
+    "E6 §E #7"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-7 608e05219 the model retry policy keeps every code the kernel's own default retries, plus the ones we add (read from the installed package)"
+  },
+  {
+   "id": "E6-0ce499a39",
+   "commit": "0ce499a39",
+   "date": "2026-10-12",
+   "subject": "fix(server): a research project's own sources do not exceed the scan bound",
+   "class": "budget",
+   "source": [
+    "E6 §E #23"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-23 0ce499a39 a project scan bound has one source: no module keeps a literal of its own beside the configured one"
+  },
+  {
+   "id": "E6-a00f346b3",
+   "commit": "a00f346b3",
+   "date": "2026-12-10",
+   "subject": "fix(mr): an odds ratio is reported only for a binary outcome; derived columns reach the analysis; a relaxed threshold is stated",
+   "class": "statistics",
+   "source": [
+    "E6 §E #25"
+   ],
+   "kind": "pending",
+   "template": "P09"
+  },
+  {
+   "id": "E6-1aa5976e1",
+   "commit": "1aa5976e1",
+   "date": "2026-09-22",
+   "subject": "fix(conversation): an attachment's bytes pass the proxy as a file, not as a JSON RPC",
+   "class": "wire",
+   "source": [
+    "E6 §E #28"
+   ],
+   "kind": "pending",
+   "template": "P10"
+  },
+  {
+   "id": "L4-geo-citation-parsed-host",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "geoMetrics: a stored citation domain is parsed as a host, never compared as a string",
+   "class": "guard",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-13 fbc6bca84 a citation is ours only by its parsed host: a stored domain string never decides by suffix"
+  },
+  {
+   "id": "L4-scan-bounds-configured",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the extension, personal-skill, skill-library and research-context scans use the configured bound",
+   "class": "budget",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/fixedBugProperties.test.mjs::E6-23 0ce499a39 a project scan bound has one source: no module keeps a literal of its own beside the configured one"
+  },
+  {
+   "id": "L4-geo-content-key-forwarded",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "OPEN_SCIENCE_GEO_CONTENT_API_KEY reaches the web container",
+   "class": "config",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::E6-9 every OPEN_SCIENCE_* variable read anywhere under apps/server/src reaches a container, or says why"
+  },
+  {
+   "id": "L4-server-tests-invariants-collected",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "runServerTests collects test/invariants",
+   "class": "test-harness",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/runServerTests.test.mjs::E6-B2 the invariant proofs under test/invariants are collected, and nothing under fixtures is"
+  },
+  {
+   "id": "L4-server-tests-zero-is-failure",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a server test run that executed zero tests fails",
+   "class": "test-harness",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/runServerTests.test.mjs::E2-D5 a run that executed zero tests fails, whatever node --test's own status, and a missing count fails too"
+  },
+  {
+   "id": "L4-node-tests-zero-is-failure",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "runNodeTests: a glob that matches nothing fails",
+   "class": "test-harness",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "scripts/ops/test/runServerTests.test.mjs::E2-D5 runNodeTests: a glob that matches nothing, or no pattern at all, fails before node starts"
+  },
+  {
+   "id": "L4-backup-external-evidence",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "external backup readiness asks for the receipt of a recent backup and drill",
+   "class": "empty-ok",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/backupReadinessEvidence.test.mjs::E2-D4 external backup mode: two acknowledgements are not evidence; no receipt of a recent backup and drill is red"
+  },
+  {
+   "id": "L4-alerts-no-data",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "alerts whose silence means broken have absence companions",
+   "class": "empty-ok",
+   "source": [
+    "lane L4, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/monitoringNoData.test.mjs::E8-18 every alert whose silence would mean broken has a companion that fires when its data is absent"
+  },
+  {
+   "id": "L4-eval-runners-zero-cases",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "eval runners fail when they ran no case (judge-sites, routing, memory-write-quality, tiered-review, frontier-*, title-to-paper, memory-policy, method-quality, vcr-precedent-retrieval, vcr-baseline-tables)",
+   "class": "test-harness",
+   "source": [
+    "E8-19",
+    "E2 D5"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "L1-C-05",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run's wall-clock deadline is stored and swept, so a restart cannot reset it",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::E2-liveness-1 C-05 for any run and any number of restarts, the run is terminal by its deadline plus one sweep, and its kernel turn is stopped (fast-check)"
+  },
+  {
+   "id": "L1-E8-13",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run ended by its deadline or monitor timeout also stops its kernel turn",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::E8-13 a run whose monitor runs out of polls is ended and its kernel turn is stopped, so ledger and kernel agree"
+  },
+  {
+   "id": "L1-C-03",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a superseded placeholder run ends through the one finishing funnel",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::C-03 a dispatch that takes over an adopted placeholder ends it through the finishing function: hooks run, its busy kernel turn is stopped first"
+  },
+  {
+   "id": "L1-C-24",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a project whose ledger read fails is retried by the adoption sweep, never skipped",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::C-24 a project whose ledger cannot be read at adoption is counted and retried by the next sweep, which gives its running run a monitor"
+  },
+  {
+   "id": "L1-C-06",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a failed ledger read is unknown, never no run",
+   "class": "error-mapping",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::C-06 a dispatch lookup is three-valued: found, absent, or unknown when the ledger cannot be read"
+  },
+  {
+   "id": "L1-INV-terminal",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "terminal run phases are absorbing",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::INV-terminal-absorbing for any sequence of lifecycle operations after a run ends, its status, code, finish time and terminal phase do not move (fast-check)"
+  },
+  {
+   "id": "L1-E2-A2",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run waiting on a question publishes one inbox item and says it is waiting",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runDeadline.test.mjs::E2-A2 a run waiting on the person's answer is seen from its history: the last ask_user_question call with no result"
+  },
+  {
+   "id": "L1-C-02",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run's finish steps run once, durably, across restarts",
+   "class": "idempotency",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runFinishedJobs.integration.test.mjs::C-02 the journal runs a step once, skips what was attempted, and stops once its job is held elsewhere"
+  },
+  {
+   "id": "L1-C-01",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "VCR running marks fold against the run ledger",
+   "class": "lifecycle",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/vcrFoldRuns.integration.test.mjs::C-01 for any terminal outcome, a running mark whose run ended without a hook leaves running within one pass, and a late hook changes nothing (fast-check)"
+  },
+  {
+   "id": "L1-C-04",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "usage is attributed to the run active on the session at its time, or to none",
+   "class": "provenance",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/lateUsageWindow.test.mjs::C-04 C-20 for any interleaving of runs on one session, every usage row lands on the run active at its time or on none (fast-check)"
+  },
+  {
+   "id": "L1-E2-liveness-2",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a native child has a wall-clock limit",
+   "class": "time",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/socket/test/runPolicyChildLimit.test.mjs::E2-liveness-2 for any child and any settle time, the limit interrupts it exactly once if and only if it has not settled by then (fast-check)"
+  },
+  {
+   "id": "L1-E8-26",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the run monitor reads only what is new in a session",
+   "class": "cache",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/sessionTranscriptIncremental.test.mjs::E8-26 for any append-only log and any schedule of polls, the resumed read equals a fresh whole read, and an unchanged head reads no page (fast-check)"
+  },
+  {
+   "id": "L1-E2-no-deadlock-3",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "keyed mutexes bound their waiters",
+   "class": "concurrency",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/keyedMutex.test.mjs::E2-no-deadlock-3 for any schedule of holders, every waiter runs or is refused within the bound and one key never has two holders (fast-check)"
+  },
+  {
+   "id": "L1-C-09",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "exactly one module writes a project's run ledger",
+   "class": "concurrency",
+   "source": [
+    "lane L1, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runLedgerWriters.test.mjs::C-09 exactly one module writes a project's runs.jsonl, and only the composition root constructs a run store that writes"
+  },
+  {
+   "id": "L2a-C-14",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "source sync defers through the job ledger instead of re-arming attempts",
+   "class": "lifecycle",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::C-14 property: for every queue row the claims are at most max attempts plus max deferrals, and every row ends or stays claimable within its cap"
+  },
+  {
+   "id": "L2a-E2-A5",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a withdrawal the index keeps refusing is held as stalled, not retried forever",
+   "class": "lifecycle",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/memoryIndexWithdrawals.integration.test.mjs::E2-A5: a withdrawal the index keeps refusing stops at its attempt cap as stalled — counted, exported, kept — and a new ask gives it one more try"
+  },
+  {
+   "id": "L2a-E8-X1",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "an event pump loop that exits is restarted",
+   "class": "lifecycle",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::E8-X1: a downlink loop that exits is restarted by the supervisor and counted, instead of staying dead for the life of the process"
+  },
+  {
+   "id": "L2a-E2-liveness-5",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "pump restarts back off and unary runtime calls have deadlines",
+   "class": "time",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::E2-liveness-5 property: for any sequence of pump deaths the supervisor restarts within one backoff and never faster than its base"
+  },
+  {
+   "id": "L2a-E2-no-deadlock-1",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "pool connections carry lock and statement time-outs",
+   "class": "concurrency",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/databaseBounds.integration.test.mjs::E2-no-deadlock-1: a lock waiter errors with 55P03 within lock_timeout while another session holds the lock, and is counted by call site"
+  },
+  {
+   "id": "L2a-E2-no-deadlock-2",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "no advisory lock is held across engine calls in the memory index rebuild",
+   "class": "concurrency",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/memoryIndexing.test.mjs::E2-no-deadlock-2: rebuild holds no database lock or pooled connection across an engine call"
+  },
+  {
+   "id": "L2a-E2-D3",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "isolated failures are counted, not only named in comments",
+   "class": "empty-ok",
+   "source": [
+    "lane L2a, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/reliabilityBounds.test.mjs::E2-D3: every isolated failure in src calls the counter by a registered name, and no comment-only site is left"
+  },
+  {
+   "id": "L2b-C-21",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the capsules in force are one window read the same by every reader",
+   "class": "guard",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/capsuleActivationProperty.test.mjs::C-21 property (pure): for any order of activations the packs in force never drop without the person turning one off"
+  },
+  {
+   "id": "L2b-C-07",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "researcher_confirmed is kept only for the researcher's own words",
+   "class": "provenance",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/dataSemanticsGateway.test.mjs::C-07: a conversation's researcher_confirmed holds only for words the person typed; anything else is stored as model_inferred and said so"
+  },
+  {
+   "id": "L2b-C-15",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every list CHECK is refreshed at start",
+   "class": "migration",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/vocabularyChecksRegistered.test.mjs::C-15: every module that declares a vocabulary CHECK refreshes it on start, and the refresh reads each literal one"
+  },
+  {
+   "id": "L2b-C-11",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a compile and a write-back on one target share a lease",
+   "class": "concurrency",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/knowledgeTargetLeases.test.mjs::C-11 property: for any interleaving of compiles and write-backs on one target, no write lands on bytes it was not checked against"
+  },
+  {
+   "id": "L2b-C-23",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "an unknown GEO order is re-announced and re-checked within bounds",
+   "class": "lifecycle",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/geoUnknownOrders.test.mjs::E2-liveness-4: the announcements due grow as T, 2T, 4T … — floor(log2(age/T)) + 1 from T on"
+  },
+  {
+   "id": "L2b-C-22",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a refused GEO order move no longer crashes the tick",
+   "class": "guard",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/geoUnknownOrders.test.mjs::C-22: a problem order whose article was placed again is not resolved into a second live order; it stays, the refusal is recorded, operators are told"
+  },
+  {
+   "id": "L2b-E2-consistency-1",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every data class names its consistency level and what holds it",
+   "class": "registry",
+   "source": [
+    "lane L2b, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/consistencyRegister.test.mjs::E2-consistency-1: every data class has a level, and every strong class names a mechanism that exists"
+  },
+  {
+   "id": "L6-E8-cache",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "public reads are shared across runs, never a credentialed or failed answer",
+   "class": "cache",
+   "source": [
+    "lane L6, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/publicSourceCache.test.mjs::E8-cache-1: a repeated public GET is served from the cache, whatever order its query parameters came in"
+  },
+  {
+   "id": "L5-N2",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the one-entry model catalogue keeps the kernel's native update modes",
+   "class": "config",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/dshProfilePatch.test.mjs::N2: the one-entry catalogue keeps the native update modes the kernel's own catalogue gives the model"
+  },
+  {
+   "id": "L5-N14",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the gateway admits the kernel's in-history system updates and nothing else in them",
+   "class": "wire",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/modelGatewayMessages.test.mjs::N14 property: a system update carries only the new prompt or a tool reference, and nothing else reaches the provider"
+  },
+  {
+   "id": "L5-N14-beta",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "anthropic-beta is forwarded only with the values the pinned adapter writes",
+   "class": "wire",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/modelGatewayMessages.test.mjs::N14 property: anthropic-beta is forwarded only with values the pinned adapter writes; any other is refused, not stripped"
+  },
+  {
+   "id": "L5-N5",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every answered stream is counted by what it carried",
+   "class": "empty-ok",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/modelGatewayMessages.test.mjs::N5: every answered stream is counted by what it carried, so a reasoning-only ending is measured, not guessed"
+  },
+  {
+   "id": "L5-N6",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run takes the kernel's provider title, never over the researcher's",
+   "class": "provenance",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runLabels.test.mjs::N6: a run takes the kernel's provider title for its conversation, and nothing else the pump sees names it"
+  },
+  {
+   "id": "L5-N8",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a session without research tools is told so once and the run records it",
+   "class": "empty-ok",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/socket/test/combinedPlan.test.mjs::N8: a session whose research server registered no tools is told so once, at its first root step, and the run records it"
+  },
+  {
+   "id": "L5-N8-count",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "terminal notices are counted once per run by code",
+   "class": "empty-ok",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runNotices.test.mjs::N8: a run that ended saying its research tools were absent is counted once, by code, when its end is written"
+  },
+  {
+   "id": "L5-N10",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every rewrite of a kernel tool definition is a declared seam",
+   "class": "registry",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/seamRewritesDeclared.test.mjs::N10: every in-place rewrite of a kernel tool definition the port makes is declared in the seam manifest"
+  },
+  {
+   "id": "L5-N12",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a delegated child reads the evidence rules only for evidence work",
+   "class": "guard",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/socket/test/combinedPlan.test.mjs::N12: a delegated child reads the evidence rules only when its parent does evidence work"
+  },
+  {
+   "id": "L5-N13",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a missing gate seam degrades what reads it; only the sandbox stops the process",
+   "class": "guard",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/port.test.mjs::N13: the startup probe names a missing gate seam as a gap, degrades on a missing enhancement, and stops only for the sandbox"
+  },
+  {
+   "id": "L5-N4",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the platform's retry policy keeps the kernel's codes and adds a closed stream",
+   "class": "wire",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "packages/harness-port/test/kernelRetryDefaults.test.mjs::N4: every code the kernel retries by default is retried by the platform policy"
+  },
+  {
+   "id": "L5-project-instructions",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "project instructions round-trip within the kernel's budget",
+   "class": "parsing",
+   "source": [
+    "lane L5, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/projectInstructions.test.mjs::project instructions property: any text within the kernel's budget round-trips; past it, or not text, is refused"
+  },
+  {
+   "id": "L3-UX-write-three-outcomes",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a write is succeeded, refused or unknown, never a guess",
+   "class": "error-mapping",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/lib/writeOutcome.test.ts::classifies every failure as refused or unknown, and a timeout is never a refusal"
+  },
+  {
+   "id": "L3-UX-archive-timeout-unknown",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "an archive that timed out keeps the change and says the outcome is unknown",
+   "class": "error-mapping",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::hides the conversation before the request answers, in one request for the whole conversation, and offers 撤销"
+  },
+  {
+   "id": "L3-UX-delete-waits-for-server",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a conversation leaves the list only after the server answered its deletion",
+   "class": "lifecycle",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::hides the conversation before the request answers, in one request for the whole conversation, and offers 撤销"
+  },
+  {
+   "id": "L3-UX-frontier-star",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every frontier star surface behaves the same",
+   "class": "idempotency",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/lib/frontierStar.test.ts::fills the star before the server answers and shows the server's state after"
+  },
+  {
+   "id": "L3-UX-read-three-states",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a failed read is never shown as empty",
+   "class": "empty-ok",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/components/ui/ReadView.test.tsx::renders the data, the empty view, and the failure with its retry as three different things"
+  },
+  {
+   "id": "L3-UX-busy-codes",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the frame's wait set is the start-recovery table",
+   "class": "registry",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/app/routes/runtimeUiPreparing.test.ts::waits for exactly the codes the registry says are a hold, and every admission-busy code is one"
+  },
+  {
+   "id": "L3-UX-section-boundary",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a failing section is contained and said",
+   "class": "empty-ok",
+   "source": [
+    "lane L3, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/components/ui/SectionBoundary.test.tsx::shows one failure in the failing part's place and leaves its siblings rendered; 重试 draws it again"
+  }
+ ]
+}

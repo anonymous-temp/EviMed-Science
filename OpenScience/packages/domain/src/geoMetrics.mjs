@@ -492,9 +492,23 @@ export function isOurCitation(citation, owned) {
   return citationIsOurs(citation, ownedSources(owned))
 }
 
+/**
+ * A citation's host, always as the URL parser reads it. The link's own URL decides when it has one; a stored `domain` (rows
+ * written before 2026-10-10 kept whatever preceded the first `/`, e.g. `attacker.com?ref=x.owned.com`) is parsed as a host
+ * too, never compared as a string (E6-13, fbc6bca84's surviving counterexample).
+ * @param {GeoCitation} citation @returns {string}
+ */
+export function geoCitationDomain(citation) {
+  const fromUrl = geoCitationHost(citation?.url)
+  if (fromUrl) return fromUrl
+  const stored = String(citation?.domain ?? '').trim()
+  if (!stored) return ''
+  return geoCitationHost(/^[a-z][a-z0-9+.-]*:\/\//i.test(stored) ? stored : `https://${stored}`)
+}
+
 /** @param {GeoCitation} citation @param {OwnedSources} owned */
 function citationIsOurs(citation, owned) {
-  const domain = String(citation?.domain || geoCitationHost(citation?.url)).toLowerCase()
+  const domain = geoCitationDomain(citation)
   if (domain && owned.domains.some((owner) => domain === owner || domain.endsWith(`.${owner}`))) return true
   const key = canonicalGeoUrl(citation?.url)
   return Boolean(key) && owned.urls.has(key)
@@ -554,7 +568,7 @@ function prepare(row, ctx) {
   const rivalCounts = {}
   for (const brand of brands) if (brand.competitor && count(brand) > 0) rivalCounts[brand.name] = count(brand)
   const citations = (inDenominator && Array.isArray(row.citations) ? row.citations : []).map((citation) => ({
-    domain: String(citation?.domain || geoCitationHost(citation?.url)).toLowerCase(),
+    domain: geoCitationDomain(citation),
     ours: citationIsOurs(citation, ctx.owned),
     inBody: typeof citation?.inBody === 'boolean' ? citation.inBody : null,
   }))

@@ -27,6 +27,7 @@ for (const key of ['inputs','out','dsh','key-file','postgres','dump']) if (!valu
 const root = path.resolve(values.out), product = fileURLToPath(new URL('../../',import.meta.url));
 const cases = JSON.parse(await fs.readFile(values.inputs,'utf8'));
 if (cases.dataClass !== 'synthetic' || !Array.isArray(cases.cases)) throw new Error('Only explicitly synthetic prediction inputs are accepted');
+if (!cases.cases.length) throw new Error('The inputs hold no case: an evaluation of nothing is not a result');
 const repeats = Number(values.repeats ?? 2), limit = Number(values.limit ?? cases.cases.length);
 if (!Number.isInteger(repeats) || repeats < 2 || repeats > 3 || limit < 1 || limit > 50) throw new Error('Invalid bounded evaluation size');
 const hash = value => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');

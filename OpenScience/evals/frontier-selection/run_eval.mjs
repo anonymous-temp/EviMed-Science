@@ -80,6 +80,7 @@ async function main() {
     { owner: { userId: "eval", projectId: "eval" }, callModel });
   const only = values.only ? new Set(values.only.split(",").map(Number)) : null;
   const wanted = splitOf(loadGold(), /** @type {any} */ (values.split)).filter((row) => !only || only.has(row.n));
+  if (!wanted.length) throw new Error(`no gold row selected (split ${values.split}${values.only ? `, --only ${values.only}` : ""})`);
   /** @type {any[]} */
   const results = [];
   const queue = [...wanted];

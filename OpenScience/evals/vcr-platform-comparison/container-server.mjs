@@ -42,7 +42,7 @@ const app = createWebApiApp({
   evimedWorkloadSigningSecretFile: '/audit/secrets/workload',
   nativeMemoryTurnCommitEnabled: false, memoryEnabled: false, memoryRecallEnabled: false,
   learningEnabled: false, evolutionEnabled: false, autopilotEnabled: false, loopxEnabled: false,
-  ovKnowledgeEnabled: false, jevEnabled: false, runTitlesEnabled: false,
+  ovKnowledgeEnabled: false, jevEnabled: false,
   webReadEnabled: false, webReadDeepseekFallbackEnabled: false,
   webSearchDeepseekEnabled: false, webSearchBailianEnabled: false, webSearchUrl: '',
   sourceIngestionEnabled: false, sourceUpdatesEnabled: false, sourceMaterialsEnabled: false, kbSearchEnabled: false,

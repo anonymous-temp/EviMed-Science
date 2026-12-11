@@ -682,6 +682,68 @@ test("the open-vocabulary prose patterns are frozen at their current count", asy
   );
 });
 
+/**
+ * Prose patterns (regexes carrying CJK) per production file, the same coarse proxy as the test above, over every production
+ * tree: JavaScript/TypeScript regex literals and `new RegExp("…")` strings, Python `re.*("…")` strings. Comments are stripped.
+ * @returns {Promise<{ counts: Record<string, number>, files: number }>}
+ */
+async function prosePatternCounts() {
+  const { readdir } = await import("node:fs/promises");
+  const path = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const openScience = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const roots = ["apps/server/src", "apps/web/src", "packages", "runtime/mcp", "runtime/skills", "capabilities", "capability-skills", "deploy/specialist-adapter", "scripts/runtime"];
+  const skip = new Set(["node_modules", "test", "tests", "__tests__", "fixtures", "dist", "build", "__pycache__", ".venv", "evals"]);
+  /** @type {Record<string, number>} */
+  const counts = {};
+  let files = 0;
+  /** @param {string} directory */
+  const walk = async (directory) => {
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) { if (!skip.has(entry.name)) await walk(full); continue; }
+      if (!entry.isFile() || /\.(test|spec)\.|\.d\.ts$|^test_/.test(entry.name)) continue;
+      const python = entry.name.endsWith(".py");
+      if (!python && !/\.(mjs|js|cjs|ts|tsx)$/.test(entry.name)) continue;
+      files += 1;
+      const source = await readFile(full, "utf8");
+      let count = 0;
+      if (python) {
+        const code = source.split("\n").filter((line) => !/^\s*#/.test(line)).join("\n");
+        for (const match of code.matchAll(/\bre\.(?:compile|search|match|fullmatch|findall|finditer|sub|subn|split)\(\s*[rbuRBU]*(["'])((?:\\.|(?!\1).)*)\1/g)) {
+          if (/[\u4e00-\u9fff]/.test(match[2])) count += 1;
+        }
+      } else {
+        const code = source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
+        // A literal starts where a regex may start (after an operator, an opening bracket, `return`), never after `}` or as `/>`:
+        // JSX's `<X /> … </span>` on one line is not a pattern.
+        const literals = [...code.matchAll(/(?:^|[=(,:!&|?{;[]|\breturn|\btypeof)\s*(\/(?:[^/\\\n[*>]|\\.|\[(?:[^\]\\]|\\.)*\])(?:[^/\\\n[]|\\.|\[(?:[^\]\\]|\\.)*\])*\/[gimsuyv]*)/gm)].map((match) => match[1]);
+        count += literals.filter((literal) => /[\u4e00-\u9fff]/.test(literal)).length;
+        for (const match of code.matchAll(/new RegExp\(\s*(["'`])((?:\\.|(?!\1).)*)\1/g)) if (/[\u4e00-\u9fff]/.test(match[2])) count += 1;
+      }
+      if (count) counts[path.relative(openScience, full)] = count;
+    }
+  };
+  for (const root of roots) await walk(path.join(openScience, root));
+  return { counts, files };
+}
+
+test("E4-F13 R2-19 the prose patterns of every production file are frozen at today's count per file", async () => {
+  // The test above freezes one file. The class is every file that reads language with a regex (principle 5; owner 11-26: no
+  // keyword triggers): a pattern over Chinese prose added anywhere fails here. Lowering a count is the direction of travel —
+  // edit `prosePatterns.frozen.json` down and say which rule moved where; raising one is the thing this test exists to stop.
+  const { counts, files } = await prosePatternCounts();
+  const frozen = JSON.parse(await readFile(new URL("./prosePatterns.frozen.json", import.meta.url), "utf8")).counts;
+  assert.ok(files >= 1000, `walked ${files} production files; the scan did not walk`);
+  assert.ok((counts["packages/domain/src/clinicalEvidence.mjs"] ?? 0) >= 72, "the scan reads clinicalEvidence.mjs as the test above does");
+  const risen = Object.entries(counts).filter(([file, count]) => count > (frozen[file] ?? 0)).map(([file, count]) => `${file}: ${frozen[file] ?? 0} → ${count}`);
+  assert.deepEqual(risen, [], "a new prose pattern (principle #5): put medicine/scenario rules in clinical-safety-rules.json, write an eval case, or hand the judgement to the model");
+  const fallen = Object.entries(frozen).filter(([file, count]) => (counts[file] ?? 0) < count).map(([file, count]) => `${file}: ${count} → ${counts[file] ?? 0}`);
+  assert.deepEqual(fallen, [], "a prose pattern went: lower its count in prosePatterns.frozen.json so it cannot come back");
+});
+
 test("a submission the gate could not read is not a submission that was judged", async () => {
   // The late avalanche. Two runs spent seven submissions each on the trajectory
   // 8 → 13 → 1 → 83 → 7 → 13 → 2, and the 83 arrived the moment the matrix

@@ -132,6 +132,8 @@ async function main() {
     }
   }
 
+  if (!queries.length) throw new Error("no question could be built from the fetched lists: a ranking over nothing is not a result");
+
   // 3. Every ranker over every question's list.
   /** @type {Record<string, Array<ReturnType<typeof metricsOf> & { blind10?: number }>>} */
   const byMethod = Object.fromEntries(METHODS.map((method) => [method, []]));

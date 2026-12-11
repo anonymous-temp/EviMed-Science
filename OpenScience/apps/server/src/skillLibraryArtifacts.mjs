@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import { constants } from "node:fs";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { canonicalJson, canonicalPersonalSkillResourcePath } from "@evimed/domain";
-import { HttpError, assertProjectCapacity, directorySize, openScopedDirectoryNoFollow, openScopedFileNoFollow, readStableFileHandle, writeFileExclusiveNoFollow } from "./security.mjs";
+import { DEFAULT_SCAN_ENTRIES, HttpError, assertProjectCapacity, directorySize, openScopedDirectoryNoFollow, openScopedFileNoFollow, readStableFileHandle, writeFileExclusiveNoFollow } from "./security.mjs";
 
 /** @param {string|Buffer} value */
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -62,7 +62,7 @@ export class SkillLibraryArtifacts {
       const directory = await openScopedDirectoryNoFollow(this.root, this.ownerRoot(user), { create: true });
       await directory.handle.close();
       const size = Buffer.byteLength(bytes);
-      await assertProjectCapacity({ baseDir: this.ownerRoot(user), maxBytes: this.maxOwnerBytes }, target, size, { maxProjectUsageScanEntries: 20000 });
+      await assertProjectCapacity({ baseDir: this.ownerRoot(user), maxBytes: this.maxOwnerBytes }, target, size, { maxProjectUsageScanEntries: DEFAULT_SCAN_ENTRIES });
       let companionBytes = 0;
       for (const companion of this.sharedStorageRoots) companionBytes += await directorySize(companion, { maxEntries: 50000 }).catch(error => {
         if (["ENOENT", "file_not_found"].includes(error.code)) return 0;

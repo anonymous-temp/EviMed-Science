@@ -58,6 +58,8 @@ def main(argv):
         entry["seconds"] = round(time.time() - started, 1)
         result[pmcid] = entry
         print(pmcid, {k: len(v) for k, v in entry.items() if isinstance(v, list)}, entry["seconds"], "s", flush=True)
+    if not result:
+        sys.exit("no PDF to read in %s%s" % (pdf_dir, (" for " + " ".join(sorted(only))) if only else ""))
     out.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
 
 

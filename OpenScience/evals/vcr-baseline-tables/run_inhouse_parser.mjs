@@ -20,6 +20,7 @@ const client = new DocumentParserClient({ baseUrl: process.env.OPEN_SCIENCE_DOCU
 if (!client.configured) { console.error('OPEN_SCIENCE_DOCUMENT_PARSER_URL is not set'); process.exit(2); }
 
 const files = fs.readdirSync(pdfDir).filter((name) => name.endsWith('.pdf') && (!only.length || only.includes(name.replace(/\.pdf$/, '')))).sort();
+if (!files.length) { console.error(`no PDF to parse in ${pdfDir}${only.length ? ` for ${only.join(' ')}` : ''}`); process.exit(1); }
 const report = [];
 for (const name of files) {
   const id = name.replace(/\.pdf$/, '');

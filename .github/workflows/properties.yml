@@ -1,0 +1,57 @@
+name: properties
+
+# The checks that keep "a fixed bug is a property" honest (2026-12-11, E6 B2/F3, E2 D5).
+#
+# - invariant-proofs: `scripts/ops/invariants/run-all.sh` — the Z3 proof (INV-14) and the Hypothesis properties
+#   (INV-18..21, INV-35) — was referenced by no workflow, so the proofs held only when someone ran them by hand. The
+#   node:test half of the battery (`apps/server/test/invariants/`) runs in `web` through `pnpm --filter @ai4s/server test`,
+#   which collects that directory since the same day.
+# - fix-ledger: every commit after the ledger's `since` whose subject starts with fix/hotfix and changes a source file has
+#   a row in `evals/fix-ledger.json` (a decidable check on the commit prefix and paths, not an approval). It reads the full
+#   history, so the checkout is not shallow.
+
+on:
+  pull_request:
+  push:
+    branches: ["main", "master", "codex/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: OpenScience
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  invariant-proofs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # z3-solver for the usage-window predicate proof; hypothesis at the version the other CI jobs pin; the specialist
+      # adapter's own requirements because two of the properties import its service module as it ships.
+      - name: Install the proof dependencies
+        run: python -m pip install z3-solver==4.15.4.0 hypothesis==6.170.41 -r deploy/specialist-adapter/requirements.txt
+      - name: Run every invariant proof
+        run: PYTHON="$(command -v python)" bash scripts/ops/invariants/run-all.sh
+
+  fix-ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+      - name: Every fix commit since the ledger's start has a ledger row
+        run: node scripts/ops/check-fix-ledger.mjs

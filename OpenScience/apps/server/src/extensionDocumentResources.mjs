@@ -29,6 +29,7 @@ export class ExtensionDocumentResources {
       capacityRootFor: async scope => (await this.project(scope)).baseDir,
       lookupTarget: (scope, id) => this.target(scope, id),
       maxProjectBytes: config.maxProjectBytes ?? 128 * 1024 * 1024,
+      ...(Number.isSafeInteger(config.maxProjectUsageScanEntries) && config.maxProjectUsageScanEntries > 0 ? { maxProjectUsageScanEntries: config.maxProjectUsageScanEntries } : {}),
     });
   }
   /** @param {any} body */

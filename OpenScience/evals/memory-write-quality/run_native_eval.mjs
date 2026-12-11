@@ -260,6 +260,7 @@ async function main() {
   const options = parseArguments(process.argv.slice(2));
   const cases = (await Promise.all(NATIVE_CASE_DIRECTORIES.map((name) => loadDirectory(path.join(here, name))))).flat()
     .filter((item) => !options.only || options.only.split(",").some((part) => item.id.includes(part)));
+  if (!cases.length) throw new Error(`no case to replay${options.only ? ` for --only ${options.only}` : ""} under ${NATIVE_CASE_DIRECTORIES.join(", ")}`);
   const issues = cases.flatMap(nativeCaseIssues);
   if (issues.length) throw new Error(`the corpus has ${issues.length} shape problem(s):\n${issues.join("\n")}`);
   const [{ OpenVikingClient }, { OpenVikingSessions, observationFile }, { filterCapturedMessage }, { identifierShapesIn, maskIdentifiers, projectContextLine }, { NativeMemoryObservations }, { repeatedChoiceMessage }] = await Promise.all([

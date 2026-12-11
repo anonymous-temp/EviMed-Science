@@ -394,6 +394,13 @@ function assertProjectScanCapacity(count, limit) {
   }
 }
 
+/**
+ * The default of the configured scan bounds (`maxProjectUsageScanEntries`, `maxWorkspaceScanEntries` in config.mjs): what a
+ * caller holding no configuration uses, so no module keeps a smaller bound of its own (2026-10-12: a copy at 10,000 refused a
+ * real 10,874-entry project; `fixedBugProperties.test.mjs` E6-23 holds every copy to this one).
+ */
+export const DEFAULT_SCAN_ENTRIES = 100_000;
+
 export async function directorySize(rootDir, options = {}) {
   let total = 0;
   let entriesSeen = 0;
