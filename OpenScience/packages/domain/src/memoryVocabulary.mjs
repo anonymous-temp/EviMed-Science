@@ -77,6 +77,8 @@ export const PLATFORM_CONTEXT_TAGS = Object.freeze([
   // itself rather than delegating it (2026-09-20).
   { tag: 'evimed-method', role: 'injected', emitters: ['packages/socket/src/runPolicy.mjs'] },
   { tag: 'evimed-delegated', role: 'injected', emitters: ['packages/socket/src/guidanceText.mjs'] },
+  // The rules of an evidence deliverable, a section of its own for the delegated child of evidence work (2026-12-11, N12).
+  { tag: 'evimed-evidence-deliverable', role: 'injected', emitters: ['packages/socket/src/guidanceText.mjs'] },
   { tag: 'evimed-memory', role: 'injected', emitters: ['apps/server/src/researchContext.mjs'] },
   {
     tag: 'evimed-knowledge', role: 'injected', emitters: [],

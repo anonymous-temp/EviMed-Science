@@ -3,7 +3,7 @@
   "schemaVersion": 1,
   "composition": {
     "source": "deploy/runtime-dsh/dump-config.baseline.json",
-    "sha256": "9622d58887487e16338714a3433cd7d2c38bc58f5f88c6be5280ee23fd04b59b",
+    "sha256": "e3d3596dc3d4d1f876505ec296f0fd080d9c035eaa3b9ed24540cd1d6dad3ed2",
     "bundles": [
       "@deepseek-ai/dsh-base",
       "@changfenhuang/dsh-annotation",

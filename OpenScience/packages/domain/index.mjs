@@ -301,7 +301,7 @@ export {
 // readinessCodes — what the deployment's configuration check (`/api/ready`) says, in an operator's words
 export { READINESS_ERROR_CODES, READINESS_ERROR_MESSAGES_ZH } from './src/readinessCodes.mjs'
 
-// constants — 28 exports
+// constants — 24 exports
 export {
   CAPSULE_PROFILE_TOKEN_BUDGET,
   CAPSULE_RECALL_TOP_K,
@@ -329,11 +329,15 @@ export {
   PERSONA_SCORECARD_FLOORS,
   SKILL_AUTHORING_LIMITS,
   TOOL_RESULT_PRUNER,
-  MODEL_RETRY_POLICY,
+} from './src/constants.mjs'
+
+// model wire — 4 exports
+export {
   MODEL_GATEWAY_OVERSIZE_REFUSAL,
+  MODEL_RETRY_POLICY,
   DEEPSEEK_MODEL_NATIVE_UPDATES,
   DEEPSEEK_MESSAGES_NATIVE_SHAPES,
-} from './src/constants.mjs'
+} from './src/modelWire.mjs'
 
 // plan — 3 exports
 export {
