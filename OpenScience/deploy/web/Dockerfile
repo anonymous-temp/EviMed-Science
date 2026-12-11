@@ -64,7 +64,11 @@ RUN pnpm --filter @evimed/patient-matching-worker build
 
 ARG VITE_OPEN_SCIENCE_API_URL=/api
 ENV VITE_OPEN_SCIENCE_API_URL=${VITE_OPEN_SCIENCE_API_URL}
-RUN pnpm --filter @ai4s/web build
+# The type-check and the bundle need more heap than V8 gives itself on a small host: below 15 GB of memory (or in a
+# memory-bounded build cgroup) its default old space is 2 GB, and the build ended at "Reached heap limit" on the 4-core,
+# 15 GB serving host (2026-12-11) while passing on a 16 GB CI runner. The limit is stated, so the build is the same
+# everywhere.
+RUN NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter @ai4s/web build
 RUN pnpm --filter @ai4s/server deploy --prod /server
 
 FROM ${NODE_BASE_IMAGE} AS runtime
