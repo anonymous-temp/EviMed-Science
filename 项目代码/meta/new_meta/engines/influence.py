@@ -1,15 +1,34 @@
 """Influence diagnostics and advanced sensitivity analysis.
 
 Provides Cook's distance, DFBETAS, hat values, and Baujat plot data
-for identifying influential studies in meta-analysis.
+for identifying influential studies in meta-analysis, and a p-curve.
 All computations are deterministic (numpy/scipy), no LLM involved.
 """
 from __future__ import annotations
 
 import numpy as np
-from scipy import stats
+from scipy import optimize, stats
 
 from new_meta.schemas.meta_result import StudyEffect
+
+#: Power the p-curve flatness test compares against (Simonsohn, Nelson & Simmons 2014).
+P_CURVE_FLATNESS_POWER = 0.33
+_P_SIGNIFICANT = 0.05
+_P_CLIP = 1e-12
+
+
+def _random_effects_fit(yi: np.ndarray, vi: np.ndarray, model: str) -> tuple[float, float, float]:
+    """(mu, SE(mu), tau^2) of an inverse-variance fit; DerSimonian-Laird tau^2 for the random model."""
+    k = len(yi)
+    wi_fe = 1.0 / vi
+    tau2 = 0.0
+    if model == "random" and k > 1:
+        pooled_fe = np.sum(wi_fe * yi) / np.sum(wi_fe)
+        q = float(np.sum(wi_fe * (yi - pooled_fe) ** 2))
+        c = float(np.sum(wi_fe) - np.sum(wi_fe ** 2) / np.sum(wi_fe))
+        tau2 = max(0.0, (q - (k - 1)) / c) if c > 0 else 0.0
+    wi = 1.0 / (vi + tau2)
+    return float(np.sum(wi * yi) / np.sum(wi)), float(np.sqrt(1.0 / np.sum(wi))), tau2
 
 
 def influence_diagnostics(
@@ -18,11 +37,17 @@ def influence_diagnostics(
 ) -> list[dict]:
     """Compute influence diagnostics for each study.
 
-    Returns list of dicts with: study_id, study_label,
-    cooks_distance, hat_value, dfbetas, externally_standardized_residual,
-    contribution_to_q (for Baujat plot).
+    Returns list of dicts with: study_id, study_label, hat_value, cooks_distance,
+    dfbetas, ext_std_residual, contribution_to_q (Baujat x) and loo_influence
+    (Baujat y).
 
-    Reference: Viechtbauer & Cheung (2010).
+    Reference: Viechtbauer & Cheung (2010). ``ext_std_residual`` is the
+    externally standardized (studentized deleted) residual
+    ``(y_i - mu_{-i}) / sqrt(v_i + tau2_{-i} + SE(mu_{-i})^2)`` and ``dfbetas``
+    is ``(mu - mu_{-i}) / SE(mu_{-i})``, each from the fit with study i left out
+    and its own tau^2 (audit-1210 E2-7); the usual cut-offs |rstudent| > 2 and
+    |DFBETAS| > 1 apply to them. Cook's distance, the hat value and the Baujat
+    quantities use the full-data weights.
     """
     if len(studies) < 3:
         return []
@@ -31,64 +56,28 @@ def influence_diagnostics(
     yi = np.array([s.yi for s in studies])
     vi = np.array([s.vi for s in studies])
 
-    # Estimate tau2
-    wi_fe = 1.0 / vi
-    pooled_fe = np.sum(wi_fe * yi) / np.sum(wi_fe)
-    Q = float(np.sum(wi_fe * (yi - pooled_fe) ** 2))
-
-    if model == "random":
-        c = np.sum(wi_fe) - np.sum(wi_fe ** 2) / np.sum(wi_fe)
-        tau2 = max(0.0, (Q - (k - 1)) / c) if c > 0 else 0.0
-    else:
-        tau2 = 0.0
-
+    pooled, _, tau2 = _random_effects_fit(yi, vi, model)
     wi = 1.0 / (vi + tau2)
-    W = np.diag(wi)
-    X = np.ones((k, 1))
-
-    # Hat matrix: H = W^{1/2} X (X'WX)^{-1} X' W^{1/2}
-    XtWX_inv = 1.0 / np.sum(wi)
-    pooled = np.sum(wi * yi) / np.sum(wi)
-    h = wi * XtWX_inv  # diagonal of hat matrix for intercept-only model
-
-    # Residuals
+    h = wi / np.sum(wi)  # diagonal of the hat matrix of the intercept-only model
     resid = yi - pooled
-    # Standardized residuals
-    sigma2 = 1.0  # working variance = 1 for WLS
-    e_std = resid * np.sqrt(wi)  # internally standardized
+    e_std = resid * np.sqrt(wi)  # internally standardized residual
 
-    # Externally standardized residual (leave-one-out)
-    e_ext = np.zeros(k)
-    for i in range(k):
-        if (1 - h[i]) > 1e-10:
-            e_ext[i] = e_std[i] / np.sqrt(1 - h[i])
-
-    # Cook's distance
-    # D_i = (e_std_i^2 * h_i) / (p * (1 - h_i)^2) for p=1 parameter
+    # Cook's distance with the full-data weights: D_i = e_std_i^2 h_i / (1 - h_i)^2 (p = 1 parameter).
     cooks_d = np.zeros(k)
-    for i in range(k):
-        if (1 - h[i]) > 1e-10:
-            cooks_d[i] = e_std[i] ** 2 * h[i] / (1.0 * (1 - h[i]) ** 2)
-
-    # DFBETAS: change in pooled estimate when study i is removed
+    ext_resid = np.zeros(k)
     dfbetas = np.zeros(k)
-    for i in range(k):
-        if (1 - h[i]) > 1e-10:
-            dfbetas[i] = (wi[i] * resid[i]) / (np.sum(wi) * (1 - h[i]))
-
-    # Contribution to Q (Baujat x-axis) and influence on pooled (Baujat y-axis)
-    contrib_q = wi * resid ** 2  # study contribution to Q statistic
-
-    # Leave-one-out influence on pooled
     loo_influence = np.zeros(k)
     for i in range(k):
-        mask = np.ones(k, dtype=bool)
-        mask[i] = False
-        wi_sub = wi[mask]
-        yi_sub = yi[mask]
-        if np.sum(wi_sub) > 0:
-            pooled_loo = np.sum(wi_sub * yi_sub) / np.sum(wi_sub)
-            loo_influence[i] = abs(pooled - pooled_loo)
+        if (1 - h[i]) > 1e-10:
+            cooks_d[i] = e_std[i] ** 2 * h[i] / (1 - h[i]) ** 2
+        keep = np.arange(k) != i
+        mu_i, se_i, tau2_i = _random_effects_fit(yi[keep], vi[keep], model)
+        ext_resid[i] = (yi[i] - mu_i) / np.sqrt(vi[i] + tau2_i + se_i ** 2)
+        dfbetas[i] = (pooled - mu_i) / se_i
+        # Baujat y: shift of the pooled estimate with the full-data weights kept for the rest.
+        loo_influence[i] = abs(pooled - np.sum(wi[keep] * yi[keep]) / np.sum(wi[keep]))
+
+    contrib_q = wi * resid ** 2  # study contribution to Q (Baujat x-axis)
 
     results = []
     for i, s in enumerate(studies):
@@ -98,38 +87,56 @@ def influence_diagnostics(
             "hat_value": float(h[i]),
             "cooks_distance": float(cooks_d[i]),
             "dfbetas": float(dfbetas[i]),
-            "ext_std_residual": float(e_ext[i]),
+            "ext_std_residual": float(ext_resid[i]),
             "contribution_to_q": float(contrib_q[i]),
             "loo_influence": float(loo_influence[i]),
         })
     return results
 
 
+def _power_noncentrality(power: float) -> float:
+    """Non-centrality delta at which a two-sided z test at alpha = .05 has the given power."""
+    z_crit = float(stats.norm.isf(_P_SIGNIFICANT / 2))
+
+    def gap(delta: float) -> float:
+        return float(stats.norm.sf(z_crit - delta) + stats.norm.cdf(-z_crit - delta)) - power
+
+    return float(optimize.brentq(gap, 0.0, 10.0, xtol=1e-12))
+
+
 def p_curve_analysis(
     studies: list[StudyEffect],
 ) -> dict:
-    """P-curve analysis for detecting p-hacking and evidential value.
+    """P-curve of the significant study results (z tests, two-sided p < .05).
 
-    Tests whether the distribution of significant p-values (<0.05)
-    is right-skewed (evidential value) or flat/left-skewed (p-hacking).
+    References: Simonsohn, Nelson & Simmons (2014); Simonsohn, Simmons & Nelson
+    (2015) for the Stouffer form of both tests. For each significant study the
+    pp-value is the probability, given significance, of a result as extreme or
+    more extreme than the one observed under a reference curve:
 
-    Reference: Simonsohn, Nelson & Simmons (2014).
-    Returns dict with: n_significant, pp_values, binomial_right_skew_p,
-    binomial_flat_p, conclusion.
+    - right skew (evidential value): the reference is no effect, pp_i = p_i / .05
+      (uniform on 0..1); Z = sum(Phi^-1(pp_i)) / sqrt(n) is standard normal under
+      it and ``right_skew_p = Phi(Z)`` is small when the curve piles up at low p.
+    - flatness: the reference is a true effect with 33% power, pp_i is the
+      conditional upper-tail probability under the matching non-centrality;
+      ``flat_p = 1 - Phi(Z_33)`` is small when the observed curve is flatter than
+      that, i.e. holds less evidential value than 33% power would give.
+
+    Studies are z-tested from yi / se, so the tests are the z approximation of
+    the published t/F versions. Returns dict with: n_significant, pp_values,
+    right_skew_p, flat_p, conclusion.
     """
     if len(studies) < 3:
         return {"n_significant": 0, "conclusion": "insufficient_studies"}
 
     yi = np.array([s.yi for s in studies])
     se = np.array([s.se for s in studies])
+    z_abs = np.abs(yi / se)
+    p_values = 2 * stats.norm.sf(z_abs)
 
-    # Compute two-tailed p-values
-    z_scores = yi / se
-    p_values = 2 * (1 - stats.norm.cdf(np.abs(z_scores)))
-
-    # Select significant p-values (p < 0.05)
-    sig_mask = p_values < 0.05
+    sig_mask = p_values < _P_SIGNIFICANT
     sig_p = p_values[sig_mask]
+    sig_z = z_abs[sig_mask]
     n_sig = len(sig_p)
 
     if n_sig < 3:
@@ -139,23 +146,16 @@ def p_curve_analysis(
             "total_studies": len(studies),
         }
 
-    # PP-values: probability of observing p_i or smaller under the null
-    # Under H0: p-values are uniform(0, 0.05), so PP = p_i / 0.05
-    pp_values = sig_p / 0.05
+    pp_null = np.clip(sig_p / _P_SIGNIFICANT, _P_CLIP, 1 - _P_CLIP)
+    z_right = float(np.sum(stats.norm.ppf(pp_null)) / np.sqrt(n_sig))
+    right_skew_p = float(stats.norm.cdf(z_right))
 
-    # Test 1: Right-skew test (evidential value)
-    # Under H0 (no effect), PP-values are uniform(0,1)
-    # Under H1 (real effect), PP-values are right-skewed (concentrated near 0)
-    n_below_half = np.sum(pp_values < 0.5)
-    # Binomial test: more than half should be < 0.5 under right skew
-    right_skew_p = float(stats.binomtest(int(n_below_half), n_sig, 0.5, alternative="greater").pvalue)
+    delta = _power_noncentrality(P_CURVE_FLATNESS_POWER)
+    pp_33 = (stats.norm.sf(sig_z - delta) + stats.norm.cdf(-sig_z - delta)) / P_CURVE_FLATNESS_POWER
+    pp_33 = np.clip(pp_33, _P_CLIP, 1 - _P_CLIP)
+    z_flat = float(np.sum(stats.norm.ppf(pp_33)) / np.sqrt(n_sig))
+    flat_p = float(stats.norm.sf(z_flat))
 
-    # Test 2: Flatness test (33% power test)
-    # If p-curve is flatter than expected with 33% power, suggests p-hacking
-    n_below_quarter = np.sum(pp_values < 0.25)
-    flat_p = float(stats.binomtest(int(n_below_quarter), n_sig, 0.25, alternative="less").pvalue)
-
-    # Conclusion
     if right_skew_p < 0.05:
         conclusion = "evidential_value"
     elif flat_p < 0.05:
@@ -166,62 +166,8 @@ def p_curve_analysis(
     return {
         "n_significant": n_sig,
         "total_studies": len(studies),
-        "pp_values": pp_values.tolist(),
+        "pp_values": pp_null.tolist(),
         "right_skew_p": right_skew_p,
         "flat_p": flat_p,
         "conclusion": conclusion,
     }
-
-
-def paule_mandel_tau2(
-    studies: list[StudyEffect],
-    max_iter: int = 100,
-    tol: float = 1e-8,
-) -> float:
-    """Estimate τ² using the Paule-Mandel (empirical Bayes) estimator.
-
-    Iterative estimator that solves Q(τ²) = k-1 where Q is computed
-    with random-effects weights.
-
-    Reference: Paule & Mandel (1982), Veroniki et al. (2016).
-    """
-    k = len(studies)
-    if k < 2:
-        return 0.0
-
-    yi = np.array([s.yi for s in studies])
-    vi = np.array([s.vi for s in studies])
-
-    # Initialize with DL
-    wi_fe = 1.0 / vi
-    pooled_fe = np.sum(wi_fe * yi) / np.sum(wi_fe)
-    Q_fe = np.sum(wi_fe * (yi - pooled_fe) ** 2)
-    c = np.sum(wi_fe) - np.sum(wi_fe ** 2) / np.sum(wi_fe)
-    tau2 = max(0.0, (Q_fe - (k - 1)) / c) if c > 0 else 0.0
-
-    for _ in range(max_iter):
-        wi = 1.0 / (vi + tau2)
-        pooled = np.sum(wi * yi) / np.sum(wi)
-        Q = np.sum(wi * (yi - pooled) ** 2)
-
-        # We want to solve Q(tau2) = k - 1
-        # Gradient: dQ/dtau2 = -sum(wi^2 * (yi - pooled)^2) + ...
-        # Use secant-like update
-        target = k - 1
-        if abs(Q - target) < tol:
-            break
-
-        # Derivative approximation
-        dQ = -np.sum(wi ** 2 * (yi - pooled) ** 2) + np.sum(wi ** 2) * pooled ** 2 / np.sum(wi) ** 2
-        if abs(dQ) < 1e-12:
-            break
-
-        step = (Q - target) / (-dQ)
-        tau2_new = max(0.0, tau2 + step)
-
-        if abs(tau2_new - tau2) < tol:
-            tau2 = tau2_new
-            break
-        tau2 = tau2_new
-
-    return tau2

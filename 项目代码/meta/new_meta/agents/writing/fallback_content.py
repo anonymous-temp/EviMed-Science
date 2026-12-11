@@ -841,20 +841,6 @@ class FallbackContentMixin:
             return str(scenario.get("label_zh") or scenario.get("label") or "基线风险场景")
         return str(scenario.get("label") or "Baseline-risk scenario")
 
-    def _absolute_effect_range_text(self, absolute_effects: dict | None) -> str:
-        scenarios = self._absolute_effect_scenarios(absolute_effects)
-        values = sorted({
-            self._int(scenario.get("events_avoided_per_1000"))
-            for scenario in scenarios
-            if self._int(scenario.get("events_avoided_per_1000")) > 0
-        })
-        if len(values) < 2:
-            return ""
-        low, high = values[0], values[-1]
-        if self._zh:
-            return f"为每1000人减少{low}至{high}例事件"
-        return f"range from {low} to {high} fewer events per 1000"
-
     def _absolute_effect_phrase(self, scenario: dict) -> str:
         avoided = self._int(scenario.get("events_avoided_per_1000"))
         increased = self._int(scenario.get("events_increased_per_1000"))

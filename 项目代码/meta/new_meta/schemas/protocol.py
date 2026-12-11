@@ -41,6 +41,18 @@ class ResearchProtocol(BaseModel):
     effect_measure: str = "MD"  # "OR" / "RR" / "RD" / "MD" / "SMD" / "HR" / "PROP" / "COR" / "IRR"
     model_preference: str = "random"  # "fixed" / "random"
     tau_estimator: str = "DL"  # "DL" / "REML" / "HKSJ"
+    outcome_direction: Literal["lower", "higher", "unspecified"] = Field(
+        default="unspecified",
+        # Left out of dumps while unspecified, so protocols written before the field keep their fingerprints
+        # (scope-source ids and primary-alignment bindings are hashed from the dump).
+        exclude_if=lambda value: value == "unspecified",
+        description=(
+            "Which direction of the primary outcome is desirable, for ranking treatments in a network "
+            "meta-analysis: 'lower' when a smaller value is better (mortality, events, pain, bleeding), "
+            "'higher' when a larger value is better (response, remission, survival). Leave 'unspecified' "
+            "when the question does not say; no ranking is then computed."
+        ),
+    )
     subgroup_variables: list[str] = []
     # Versioned method-planning fields. Empty review_family retains deterministic
     # backward-compatible inference for legacy protocols.

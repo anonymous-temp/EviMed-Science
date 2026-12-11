@@ -173,6 +173,7 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
             study_ids=study_ids,
             eligible=not issues,
             issues=issues,
+            measurement_definitions=_measurement_definitions(entities),
         ))
     if merge_windows:
         project.clear_warnings(code="primary_timepoints_merged")
@@ -196,6 +197,18 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
                 code="primary_results_left_out",
                 context={"results": primary_left_out},
             )
+    mixed = _mixed_definitions(candidates)
+    project.clear_warnings(code="primary_estimands_differ")
+    if mixed:
+        project.add_warning(
+            "synthesis",
+            "Results with different recorded measurement definitions were analysed as one outcome: "
+            + "; ".join(f"{name}: {', '.join(defs)}" for name, defs in mixed.items())
+            + ". Whether they estimate the same quantity is a judgement the source verification made from the "
+            "protocol; the definitions are recorded so the report can show them and a reader can split them.",
+            code="primary_estimands_differ",
+            context={"definitions": mixed},
+        )
     artifact = AnalysisSetCandidates(
         plan_fingerprint=plan.plan_fingerprint,
         ledger_head_hash=verification.head_hash or "0" * 64,
@@ -203,6 +216,22 @@ def discover_analysis_set_candidates(project, plan: MethodPlan) -> AnalysisSetCa
     )
     project.save_json("analysis_set_candidates.json", artifact, subdir="analysis")
     return artifact
+
+
+def _measurement_definitions(entities) -> list[str]:
+    """The distinct measurement definitions the results record (case-insensitive), empty ones left out."""
+    seen: dict[str, str] = {}
+    for item in entities:
+        text = " ".join(str((item.derivation or {}).get("measurement_definition") or "").split())
+        if text:
+            seen.setdefault(text.casefold(), text)
+    return [seen[key] for key in sorted(seen)]
+
+
+def _mixed_definitions(candidates) -> dict[str, list[str]]:
+    """Strata whose results record more than one measurement definition: outcome name -> definitions."""
+    return {item.outcome_name: item.measurement_definitions for item in candidates
+            if len(item.measurement_definitions) > 1}
 
 
 def resolve_project_analysis_set(
@@ -264,6 +293,31 @@ def resolve_project_analysis_set(
     )
     project.save_json("analysis_set.json", decision, subdir="analysis")
     return decision
+
+
+def additional_outcome_strata(
+    project,
+    candidates: AnalysisSetCandidates,
+    selected_candidate_id: str,
+    selected_outcome_id: str,
+) -> list[AnalysisSetCandidate]:
+    """One eligible stratum for every other outcome of the review (audit-1210 D5-5).
+
+    The selected stratum is the review's primary analysis; the other outcomes the protocol asked
+    for (a co-primary, a safety outcome) each get their own synthesis rather than none. For an outcome
+    with several eligible strata the one ``recommend_analysis_set_candidate`` ranks first is taken; an
+    outcome needs at least two independent studies. Which strata exist is data, not a judgement.
+    """
+    by_outcome: dict[str, list[AnalysisSetCandidate]] = {}
+    for item in candidates.candidates:
+        if (
+            item.eligible
+            and item.candidate_id != selected_candidate_id
+            and item.outcome_id != selected_outcome_id
+            and len(set(item.study_ids)) >= 2
+        ):
+            by_outcome.setdefault(item.outcome_id, []).append(item)
+    return [recommend_analysis_set_candidate(project, group) for _, group in sorted(by_outcome.items())]
 
 
 def recommend_analysis_set_candidate(

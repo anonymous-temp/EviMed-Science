@@ -147,6 +147,7 @@ logger.info("Phase 2: Effect Size computation (all types)")
 logger.info("=" * 60)
 
 from new_meta.engines import effect_size as es_engine
+from new_meta.engines import meta_engine as _meta_engine
 
 # Dichotomous (OR)
 study_effects = []
@@ -183,7 +184,7 @@ logger.info("")
 logger.info("  --- Proportion effect sizes ---")
 yi, vi = es_engine.proportion_freeman_tukey(events=15, total=100)
 logger.info(f"  Freeman-Tukey: yi={yi:.4f}, vi={vi:.6f}")
-p_back = es_engine.proportion_back_transform(yi, vi, 100)
+p_back = _meta_engine._to_original(yi, "PROP", n=100)
 logger.info(f"  Back-transform: p={p_back:.4f} (original=0.15)")
 
 # Correlation (Fisher z)
@@ -191,7 +192,7 @@ logger.info("")
 logger.info("  --- Correlation effect sizes ---")
 yi, vi = es_engine.correlation_fisher_z(r=0.45, n=80)
 logger.info(f"  Fisher z: z={yi:.4f}, vi={vi:.6f}")
-r_back = es_engine.fisher_z_back_transform(yi)
+r_back = _meta_engine._to_original(yi, "COR")
 logger.info(f"  Back-transform: r={r_back:.4f} (original=0.45)")
 
 # IRR
@@ -471,7 +472,6 @@ with patch.object(GRADEAgent, 'call_llm', mock_call_llm):
     grade_profile = grade_agent.run(
         meta_results=meta_results,
         rob_results=rob_results,
-        pub_bias=pub_bias,
         studies=extracted_studies,
         protocol=protocol,
     )

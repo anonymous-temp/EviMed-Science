@@ -38,13 +38,6 @@ class BaseAgent:
         ]
         return self.llm.structured_output(messages, schema, temperature=temperature, max_tokens=max_tokens)
 
-    def call_llm_with_context(
-        self, messages: list[dict], temperature: float = None, max_tokens: int = None
-    ) -> str:
-        """Call LLM with full message history (for multi-turn)."""
-        full = [{"role": "system", "content": self.system_prompt}] + messages
-        return self.llm.chat(full, temperature=temperature, max_tokens=max_tokens)
-
     def call_llm_vision(
         self, query: str, images: list[str], temperature: float = None, max_tokens: int = None
     ) -> str:

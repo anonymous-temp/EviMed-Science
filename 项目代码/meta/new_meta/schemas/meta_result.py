@@ -13,6 +13,7 @@ class StudyEffect(BaseModel):
     se: float         # standard error
     weight: float = 0.0  # weight in the meta-analysis (computed)
     subgroup: str | None = None
+    unit: str = ""  # unit of a continuous effect as the source states it; "" when none was recorded
 
     @field_validator("vi")
     @classmethod
@@ -42,6 +43,9 @@ class PoolingMethod(BaseModel):
     requested_method: str | None = None
     fallback_reason: str | None = None
     tau_estimation_converged: bool | None = None
+    # Set when a prediction interval was not computed (it needs three studies); the
+    # pooled estimate itself was computed with the requested method.
+    prediction_interval_withheld: str | None = None
 
 
 class PooledEffect(PoolingMethod):
@@ -56,6 +60,12 @@ class PooledEffect(PoolingMethod):
     p_value: float
     # On log scale for OR/RR/HR/IRR
     pooled_log: float | None = None
+    # Standard error on the analysis scale that the interval and p value use.
+    se: float | None = None
+    # The unit of a pooled continuous effect: the one unit every study states; "" when none was recorded,
+    # and ``units_reported`` lists them all when studies state different ones (never converted or guessed).
+    unit: str = ""
+    units_reported: list[str] = Field(default_factory=list)
     ci_lower_log: float | None = None
     ci_upper_log: float | None = None
     # Heterogeneity

@@ -28,6 +28,24 @@ class ExtractedOutcomeData(OutcomeData):
             "A clinical judgment about the endpoint; keep outcome_name as the source names it."
         ),
     )
+    measurement_unit: str = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "For a continuous outcome, the unit of its mean and SD exactly as the source states it "
+            "(for example mL, mmHg, g/dL, a 0-10 pain score). Empty only when the source states none "
+            "or the outcome is not continuous; never guess a unit."
+        ),
+    )
+    measurement_definition: str = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "How the quantity of this row was measured, in the source's words, when the source says "
+            "(for example 'calculated from haemoglobin change', 'drain output over 24 hours', 'visual "
+            "estimate'). Empty when the source does not say; never infer one."
+        ),
+    )
     treatment_arm_role: Literal["review_intervention", "review_comparator", "other", ""] = Field(
         "",
         description=(

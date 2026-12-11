@@ -459,6 +459,13 @@ class OutcomeData(BaseModel):
     # Which protocol outcome this row reports, as the extractor judged it:
     # "primary", "secondary", "other", or "" (not stated, older rows).
     protocol_outcome_role: str = ""
+    # Unit of a continuous outcome's mean/SD as the source states it ("mL", "mmHg", "points on a 0-10 scale").
+    # Left out of dumps while empty, like subgroup_values: rows extracted before this field keep their
+    # digests (verification proofs and selection receipts are bound to them).
+    measurement_unit: str = Field("", exclude_if=lambda value: not value)
+    # How the quantity was measured, in the source's words ("calculated from haemoglobin", "drain output over
+    # 24 h"); lets a stratum that merges results show when their definitions differ.
+    measurement_definition: str = Field("", exclude_if=lambda value: not value)
 
     @model_validator(mode="before")
     @classmethod
@@ -477,7 +484,8 @@ class OutcomeData(BaseModel):
             "prediction_model_id", "prediction_model_version",
             "prediction_validation_type", "prediction_performance_measure",
             "comparative_design", "contrast_id", "estimand_id", "precision_basis",
-            "dose_response_design", "dose_unit", "p_value_inequality",
+            "dose_response_design", "dose_unit", "p_value_inequality", "measurement_unit",
+            "measurement_definition",
         }
         for key in str_fields:
             if key in data and data[key] is None:

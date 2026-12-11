@@ -64,26 +64,6 @@ def load_ipd_json(path: str | Path) -> tuple[list[dict], str | None, dict]:
     return records, (str(outcome_type) if outcome_type else None), options
 
 
-def ingest_ipd_json_file(
-    project,
-    *,
-    protocol,
-    path: str | Path,
-    actor: EvidenceActor | None = None,
-) -> tuple[IPDIngestionReport, dict]:
-    """Load a JSON participant dataset and import it into the project ledger."""
-    records, outcome_type, options = load_ipd_json(path)
-    report = ingest_ipd_studies_to_ledger(
-        project,
-        protocol=protocol,
-        records=records,
-        outcome_type=outcome_type,
-        source_path=path,
-        actor=actor,
-    )
-    return report, options
-
-
 def ingest_ipd_studies_to_ledger(
     project,
     *,

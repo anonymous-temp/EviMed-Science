@@ -508,10 +508,6 @@ class CitationRepairMixin:
         return candidates
 
     @staticmethod
-    def _reference_numbers_from_references_section(manuscript: str) -> list[int]:
-        return [entry["number"] for entry in CitationRepairMixin._reference_entries_from_references_section(manuscript)]
-
-    @staticmethod
     def _reference_entries_from_references_section(manuscript: str) -> list[dict[str, object]]:
         match = CitationRepairMixin._reference_heading_match(manuscript)
         if not match:

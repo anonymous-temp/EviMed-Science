@@ -14,11 +14,32 @@ class SynthesisEstimate(BaseModel):
     label: str = Field(min_length=1)
     measure: str = Field(min_length=1)
     scale: str = Field(min_length=1)
+    unit: str = ""  # unit of a continuous estimate when the studies state one
     estimate: float
     ci_lower: float | None = None
     ci_upper: float | None = None
     prediction_lower: float | None = None
     prediction_upper: float | None = None
+
+
+class AdditionalSynthesis(BaseModel):
+    """The synthesis of one more outcome of the review, beside the primary analysis (audit-1210 D5-5)."""
+
+    estimate_id: str = Field(min_length=1)
+    outcome_id: str = Field(min_length=1)
+    outcome_label: str = Field(min_length=1)
+    timepoint: str = ""
+    effect_measure: str = ""
+    result_ids: list[str] = Field(default_factory=list)
+    n_studies: int = Field(default=0, ge=0)
+    # "synthesized", or "declined" with the reason: an outcome that could not be pooled is reported as such.
+    status: str = Field(pattern=r"^(synthesized|declined)$")
+    reason: str = ""
+    estimator: str = ""
+    executed_method: PoolingMethod | None = None
+    estimate: SynthesisEstimate | None = None
+    heterogeneity: dict[str, Any] = Field(default_factory=dict)
+    study_effects: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SynthesisResultEnvelope(BaseModel):
@@ -37,6 +58,9 @@ class SynthesisResultEnvelope(BaseModel):
     diagnostics: dict[str, Any] = Field(default_factory=dict)
     execution_converged: bool | None = None
     engine_payload: dict[str, Any] = Field(default_factory=dict)
+    # Left out of dumps while empty, so a stored envelope without them keeps its fingerprint.
+    additional_syntheses: list[AdditionalSynthesis] = Field(
+        default_factory=list, exclude_if=lambda value: not value)
 
     @classmethod
     def from_pairwise_meta(
@@ -72,6 +96,7 @@ class SynthesisResultEnvelope(BaseModel):
                     label=primary.outcome_name,
                     measure=primary.effect_measure,
                     scale=scale,
+                    unit=primary.unit,
                     estimate=primary.pooled_effect,
                     ci_lower=primary.ci_lower,
                     ci_upper=primary.ci_upper,
@@ -90,6 +115,8 @@ class SynthesisResultEnvelope(BaseModel):
                 "model": primary.model,
                 "model_decision": results.model_decision,
                 "sensitivity": results.model_sensitivity,
+                "leave_one_out": _leave_one_out_summary(results, primary),
+                "small_study_tests": _small_study_summary(results, primary),
             },
             execution_converged=True,
             engine_payload=results.model_dump(mode="json"),
@@ -354,3 +381,66 @@ class SynthesisResultEnvelope(BaseModel):
             execution_converged=payload.get("converged"),
             engine_payload=payload,
         )
+
+
+def _leave_one_out_summary(results, primary) -> dict[str, Any]:
+    """What omitting each study does to the pooled estimate, ready to quote (audit-1210 D5-9)."""
+    rows = list(results.leave_one_out or [])
+    if not rows:
+        return {"computed": False, "reason": "fewer than three studies, or the analysis was not run"}
+    low, high = min(rows, key=lambda r: r.pooled_effect), max(rows, key=lambda r: r.pooled_effect)
+    null = 1.0 if primary.effect_measure in {"OR", "RR", "HR", "IRR"} else 0.0
+    return {
+        "computed": True,
+        "n_omissions": len(rows),
+        "pooled_min": low.pooled_effect, "omitted_for_min": low.excluded_study_label,
+        "pooled_max": high.pooled_effect, "omitted_for_max": high.excluded_study_label,
+        "every_interval_excludes_null": all(not (r.ci_lower <= null <= r.ci_upper) for r in rows),
+        "same_direction_as_primary": all((r.pooled_effect - null) * (primary.pooled_effect - null) > 0 for r in rows),
+        "rows": [r.model_dump(mode="json") for r in rows],
+    }
+
+
+def _small_study_summary(results, primary) -> dict[str, Any]:
+    """The small-study tests when the outcome has the ten studies they need, else why not."""
+    bias = results.publication_bias
+    if primary.n_studies < 10:
+        return {"computed": False, "reason": "fewer than ten studies: small-study tests are not valid"}
+    if bias is None:
+        return {"computed": False, "reason": "the tests were not run"}
+    return {"computed": True, "egger_p_value": bias.egger_p_value, "begg_p_value": bias.begg_p_value,
+            "trim_fill_missing": bias.trim_fill_missing}
+
+
+def additional_synthesis_from(candidate, envelope: SynthesisResultEnvelope) -> AdditionalSynthesis:
+    """Condense the envelope of one extra stratum's execution."""
+    estimate = envelope.primary_estimates[0]
+    return AdditionalSynthesis(
+        estimate_id="additional:" + candidate.candidate_id[:16],
+        outcome_id=candidate.outcome_id,
+        outcome_label=candidate.outcome_name,
+        timepoint=candidate.timepoint,
+        effect_measure=candidate.effect_measure,
+        result_ids=list(candidate.result_ids),
+        n_studies=envelope.n_studies,
+        status="synthesized",
+        estimator=envelope.estimator,
+        executed_method=envelope.executed_method,
+        estimate=estimate.model_copy(update={"estimate_id": "additional:" + candidate.candidate_id[:16], "label": candidate.outcome_name}),
+        heterogeneity=dict(envelope.heterogeneity),
+        study_effects=list(envelope.engine_payload.get("study_effects") or []),
+    )
+
+
+def declined_synthesis(candidate, reason: str) -> AdditionalSynthesis:
+    return AdditionalSynthesis(
+        estimate_id="additional:" + candidate.candidate_id[:16],
+        outcome_id=candidate.outcome_id,
+        outcome_label=candidate.outcome_name,
+        timepoint=candidate.timepoint,
+        effect_measure=candidate.effect_measure,
+        result_ids=list(candidate.result_ids),
+        n_studies=len(set(candidate.study_ids)),
+        status="declined",
+        reason=reason,
+    )

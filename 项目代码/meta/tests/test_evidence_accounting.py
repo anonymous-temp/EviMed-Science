@@ -51,3 +51,27 @@ def test_a_broken_identity_is_reported_not_repaired(tmp_path):
     checks = {item["identity"]: item for item in build_evidence_accounting(project)["arithmetic"]}
     assert checks["sought - not retrieved = assessed"] == {
         "identity": "sought - not retrieved = assessed", "holds": False, "computed": 21, "recorded": 20}
+
+
+from hypothesis import example, given, settings, strategies as st
+
+
+@given(assessed=st.integers(0, 300), excluded_share=st.floats(0, 1), merged=st.integers(0, 10))
+@example(assessed=59, excluded_share=25 / 59, merged=1)  # audit-1210 D5-7: 34 reports, 33 studies
+@settings(max_examples=200, deadline=None)
+def test_D5_7_a_study_with_several_reports_does_not_break_the_report_identity(tmp_path_factory, assessed, excluded_share, merged):
+    from new_meta.core.evidence_accounting import build_evidence_accounting
+    tmp_path = tmp_path_factory.mktemp("acct")
+    project = _project(tmp_path)
+    excluded = min(assessed, round(assessed * excluded_share))
+    reports = assessed - excluded
+    studies = max(0, reports - merged)
+    flow = project.load_json("prisma_flow.json")
+    flow["eligibility"].update({"full_text_sought": assessed + 38, "not_retrieved": 38, "full_text_assessed": assessed,
+                                "full_text_excluded": excluded})
+    flow["included"] = {"reports_included": reports, "studies_included": studies}
+    project.save_json("prisma_flow.json", flow)
+    accounting = build_evidence_accounting(project)
+    check = next(item for item in accounting["arithmetic"] if item["identity"] == "assessed - excluded = reports included")
+    assert check["holds"] is True
+    assert accounting["counts"]["reports_included"] == reports and accounting["counts"]["studies_included"] == studies

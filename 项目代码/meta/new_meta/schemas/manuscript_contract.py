@@ -25,21 +25,6 @@ class SourceSpan(BaseModel):
     support_strength: str = Field(default="unverified", description="direct, indirect, structured, or unverified.")
 
 
-class ManuscriptClaim(BaseModel):
-    """A source-resolved claim available for manuscript authoring."""
-
-    id: str = ""
-    section: str = ""
-    claim_type: str = ""
-    argument_step: str = ""
-    claim: str = ""
-    support_source: str = ""
-    source_spans: list[SourceSpan] = Field(default_factory=list)
-    manuscript_use: str = "main"
-    can_write_main_text: bool = True
-    caveat: str = ""
-
-
 class CitationContractItem(BaseModel):
     """Approved citation mapping for one manuscript claim."""
 
@@ -67,10 +52,3 @@ class SectionPlanItem(BaseModel):
     claim_ids_used: list[str] = Field(default_factory=list)
     new_information_delta: str = ""
 
-
-class SectionPlan(BaseModel):
-    """Language-neutral rhetorical plan for manuscript sections."""
-
-    schema_version: int = 1
-    output_language: str = ""
-    sections: list[SectionPlanItem] = Field(default_factory=list)

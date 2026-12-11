@@ -125,8 +125,3 @@ def save_benchmark_source_decision(
     project.save_json("benchmark_source_decisions.json", manifest, subdir="benchmark")
     return manifest
 
-
-def benchmark_source_decisions_by_candidate(project: Project) -> dict[str, dict[str, Any]]:
-    """Return latest benchmark source decisions keyed by candidate id."""
-    manifest = load_benchmark_source_decisions(project)
-    return {decision.candidate_id: decision.model_dump() for decision in manifest.decisions}

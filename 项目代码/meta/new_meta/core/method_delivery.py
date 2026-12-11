@@ -47,12 +47,12 @@ def run_method_delivery(
         prepare_result_rob([str(item) for item in synthesis.get("input_result_ids") or []])
     from new_meta.core.method_certainty import (
         build_method_certainty_draft,
-        complete_method_certainty_conservatively,
+        complete_method_certainty_unattended,
     )
 
     certainty = build_method_certainty_draft(project)
     if auto_resolve_uncertainty:
-        certainty = complete_method_certainty_conservatively(project, certainty)
+        certainty = complete_method_certainty_unattended(project, certainty)
     decisions = []
     if certainty.status.value != "completed":
         from new_meta.core.method_certainty import build_method_certainty_option_payload

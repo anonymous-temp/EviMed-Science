@@ -543,39 +543,13 @@ def test_academic_fallback_ranking_keeps_registry_seed_within_cap() -> None:
     assert any(paper.get("trial_registration") == "NCT04244591" for paper in ranked[:30])
 
 
-def test_merged_search_ranking_prioritizes_sglt2_hfpef_trials_before_recent_reviews() -> None:
+def test_fallback_ranking_puts_indexed_trials_before_reviews_without_naming_any_topic() -> None:
     ranked = _rank_search_results([
-        {
-            "title": "Comparative effectiveness of pharmacotherapy for heart failure with preserved ejection fraction: a systematic review",
-            "year": 2026,
-            "doi": "10.example/review",
-        },
-        {
-            "title": "Randomized Trial of Estrogen Plus Progestin for Secondary Prevention of Coronary Heart Disease",
-            "year": 1998,
-            "pmid": "9718051",
-        },
-        {
-            "title": "Dapagliflozin in Heart Failure with Mildly Reduced or Preserved Ejection Fraction",
-            "year": 2022,
-            "pmid": "36027570",
-            "doi": "10.1056/NEJMoa2206286",
-        },
-        {
-            "title": "Dapagliflozin and diuretic utilization in heart failure with mildly reduced or preserved ejection fraction: the DELIVER trial",
-            "year": 2023,
-            "pmid": "37220093",
-            "doi": "10.1093/eurheartj/ehad283",
-        },
-        {
-            "title": "Empagliflozin in Heart Failure with a Preserved Ejection Fraction",
-            "year": 2021,
-            "pmid": "34449189",
-            "doi": "10.1056/NEJMoa2107038",
-        },
+        {"title": "A systematic review of treatments", "year": 2026, "doi": "10.example/review"},
+        {"title": "A randomized trial of the treatment", "year": 1998, "pmid": "9718051", "doi": "10.example/trial"},
     ])
 
-    assert [paper["pmid"] for paper in ranked[:2]] == ["36027570", "34449189"]
+    assert [paper.get("pmid") for paper in ranked][0] == "9718051"
 
 
 def test_merged_search_ranking_uses_query_relevance_before_registry_source_bonus() -> None:

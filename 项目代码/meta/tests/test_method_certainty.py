@@ -1,17 +1,28 @@
 from pathlib import Path
+from types import SimpleNamespace
+
+from hypothesis import example, given, settings, strategies as st
 
 from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.method_certainty import (
     build_method_certainty_option_payload,
-    complete_method_certainty_conservatively,
+    complete_method_certainty_unattended,
     build_method_certainty_draft,
     save_method_certainty_adjudication,
+    _final_certainty,
 )
 from new_meta.core.method_planning import compile_project_method_plan
 from new_meta.core.method_release import build_method_release_review
 from new_meta.core.pipeline_runner import PipelineRunner
 from new_meta.core.project import Project
-from new_meta.schemas.method_certainty import CertaintyDomainRating, MethodCertaintyStatus
+from new_meta.schemas.method_certainty import (
+    CertaintyDomainRating,
+    MethodCertaintyAssessment,
+    MethodCertaintyDomain,
+    MethodCertaintyOutcome,
+    MethodCertaintyStatus,
+)
+from new_meta.schemas.method_policy import ReviewFamily
 from new_meta.schemas.protocol import PICO, ResearchProtocol
 from new_meta.schemas.risk_of_bias import (
     ResultRoBAssessment,
@@ -120,19 +131,50 @@ def test_prevalence_certainty_requires_explicit_context_adjudication(tmp_path: P
     ]
 
 
-def test_full_automatic_mode_uses_explicit_conservative_certainty_defaults(tmp_path: Path) -> None:
+def test_full_automatic_mode_records_unrated_domains_as_not_assessed_without_a_downgrade(tmp_path: Path) -> None:
     project = _prepared_project(tmp_path)
     draft = build_method_certainty_draft(project)
 
-    completed = complete_method_certainty_conservatively(project, draft)
+    completed = complete_method_certainty_unattended(project, draft)
 
     assert completed.status is MethodCertaintyStatus.COMPLETED
-    assert completed.adjudicated_by == "automatic:conservative-default"
+    assert completed.adjudicated_by == "automatic:not-assessed-no-downgrade"
     assert completed.next_actions == []
     domains = {item.domain: item for item in completed.outcomes[0].domains}
-    assert domains["indirectness"].rating is CertaintyDomainRating.SERIOUS
-    assert domains["publication_bias"].rating is CertaintyDomainRating.SERIOUS
+    assert domains["indirectness"].rating is CertaintyDomainRating.NOT_ASSESSED
+    assert domains["publication_bias"].rating is CertaintyDomainRating.NOT_ASSESSED
     assert all(item.requires_human_judgment is False for item in domains.values())
+    outcome = completed.outcomes[0]
+    assert outcome.certainty_basis == "assessed_domains_only"
+    assert {"indirectness", "publication_bias"} <= set(outcome.domains_not_assessed)
+    # Nothing the code could not rate costs a level.
+    assert outcome.certainty == _final_certainty(
+        [d for d in outcome.domains if d.rating is not CertaintyDomainRating.NOT_ASSESSED],
+        starting_certainty=outcome.starting_certainty,
+    )
+
+
+@given(ratings=st.lists(st.sampled_from(list(CertaintyDomainRating)), min_size=1, max_size=8))
+@settings(max_examples=200, deadline=None)
+@example(ratings=[CertaintyDomainRating.NOT_ASSESSED] * 4)
+def test_D5_10_unrated_domains_never_lower_the_unattended_certainty(ratings) -> None:
+    """audit-1210 D5-10/11/12: certainty counts the rated domains only; a domain nobody rated costs no level."""
+    project = SimpleNamespace(save_json=lambda *a, **k: None)
+    domains = [
+        MethodCertaintyDomain(domain=f"d{i}", rating=r, rationale="r", requires_human_judgment=r is CertaintyDomainRating.NOT_ASSESSED)
+        for i, r in enumerate(ratings)
+    ]
+    draft = MethodCertaintyAssessment(
+        status=MethodCertaintyStatus.NEEDS_INPUT, family=ReviewFamily.INTERVENTION_RCT, framework="GRADE",
+        framework_note="n", plan_fingerprint="p", input_result_ids=["r1"],
+        outcomes=[MethodCertaintyOutcome(outcome_id="o", outcome_label="O", starting_certainty="high", domains=domains)],
+    )
+    done = complete_method_certainty_unattended(project, draft).outcomes[0]
+    rated = [d for d in domains if d.rating is not CertaintyDomainRating.NOT_ASSESSED]
+    assert done.certainty == _final_certainty(rated, starting_certainty="high")
+    assert done.certainty_basis == ("assessed_domains_only" if len(rated) < len(domains) else "all_domains")
+    assert done.domains_not_assessed == [d.domain for d in domains if d not in rated]
+    assert all(d.rating is not CertaintyDomainRating.SERIOUS or d in rated for d in done.domains)
 
 
 def test_human_certainty_adjudication_completes_release_artifact(tmp_path: Path) -> None:

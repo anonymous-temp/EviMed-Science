@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import re
 
-from new_meta.core.project import Project
 
 
 class GradeTablesMixin:
@@ -710,31 +709,6 @@ class GradeTablesMixin:
                 "supporting material. The same convention should be maintained in future updates of the review and in any submitted supplement."
             ),
         ])
-
-    def _fallback_figures_section(
-        self,
-        project: Project | None,
-        *,
-        prisma: dict | None = None,
-        n_primary: int | None = None,
-    ) -> str:
-        if not project:
-            return "No figure files were available."
-        figures = [
-            ("Figure 1. PRISMA flow diagram", "prisma_diagram.png"),
-            ("Figure 2. Forest plot for 28-day all-cause mortality", "forest_plot.png"),
-            ("Figure 3. Leave-one-out sensitivity plot", "sensitivity.png"),
-            ("Figure 4. Risk-of-bias summary", "rob_summary.png"),
-        ]
-        blocks = []
-        for caption, filename in figures:
-            path = project.base_dir / "figures" / filename
-            if path.exists():
-                legend = ""
-                if filename == "prisma_diagram.png":
-                    legend = "\n\n" + self._fallback_prisma_flow_legend(prisma=prisma, n_primary=n_primary)
-                blocks.append(f"### {caption}\n\n![{caption}](../figures/{filename}){legend}")
-        return "\n\n".join(blocks) if blocks else "No figure files were available."
 
     @staticmethod
     def _compress_covid_corticosteroid_methods(methods: str) -> str:

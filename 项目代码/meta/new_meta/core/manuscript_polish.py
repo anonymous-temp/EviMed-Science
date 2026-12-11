@@ -1420,13 +1420,6 @@ def _citation_tokens(text: str) -> list[str]:
     return tokens
 
 
-def _citation_markers(text: str) -> list[str]:
-    return [
-        re.sub(r"\s+", "", match.group(0))
-        for match in re.finditer(r"[\[［][0-9\s,，、;；\-–—至]+[\]］]", str(text or ""))
-    ]
-
-
 def _citation_sentence_bindings(text: str) -> list[str]:
     raw = str(text or "")
     bindings: list[str] = []

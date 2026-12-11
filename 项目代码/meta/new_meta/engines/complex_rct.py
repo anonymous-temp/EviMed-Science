@@ -179,6 +179,20 @@ def run_complex_rct(
             "analysis_effect": yi,
             "variance": vi,
             "design_effect": group[0]["design_effect"],
+            # The contrasts consolidated into this study's one estimate, so a reader can see which
+            # arms (and which closed route/dose values) were combined (audit-1210 D5-8).
+            "contrasts": [
+                {
+                    "result_id": item["record"].result_id,
+                    "contrast_id": item["record"].contrast_id,
+                    "treatment": item["record"].treatment,
+                    "comparator": item["record"].comparator,
+                    "subgroup_values": dict(item["record"].subgroup_values),
+                    "analysis_effect": item["yi"],
+                    "variance": item["vi"],
+                }
+                for item in group
+            ],
         })
 
     reml = random_effects_reml(effects, measure, "Design-aware treatment effect")

@@ -24,13 +24,6 @@ from new_meta.core.provenance import (
     annotate_source_provenance,
     source_provenance_summary,
 )
-from new_meta.core.known_source_recovery import (
-    TRIAL_ADDITIONAL_IDENTIFIERS,
-    TRIAL_NCT_IDS,
-    TRIAL_ORIGINAL_SOURCE_DETAILS,
-    TRIAL_PUBLICATION_IDS,
-    TRIAL_SLUGS,
-)
 from new_meta.core.denominator_recovery import (
     integer_evidenced_in_text,
     total_consistent_with_quoted_percentage,
@@ -106,81 +99,6 @@ PUBLICATION_TONE_PATTERNS = [
     r"人工修正",
 ]
 
-
-COVID_CORTICOSTEROID_STUDY_CARD_NOTES = {
-    "recovery": {
-        "display_name": "RECOVERY",
-        "intervention": "dexamethasone 6 mg once daily for up to 10 days",
-        "population_note": (
-            "The selected row is the invasive-mechanical-ventilation subgroup, not the full hospitalized "
-            "RECOVERY population."
-        ),
-        "design_note": "Large open-label platform trial with respiratory-support strata.",
-        "primary_outcome_note": "Trial-level 28-day mortality result; this review uses the critical-care subgroup.",
-        "distinctive_feature": "Dominant source of precision for the pooled mortality estimate.",
-        "interpretation_note": (
-            "Supports a mortality benefit in patients already receiving invasive respiratory support, but does "
-            "not by itself justify extrapolation to all hospitalized patients."
-        ),
-    },
-    "codex": {
-        "display_name": "CoDEX",
-        "intervention": "dexamethasone in moderate or severe COVID-19 ARDS",
-        "population_note": "Adults with COVID-19-associated moderate or severe ARDS.",
-        "design_note": "Randomized trial in a mechanically ventilated ARDS population.",
-        "primary_outcome_note": (
-            "The trial's primary endpoint was ventilator-free days; mortality contributes as a compatible "
-            "patient-important secondary outcome for the mortality synthesis."
-        ),
-        "distinctive_feature": "Second major dexamethasone source and clinically close to the target phenotype.",
-        "interpretation_note": "Strengthens the dexamethasone-dominant signal but cannot settle long-term recovery.",
-    },
-    "remap_cap": {
-        "display_name": "REMAP-CAP",
-        "intervention": "hydrocortisone domain in an adaptive platform trial",
-        "population_note": "Severe COVID-19 patients requiring ICU-level organ support.",
-        "design_note": "International adaptive platform trial; the corticosteroid domain stopped after external evidence emerged.",
-        "primary_outcome_note": "Organ-support and mortality outcomes were reported in the platform-trial framework.",
-        "distinctive_feature": "Adds hydrocortisone evidence in a severe critical-care population.",
-        "interpretation_note": "Supports class consistency but carries early-stopping and platform-context caveats.",
-    },
-    "cape_covid": {
-        "display_name": "CAPE COVID",
-        "intervention": "low-dose hydrocortisone",
-        "population_note": "Critically ill COVID-19 patients with acute respiratory failure.",
-        "design_note": "Placebo-controlled randomized trial stopped early after external dexamethasone evidence became available.",
-        "primary_outcome_note": "Reported 21-day mortality or respiratory-support outcome; mortality is an adjacent short-term window.",
-        "distinctive_feature": "Hydrocortisone trial with favorable but imprecise mortality direction.",
-        "interpretation_note": "Contributes to class interpretation while preserving endpoint-window limitations.",
-    },
-    "dexa_covid_19": {
-        "display_name": "DEXA-COVID",
-        "intervention": "dexamethasone protocol/registry row",
-        "population_note": "ARDS due to COVID-19 pneumonia.",
-        "design_note": "Very small pilot/protocol-backed trial record.",
-        "primary_outcome_note": "Mortality row is small and imprecise.",
-        "distinctive_feature": "Opposite-direction point estimate with very low statistical weight.",
-        "interpretation_note": "Useful as a caution against overclaiming uniform benefit across all settings.",
-    },
-    "covid_steroid": {
-        "display_name": "COVID STEROID",
-        "intervention": "low-dose hydrocortisone in severe hypoxia",
-        "population_note": "Severe hypoxia due to COVID-19.",
-        "design_note": "Registry/primary-report supported trial row with small sample size.",
-        "primary_outcome_note": "Mortality comparison is compatible with the review window but imprecise.",
-        "distinctive_feature": "Opposite-direction point estimate with low weight.",
-        "interpretation_note": "Does not overturn pooled benefit but argues for regimen and timing caution.",
-    },
-    "steroids_sari": {
-        "display_name": "Steroids-SARI",
-        "intervention": "glucocorticoid therapy in severe acute respiratory failure",
-        "population_note": "Critically ill patients with severe acute respiratory failure.",
-        "design_note": "Trial registry and living-data source record.",
-        "primary_outcome_note": "Small mortality row with broad uncertainty.",
-        "distinctive_feature": "Near-null small trial row that broadens source coverage.",
-        "interpretation_note": "Contributes little precision and should mainly inform uncertainty and source transparency.",
-    },
-}
 
 DISCUSSION_PROCESS_PATTERNS = [
     r"\bai[- ]?detector\b",
@@ -488,7 +406,6 @@ def build_manuscript_facts(
         positioning=positioning if isinstance(positioning, dict) else {},
     )
     _normalise_selected_row_labels(evidence_readiness.get("selected_primary_rows", []), extracted_label_by_id)
-    _apply_known_original_sources_to_selected_rows(protocol, evidence_readiness.get("selected_primary_rows", []))
     provenance = source_provenance_summary(evidence_readiness.get("selected_primary_rows", []))
     abstract_only_count = sum(
         1
@@ -2047,21 +1964,14 @@ def _grade_facts(
                     selected_total_n=selected_total_n,
                     primary_n=primary_n,
                 )
-            if domain.domain == "publication_bias" and 0 < primary_n < 10:
-                if primary_n < 3:
-                    domain_data["rating"] = "serious"
-                    domain_data["rationale"] = (
-                        f"Only {primary_n} studies contributed to the primary meta-analysis, so small-study-effect "
-                        "or non-publication could not be meaningfully assessed; a GRADE downgrade was applied for "
-                        "publication-bias uncertainty."
-                    )
-                else:
-                    domain_data["rating"] = "no concern"
-                    domain_data["rationale"] = (
-                        f"Fewer than 10 studies contributed to the primary meta-analysis (k={primary_n}), so "
-                        "small-study-effect tests were not interpreted confirmatorily; no GRADE downgrade was "
-                        "applied for this domain."
-                    )
+            outcome_n = int(getattr(item, "n_studies", 0) or 0)
+            if domain.domain == "publication_bias" and 0 < outcome_n < 10:
+                domain_data["rating"] = "no concern"
+                domain_data["rationale"] = (
+                    f"Fewer than 10 studies contributed to this outcome (k={outcome_n}), so publication bias "
+                    "could not be assessed with small-study tests; no GRADE downgrade was applied for this "
+                    "domain, and absence of publication bias is not claimed."
+                )
             domain_data["_original_rating"] = original_rating
             domains.append(domain_data)
         certainty = _recalculate_grade_certainty(item.certainty, domains)
@@ -2600,44 +2510,6 @@ def _merge_conflicts(current: Any, incoming: Any) -> list[Any]:
     return merged
 
 
-def _apply_known_original_sources_to_selected_rows(
-    protocol: ResearchProtocol,
-    selected_rows: list[dict[str, Any]],
-) -> None:
-    """Replace benchmark-figure source labels with original trial/registry labels when known.
-
-    Older benchmark runs may have selected the right mortality counts while leaving
-    the source_location as the WHO REACT figure. The manuscript should not present
-    a secondary meta-analysis figure as the primary extraction source. For the
-    narrow COVID corticosteroid benchmark set, known_source_recovery already
-    records the original trial or registry source for each row; this normalizes
-    cached fact packets at manuscript-build time as well.
-    """
-    if not _is_covid_corticosteroid_protocol(protocol):
-        return
-    for row in selected_rows or []:
-        if not isinstance(row, dict):
-            continue
-        slug = _covid_trial_slug_for_row(row)
-        if not slug:
-            continue
-        details = TRIAL_ORIGINAL_SOURCE_DETAILS.get(slug) or {}
-        if not details:
-            continue
-        original_location = str(row.get("source_location") or "")
-        if "who react" in original_location.lower() or "figure 2" in original_location.lower():
-            row.setdefault("benchmark_source_location", original_location)
-            row.setdefault("source_location_original", original_location)
-            row["source_location"] = str(details.get("location") or original_location)
-            row["source_section"] = str(details.get("section") or row.get("source_section") or "")
-            row["source_quote"] = str(details.get("quote") or row.get("source_quote") or "")
-            row["source_role"] = str(details.get("source_type") or "original_trial_report_or_registry")
-            row["source_recovery_applied"] = True
-            row["source_recovery_note"] = (
-                "Benchmark figure source label replaced with known original trial/registry source details."
-            )
-
-
 def _study_cards_facts(
     *,
     protocol: ResearchProtocol,
@@ -2646,10 +2518,10 @@ def _study_cards_facts(
 ) -> list[dict[str, Any]]:
     """Build compact study cards for the writing layer.
 
-    These cards give the manuscript writer more than a 2 x 2 table: trial
-    design, selected population, endpoint window, distinctive features, and
-    interpretation boundaries. Generic topics receive basic cards; known COVID
-    corticosteroid trials get richer deterministic notes.
+    These cards give the manuscript writer more than a 2 x 2 table: the
+    study's label, its selected row, endpoint window, source and counts. The
+    topic-specific notes this once added for named trials were deleted: a note
+    written for one review's trials is not evidence for another's (audit-1210).
     """
     primary_by_id: dict[str, dict[str, Any]] = {}
     for item in (primary or {}).get("studies", []) or []:
@@ -2664,10 +2536,7 @@ def _study_cards_facts(
         if not isinstance(row, dict):
             continue
         study_id = str(row.get("study_id") or "")
-        slug = _covid_trial_slug_for_row(row)
         primary_item = primary_by_id.get(study_id, {})
-        notes = COVID_CORTICOSTEROID_STUDY_CARD_NOTES.get(slug or "", {})
-        source_details = TRIAL_ORIGINAL_SOURCE_DETAILS.get(slug or "", {})
         counts = {
             "events_intervention": _coerce_int(row.get("events_intervention")),
             "total_intervention": _coerce_int(row.get("total_intervention")),
@@ -2677,20 +2546,20 @@ def _study_cards_facts(
         card = {
             "study_id": study_id,
             "row_id": row.get("row_id"),
-            "slug": slug or "",
-            "display_name": notes.get("display_name") or row.get("study_label") or study_id or "Study",
+            "slug": "",
+            "display_name": row.get("study_label") or study_id or "Study",
             "study_label": row.get("study_label") or primary_item.get("study_label") or "",
-            "nct_id": TRIAL_NCT_IDS.get(slug or "", ""),
-            "intervention": notes.get("intervention") or "",
+            "nct_id": str(row.get("nct_id") or ""),
+            "intervention": "",
             "comparator": "usual care or placebo",
-            "analysis_population": notes.get("population_note") or "",
-            "design_note": notes.get("design_note") or "",
-            "primary_outcome_note": notes.get("primary_outcome_note") or "",
-            "distinctive_feature": notes.get("distinctive_feature") or "",
-            "interpretation_note": notes.get("interpretation_note") or "",
+            "analysis_population": "",
+            "design_note": "",
+            "primary_outcome_note": "",
+            "distinctive_feature": "",
+            "interpretation_note": "",
             "mortality_timepoint": row.get("accepted_timepoint") or row.get("timepoint") or row.get("outcome_name") or "",
             "source_location": row.get("source_location") or "",
-            "source_role": row.get("source_role") or source_details.get("source_type") or "",
+            "source_role": row.get("source_role") or "",
             "source_provenance_tier": row.get("source_provenance_tier") or "",
             "source_provenance_reason": row.get("source_provenance_reason") or "",
             "source_recovery_applied": bool(row.get("source_recovery_applied")),
@@ -3022,70 +2891,6 @@ def _compact_one_line(value: Any, limit: int = 500) -> str:
     if len(text) <= limit:
         return text
     return text[: max(0, limit - 1)].rstrip() + "…"
-
-
-def _covid_trial_slug_for_row(row: dict[str, Any]) -> str:
-    text_parts = [
-        row.get("study_id"),
-        row.get("study_label"),
-        row.get("row_id"),
-        row.get("source_quote"),
-        row.get("source_location"),
-        row.get("source_section"),
-    ]
-    text = " ".join(str(part or "") for part in text_parts).lower()
-    if not text.strip():
-        return ""
-    alias_map: dict[str, str] = {}
-    for trial_name, slug in TRIAL_SLUGS.items():
-        alias_map[trial_name.lower()] = slug
-        alias_map[slug.lower()] = slug
-        alias_map[slug.replace("_", " ").lower()] = slug
-    for slug, nct in TRIAL_NCT_IDS.items():
-        alias_map[str(nct).lower()] = slug
-    for slug, ids in TRIAL_PUBLICATION_IDS.items():
-        for value in ids.values():
-            if value:
-                alias_map[str(value).lower()] = slug
-    for slug, values in TRIAL_ADDITIONAL_IDENTIFIERS.items():
-        for value in values:
-            if value:
-                alias_map[str(value).lower()] = slug
-    # Short labels in cached benchmark runs can be lossy; keep the common
-    # first-author anchors narrow to avoid matching unrelated future topics.
-    alias_map.update({
-        "tomazini": "codex",
-        "horby": "recovery",
-        "angus": "remap_cap",
-        "dequin": "cape_covid",
-        "villar": "dexa_covid_19",
-        "munch": "covid_steroid",
-        "covid steroid": "covid_steroid",
-        "steroids-sari": "steroids_sari",
-        "steroids sari": "steroids_sari",
-        "dexa-covid": "dexa_covid_19",
-        "dexa covid": "dexa_covid_19",
-        "remap-cap": "remap_cap",
-        "remap cap": "remap_cap",
-        "cape covid": "cape_covid",
-    })
-    for alias, slug in alias_map.items():
-        if alias and alias in text:
-            return slug
-    return ""
-
-
-def _is_covid_corticosteroid_protocol(protocol: ResearchProtocol) -> bool:
-    fields = " ".join([
-        str(getattr(protocol, "research_question", "") or ""),
-        str(getattr(protocol.pico, "population", "") or ""),
-        str(getattr(protocol.pico, "intervention", "") or ""),
-        str(getattr(protocol.pico, "outcome_primary", "") or ""),
-    ]).lower()
-    return bool(
-        re.search(r"\b(covid|sars[- ]?cov[- ]?2|coronavirus)\b", fields)
-        and re.search(r"\b(corticosteroid\w*|glucocorticoid\w*|dexamethasone|hydrocortisone|methylprednisolone|steroid\w*)\b", fields)
-    )
 
 
 def _extraction_backlog_counts(

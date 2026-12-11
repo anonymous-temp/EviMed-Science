@@ -442,6 +442,10 @@ class PipelineRunner:
         except MethodExecutionBlocked as exc:
             return self._method_synthesis_blocked(str(exc), code="method_execution_blocked")
         envelope = SynthesisResultEnvelope.from_method_execution(execution)
+        additional = self._additional_outcome_syntheses(
+            plan, executor, options, source_rows, alignment_protocol, direct_ipd)
+        if additional:
+            envelope = envelope.model_copy(update={"additional_syntheses": additional})
         self.project.save_json("synthesis_result.json", envelope, subdir="analysis")
         from new_meta.core.primary_analysis_alignment import save_method_pool_binding
         save_method_pool_binding(self.project, plan, execution, envelope, source_studies, direct_ipd=direct_ipd)
@@ -476,6 +480,54 @@ class PipelineRunner:
             data={"synthesis": envelope, "method_execution": execution,
                   "primary_alignment_scope": "direct_ipd_dataset_contract" if direct_ipd else "source_verified_literature"},
         )
+
+    def _additional_outcome_syntheses(self, plan, executor, options, source_rows, alignment_protocol, direct_ipd):
+        """Synthesize every other eligible outcome of the review beside the primary one (audit-1210 D5-5).
+
+        Each stratum goes through the same admissibility, source-alignment and ledger checks as the primary;
+        one that cannot be pooled is recorded as declined with its reason and never stops the others or the
+        primary result (platform principle 14).
+        """
+        from new_meta.core.analysis_set import additional_outcome_strata
+        from new_meta.core.method_executor import (
+            InsufficientSynthesisInputs,
+            MethodExecutionBlocked,
+            MethodExecutionNeedsInput,
+        )
+        from new_meta.core.autonomous_analysis import judgment_for_row
+        from new_meta.core.primary_analysis_alignment import PrimaryAlignmentRequired, alignment_status
+        from new_meta.schemas.method_policy import ReviewFamily
+        from new_meta.schemas.synthesis_result import SynthesisResultEnvelope
+        from new_meta.schemas.analysis_set import AnalysisSetCandidates, AnalysisSetDecision
+        from new_meta.schemas.synthesis_result import additional_synthesis_from, declined_synthesis
+
+        decision = self.project.load_json("analysis_set.json", subdir="analysis")
+        found = self.project.load_json("analysis_set_candidates.json", subdir="analysis")
+        if not decision or not found or plan.family is not ReviewFamily.INTERVENTION_RCT:
+            return []
+        selected = AnalysisSetDecision.model_validate(decision)
+        strata = additional_outcome_strata(
+            self.project, AnalysisSetCandidates.model_validate(found), selected.candidate_id, selected.outcome_id)
+        results = []
+        for stratum in strata:
+            try:
+                for result_id in stratum.result_ids:
+                    source_row = source_rows.get(result_id)
+                    if not source_row:
+                        raise MethodExecutionBlocked(f"result {result_id} has no extraction row to check against its source")
+                    verdict = alignment_status(self.project, alignment_protocol, *source_row)
+                    judgment = judgment_for_row(self.project, alignment_protocol, *source_row)
+                    if not (judgment and judgment.get("include")) and verdict["status"] != "match":
+                        raise MethodExecutionBlocked(
+                            f"result {result_id} is not verified against the review outcome ({verdict['status']})")
+                execution = executor.execute_project(
+                    plan, project=self.project, result_ids=stratum.result_ids, options=options, stratum=stratum)
+                results.append(additional_synthesis_from(stratum, SynthesisResultEnvelope.from_method_execution(execution)))
+            except (InsufficientSynthesisInputs, MethodExecutionBlocked, MethodExecutionNeedsInput,
+                    PrimaryAlignmentRequired, ValueError) as exc:
+                self.logger.warning("Outcome %s was not synthesized: %s", stratum.outcome_name, exc)
+                results.append(declined_synthesis(stratum, str(exc)[:400]))
+        return results
 
     def _ipd_data_required(self):
         from new_meta.schemas.phase_result import (

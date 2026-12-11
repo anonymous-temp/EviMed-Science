@@ -603,6 +603,7 @@ def compute_study_effect(study, outcome, protocol, logger, *, audit_row: dict | 
             vi=vi,
             se=vi ** 0.5,
             subgroup=outcome.subgroup,
+            unit=str(getattr(outcome, "measurement_unit", "") or "").strip(),
         )
     except Exception as exc:
         if isinstance(exc, es_engine.EffectInputMismatch) and audit_row is not None:
@@ -611,6 +612,8 @@ def compute_study_effect(study, outcome, protocol, logger, *, audit_row: dict | 
                 "requires_adjudication": True,
                 "next_action": str(exc),
             })
+        if isinstance(exc, es_engine.DoubleZeroStudy) and audit_row is not None:
+            audit_row["reason"] = exc.code
         logger.warning(
             "Cannot compute effect size for %s: %s",
             study.characteristics.study_id,

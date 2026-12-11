@@ -1341,36 +1341,6 @@ def test_post_polish_citation_audit_backfill_caps_dominant_primary_trial_citatio
     assert summary["dominant_primary_trial_citation_cleanup"] is True
 
 
-def test_covid_steroid_background_filter_rejects_complication_vaccine_and_other_drug_reviews() -> None:
-    refs = [
-        {"title": "Dexamethasone for treating SARS-CoV-2 infection: a systematic review and meta-analysis."},
-        {"title": "Corticosteroids in COVID-19 and non-COVID-19 ARDS: a systematic review and meta-analysis."},
-        {"title": "Hypophysitis in COVID-19: a systematic review."},
-        {"title": "ANCA-associated vasculitis after COVID-19."},
-        {"title": "Rhino-orbital-cerebral-mucormycosis in COVID-19: A systematic review."},
-        {"title": "SARS-CoV-2 vaccine-associated subacute thyroiditis: insights from a systematic review."},
-        {"title": "Alopecia areata following COVID-19 vaccine: a systematic review."},
-        {"title": "Tocilizumab administration for the treatment of hospitalized patients with COVID-19: A systematic review and meta-analysis."},
-        {"title": "Baricitinib in patients admitted to hospital with COVID-19: a randomised trial and updated meta-analysis."},
-        {"title": "Inhaled corticosteroids and COVID-19: a systematic review and clinical perspective."},
-        {"title": "Systemic Corticosteroids, Mortality, and Infections in Pneumonia and Acute Respiratory Distress Syndrome."},
-    ]
-
-    filtered = _filter_evidence_context_references(_protocol(), refs)
-    titles = [item["title"] for item in filtered]
-
-    assert "Dexamethasone for treating SARS-CoV-2 infection: a systematic review and meta-analysis." in titles
-    assert "Corticosteroids in COVID-19 and non-COVID-19 ARDS: a systematic review and meta-analysis." in titles
-    assert all("Hypophysitis" not in title for title in titles)
-    assert all("vasculitis" not in title for title in titles)
-    assert all("mucormycosis" not in title.lower() for title in titles)
-    assert all("vaccine" not in title.lower() for title in titles)
-    assert all("Tocilizumab" not in title for title in titles)
-    assert all("Baricitinib" not in title for title in titles)
-    assert all("Inhaled corticosteroids" not in title for title in titles)
-    assert all("Pneumonia and Acute Respiratory Distress Syndrome" not in title for title in titles)
-
-
 def test_covid_corticosteroid_no_polish_template_keeps_process_language_out_of_main_body() -> None:
     facts = _minimal_meta_facts_for_language_tests()
     facts["primary_effect"]["outcome_name"] = "28-day all-cause mortality"

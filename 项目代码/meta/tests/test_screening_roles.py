@@ -35,50 +35,6 @@ def _covid_protocol() -> ResearchProtocol:
     )
 
 
-def test_title_abstract_retains_known_source_protocol_publications_for_source_audit(tmp_path: Path) -> None:
-    project = Project("known source screening", output_dir=tmp_path)
-    agent = ScreeningAgent(dual_screening=False)
-    paper = {
-        "pmid": "32799933",
-        "doi": "10.1186/s13063-020-04643-1",
-        "title": (
-            "Efficacy of dexamethasone treatment for patients with the acute respiratory "
-            "distress syndrome caused by COVID-19: study protocol for a randomized "
-            "controlled superiority trial."
-        ),
-        "abstract": "This is a study protocol and does not report outcome data.",
-        "authors": ["Villar J"],
-        "year": 2020,
-    }
-
-    def exclude_protocol(*args, **kwargs):
-        return TitleAbstractScreeningDecision(
-            decision="exclude",
-            priority_tier="indirect",
-            reason_code="publication_type",
-            reason="Protocol without outcome data.",
-            exclusion_criterion="Protocols without outcome data",
-            confidence="high",
-            source_identity=agent._screening_source_identity(paper),
-            publication_role="design_or_protocol",
-            target_outcome_evidence="not_mentioned",
-            outcome_evidence_quote=None,
-            publication_identity_checks=[],
-        )
-
-    agent.call_llm_structured = exclude_protocol
-
-    included, excluded = agent.screen_title_abstract([paper], _covid_protocol(), project)
-    rows = project.load_json("title_abstract_screening.json", subdir="screening")
-
-    assert included == [paper]
-    assert excluded == []
-    assert rows[0]["decision"] == "include"
-    assert rows[0]["priority_tier"] == "uncertain"
-    assert rows[0]["known_source_audit_retained"] is True
-    assert "known-source primary-source audit" in rows[0]["reason"]
-
-
 def test_full_text_role_policy_routes_secondary_and_design_records_to_audit_only(tmp_path: Path) -> None:
     project = Project("screening roles", output_dir=tmp_path)
     agent = ScreeningAgent(dual_screening=False)

@@ -51,12 +51,6 @@ def extract_nct_ids(text: str) -> list[str]:
     return ids
 
 
-def search_studies(query: str, max_results: int = 20, timeout: int = DEFAULT_TIMEOUT) -> list[dict]:
-    """Search ClinicalTrials.gov and return MetaAgent paper-like records."""
-    records, _ = search_studies_with_status(query, max_results=max_results, timeout=timeout)
-    return records
-
-
 def search_studies_with_status(
     query: str,
     max_results: int = 20,
@@ -199,12 +193,6 @@ def search_studies_cached(
             "cached_at": time.time(),
         })
     return records, status
-
-
-def fetch_study(nct_id: str, timeout: int = DEFAULT_TIMEOUT) -> dict | None:
-    """Fetch one ClinicalTrials.gov study by NCT ID."""
-    record, _ = fetch_study_with_status(nct_id, timeout=timeout)
-    return record
 
 
 def fetch_study_with_status(nct_id: str, timeout: int = DEFAULT_TIMEOUT) -> tuple[dict | None, dict]:

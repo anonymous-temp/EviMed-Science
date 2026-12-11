@@ -23,11 +23,35 @@ from new_meta.schemas.outcome_types import PAIRWISE_EFFECT_MEASURES_BY_OUTCOME_T
 #   Control:       events=c, non-events=d, total=c+d
 # =============================================================================
 
+class DoubleZeroStudy(ValueError):
+    """A 2 x 2 table with no events (or only events) in both arms: its ratio is undefined."""
+
+    code = "double_zero_study_excluded"
+
+
+def _require_informative_ratio_table(a, b, c, d) -> None:
+    """Refuse a double-zero (or double-all-events) table for a ratio measure.
+
+    Such a study carries no information on the relative effect: with 0.5 added to
+    every cell its log OR/RR is just the log of the arm-size ratio, pulled toward
+    the null and weighted as a real study. The Cochrane Handbook (v6.4, 10.4.4.1)
+    and RevMan exclude it from OR/RR analyses; the risk difference keeps it
+    (audit-1210 E2-9), see ``risk_difference``.
+    """
+    if (a == 0 and c == 0) or (b == 0 and d == 0):
+        raise DoubleZeroStudy(
+            "No events (or no non-events) in both arms, so the odds/risk ratio is undefined; "
+            "the study is left out of the ratio analysis (Cochrane Handbook 10.4.4.1). "
+            "A risk-difference analysis keeps it."
+        )
+
+
 def odds_ratio(a: int, b: int, c: int, d: int, correction: float = 0.5):
     """Compute log(OR) and its variance from a 2x2 table.
 
     Returns (log_OR, variance) on the log scale.
     """
+    _require_informative_ratio_table(a, b, c, d)
     a, b, c, d = _apply_zero_correction(a, b, c, d, correction)
     log_or = math.log(a * d) - math.log(b * c)
     var = 1.0 / a + 1.0 / b + 1.0 / c + 1.0 / d
@@ -39,6 +63,7 @@ def risk_ratio(a: int, b: int, c: int, d: int, correction: float = 0.5):
 
     Returns (log_RR, variance) on the log scale.
     """
+    _require_informative_ratio_table(a, b, c, d)
     a, b, c, d = _apply_zero_correction(a, b, c, d, correction)
     n1, n2 = a + b, c + d
     log_rr = math.log(a / n1) - math.log(c / n2)
@@ -46,16 +71,26 @@ def risk_ratio(a: int, b: int, c: int, d: int, correction: float = 0.5):
     return log_rr, var
 
 
-def risk_difference(a: int, b: int, c: int, d: int):
+def risk_difference(a: int, b: int, c: int, d: int, correction: float = 0.5):
     """Compute RD and its variance from a 2x2 table.
 
-    Returns (RD, variance) on the original scale.
+    Returns (RD, variance) on the original scale. The estimate is never
+    corrected. When a cell is zero the variance is computed from the corrected
+    table (``correction`` added to every cell, as metafor's ``to="only0"`` does):
+    the plug-in variance p(1-p)/n is 0 for an arm with no events, and a
+    double-zero study would get weight 1/0 and be dropped. It stays in with
+    RD = 0 and a small but positive variance (audit-1210 E2-9; Cochrane
+    Handbook 10.4.4.1: RD keeps double-zero studies).
     """
     n1, n2 = a + b, c + d
+    rd = a / n1 - c / n2
+    if a == 0 or b == 0 or c == 0 or d == 0:
+        a_, b_, c_, d_ = _apply_zero_correction(a, b, c, d, correction)
+        n1_, n2_ = a_ + b_, c_ + d_
+        p1, p2 = a_ / n1_, c_ / n2_
+        return rd, p1 * (1 - p1) / n1_ + p2 * (1 - p2) / n2_
     p1, p2 = a / n1, c / n2
-    rd = p1 - p2
-    var = p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2
-    return rd, var
+    return rd, p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2
 
 
 def _apply_zero_correction(a, b, c, d, correction=0.5):
@@ -190,16 +225,6 @@ def median_range_to_mean_sd(median: float, a: float, b: float, n: int) -> tuple[
     return mean, max(abs(sd), 0.001)
 
 
-def or_to_rr(log_or: float, p0: float) -> float:
-    """Convert log(OR) to log(RR) given baseline risk p0.
-
-    RR = OR / (1 - p0 + p0 * OR)   =>   log(RR) computed from that.
-    """
-    or_val = math.exp(log_or)
-    rr = or_val / (1 - p0 + p0 * or_val)
-    return math.log(rr)
-
-
 # =============================================================================
 # Time-to-event outcomes — Hazard Ratio
 # =============================================================================
@@ -250,21 +275,6 @@ def proportion_freeman_tukey(events: int, total: int) -> tuple[float, float]:
     return yi, vi
 
 
-def proportion_back_transform(yi: float, vi: float, n: float) -> float:
-    """Back-transform Freeman-Tukey double arcsine to proportion.
-
-    Uses Miller (1978) inverse: p = (1 - sign(cos(yi)) * sqrt(1 - (sin(yi) + (sin(yi)-1/sin(yi))/(n+0.5))^2 )) / 2
-    Simplified approximation: p = 0.5 * (1 - sign * sqrt(1 - (sin(yi) + (sin(yi) - 1/sin(yi))/n_tilde)^2))
-    """
-    # Simplified back-transformation
-    sin_yi = math.sin(yi)
-    n_tilde = n + 0.5
-    inner = sin_yi + (sin_yi - 1.0 / sin_yi) / n_tilde if abs(sin_yi) > 1e-10 else 0
-    val = max(-1, min(1, inner))
-    p = 0.5 * (1 - math.copysign(1, math.cos(yi)) * math.sqrt(max(0, 1 - val ** 2)))
-    return max(0.0, min(1.0, p))
-
-
 # =============================================================================
 # Correlation outcomes — Fisher's z transformation
 # =============================================================================
@@ -284,14 +294,6 @@ def correlation_fisher_z(r: float, n: int) -> tuple[float, float]:
     z = 0.5 * math.log((1 + r) / (1 - r))
     vi = 1.0 / (n - 3)
     return z, vi
-
-
-def fisher_z_back_transform(z: float) -> float:
-    """Back-transform Fisher's z to correlation r.
-
-    r = (exp(2z) - 1) / (exp(2z) + 1) = tanh(z)
-    """
-    return math.tanh(z)
 
 
 # =============================================================================
@@ -434,6 +436,8 @@ def compute_effect_size(
                 return risk_ratio(a, b, c, d)
             elif effect_measure == "RD":
                 return risk_difference(a, b, c, d)
+        except DoubleZeroStudy:
+            raise  # an undefined ratio is no reason to look for another number
         except (ValueError, ZeroDivisionError):
             pass  # Fall through to pre-computed fallback
 

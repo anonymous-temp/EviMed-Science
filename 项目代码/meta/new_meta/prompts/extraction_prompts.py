@@ -63,6 +63,9 @@ Keep genuine ambiguity explicit; never relabel a source result to fit this scope
 Set protocol_outcome_role on every row: primary when the row reports the Primary
 Outcome above (the protocol and the paper may use different languages or wording),
 secondary for a listed Secondary Outcome, other otherwise.
+For a continuous outcome set measurement_unit to the unit the source states for its
+mean and SD; leave it empty when the source states none, never guess. Set
+measurement_definition to how the source says the quantity was measured, when it says.
 
 ## Closed Subgroup Values
 {subgroup_vocabulary}

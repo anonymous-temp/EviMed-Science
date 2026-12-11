@@ -388,21 +388,25 @@ Return ONLY the PubMed search query string. No explanation."""
 # Study design publication-type filters
 # =============================================================================
 
+# Indexing (publication types, MeSH) lags the literature and misses records of every kind, so each
+# block also carries free-text terms: a record not yet indexed is found by its title or abstract
+# (audit-1210 W1-2).
+_RCT_FILTER = (
+    '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
+    'OR "randomized"[tiab] OR "randomised"[tiab] OR "randomly"[tiab] '
+    'OR "trial"[tiab])'
+)
+_OBSERVATIONAL_FILTER = (
+    '("cohort studies"[mh] OR "case-control studies"[mh] '
+    'OR "cross-sectional studies"[mh] OR "observational study"[pt] '
+    'OR "cohort"[tiab] OR "case-control"[tiab] OR "case control"[tiab] '
+    'OR "cross-sectional"[tiab] OR "observational"[tiab] '
+    'OR "retrospective"[tiab] OR "prospective"[tiab])'
+)
 _STUDY_DESIGN_FILTERS: dict[str, str] = {
-    "RCT": (
-        '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
-        'OR "randomized"[tiab] OR "randomised"[tiab] OR "randomly"[tiab] '
-        'OR "trial"[tiab])'
-    ),
-    "observational": (
-        '("cohort studies"[mh] OR "case-control studies"[mh] '
-        'OR "cross-sectional studies"[mh] OR "observational study"[pt])'
-    ),
-    "both": (
-        '("randomized controlled trial"[pt] OR "controlled clinical trial"[pt] '
-        'OR "cohort studies"[mh] OR "case-control studies"[mh] '
-        'OR "observational study"[pt] OR "clinical trial"[pt])'
-    ),
+    "RCT": _RCT_FILTER,
+    "observational": _OBSERVATIONAL_FILTER,
+    "both": f'({_RCT_FILTER} OR {_OBSERVATIONAL_FILTER} OR "clinical trial"[pt])',
 }
 
 

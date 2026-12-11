@@ -57,10 +57,10 @@ SCREENING_BUDGET_FORMULA = "B(T) = min(T, max(floor, ceil(fraction * T)), ceilin
 PUBMED_RETRIEVAL_ORDER = "PubMed Best Match (esearch sort=relevance)"
 MERGED_RANKING_RULE = (
     "query concept groups matched in title/abstract, then lexical match strength, "
-    "then a study-design and identifier tiebreak, then citation count "
-    "(_merged_search_relevance_score)"
+    "then a study-design and identifier tiebreak (_merged_search_relevance_score); "
+    "citation counts are not used, they favour old publications over the recent ones a review needs"
 )
-FALLBACK_RANKING_RULE = "trial-publication heuristics, then citation count (_academic_fallback_score)"
+FALLBACK_RANKING_RULE = "study-design and identifier tiebreak (_merged_search_quality_score)"
 
 
 def screening_budget(total: int, explicit_max: int | None = None) -> int:
@@ -639,8 +639,8 @@ def _merged_search_quality_score(paper: dict) -> float:
 def _merged_search_relevance_score(
     paper: dict,
     concept_groups: list[tuple[str, ...]],
-) -> tuple[int, float, float, int]:
-    """Score concept coverage first, then lexical precision and study quality."""
+) -> tuple[int, float, float]:
+    """Score concept coverage first, then lexical precision and study quality (never the citation count)."""
     title = _normalize_search_text(paper.get("title") or "")
     abstract = _normalize_search_text(paper.get("abstract") or "")
     padded_title = f" {title} "
@@ -663,7 +663,6 @@ def _merged_search_relevance_score(
         matched_groups,
         lexical_score,
         _merged_search_quality_score(paper),
-        int(paper.get("citation_count") or 0),
     )
 
 
@@ -684,7 +683,7 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
         scored = [(paper, _academic_fallback_score(paper)) for paper in papers]
         scored.sort(key=lambda item: item[1], reverse=True)
         return [
-            (paper, {"fallback_score": round(float(score[0]), 3), "citations": int(score[1])})
+            (paper, {"fallback_score": round(float(score), 3), "citations": int(paper.get("citation_count") or 0)})
             for paper, score in scored
         ]
     scored = [(paper, _merged_search_relevance_score(paper, concept_groups)) for paper in papers]
@@ -697,7 +696,7 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
                 "concept_groups": len(concept_groups),
                 "lexical": round(float(score[1]), 3),
                 "quality": round(float(score[2]), 3),
-                "citations": int(score[3]),
+                "citations": int(paper.get("citation_count") or 0),
             },
         )
         for paper, score in scored
@@ -705,8 +704,10 @@ def _rank_search_results_with_scores(papers: list[dict], query: str = "") -> lis
 
 
 def _fallback_score_fields(paper: dict) -> dict:
-    score, citations = _academic_fallback_score(paper)
-    return {"fallback_score": round(float(score), 3), "citations": int(citations)}
+    return {
+        "fallback_score": round(float(_academic_fallback_score(paper)), 3),
+        "citations": int(paper.get("citation_count") or 0),
+    }
 
 
 def _split_by_year_range(
@@ -762,97 +763,19 @@ def _paper_within_year_range(
     )
 
 
-def _academic_fallback_score(paper: dict) -> tuple[float, int]:
-    title = str(paper.get("title") or "").lower()
-    abstract = str(paper.get("abstract") or "").lower()
-    blob = f"{title} {abstract}"
-    doi = str(paper.get("doi") or "").lower()
-    score = 0.0
-    source = str(paper.get("source") or paper.get("source_type") or "").lower()
-    if source in {"clinicaltrials", "registry_seed"}:
-        score += 10
-    if any(term in title for term in ["randomized", "randomised", "randomized controlled", "randomised controlled"]):
-        score += 8
-    elif any(term in blob for term in ["randomized", "randomised", " rct "]):
-        score += 5
-    if "trial" in title:
-        score += 4
-    elif "trial" in blob:
-        score += 2
-    if any(term in title for term in ["covid", "sars-cov", "coronavirus disease 2019"]):
-        score += 3
-    if "heart failure" in title:
-        score += 4
-    elif "heart failure" in blob:
-        score += 2
-    if any(term in title for term in ["preserved ejection fraction", "mildly reduced", "hfpef", "hfmref", "ejection fraction"]):
-        score += 5
-    elif any(term in blob for term in ["preserved ejection fraction", "mildly reduced", "hfpef", "hfmref", "ejection fraction"]):
-        score += 2
-    if any(term in title for term in [
-        "dexamethasone",
-        "hydrocortisone",
-        "methylprednisolone",
-        "prednisolone",
-        "prednisone",
-        "corticosteroid",
-        "glucocorticoid",
-        "dapagliflozin",
-        "empagliflozin",
-        "sotagliflozin",
-        "canagliflozin",
-        "ertugliflozin",
-        "sglt2",
-        "sglt-2",
-    ]):
-        score += 4
-    elif any(term in blob for term in ["dapagliflozin", "empagliflozin", "sotagliflozin", "canagliflozin", "ertugliflozin", "sglt2", "sglt-2"]):
-        score += 2
-    if re.search(
-        r"^(dapagliflozin|empagliflozin|sotagliflozin|canagliflozin|ertugliflozin)\s+in\s+heart\s+failure\s+with",
-        title,
-    ):
-        score += 8
-    if "dexamethasone in hospitalized patients with covid" in title:
-        score += 22
-    if "effect of dexamethasone on days alive and ventilator-free" in title:
-        score += 22
-    if "effect of hydrocortisone on mortality and organ support" in title:
-        score += 22
-    if "effect of hydrocortisone on 21-day mortality or respiratory support" in title:
-        score += 22
-    if "efficacy of dexamethasone treatment" in title and "acute respiratory distress syndrome" in title:
-        score += 18
-    if any(marker in doi for marker in ["nejmoa2021436", "jama.2020.17021", "jama.2020.17022", "jama.2020.16761", "s13063-020-04643-1"]):
-        score += 22
-    if "recovery" in blob and "dexamethasone" in title:
-        score += 10
-    if "placebo" in blob:
-        score += 2
-    if any(term in blob for term in ["cardiovascular death", "hospitalization for heart failure", "heart failure hospitalization", "worsening heart failure"]):
-        score += 2
-    if paper.get("pmid"):
-        score += 0.5
-    if paper.get("doi"):
-        score += 0.5
-    if paper.get("trial_registration") or paper.get("nct_id"):
-        score += 3.0
-    if paper.get("metadata_only"):
-        score += 1.0
-    if "statistical analysis plan" in title and "trial" in title:
-        score += 6
-    if "protocol" in title and "trial" in title and any(term in title for term in ["covid", "sars-cov"]):
-        score += 2
+def _academic_fallback_score(paper: dict) -> float:
+    """Ranking of broad fallback results when no query concept is available: study design and identifiers only.
 
-    if source not in {"clinicaltrials", "registry_seed"} and any(term in title for term in ["study design", "rationale and design", "protocol"]):
-        score -= 6
-    if any(term in title for term in ["observational", "cohort", "case report", "review", "meta-analysis"]):
-        score -= 5
-    if any(term in title for term in ["comment", "editorial", "caution needed"]):
-        score -= 4
-    if "recovery" in title and any(term in title for term in ["lopinavir", "ritonavir", "hydroxychloroquine", "azithromycin"]):
-        score -= 10
-    return (score, int(paper.get("citation_count") or 0))
+    No topic is named here: the earlier version added points for SGLT2 inhibitors, heart failure and
+    COVID-19 corticosteroid trials, so every other review was ranked by someone else's question.
+    """
+    source = str(paper.get("source") or paper.get("source_type") or "").lower()
+    score = _merged_search_quality_score(paper)
+    if source in {"clinicaltrials", "registry_seed"}:
+        score += 2.0  # a registry record names a trial; the quality score discounts it as unindexed text
+    if paper.get("trial_registration") or paper.get("nct_id"):
+        score += 1.0
+    return score
 
 
 def _paper_identity_keys(paper: dict) -> list[str]:

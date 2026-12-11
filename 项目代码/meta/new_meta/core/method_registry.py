@@ -203,7 +203,7 @@ def default_method_registry() -> MethodRegistry:
             supported_outcome_types=["dichotomous", "continuous", "time_to_event", "count"],
             supported_effect_measures=["OR", "RR", "RD", "MD", "SMD", "HR", "IRR"],
             primary_estimators={"fixed": "INVERSE_VARIANCE_FIXED", "random": "REML", "default": "REML"},
-            sensitivity_estimators=["HKSJ", "PAULE_MANDEL", "FIXED_EFFECT"],
+            sensitivity_estimators=["HKSJ", "FIXED_EFFECT"],
             required_diagnostics=[
                 "heterogeneity", "prediction_interval", "leave_one_out",
                 "cluster_design_adjustment", "crossover_correlation",

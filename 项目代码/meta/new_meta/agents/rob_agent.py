@@ -28,11 +28,55 @@ from new_meta.schemas.risk_of_bias import (
 )
 from new_meta.schemas.study import ExtractedStudy
 from new_meta.prompts import rob_prompts
-from new_meta.config import MAX_WORKERS
+from new_meta.config import ROB_WORKERS
 from new_meta.tools.utils import first_author_lastname as _first_author, paper_identity
 
 
 _RESULT_ROB_AUDIT_MAX_BYTES = 16 * 1024 * 1024
+
+#: Characters of a paper's text one risk-of-bias request reads.
+ROB_TEXT_BUDGET = 30000
+# Article-structure labels (closed vocabulary) that carry no methods or results: they are dropped
+# first, and only then is a section cut.
+_NON_BODY_SECTIONS = frozenset({
+    "references", "reference", "bibliography", "acknowledgements", "acknowledgments", "acknowledgement",
+    "funding", "conflict of interest", "conflicts of interest", "competing interests",
+    "author contributions", "supplementary material", "supplementary materials", "appendix",
+})
+
+
+def budgeted_rob_text(parsed: dict, budget: int = ROB_TEXT_BUDGET) -> tuple[str, list[str]]:
+    """The text a risk-of-bias request reads, and the sections it had to leave out.
+
+    The first ``budget`` characters used to be sent whatever they held, so a long paper lost its
+    results (and its trial registration) to the introduction and was assessed as if nothing had
+    been cut (audit-1210 W1-8). Now the parser's own sections are kept in document order; those
+    labelled references, acknowledgements, funding and the like go first, then sections from
+    the end, until the text fits. Without parsed sections the text is cut at a paragraph. What was
+    left out is returned by name (or as ``"[text beyond N characters]"``) for the assessment to record.
+    """
+    full_text = str(parsed.get("full_text") or "")
+    if len(full_text) <= budget:
+        return full_text, []
+    sections = parsed.get("sections")
+    if isinstance(sections, dict) and sections:
+        parts = [(str(name), f"## {name}\n{text}") for name, text in sections.items() if str(text or "").strip()]
+        keep = list(range(len(parts)))
+        omitted: list[str] = []
+        total = lambda: sum(len(parts[i][1]) + 2 for i in keep)  # noqa: E731
+        for i in list(keep):
+            if total() <= budget:
+                break
+            if parts[i][0].strip().casefold() in _NON_BODY_SECTIONS:
+                keep.remove(i)
+                omitted.append(parts[i][0])
+        while keep and total() > budget:
+            omitted.append(parts[keep.pop()][0])
+        if keep:
+            return "\n\n".join(parts[i][1] for i in keep), omitted
+    cut = full_text.rfind("\n\n", 0, budget)
+    cut = cut if cut > budget // 2 else budget
+    return full_text[:cut], [f"[text beyond {cut} characters]"]
 
 
 class RoBQuoteRepairSelection(BaseModel):
@@ -113,7 +157,7 @@ class RoBAgent(BaseAgent):
 
         cache_changed = False
         if to_assess:
-            with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+            with ThreadPoolExecutor(max_workers=ROB_WORKERS) as executor:
                 futures = {executor.submit(assess_one, s): s for s in to_assess}
                 for future in as_completed(futures):
                     study = futures[future]
@@ -505,7 +549,7 @@ class RoBAgent(BaseAgent):
         return bool(high_risk or completed), None, high_risk
 
     def _result_rob_request(self, *, study, outcome, full_text: str, rob_policy):
-        content = full_text[:50000]
+        content, text_omitted = budgeted_rob_text({"full_text": full_text}, 50000)
         context = (
             "\n\nTARGET RESULT (assess this exact result, not the study in general):\n"
             f"Outcome: {outcome.outcome_name}\n"
@@ -534,7 +578,7 @@ class RoBAgent(BaseAgent):
             "outcome": outcome.model_dump(mode="json") if hasattr(outcome, "model_dump") else vars(outcome),
         }, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
         return {"content": content, "context": context, "prompt": prompt, "input_hash": input_hash,
-                "expected_domains": expected_domains, "study_id": self._study_sid(study),
+                "text_omitted": text_omitted, "expected_domains": expected_domains, "study_id": self._study_sid(study),
                 "tool_version": rob_policy.tool_version}
 
     def _assess_result_specific_rob(self, *, study, outcome, full_text: str, rob_policy, project=None):
@@ -630,6 +674,8 @@ class RoBAgent(BaseAgent):
             audit["status"] = "incomplete"
             self._persist_result_rob_observations(project)
             return None
+        grounded.truncated = bool(request["text_omitted"])
+        grounded.text_omitted = list(request["text_omitted"])
         audit["status"] = "complete"
         audit["assessment"] = grounded.model_dump()
         self._persist_result_rob_observations(project)
@@ -1086,10 +1132,7 @@ class RoBAgent(BaseAgent):
                 rob_policy=rob_policy,
             )
 
-        # Truncate
-        max_chars = 30000
-        if len(full_text) > max_chars:
-            full_text = full_text[:max_chars] + "\n\n[... truncated ...]"
+        full_text, omitted_sections = budgeted_rob_text(parsed)
 
         # Choose tool based on explicit design and strong text/title signals.
         # Some extraction outputs leave study_design blank even when the paper
@@ -1132,6 +1175,8 @@ class RoBAgent(BaseAgent):
                                   log=lambda message: self.log(message, level="warning"))
         rob.study_id = study_id
         rob.tool_used = tool
+        rob.truncated = bool(omitted_sections)
+        rob.text_omitted = omitted_sections
 
         self.log(f"[{study_id}] RoB: {rob.overall_judgment} ({tool})")
         return rob

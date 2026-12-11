@@ -281,32 +281,6 @@ def _normalize_trials(items: list[dict]) -> list[dict]:
     return refs
 
 
-def _normalize_instructions(items: list[dict]) -> list[dict]:
-    refs = []
-    for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            continue
-        generic = _clean(item.get("genericNames") or item.get("tradeNames") or "")
-        if not generic:
-            continue
-        ref_id = str(item.get("id") or idx).strip()
-        refs.append({
-            "study_id": f"evimed:instruction:{ref_id}",
-            "source_type": "drug_label",
-            "title": f"{generic} prescribing information",
-            "summary": _clean(item.get("indication") or ""),
-            "paper": {
-                "title": f"{generic} prescribing information",
-                "authors": [_clean(item.get("enterpriseName") or "Regulatory drug label")],
-                "journal": "Prescribing information",
-                "year": _year(str(item.get("revisionDate") or item.get("approvalDates") or "")[:4]),
-                "url": _clean(item.get("url") or item.get("pdfUrl") or ""),
-                "source": "evimed_evidence",
-            },
-        })
-    return refs
-
-
 def _authors(item: dict) -> list[str]:
     raw = item.get("author") or item.get("authors") or item.get("authorList") or []
     if isinstance(raw, list):

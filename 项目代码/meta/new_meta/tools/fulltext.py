@@ -256,20 +256,6 @@ def europe_pmc_fulltext_links(record: dict[str, Any]) -> dict[str, Any]:
     return links
 
 
-def get_europe_pmc_pdf_urls(
-    *,
-    pmid: str = "",
-    doi: str = "",
-    timeout: float = 15,
-) -> tuple[list[str], str, str]:
-    """Return Europe PMC PDF URL candidates, HTML URL, and PMCID."""
-    record = fetch_europe_pmc_record(pmid=pmid, doi=doi, timeout=timeout)
-    if not record:
-        return [], "", ""
-    links = europe_pmc_fulltext_links(record)
-    return links["pdf_urls"], links["html_url"], links["pmcid"]
-
-
 def europe_pmc_record_to_text(record: dict[str, Any]) -> str:
     """Render Europe PMC metadata and structured abstract as readable text."""
     title = record.get("title") or ""

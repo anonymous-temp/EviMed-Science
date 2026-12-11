@@ -34,11 +34,6 @@ from new_meta.config import (
 )
 from new_meta.core.artifact_package import create_artifact_package
 from new_meta.core.evidence_gap_delivery import complete_zero_record_review
-from new_meta.core.known_source_recovery import (
-    augment_with_known_source_evidence,
-    known_source_reference_manifest,
-    known_source_protocol_preferences,
-)
 from new_meta.core.evidence_gate import (
     EvidenceGate,
     GateDecision,
@@ -47,7 +42,6 @@ from new_meta.core.evidence_gate import (
     build_report_state,
     outcome_matches as _outcome_matches,
 )
-from new_meta.core.protocol_overrides import apply_protocol_override
 from new_meta.core.llm import LLMClient, write_llm_usage_manifest
 from new_meta.core.grade_inputs import (
     build_grade_input_snapshot,
@@ -59,7 +53,7 @@ from new_meta.core.manuscript_polish import audit_manuscript_style, polish_manus
 from new_meta.core.manuscript_facts import validate_and_repair_manuscript
 from new_meta.core.manuscript_text_metrics import remove_near_duplicate_sentences
 from new_meta.core.pdf_intake import PDF_PARSE_CACHE_VERSION, parse_file_with_cache
-from new_meta.core.model_selection import build_model_decision_and_sensitivity
+from new_meta.core.model_selection import build_model_decision_and_sensitivity, primary_pooler
 from new_meta.core.method_planning import compile_project_method_plan
 from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.pairwise_result_rob import (
@@ -69,7 +63,7 @@ from new_meta.core.rct_design_reconciliation import reconcile_extracted_rct_desi
 from new_meta.core.positioning import ensure_review_positioning
 from new_meta.core.proofreading import LanguageToolProofreader
 from new_meta.core.project import Project
-from new_meta.core.run_mode import RunMode, configure_project_run_mode, normalize_run_mode
+from new_meta.core.run_mode import RunMode, configure_project_run_mode
 from new_meta.core.provenance import (
     BENCHMARK_ALLOWED_TIERS,
     PRIMARY_ALLOWED_TIERS,
@@ -236,14 +230,6 @@ METHODOLOGY_REFERENCES = [
         },
     },
 ]
-
-SGLT2_TEXT_PATTERN = (
-    r"\b(?:sglt2|sglt-2|gliflozin|empagliflozin|dapagliflozin|canagliflozin|"
-    r"ertugliflozin|sotagliflozin)\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]?2\b|"
-    r"\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]two\b"
-)
-
 
 def _detect_output_language_from_text(text: str | None) -> str:
     content = str(text or "")
@@ -1279,22 +1265,6 @@ def _load_included_papers_for_resume(project: Project) -> list[dict]:
     ]
 
 
-def _add_reference_if_absent(ref_manager: ReferenceManager, study_id: str, paper: dict) -> None:
-    if study_id in getattr(ref_manager, "_id_map", {}):
-        return
-    ref_manager.add(paper, study_id=study_id)
-
-
-def _alias_reference_if_present(ref_manager: ReferenceManager, alias: str, target: str) -> None:
-    id_map = getattr(ref_manager, "_id_map", {})
-    if alias not in id_map and target in id_map:
-        id_map[alias] = id_map[target]
-
-
-def _has_any_id(study_ids: set[str], *ids: str) -> bool:
-    return bool(set(ids) & study_ids)
-
-
 def _evidence_context_query(protocol: ResearchProtocol, search_query: str = "") -> str:
     """Build a concise evidence-search query for background citations."""
     pieces = [
@@ -2055,20 +2025,12 @@ def _search_evidence_context_with_fallbacks(protocol: ResearchProtocol, query: s
 
 
 def _evidence_context_query_candidates(protocol: ResearchProtocol, query: str) -> list[str]:
-    candidates = [query]
-    population = str(getattr(protocol.pico, "population", "") or "").lower()
     intervention = _intervention_search_terms(getattr(protocol.pico, "intervention", ""))
-    if "covid" in population or "sars-cov-2" in population or "coronavirus" in population:
-        candidates.extend([
-            f"{intervention} critically ill COVID-19 mortality randomized trial guideline meta-analysis",
-            "surviving sepsis campaign COVID-19 ICU corticosteroids guideline",
-            f"{intervention} COVID-19 ICU guideline systematic review meta-analysis",
-        ])
-    else:
-        candidates.extend([
-            f"{intervention} guideline systematic review meta-analysis",
-            f"{intervention} clinical guideline randomized trial",
-        ])
+    candidates = [
+        query,
+        f"{intervention} guideline systematic review meta-analysis",
+        f"{intervention} clinical guideline randomized trial",
+    ]
     out: list[str] = []
     seen: set[str] = set()
     for candidate in candidates:
@@ -2113,11 +2075,6 @@ def _filter_evidence_context_references(protocol: ResearchProtocol, references: 
     population = str(getattr(protocol.pico, "population", "") or "").lower()
     wants_child = any(term in population for term in ("child", "children", "pediatric", "paediatric", "adolescent", "newborn"))
     wants_pregnancy = any(term in population for term in ("pregnan", "maternal", "obstetric"))
-    wants_covid = any(term in population for term in ("covid", "sars-cov-2", "coronavirus"))
-    wants_systemic_steroid = wants_covid and any(
-        term in str(getattr(protocol.pico, "intervention", "") or "").lower()
-        for term in ("systemic corticosteroid", "corticosteroid", "dexamethasone", "hydrocortisone", "methylprednisolone", "glucocorticoid")
-    )
     relevance = _evidence_context_relevance_terms(protocol)
     filtered: list[dict] = []
     for item in references:
@@ -2126,50 +2083,16 @@ def _filter_evidence_context_references(protocol: ResearchProtocol, references: 
             str((item.get("paper") or {}).get("title") or ""),
             str(item.get("summary") or ""),
         ]).lower()
-        title_only = " ".join([
-            str(item.get("title") or ""),
-            str((item.get("paper") or {}).get("title") or ""),
-        ]).lower()
         if not wants_child and re.search(r"\b(child|children|pediatric|paediatric|adolescent|newborn|neonatal)\b", title):
             continue
         if not wants_pregnancy and re.search(r"\b(pregnan\w*|maternal|obstetric)\b", title):
             continue
-        if wants_covid and not re.search(r"\b(covid|sars[- ]?cov[- ]?2|coronavirus)\b", title):
+        if not _generic_background_reference_matches_protocol(protocol, title):
             continue
-        if wants_systemic_steroid and not _covid_systemic_steroid_background_title_is_relevant(title_only):
-            continue
-        if _protocol_is_sglt2_heart_failure(protocol) and not re.search(
-            r"\bheart failure\b|\bhfpef\b|\bhfmref\b|\bejection fraction\b",
-            title_only,
-        ):
-            continue
-        if not wants_covid and not _protocol_is_sglt2_heart_failure(protocol):
-            if not _generic_background_reference_matches_protocol(protocol, title):
-                continue
         if not _evidence_context_reference_is_relevant(title, relevance):
             continue
         filtered.append(item)
     return filtered
-
-
-def _covid_systemic_steroid_background_title_is_relevant(title: str) -> bool:
-    """Keep COVID steroid background citations on treatment evidence, not complications or unrelated drugs."""
-    text = str(title or "").lower()
-    if not re.search(r"\b(covid|sars[- ]?cov[- ]?2|coronavirus)\b", text):
-        return False
-    if re.search(
-        r"\b("
-        r"hypophysitis|vasculitis|mucormycosis|thyroiditis|hearing loss|sensorineural|"
-        r"alopecia|nephrotic|vaccine|vaccination|tocilizumab|baricitinib|inhaled"
-        r")\b",
-        text,
-    ):
-        return False
-    if re.search(r"\b(corticosteroid\w*|dexamethasone|hydrocortisone|methylprednisolone|glucocorticoid\w*|steroid\w*)\b", text):
-        return True
-    if re.search(r"\b(icu|critical(?:ly)? ill|severe|surviving sepsis|guideline|guidelines)\b", text):
-        return True
-    return False
 
 
 def _evidence_context_relevance_terms(protocol: ResearchProtocol) -> dict[str, list[str]]:
@@ -2179,25 +2102,8 @@ def _evidence_context_relevance_terms(protocol: ResearchProtocol) -> dict[str, l
         str(getattr(protocol.pico, "intervention", "") or ""),
         str(getattr(protocol.pico, "outcome_primary", "") or ""),
     ]).lower()
-    strong: set[str] = set()
-    if re.search(r"\b(?:sglt2|gliflozin|empagliflozin|dapagliflozin|canagliflozin|ertugliflozin|sotagliflozin)\b", fields):
-        strong.update([
-            r"\bsglt2\b",
-            r"\bgliflozin\w*\b",
-            r"\b(?:empagliflozin|dapagliflozin|canagliflozin|ertugliflozin|sotagliflozin)\b",
-        ])
-    if re.search(r"\b(?:heart failure|hfpef|hfmref|ejection fraction|lvef)\b", fields):
-        strong.update([
-            r"\bheart failure\b",
-            r"\bhfpef\b",
-            r"\bhfmref\b",
-            r"\bejection fraction\b",
-            r"\blvef\b",
-        ])
-    if re.search(r"\b(?:covid|sars[- ]?cov[- ]?2|coronavirus)\b", fields):
-        strong.update([r"\bcovid(?:-19)?\b", r"\bsars[- ]?cov[- ]?2\b", r"\bcoronavirus\b"])
     tokens = sorted(_evidence_context_keyword_tokens(fields))
-    return {"strong": sorted(strong), "tokens": [rf"\b{re.escape(token)}\b" for token in tokens]}
+    return {"tokens": [rf"\b{re.escape(token)}\b" for token in tokens]}
 
 
 def _evidence_context_keyword_tokens(text: str) -> set[str]:
@@ -2220,11 +2126,8 @@ def _evidence_context_keyword_tokens(text: str) -> set[str]:
 
 
 def _evidence_context_reference_is_relevant(text: str, relevance: dict[str, list[str]]) -> bool:
-    strong = relevance.get("strong") or []
     tokens = relevance.get("tokens") or []
-    if not strong and not tokens:
-        return True
-    if any(re.search(pattern, text, flags=re.I) for pattern in strong):
+    if not tokens:
         return True
     token_hits = sum(1 for pattern in tokens if re.search(pattern, text, flags=re.I))
     if len(tokens) <= 1:
@@ -2254,7 +2157,9 @@ def _generic_background_reference_matches_protocol(protocol: ResearchProtocol, t
 
     intervention_match = matches(intervention_tokens)
     outcome_match = matches(outcome_tokens)
-    population_match = matches(population_tokens)
+    # A facet with no usable word (a short term such as "knee") sets no condition: matching an empty set
+    # as False made every background reference of such a protocol fail.
+    population_match = matches(population_tokens) if population_tokens else True
     if intervention_tokens and outcome_tokens:
         return (intervention_match and (outcome_match or population_match)) or (outcome_match and population_match)
     if intervention_tokens:
@@ -2299,42 +2204,6 @@ def _pubmed_background_references(protocol: ResearchProtocol, *, max_results: in
 
 
 def _pubmed_background_query(protocol: ResearchProtocol) -> str:
-    population = str(getattr(protocol.pico, "population", "") or "").lower()
-    intervention = str(getattr(protocol.pico, "intervention", "") or "").lower()
-    if "covid" in population or "sars-cov-2" in population or "coronavirus" in population:
-        if "corticosteroid" in intervention or "dexamethasone" in intervention or "hydrocortisone" in intervention:
-            treatment = (
-                "corticosteroid*[Title/Abstract] OR dexamethasone[Title/Abstract] "
-                "OR hydrocortisone[Title/Abstract] OR methylprednisolone[Title/Abstract] "
-                "OR glucocorticoid*[Title/Abstract]"
-            )
-        else:
-            treatment = f"{_compact_search_field(intervention, max_words=3)}[Title/Abstract]"
-        disease = "COVID-19[Title/Abstract] OR SARS-CoV-2[Title/Abstract] OR coronavirus[Title/Abstract]"
-        return (
-            f"({treatment}) AND ({disease}) AND "
-            "(guideline[Publication Type] OR practice guideline[Publication Type] "
-            "OR systematic review[Publication Type] OR meta-analysis[Publication Type])"
-        )
-    if _text_mentions_sglt2(intervention):
-        treatment = (
-            "SGLT2[Title/Abstract] OR \"sodium-glucose cotransporter 2\"[Title/Abstract] "
-            "OR \"sodium-glucose cotransporter-2\"[Title/Abstract] OR gliflozin*[Title/Abstract] "
-            "OR empagliflozin[Title/Abstract] OR dapagliflozin[Title/Abstract] "
-            "OR canagliflozin[Title/Abstract] OR ertugliflozin[Title/Abstract] OR sotagliflozin[Title/Abstract]"
-        )
-        disease = (
-            "\"heart failure\"[Title/Abstract] OR HFpEF[Title/Abstract] OR HFmrEF[Title/Abstract] "
-            "OR \"preserved ejection fraction\"[Title/Abstract] "
-            "OR \"mildly reduced ejection fraction\"[Title/Abstract]"
-        )
-        return (
-            f"({treatment}) AND ({disease}) AND "
-            "(guideline[Publication Type] OR practice guideline[Publication Type] "
-            "OR systematic review[Publication Type] OR meta-analysis[Publication Type] "
-            "OR guideline[Title/Abstract] OR \"systematic review\"[Title/Abstract] "
-            "OR meta-analysis[Title/Abstract])"
-        )
     base_query = _evidence_context_query(protocol)
     return (
         f'({base_query}) AND (guideline[Publication Type] OR practice guideline[Publication Type] '
@@ -2347,108 +2216,9 @@ def _background_paper_matches_protocol(protocol: ResearchProtocol, paper: dict) 
         str(paper.get("title") or ""),
         str(paper.get("abstract") or ""),
     ]).lower()
-    population = str(getattr(protocol.pico, "population", "") or "").lower()
-    intervention = str(getattr(protocol.pico, "intervention", "") or "").lower()
-    title = str(paper.get("title") or "").lower()
-    if "covid" in population or "sars-cov-2" in population or "coronavirus" in population:
-        if not re.search(r"\b(covid|sars[- ]?cov[- ]?2|coronavirus)\b", text):
-            return False
-        if re.search(r"\b(child|children|pediatric|paediatric|adolescent|newborn|neonatal|pregnan\w*|maternal|obstetric|olfactory)\b", text):
-            return False
-        if any(term in population for term in ("icu", "intensive care", "critically ill", "critical")) and re.search(r"\b(mild or moderate|nonsevere|non-severe)\b", text):
-            return False
-    if "corticosteroid" in intervention or "dexamethasone" in intervention or "hydrocortisone" in intervention:
-        if not _covid_systemic_steroid_background_title_is_relevant(title):
-            return False
-        return bool(re.search(r"\b(corticosteroid\w*|dexamethasone|hydrocortisone|methylprednisolone|glucocorticoid\w*)\b", text))
-    if _protocol_is_sglt2_heart_failure(protocol) and not re.search(
-        r"\bheart failure\b|\bhfpef\b|\bhfmref\b|\bejection fraction\b",
-        title,
-    ):
+    if not _generic_background_reference_matches_protocol(protocol, text):
         return False
-    if not any(term in population for term in ("covid", "sars-cov-2", "coronavirus")) and not _protocol_is_sglt2_heart_failure(protocol):
-        if not _generic_background_reference_matches_protocol(protocol, text):
-            return False
     return _evidence_context_reference_is_relevant(text, _evidence_context_relevance_terms(protocol))
-
-
-def _protocol_is_sglt2_heart_failure(protocol: ResearchProtocol) -> bool:
-    fields = " ".join([
-        str(getattr(protocol.pico, "population", "") or ""),
-        str(getattr(protocol.pico, "intervention", "") or ""),
-        str(getattr(protocol.pico, "outcome_primary", "") or ""),
-    ]).lower()
-    has_sglt2 = _text_mentions_sglt2(fields)
-    has_hf = bool(re.search(r"\bheart failure\b|\bhfpef\b|\bhfmref\b|\bejection fraction\b", fields))
-    return has_sglt2 and has_hf
-
-
-def _text_mentions_sglt2(text: str) -> bool:
-    return bool(re.search(SGLT2_TEXT_PATTERN, str(text or "").lower(), flags=re.I))
-
-
-def _augment_with_known_source_recovery(
-    protocol: ResearchProtocol,
-    extracted_studies: list[ExtractedStudy],
-    project: Project,
-    *,
-    run_mode: RunMode | str = RunMode.REVIEW,
-) -> list[ExtractedStudy]:
-    """Attach deterministic, auditable source rows for known registry-first evidence."""
-    mode = configure_project_run_mode(project, normalize_run_mode(run_mode))
-    if mode is not RunMode.BENCHMARK:
-        return extracted_studies
-
-    before_studies = len(extracted_studies)
-    before_outcomes = sum(len(study.outcomes) for study in extracted_studies)
-    try:
-        augmented = augment_with_known_source_evidence(protocol, extracted_studies, project)
-    except Exception as exc:
-        logger.exception("Known source recovery failed")
-        project.add_warning(
-            "extraction",
-            f"Known source recovery failed and was skipped: {exc}",
-            code="known_source_recovery_failed",
-            severity="warning",
-        )
-        return extracted_studies
-
-    after_outcomes = sum(len(study.outcomes) for study in augmented)
-    added_studies = len(augmented) - before_studies
-    added_outcomes = after_outcomes - before_outcomes
-    prefs = known_source_protocol_preferences(protocol)
-    if prefs:
-        project.save_json("known_source_protocol_preferences.json", prefs, subdir="extraction")
-        reference_manifest = known_source_reference_manifest(protocol)
-        if reference_manifest:
-            project.save_json("known_source_reference_set.json", reference_manifest, subdir="extraction")
-        override_result = apply_protocol_override(
-            project,
-            protocol,
-            {
-                key: prefs[key]
-                for key in ("effect_measure", "model_preference", "tau_estimator")
-                if prefs.get(key)
-            },
-            reason=(
-                "Benchmark comparator preference: "
-                f"{prefs.get('source_label') or prefs.get('source_id') or 'known source'}"
-            ),
-            updated_by="known_source_recovery",
-        )
-        compile_project_method_plan(
-            project,
-            protocol,
-            allow_validating=True,
-            enforce=True,
-        )
-    if added_studies or added_outcomes:
-        print(
-            "Known source evidence added "
-            f"{added_outcomes} auditable primary outcome row(s) "
-            f"across {added_studies} new study record(s)."
-        )
-    return augmented
 
 
 def _reconcile_project_rct_designs(
@@ -2503,114 +2273,6 @@ def _reconcile_project_rct_designs(
     report["compiled_plan_fingerprint"] = plan.plan_fingerprint
     project.save_json("rct_design_reconciliation.json", report, subdir="extraction")
     return report
-
-
-def _add_benchmark_references(ref_manager: ReferenceManager, extracted_studies: list[ExtractedStudy] | None = None) -> None:
-    """Add source references needed for benchmark/registry-backed primary rows."""
-    study_ids: set[str] = set()
-    for study in extracted_studies or []:
-        characteristics = getattr(study, "characteristics", None)
-        for attr in ("study_id", "pmid", "doi"):
-            value = str(getattr(characteristics, attr, "") or "").strip()
-            if value:
-                study_ids.add(value)
-    has_benchmark_source = any(study_id.startswith("benchmark_source:") for study_id in study_ids)
-    has_known_source = any(study_id.startswith("known_source:") for study_id in study_ids)
-    has_dexa = _has_any_id(
-        study_ids,
-        "32799933",
-        "10.1186/s13063-020-04643-1",
-        "benchmark_source:dexa_covid_19",
-        "known_source:dexa_covid_19",
-    )
-    if has_benchmark_source or has_known_source or has_dexa:
-        _add_reference_if_absent(
-            ref_manager,
-            "benchmark:who_react",
-            {
-                "title": "Association Between Administration of Systemic Corticosteroids and Mortality Among Critically Ill Patients With COVID-19: A Meta-analysis",
-                "authors": ["WHO REACT Working Group"],
-                "journal": "JAMA",
-                "year": "2020",
-                "doi": "10.1001/jama.2020.17023",
-            },
-        )
-    if has_dexa:
-        _add_reference_if_absent(
-            ref_manager,
-            "32799933",
-            {
-                "title": "Efficacy of dexamethasone treatment for patients with the acute respiratory distress syndrome caused by COVID-19: study protocol for a randomized controlled trial",
-                "authors": ["Villar J", "Confalonieri M", "Pastores SM", "Meduri GU"],
-                "journal": "Trials",
-                "year": "2020",
-                "doi": "10.1186/s13063-020-04643-1",
-            },
-        )
-    if "known_source:recovery" in study_ids:
-        _add_reference_if_absent(
-            ref_manager,
-            "known_source:recovery",
-            {
-                "title": "Effect of Dexamethasone in Hospitalized Patients with COVID-19: Preliminary Report",
-                "authors": ["Horby P", "Lim WS", "Emberson JR", "Mafham M", "Bell JL", "Linsell L"],
-                "journal": "medRxiv",
-                "year": "2020",
-                "doi": "10.1101/2020.06.22.20137273",
-            },
-        )
-    if _has_any_id(study_ids, "benchmark_source:covid_steroid", "known_source:covid_steroid"):
-        _add_reference_if_absent(
-            ref_manager,
-            "benchmark_source:covid_steroid",
-            {
-                "title": "Low-dose Hydrocortisone in Patients With COVID-19 and Severe Hypoxia (COVID STEROID)",
-                "authors": ["ClinicalTrials.gov"],
-                "journal": "ClinicalTrials.gov",
-                "year": "2020",
-                "doi": "",
-                "url": "https://clinicaltrials.gov/study/NCT04348305",
-            },
-        )
-        _alias_reference_if_present(ref_manager, "known_source:covid_steroid", "benchmark_source:covid_steroid")
-        _add_reference_if_absent(
-            ref_manager,
-            "benchmark:eudract_2020_001395_15",
-            {
-                "title": "COVID STEROID trial results. EudraCT number 2020-001395-15",
-                "authors": ["EU Clinical Trials Register"],
-                "journal": "EU Clinical Trials Register",
-                "year": "2020",
-                "doi": "",
-                "url": "https://www.clinicaltrialsregister.eu/ctr-search/trial/2020-001395-15/results",
-            },
-        )
-    if _has_any_id(study_ids, "benchmark_source:steroids_sari", "known_source:steroids_sari"):
-        _add_reference_if_absent(
-            ref_manager,
-            "benchmark_source:steroids_sari",
-            {
-                "title": "Glucocorticoid Therapy for COVID-19 Critically Ill Patients With Severe Acute Respiratory Failure (Steroids-SARI)",
-                "authors": ["ClinicalTrials.gov"],
-                "journal": "ClinicalTrials.gov",
-                "year": "2020",
-                "doi": "",
-                "url": "https://clinicaltrials.gov/study/NCT04244591",
-            },
-        )
-        _alias_reference_if_present(ref_manager, "known_source:steroids_sari", "benchmark_source:steroids_sari")
-        _add_reference_if_absent(
-            ref_manager,
-            "benchmark:covid_nma_steroids_sari",
-            {
-                "title": "Steroids-SARI trial living-data record",
-                "authors": ["COVID-NMA initiative"],
-                "journal": "COVID-NMA",
-                "year": "2020",
-                "doi": "",
-                "url": "https://covid-nma.com/living_data/infos_participants_pharmaco.php?i=167",
-            },
-        )
 
 
 def _load_parsed_papers_cache(project: Project) -> dict[str, dict]:
@@ -2855,7 +2517,6 @@ def _write_manuscript_from_artifacts(
     ref_manager = ReferenceManager()
     for paper in included_papers:
         ref_manager.add(paper, study_id=paper_identity(paper))
-    _add_benchmark_references(ref_manager, extracted_studies)
     _add_evidence_context_references(project, protocol, ref_manager, search_query=search_query)
     _add_methodology_references(
         project,
@@ -2979,7 +2640,6 @@ def _write_narrative_manuscript_from_artifacts(
     ref_manager = ReferenceManager()
     for paper in included_papers:
         ref_manager.add(paper, study_id=paper_identity(paper))
-    _add_benchmark_references(ref_manager, extracted_studies)
     _add_evidence_context_references(project, protocol, ref_manager, search_query=search_query)
     _add_methodology_references(
         project,
@@ -3109,7 +2769,6 @@ def _run_grade_from_cached_meta(
         grade_profile = grade_agent.run(
             meta_results=meta_results,
             rob_results=effective_rob_results,
-            pub_bias=meta_results.publication_bias,
             studies=extracted_studies,
             protocol=protocol,
         )
@@ -3162,30 +2821,6 @@ def _refresh_selected_rob_figure(project, extracted_studies, completed_results):
         )) from exc
 
 
-def _pool_primary_effects(
-    study_effects: list[StudyEffect],
-    protocol: ResearchProtocol,
-):
-    """Pool primary study effects using the protocol-specified model."""
-    if protocol.model_preference == "fixed":
-        return meta_engine.fixed_effect(study_effects, protocol.effect_measure, protocol.pico.outcome_primary)
-    if protocol.tau_estimator == "REML":
-        return meta_engine.random_effects_reml(study_effects, protocol.effect_measure, protocol.pico.outcome_primary)
-    if protocol.tau_estimator == "HKSJ":
-        return meta_engine.random_effects_hksj(study_effects, protocol.effect_measure, protocol.pico.outcome_primary)
-    return meta_engine.random_effects_dl(study_effects, protocol.effect_measure, protocol.pico.outcome_primary)
-
-
-def _meta_function_for_protocol(protocol: ResearchProtocol):
-    if protocol.model_preference == "fixed":
-        return meta_engine.fixed_effect
-    if protocol.tau_estimator == "REML":
-        return meta_engine.random_effects_reml
-    if protocol.tau_estimator == "HKSJ":
-        return meta_engine.random_effects_hksj
-    return meta_engine.random_effects_dl
-
-
 def _ensure_cached_model_artifacts(
     project: Project,
     protocol: ResearchProtocol,
@@ -3200,11 +2835,9 @@ def _ensure_cached_model_artifacts(
     if len(study_effects) < 2:
         return meta_results
     try:
-        known_source_preferences = project.load_json("known_source_protocol_preferences.json", subdir="extraction") or {}
         _, _, model_sensitivity = build_model_decision_and_sensitivity(
             study_effects=study_effects,
             protocol=protocol,
-            known_source_preferences=known_source_preferences,
         )
     except Exception as exc:
         logger.warning("Could not build cached model sensitivity artifacts: %s", exc)
@@ -3229,7 +2862,6 @@ def _ensure_cached_model_artifacts(
         "executed_method": primary.execution_metadata().model_dump(mode="json"),
         "reason": "Cached primary retained with its stored execution provenance; sensitivities were recomputed separately.",
         "k": primary.n_studies,
-        "low_k_random_fallback": primary.fallback_reason == "fewer_than_three_studies",
     }
     model_sensitivity["origin"] = "recomputed_from_cached_study_effects"
     project.save_json("model_decision.json", model_decision, subdir="analysis")
@@ -3269,7 +2901,7 @@ def _closed_value_subgroup_results(
             != SUBGROUP_NOT_REPORTED
         ]
         pooled = meta_engine.subgroup_analysis(
-            valued, protocol.effect_measure, protocol.pico.outcome_primary, model=protocol.model_preference,
+            valued, protocol.effect_measure, protocol.pico.outcome_primary, pooler=primary_pooler(protocol),
         ) if valued else []
         if pooled:
             results[variable.protocol_text] = pooled
@@ -3301,11 +2933,9 @@ def _run_meta_analysis_from_effects(
     if len(study_effects) < 2:
         raise ValueError("At least two cached study effects are required for quantitative meta-analysis.")
 
-    known_source_preferences = project.load_json("known_source_protocol_preferences.json", subdir="extraction") or {}
     primary_result, model_decision, model_sensitivity = build_model_decision_and_sensitivity(
         study_effects=study_effects,
         protocol=protocol,
-        known_source_preferences=known_source_preferences,
     )
     print(f"Primary Outcome: {protocol.pico.outcome_primary}")
     print(f"  Primary model decision: {model_decision.get('reason', primary_result.model)}")
@@ -3314,13 +2944,12 @@ def _run_meta_analysis_from_effects(
     print(f"  p-value: {primary_result.p_value:.4f}")
     print(f"  I²: {primary_result.i_squared:.1f}%, τ²: {primary_result.tau_squared:.4f}")
 
+    pooler = primary_pooler(protocol)
     loo_results = meta_engine.leave_one_out(
-        study_effects, protocol.effect_measure, protocol.pico.outcome_primary,
-        model=protocol.model_preference,
+        study_effects, protocol.effect_measure, protocol.pico.outcome_primary, pooler=pooler,
     )
     cumulative_results = meta_engine.cumulative_meta_analysis(
-        study_effects, protocol.effect_measure, protocol.pico.outcome_primary,
-        model=protocol.model_preference,
+        study_effects, protocol.effect_measure, protocol.pico.outcome_primary, pooler=pooler,
     )
     if cumulative_results:
         print(f"  Cumulative analysis: {len(cumulative_results)} steps")
@@ -3366,7 +2995,7 @@ def _run_meta_analysis_from_effects(
                 project.add_warning("meta_analysis", f"Meta-regression for {var_name} failed: {e}", code="meta_regression_failed")
 
     secondary_results = []
-    meta_fn = _meta_function_for_protocol(protocol)
+    meta_fn = pooler
     for sec_outcome_name in protocol.pico.outcomes_secondary:
         sec_effects = []
         for study in extracted_studies:
@@ -3446,11 +3075,24 @@ def _run_meta_analysis_from_effects(
                     [c["treatment"] for c in contrasts] + [c["comparator"] for c in contrasts]
                 ))
                 reference = protocol.interventions[0] if protocol.interventions else treatments[0]
-                nma_engine = NMAEngine(contrasts, treatments, reference)
-                nma_result = nma_engine.fit()
-                print(f"  NMA: {len(treatments)} treatments, {len(contrasts)} contrasts")
+                nma_engine = NMAEngine(
+                    contrasts, treatments, reference, outcome_direction=protocol.outcome_direction,
+                )
+                try:
+                    nma_result = nma_engine.fit_random_effects()
+                except Exception as exc:
+                    # The common-effect fit is kept as the partial result and the result says it is one.
+                    logger.warning("Random-effects NMA failed: %s", exc)
+                    project.add_warning(
+                        "nma", f"Random-effects network meta-analysis failed ({exc}); the common-effect model is reported.",
+                        code="nma_random_effects_failed",
+                    )
+                    nma_result = nma_engine.fit()
+                print(f"  NMA: {len(treatments)} treatments, {len(contrasts)} contrasts ({nma_result.model} effects)")
                 if nma_result.sucra_rankings:
                     print(f"  SUCRA rankings: {nma_result.sucra_rankings}")
+                else:
+                    print("  SUCRA rankings: not computed (the protocol does not say which outcome direction is better)")
         except Exception as e:
             logger.warning(f"NMA failed: {e}")
             project.add_warning("nma", f"Network meta-analysis failed: {e}", code="nma_failed")
@@ -4064,8 +3706,8 @@ def main():
         "--skip-confirm",
         action="store_true",
         help=(
-            "Run fully unattended: rank ambiguous analysis sets and apply the "
-            "documented conservative certainty option"
+            "Run fully unattended: rank ambiguous analysis sets and record the certainty "
+            "domains that need a judgement as not assessed (no downgrade)"
         ),
     )
     parser.add_argument(
@@ -4849,12 +4491,6 @@ def main():
             ]
             included_papers = [paper for paper in included_papers if paper_identity(paper) not in unresolved]
             require_complete_extraction(project, extracted_studies, included_papers)
-    extracted_studies = _augment_with_known_source_recovery(
-        protocol,
-        extracted_studies,
-        project,
-        run_mode=args.run_mode,
-    )
     rct_reconciliation = _reconcile_project_rct_designs(
         project,
         protocol,
@@ -5218,7 +4854,6 @@ def main():
     ref_manager = ReferenceManager()
     for paper in included_papers:
         ref_manager.add(paper, study_id=paper_identity(paper))
-    _add_benchmark_references(ref_manager, extracted_studies)
     _add_evidence_context_references(project, protocol, ref_manager, search_query=search_query)
     _add_methodology_references(
         project,

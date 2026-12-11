@@ -96,7 +96,20 @@ LLM_ENABLE_SEARCH = _env_flag("LLM_ENABLE_SEARCH", False) or _env_flag("DASHSCOP
 LLM_FORCE_SEARCH = _env_flag("LLM_FORCE_SEARCH", False) or _env_flag("DASHSCOPE_FORCE_SEARCH", False)
 LLM_ENABLE_THINKING = _env_optional_bool("LLM_ENABLE_THINKING")
 LLM_REASONING_EFFORT = os.getenv("LLM_REASONING_EFFORT", "high").strip().lower() or "high"
-LLM_STREAM = _env_flag("LLM_STREAM", False) or _env_flag("DASHSCOPE_STREAM", False)
+# Streaming is the default: a long reasoning call keeps producing chunks, so the per-chunk read timeout
+# never fires on a call that is working, where a non-streamed call that took longer than LLM_READ_TIMEOUT_SECONDS
+# before its first byte was thrown away and asked again (audit-1210 B4). LLM_CALL_DEADLINE_SECONDS bounds a whole call.
+LLM_STREAM = _env_flag("LLM_STREAM", True) and _env_flag("DASHSCOPE_STREAM", True)
+LLM_CALL_DEADLINE_SECONDS = float(os.getenv("LLM_CALL_DEADLINE_SECONDS", "900"))
+# At most this many requests are in flight at the provider from one job, whatever the stage worker counts
+# add up to (the provider's rate limit is shared by every stage); a call waits at most LLM_QUEUE_TIMEOUT_SECONDS
+# for a slot (audit-1210 B2).
+LLM_MAX_CONCURRENT_CALLS = max(1, int(os.getenv("LLM_MAX_CONCURRENT_CALLS", "16")))
+LLM_QUEUE_TIMEOUT_SECONDS = float(os.getenv("LLM_QUEUE_TIMEOUT_SECONDS", "1800"))
+# Reasoning for the high-volume judgments (title/abstract screening, extraction verification rows). "inherit"
+# keeps the client's setting; "off" turns thinking off for those calls. Off is faster and cheaper but moves
+# screening recall: it ships only after the meta evaluation shows no loss (platform principle 11).
+LLM_SCREENING_THINKING = os.getenv("LLM_SCREENING_THINKING", "inherit").strip().lower()
 LLM_SEARCH_STRATEGY = os.getenv("LLM_SEARCH_STRATEGY", "").strip()
 
 # --- PubMed Configuration ---
@@ -152,11 +165,19 @@ MAX_SEARCH_RESULTS = int(os.getenv("MAX_SEARCH_RESULTS", "200"))
 # the ceiling so the ranking sees the topic. This replaced a fixed
 # MAX_SEARCH_RESULTS=200 (no longer read by the retriever): on 2026-09-28 the
 # ma-001 run screened 200 of 396 records and never retrieved 882 PubMed hits.
+# Every record is screened by default (fraction 1.0) up to the ceiling: the 50% cut left 695 of 1,609
+# records of the 2026-12-10 ma-001 run unread while 11 of several dozen trials were pooled (audit-1210
+# D5-6). The cost is bounded by the ceiling and paid in parallel (SCREENING_WORKERS).
 TA_SCREENING_FLOOR = max(1, int(os.getenv("TA_SCREENING_FLOOR", "400")))
-TA_SCREENING_FRACTION = min(1.0, max(0.0, float(os.getenv("TA_SCREENING_FRACTION", "0.5"))))
-TA_SCREENING_CEILING = max(1, int(os.getenv("TA_SCREENING_CEILING", "1000")))
+TA_SCREENING_FRACTION = min(1.0, max(0.0, float(os.getenv("TA_SCREENING_FRACTION", "1.0"))))
+TA_SCREENING_CEILING = max(1, int(os.getenv("TA_SCREENING_CEILING", "2000")))
 TOP_K_PAPERS = int(os.getenv("TOP_K_PAPERS", "30"))
 MAX_WORKERS = int(os.getenv("MAX_WORKERS", "4"))
+# Per-stage concurrency (audit-1210 B2). Screening calls are many and short, so they get the widest pool;
+# the global LLM_MAX_CONCURRENT_CALLS keeps the stages together inside the provider's rate limit.
+SCREENING_WORKERS = max(1, int(os.getenv("SCREENING_WORKERS", "12")))
+EXTRACTION_WORKERS = max(1, int(os.getenv("EXTRACTION_WORKERS", "8")))
+ROB_WORKERS = max(1, int(os.getenv("ROB_WORKERS", "8")))
 # Planning proposals per review, each checked by the compiler and by an
 # independent scope assessment before any search. Was a fixed 3: on 2026-09-28
 # a ma-001 run spent two on scope corrections and its third on a design label
@@ -164,7 +185,7 @@ MAX_WORKERS = int(os.getenv("MAX_WORKERS", "4"))
 # per attempt). Every attempt is logged ("PICO proposal attempt N").
 PLANNER_MAX_ATTEMPTS = max(1, int(os.getenv("PLANNER_MAX_ATTEMPTS", "4")))
 MAX_CHECK_ROUNDS = 3  # Self-proving max iterations
-TA_BATCH_SIZE = int(os.getenv("TA_BATCH_SIZE", "50"))
+TA_BATCH_SIZE = max(1, int(os.getenv("TA_BATCH_SIZE", "5")))  # records per batched title/abstract request
 BATCH_SCREENING_THRESHOLD = int(os.getenv("BATCH_SCREENING_THRESHOLD", "200"))
 LARGE_RESULT_WARNING = int(os.getenv("LARGE_RESULT_WARNING", "5000"))
 LOW_SEARCH_RESULTS = int(os.getenv("LOW_SEARCH_RESULTS", "10"))

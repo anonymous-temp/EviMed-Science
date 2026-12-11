@@ -289,6 +289,8 @@ def migrate_extractions_to_ledger(
                 # the exact payload (and hash chain) of a ledger written before
                 # them. The extraction binding's row digest covers them.
                 result_entity.derivation["subgroup_values"] = dict(sorted(outcome.subgroup_values.items()))
+            if outcome.measurement_definition:
+                result_entity.derivation["measurement_definition"] = " ".join(outcome.measurement_definition.split())
             result_entity.derivation["extraction_binding"] = extraction_result_binding(
                 study, outcome_index, protocol, result_entity)
             _upsert(ledger, result_entity, actor, report, change_reason=change_reason)

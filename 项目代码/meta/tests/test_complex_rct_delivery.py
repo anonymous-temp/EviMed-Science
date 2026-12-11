@@ -6,7 +6,7 @@ from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.method_certainty import (
     build_method_certainty_draft,
     build_method_certainty_option_payload,
-    complete_method_certainty_conservatively,
+    complete_method_certainty_unattended,
 )
 from new_meta.core.method_manuscript import build_method_manuscript
 from new_meta.core.method_planning import compile_project_method_plan
@@ -140,7 +140,7 @@ def test_complex_rct_has_a_complete_topic_to_manuscript_delivery_chain(tmp_path:
     assert build_method_certainty_option_payload(certainty_draft)["recommended_option_id"] == (
         "conservative"
     )
-    certainty = complete_method_certainty_conservatively(project, certainty_draft)
+    certainty = complete_method_certainty_unattended(project, certainty_draft)
     assert certainty.status is MethodCertaintyStatus.COMPLETED
 
     envelope = project.load_json("synthesis_result.json", subdir="analysis")

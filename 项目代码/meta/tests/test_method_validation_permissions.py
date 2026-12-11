@@ -24,7 +24,7 @@ def test_repository_has_no_ordinary_entrypoint_validation_bypass() -> None:
     main_source = Path("new_meta/main.py").read_text(encoding="utf-8")
     web_source = Path("start.py").read_text(encoding="utf-8")
 
-    # The single remaining True is confined to the explicitly benchmark-only
-    # known-source recovery helper, never the ordinary CLI/Web orchestration.
-    assert main_source.count("allow_validating=True") == 1
+    # The one place that enabled validating methods, the benchmark-only known-source recovery
+    # helper, was deleted: no entry point passes True.
+    assert main_source.count("allow_validating=True") == 0
     assert web_source.count("allow_validating=True") == 0

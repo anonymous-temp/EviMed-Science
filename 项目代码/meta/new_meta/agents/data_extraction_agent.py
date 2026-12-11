@@ -28,7 +28,7 @@ from new_meta.schemas.extracted_outcome import ExtractedOutcomeData
 from new_meta.schemas.outcome_types import CANONICAL_EXTRACTION_OUTCOME_TYPES
 from new_meta.prompts import extraction_prompts
 from new_meta.agents.pdf_parser import get_page_for_position
-from new_meta.config import LLM_MAX_TOKENS_EXTRACTION, MAX_WORKERS, MAX_CHECK_ROUNDS
+from new_meta.config import EXTRACTION_WORKERS, LLM_MAX_TOKENS_EXTRACTION, MAX_CHECK_ROUNDS
 from new_meta.tools.utils import paper_identity, safe_identifier
 
 
@@ -173,7 +173,7 @@ class DataExtractionAgent(BaseAgent):
             failures.extend(prior_failures.get(sid) or extraction_failure(sid, "required_study_extraction_missing")
                             for sid in sorted(missing_ids))
             required_ids.update(missing_ids)
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        with ThreadPoolExecutor(max_workers=EXTRACTION_WORKERS) as executor:
             futures = {executor.submit(extract_one, p): p for p in included_papers}
             results = []
             for future in tqdm(as_completed(futures), total=len(futures), desc="Data Extraction", leave=False):
@@ -251,7 +251,7 @@ class DataExtractionAgent(BaseAgent):
 
         # The existing independent verification pass sees reconciled clinical fields.
         # It is not a second extraction call or an extra model review layer.
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        with ThreadPoolExecutor(max_workers=EXTRACTION_WORKERS) as executor:
             checked = list(executor.map(
                 lambda study: self._verify_alignment(
                     study, *verification_inputs[id(study)], protocol, project,

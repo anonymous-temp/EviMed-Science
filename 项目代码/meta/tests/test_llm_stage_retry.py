@@ -136,7 +136,6 @@ def test_title_abstract_failures_are_forwarded_named_and_kept_out_of_kappa(tmp_p
                                          failure={"reason": "model_output_unusable", "error_type": "ValueError",
                                                   "attempts": 3})
     monkeypatch.setattr(agent, "_screen_title_abstract", lambda papers, protocol: [row])
-    monkeypatch.setattr(agent, "_retain_known_source_primary_records", lambda rows, protocol: rows)
     included, excluded = agent.screen_title_abstract([paper], object(), project)
     assert included == [paper] and excluded == []
     failure = load_stage_failures(project)[0]

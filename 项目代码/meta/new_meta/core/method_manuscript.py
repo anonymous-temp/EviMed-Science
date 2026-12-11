@@ -744,6 +744,60 @@ def _render_network_meta_zh(*, protocol, studies, rob_results, prisma, search_qu
 """.strip()
 
 
+def _contrast_table(payload: dict, *, zh: bool) -> str:
+    """One row per contrast with the study it enters, its arms and closed subgroup values (D5-8).
+
+    Empty unless a study contributed more than one contrast: that is when arms of different routes
+    or doses are consolidated into one study effect and the reader needs to see which.
+    """
+    rows = [
+        (study["study_id"], contrast)
+        for study in payload.get("study_effects") or []
+        if len(study.get("contrasts") or []) > 1
+        for contrast in study["contrasts"]
+    ]
+    if not rows:
+        return ""
+    header = (
+        "| 研究 | 对比 | 干预 | 对照 | 分组取值 |\n|---|---|---|---|---|"
+        if zh else
+        "| Study | Contrast | Intervention | Comparator | Closed values |\n|---|---|---|---|---|"
+    )
+    lines = [
+        f"| {study_id} | {c['contrast_id']} | {c['treatment']} | {c['comparator']} | "
+        + (", ".join(f"{k}: {v}" for k, v in sorted((c.get('subgroup_values') or {}).items())) or "—") + " |"
+        for study_id, c in rows
+    ]
+    title = "### 合并入同一研究估计的对比\n\n" if zh else "### Contrasts consolidated into one study estimate\n\n"
+    return title + header + "\n" + "\n".join(lines) + "\n\n"
+
+
+def _additional_outcomes_table(envelope, *, zh: bool) -> str:
+    """The review's other outcomes beside the primary: pooled estimate, or why none was computed (D5-5)."""
+    rows = list(getattr(envelope, "additional_syntheses", None) or [])
+    if not rows:
+        return ""
+    header = (
+        "| 结局 | 时间点 | 研究数 | 合并效应（95% CI） | 说明 |\n|---|---|---:|---|---|"
+        if zh else
+        "| Outcome | Time point | Studies | Pooled effect (95% CI) | Note |\n|---|---|---:|---|---|"
+    )
+    lines = []
+    for item in rows:
+        if item.status == "synthesized" and item.estimate is not None:
+            estimate = item.estimate
+            effect = f"{_effect(estimate.estimate)} ({_effect(estimate.ci_lower)}, {_effect(estimate.ci_upper)})"
+            note = ""
+        else:
+            effect = "—"
+            note = ("未合并：" if zh else "Not pooled: ") + item.reason
+        lines.append(
+            f"| {item.outcome_label} | {item.timepoint or '—'} | {item.n_studies} | {effect} | {note} |"
+        )
+    title = "### 其他结局\n\n" if zh else "### Other outcomes of the review\n\n"
+    return title + header + "\n" + "\n".join(lines) + "\n\n"
+
+
 def _render_complex_rct_en(*, protocol, studies, rob_results, prisma, search_query, envelope, certainty) -> str:
     estimate = envelope.primary_estimates[0]
     effect = _effect(estimate.estimate)
@@ -798,7 +852,7 @@ Ratio measures were analyzed on the log scale. Correlated contrasts from the sam
 
 {rows}
 
-### Synthesis
+{_contrast_table(payload, zh=False)}{_additional_outcomes_table(envelope, zh=False)}### Synthesis
 
 The pooled {_measure_label(estimate.measure, zh=False)} was {effect} (95% CI {lower} to {upper}){prediction}. The analysis included {envelope.n_studies} independent study units and {payload.get('n_contrasts', envelope.n_studies)} verified contrasts. Tau-squared was {float(payload.get('tau_squared') or 0):.4f}, and I-squared was {float(payload.get('i_squared') or 0):.1f}%.
 
@@ -870,7 +924,7 @@ def _render_complex_rct_zh(*, protocol, studies, rob_results, prisma, search_que
 
 {rows}
 
-### 合并结果
+{_contrast_table(payload, zh=True)}{_additional_outcomes_table(envelope, zh=True)}### 合并结果
 
 合并{_measure_label(estimate.measure, zh=True)}为{effect}（95% CI {lower}至{upper}）{prediction}。分析包含{envelope.n_studies}个独立研究单元和{payload.get('n_contrasts', envelope.n_studies)}个经核验对比；τ²={float(payload.get('tau_squared') or 0):.4f}，I²={float(payload.get('i_squared') or 0):.1f}%。
 
@@ -2652,6 +2706,20 @@ def _certainty_summary(certainty: dict[str, Any], *, zh: bool) -> str:
         else "prevalence evidence"
     )
     automatic = str(certainty.get("adjudicated_by") or "").startswith("automatic:")
+    unrated = sorted({
+        name.replace("_", " ")
+        for item in outcomes if item.get("certainty_basis") == "assessed_domains_only"
+        for name in item.get("domains_not_assessed") or []
+    })
+    partial_en = (
+        f" This counts the assessed domains only; {', '.join(unrated)} could not be assessed without a "
+        "judgement and no downgrade was applied for them."
+        if unrated else ""
+    )
+    partial_zh = (
+        f"该结果仅计入已评估的领域；{'、'.join(unrated)}需要判断而未评估，未因此降级。"
+        if unrated else ""
+    )
     if len(outcomes) > 1:
         detail_en = "; ".join(
             f"{item.get('outcome_label')}: {value}"
@@ -2662,19 +2730,15 @@ def _certainty_summary(certainty: dict[str, Any], *, zh: bool) -> str:
             for item, value in zip(outcomes, ratings)
         )
         return (
-            f"采用保守自动判断后，各{subject_zh}的确定性为：{detail_zh}。"
-            if zh and automatic
-            else f"各{subject_zh}的确定性为：{detail_zh}。"
+            f"各{subject_zh}的确定性为：{detail_zh}。" + partial_zh
             if zh
-            else f"Using conservative automatic judgments, certainty by {subject_en} was {detail_en}."
-            if automatic
-            else f"Certainty by {subject_en} was {detail_en}."
+            else f"Certainty by {subject_en} was {detail_en}." + partial_en
         )
     if automatic:
         return (
-            f"采用保守自动判断后，{subject_zh}确定性为{rating}。"
+            f"{subject_zh}确定性为{rating}。" + partial_zh
             if zh
-            else f"Using conservative automatic judgments, certainty in the {subject_en} was {rating}."
+            else f"Certainty in the {subject_en} was {rating}." + partial_en
         )
     return (
         f"根据已确认的判断，{subject_zh}确定性为{rating}。"

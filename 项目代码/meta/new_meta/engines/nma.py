@@ -68,8 +68,8 @@ class NMAEngine:
             )
         if len(contrasts) == 0:
             raise ValueError("At least one contrast is required.")
-        if outcome_direction not in {"lower", "higher"}:
-            raise ValueError("outcome_direction must be 'lower' or 'higher'")
+        if outcome_direction not in {"lower", "higher", "unspecified"}:
+            raise ValueError("outcome_direction must be 'lower', 'higher' or 'unspecified'")
 
         self.contrasts = contrasts
         self.treatments = list(treatments)
@@ -394,6 +394,8 @@ class NMAEngine:
         self._ensure_fitted()
 
         k = len(self.treatments)
+        if self.outcome_direction == "unspecified":
+            return {}  # which direction is better is unknown: no ranking is computed (audit-1210 E2-4)
         if k < 2:
             return {self.treatments[0]: 1.0} if k == 1 else {}
 
@@ -604,32 +606,6 @@ class NMAEngine:
     # -----------------------------------------------------------------
     # Global inconsistency (generalised Q)
     # -----------------------------------------------------------------
-
-    def _global_inconsistency_test(self) -> float | None:
-        """Generalised Cochran Q test for network inconsistency.
-
-        Q = (y - X beta)' W (y - X beta)
-
-        Under consistency, Q ~ chi^2(m - p) where m = number of contrasts
-        and p = number of basic parameters.
-
-        Returns the p-value, or ``None`` when degrees of freedom < 1.
-        """
-        if not self._fitted:
-            return None
-
-        X, W, y = self._X, self._W, self._y
-        beta = self._beta
-
-        residuals = y - X @ beta
-        Q = float(residuals @ W @ residuals)
-        df = len(y) - self._n_params
-
-        if df < 1:
-            return None
-
-        p_value = float(1.0 - stats.chi2.cdf(Q, df))
-        return round(p_value, 6)
 
     def _design_by_treatment_inconsistency(self) -> dict[str, Any]:
         """Compare the consistency model with design-specific treatment effects.

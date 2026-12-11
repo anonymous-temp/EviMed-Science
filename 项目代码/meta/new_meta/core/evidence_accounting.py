@@ -74,6 +74,7 @@ def build_evidence_accounting(project) -> dict[str, Any]:
         "reports_not_retrieved_reasons": eligibility.get("not_retrieved_reasons") or {},
         "reports_assessed": _int(eligibility.get("full_text_assessed")),
         "reports_excluded": _int(eligibility.get("full_text_excluded")),
+        "reports_included": _int(included.get("reports_included", included.get("studies_included"))),
         "studies_included": _int(included.get("studies_included")),
     }
     if counts["removed_for_other_reasons"] is None and counts["removed_by_automation_tools"] is not None:
@@ -98,7 +99,9 @@ def build_evidence_accounting(project) -> dict[str, Any]:
     identity("screened - excluded = sought", ["records_screened", "records_excluded_at_screening"],
              "reports_sought")
     identity("sought - not retrieved = assessed", ["reports_sought", "reports_not_retrieved"], "reports_assessed")
-    identity("assessed - excluded = included", ["reports_assessed", "reports_excluded"], "studies_included")
+    # Reports, not studies: a trial with two reports is one study and two reports, and 34 reports
+    # against 33 studies is not an arithmetic error (audit-1210 D5-7). Studies are counted apart.
+    identity("assessed - excluded = reports included", ["reports_assessed", "reports_excluded"], "reports_included")
     return {"schema_version": 1, "source": "prisma_flow.json", "counts": counts,
             "synthesis": {**pooled, **left_out}, "arithmetic": checks}
 

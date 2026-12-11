@@ -7,7 +7,6 @@ from new_meta.core.extraction_verification import (
     calculation_fields, issue_field_outside_calculation,
     quote_is_anchored, validate_check_batch, validate_data_issues, endpoint_binding_errors,
 )
-from new_meta.core.llm import parse_source_json
 from new_meta.schemas.study import (
     AlignmentDimension, ConditioningVariableVerification, EndpointComponentVerification,
     ExtractionDataIssue, ExtractionRowVerification, VerificationSource,
@@ -97,21 +96,6 @@ def _verification_negatives(details, source_text, protocol):
                     "judgment": {"conditioning_variables": [variable.model_dump(mode="json")]},
                     "verdict": {"status": "mismatch", "reason": "randomized_total_effect_required"}})
     return negatives
-
-
-def inspect_extraction_observation(content, schema, study, indices, source_text, protocol):
-    """Retain only independently valid, uniquely identified source judgments.
-
-    The complete envelope is validated separately. A valid item beside a broken
-    sibling supplies negative evidence, never permission to certify a partial row.
-    """
-    result = {"response": None, "errors": [], "data_errors": [], "clinical_negatives": []}
-    try:
-        raw = parse_source_json(content)
-    except (ValueError, TypeError) as exc:
-        result["errors"].append({"code": "verification_raw_json_invalid", "error_type": type(exc).__name__})
-        return result
-    return inspect_extraction_payload(raw, schema, study, indices, source_text, protocol)
 
 
 def inspect_extraction_payload(raw, schema, study, indices, source_text, protocol):

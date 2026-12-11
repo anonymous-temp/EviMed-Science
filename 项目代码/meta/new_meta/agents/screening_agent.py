@@ -22,14 +22,13 @@ from new_meta.core.llm_retry import bounded_output_call, strict_suffix
 
 #: One ordinary assessment and one corrective re-ask carrying the broken contract.
 FULL_TEXT_SCREENING_ATTEMPTS = 2
-from new_meta.core.known_source_recovery import TRIAL_PUBLICATION_IDS, known_source_protocol_preferences
 from new_meta.core.project import Project
 from new_meta.core.extraction_status import IncompletePhaseError, persist_incomplete_phase
 from new_meta.schemas.protocol import ResearchProtocol
 from new_meta.schemas.screening import FullTextScreeningDecision, TitleAbstractScreeningDecision, PublicationIdentityCheck
 from new_meta.schemas.phase_result import ExecutionStatus, NextAction, PhaseIssue, PhaseName, PhaseResult
 from new_meta.prompts import screening_prompts
-from new_meta.config import MAX_WORKERS, BATCH_SCREENING_THRESHOLD
+from new_meta.config import BATCH_SCREENING_THRESHOLD, LLM_SCREENING_THINKING, SCREENING_WORKERS, TA_BATCH_SIZE
 from new_meta.tools.utils import paper_identity
 
 
@@ -117,6 +116,13 @@ class ScreeningAgent(BaseAgent):
     # Public API: separate T/A and FT screening methods
     # ------------------------------------------------------------------
 
+    def _in_ta_thinking(self, call):
+        """``call`` run under the thinking mode set for the high-volume title/abstract judgments."""
+        def run(item):
+            with self.llm.thinking(False if LLM_SCREENING_THINKING == "off" else None):
+                return call(item)
+        return run
+
     def screen_title_abstract(
         self,
         papers: list[dict],
@@ -131,13 +137,12 @@ class ScreeningAgent(BaseAgent):
         self.log(f"Title/Abstract screening ({len(papers)} papers)...")
 
         if len(papers) >= BATCH_SCREENING_THRESHOLD:
-            self.log(f"Using batched screening (batch_size=5)")
-            ta_results = self._screen_title_abstract_batched(papers, protocol, batch_size=5)
+            self.log(f"Using batched screening (batch_size={TA_BATCH_SIZE})")
+            ta_results = self._screen_title_abstract_batched(papers, protocol, batch_size=TA_BATCH_SIZE)
         elif self.dual_screening:
             ta_results = self._dual_screen_title_abstract(papers, protocol)
         else:
             ta_results = self._screen_title_abstract(papers, protocol)
-        ta_results = self._retain_known_source_primary_records(ta_results, protocol)
 
         # A record the model gave no usable judgment for is forwarded to
         # full text (never excluded unread) and named with its reason.
@@ -182,59 +187,6 @@ class ScreeningAgent(BaseAgent):
         included_papers = [r["paper"] for r in included_ta]
         excluded_papers = [r["paper"] for r in excluded_ta]
         return included_papers, excluded_papers
-
-    @classmethod
-    def _retain_known_source_primary_records(
-        cls,
-        ta_results: list[dict],
-        protocol: ResearchProtocol,
-    ) -> list[dict]:
-        """Keep exact known-source trial publications available for source audit.
-
-        Some benchmark-relevant COVID corticosteroid trials only have protocol or
-        registry-first records in the normal retrieval stream, while a
-        source-quoted benchmark figure supplies the arm-level mortality counts.
-        These records should still be fetched and audited instead of being lost
-        at title/abstract screening as "protocol without outcome data".
-        """
-        if not known_source_protocol_preferences(protocol):
-            return ta_results
-        known_pmids = {
-            str(ids.get("pmid") or "").strip().lower()
-            for ids in TRIAL_PUBLICATION_IDS.values()
-            if ids.get("pmid")
-        }
-        known_dois = {
-            str(ids.get("doi") or "").strip().lower()
-            for ids in TRIAL_PUBLICATION_IDS.values()
-            if ids.get("doi")
-        }
-        retained: list[dict] = []
-        for result in ta_results:
-            paper = result.get("paper") or {}
-            pmid = str(paper.get("pmid") or "").strip().lower()
-            doi = str(paper.get("doi") or "").strip().lower()
-            if (
-                result.get("decision") == "exclude"
-                and ((pmid and pmid in known_pmids) or (doi and doi in known_dois))
-            ):
-                prior_reason = result.get("reason") or "Excluded by title/abstract screening."
-                result = {
-                    **result,
-                    "decision": "include",
-                    "priority_tier": "uncertain",
-                    "exclusion_criterion": None,
-                    "known_source_audit_retained": True,
-                    "original_decision": "exclude",
-                    "reason": (
-                        "Retained for known-source primary-source audit despite the initial "
-                        f"title/abstract exclusion. Original reason: {prior_reason}"
-                    ),
-                }
-                if result.get("confidence") in {None, "", "low"}:
-                    result["confidence"] = "medium"
-            retained.append(result)
-        return retained
 
     def screen_full_text(
         self,
@@ -326,6 +278,7 @@ class ScreeningAgent(BaseAgent):
         unknown_papers = [p for p in papers if p not in valid_papers]
         final_excluded.extend(unknown_papers)
         project.prisma.full_text_excluded = len(final_excluded)
+        project.prisma.reports_included = len(final_included)
         project.prisma.studies_included = len(final_included)
 
         self.log(f"Full-text screening: {len(final_included)} included, {len(final_excluded)} excluded")
@@ -450,8 +403,8 @@ class ScreeningAgent(BaseAgent):
                 return self._ta_forward_to_full_text(paper, [{"error": problem}], problem,
                                                      failure=self._screening_failure(exc))
 
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            return list(tqdm(executor.map(screen_one, papers), total=len(papers), desc="T/A Screening", leave=False))
+        with ThreadPoolExecutor(max_workers=SCREENING_WORKERS) as executor:
+            return list(tqdm(executor.map(self._in_ta_thinking(screen_one), papers), total=len(papers), desc="T/A Screening", leave=False))
 
     def _screen_title_abstract(self, papers: list[dict], protocol: ResearchProtocol) -> list[dict]:
         """Screen individual records using their canonical publication identity."""
@@ -515,8 +468,8 @@ class ScreeningAgent(BaseAgent):
                 results.append(row)
             return results
 
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-            batches_results = list(tqdm(executor.map(screen_batch, batches), total=len(batches),
+        with ThreadPoolExecutor(max_workers=SCREENING_WORKERS) as executor:
+            batches_results = list(tqdm(executor.map(self._in_ta_thinking(screen_batch), batches), total=len(batches),
                                        desc="T/A Batch Screening", leave=False))
         return [row for rows in batches_results for row in rows]
 
@@ -620,7 +573,7 @@ class ScreeningAgent(BaseAgent):
                       "identity_check_results": checks, "screening_attempts": attempts}
             return self._apply_full_text_role_policy(result, paper, parsed, protocol=protocol)
 
-        with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
+        with ThreadPoolExecutor(max_workers=SCREENING_WORKERS) as executor:
             results = list(tqdm(executor.map(screen_one, papers), total=len(papers), desc="Full-text Screening", leave=False))
         return results
 

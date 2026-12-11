@@ -112,84 +112,6 @@ def _save_verified_effect_selection(project: Project) -> None:
     )
 
 
-def test_manuscript_facts_repair_covid_benchmark_sources_and_build_study_cards(tmp_path: Path) -> None:
-    project = Project("covid source repair", output_dir=tmp_path)
-    project.save_json(
-        "effect_selection_audit.json",
-        [
-            {
-                "row_id": "32876695:5",
-                "study_id": "32876695",
-                "study_label": "Tomazini 2020",
-                "outcome_name": "28-day all-cause mortality",
-                "source_location": "WHO REACT Working Group. JAMA 2020 Figure 2",
-                "source_quote": "CoDEX (NCT04327401): 28-day deaths/total were 69/128 in the steroid arm and 76/128 in the no-steroid arm.",
-                "source_quote_verified": True,
-                "extraction_confidence": "high",
-                "events_intervention": 69,
-                "total_intervention": 128,
-                "events_control": 76,
-                "total_control": 128,
-                "effect": 0.80,
-                "se": 0.253,
-                "in_final_primary_analysis": True,
-            },
-            {
-                "row_id": "10.1101/2020.06.22.20137273:3",
-                "study_id": "10.1101/2020.06.22.20137273",
-                "study_label": "Horby 2020",
-                "outcome_name": "28-day all-cause mortality",
-                "source_location": "WHO REACT Working Group. JAMA 2020 Figure 2",
-                "source_quote": "RECOVERY (NCT04381936): 28-day deaths/total were 95/324 in the steroid arm and 283/683 in the no-steroid arm.",
-                "source_quote_verified": True,
-                "extraction_confidence": "high",
-                "events_intervention": 95,
-                "total_intervention": 324,
-                "events_control": 283,
-                "total_control": 683,
-                "effect": 0.59,
-                "se": 0.145,
-                "in_final_primary_analysis": True,
-            },
-        ],
-        subdir="analysis",
-    )
-    meta = MetaAnalysisResults(
-        primary_outcome=PooledEffect(
-            outcome_name="28-day all-cause mortality",
-            n_studies=2,
-            effect_measure="OR",
-            pooled_effect=0.64,
-            ci_lower=0.50,
-            ci_upper=0.81,
-            p_value=0.001,
-            studies=[
-                StudyEffect(study_id="32876695", study_label="Tomazini 2020", yi=-0.22, vi=0.064, se=0.253, weight=25.0),
-                StudyEffect(study_id="10.1101/2020.06.22.20137273", study_label="Horby 2020", yi=-0.53, vi=0.021, se=0.145, weight=75.0),
-            ],
-        )
-    )
-
-    facts = build_manuscript_facts(protocol=_protocol(), meta_results=meta, project=project)
-    rows = facts["evidence_readiness"]["selected_primary_rows"]
-    cards = {card["slug"]: card for card in facts["study_cards"]}
-
-    assert rows[0]["source_recovery_applied"] is True
-    assert "WHO REACT" not in rows[0]["source_location"]
-    assert "WHO REACT" in rows[0]["source_location_original"]
-    assert rows[0]["source_provenance_tier"] == "secondary_meta_figure"
-    persisted_audit = project.load_json("effect_selection_audit.json", subdir="analysis")
-    assert persisted_audit[0]["source_provenance_tier"] == "secondary_meta_figure"
-    assert persisted_audit[0]["source_allowed_in_publication"] is False
-    assert persisted_audit[0]["source_allowed_in_benchmark"] is True
-    assert facts["report_type"] == "evidence_gap"
-    assert "secondary_meta_source_used_as_primary_row" in facts["evidence_readiness"]["blocker_codes"]
-    assert "CoDEX" in cards["codex"]["display_name"]
-    assert "ventilator-free days" in cards["codex"]["primary_outcome_note"]
-    assert "mechanical-ventilation subgroup" in cards["recovery"]["analysis_population"]
-    assert cards["recovery"]["weight"] == 75.0
-
-
 def test_manuscript_facts_allows_secondary_meta_rows_only_for_benchmark_reconstruction(tmp_path: Path) -> None:
     project = Project("covid benchmark reconstruction facts", output_dir=tmp_path)
     project.save_json(
@@ -6441,7 +6363,7 @@ def test_model_selection_defaults_generic_to_random_reml_and_records_fixed_sensi
     assert sensitivity["fixed"]["model"] == "fixed"
 
 
-def test_model_selection_honors_known_source_fixed_only_as_benchmark() -> None:
+def test_model_selection_honors_a_fixed_protocol_model_and_keeps_the_random_sensitivity() -> None:
     protocol = _protocol()
     protocol.effect_measure = "OR"
     protocol.model_preference = "fixed"
@@ -6451,15 +6373,10 @@ def test_model_selection_honors_known_source_fixed_only_as_benchmark() -> None:
         StudyEffect(study_id="S3", study_label="C", yi=-0.10, vi=0.07, se=0.2646),
     ]
 
-    primary, decision, sensitivity = build_model_decision_and_sensitivity(
-        study_effects=effects,
-        protocol=protocol,
-        known_source_preferences={"source_label": "WHO REACT Working Group JAMA 2020"},
-    )
+    primary, decision, sensitivity = build_model_decision_and_sensitivity(study_effects=effects, protocol=protocol)
 
     assert primary.model == "fixed"
-    assert decision["benchmark_mode"] is True
-    assert "benchmark" in decision["reason"]
+    assert decision["reason"] == "fixed model selected by protocol"
     assert sensitivity["random"]["model"] == "random"
 
 
@@ -6560,15 +6477,6 @@ def test_grade_input_snapshot_uses_selected_effect_rows_and_repairs_profile_tota
 
 def test_positioning_saved_and_loaded_into_manuscript_facts(tmp_path: Path) -> None:
     project = Project("positioning", output_dir=tmp_path)
-    project.save_json(
-        "known_source_protocol_preferences.json",
-        {
-            "source_id": "who_react_2020",
-            "source_label": "WHO REACT Working Group JAMA 2020",
-            "model_preference": "fixed",
-        },
-        subdir="extraction",
-    )
     meta = _meta()
 
     positioning = ensure_review_positioning(
@@ -6583,9 +6491,9 @@ def test_positioning_saved_and_loaded_into_manuscript_facts(tmp_path: Path) -> N
         project=project,
     )
 
-    assert positioning["category"] == "reproduction_or_benchmark_alignment"
-    assert facts["positioning"]["category"] == "reproduction_or_benchmark_alignment"
-    assert "Benchmark-aligned reproduction" in facts["positioning"]["manuscript_stance"]
+    assert positioning["category"] == "new_or_unclear"
+    assert facts["positioning"]["category"] == "new_or_unclear"
+    assert "No closely matching prior synthesis" in facts["positioning"]["manuscript_stance"]
 
 
 def test_build_manuscript_facts_loads_model_decision_and_grade_inputs(tmp_path: Path) -> None:
@@ -6605,7 +6513,7 @@ def test_build_manuscript_facts_loads_model_decision_and_grade_inputs(tmp_path: 
     assert facts["grade_inputs"]["selected_total_n"] == 1703
 
 
-def test_model_decision_records_fixed_primary_when_low_k_random_falls_back() -> None:
+def test_model_decision_pools_two_studies_with_random_effects_and_withholds_the_prediction_interval() -> None:
     protocol = _protocol()
     studies = [
         StudyEffect(study_id="S1", study_label="Smith 2020", yi=-0.2, vi=0.04, se=0.2),
@@ -6617,12 +6525,13 @@ def test_model_decision_records_fixed_primary_when_low_k_random_falls_back() -> 
         protocol=protocol,
     )
 
-    assert primary.model == "fixed"
+    assert primary.model == "random"
     assert decision["requested_model"] == "random"
-    assert decision["primary_model"] == "fixed"
-    assert decision["primary_engine_model"] == "fixed"
-    assert decision["low_k_random_fallback"] is True
-    assert sensitivity["random"]["model"] == "fixed"
+    assert decision["primary_model"] == "random"
+    assert decision["executed_method"]["prediction_interval_withheld"] == "fewer_than_three_studies"
+    assert primary.prediction_interval is None
+    assert sensitivity["random"]["model"] == "random"
+    assert sensitivity["random"]["prediction_interval"] is None
 
 
 def test_build_manuscript_facts_prefers_actual_engine_model_over_stale_result_label(tmp_path: Path) -> None:
@@ -6665,7 +6574,7 @@ def test_build_manuscript_facts_prefers_actual_engine_model_over_stale_result_la
     assert "reported_model_from_result" not in facts["primary_effect"]
 
 
-def test_manuscript_facts_downgrades_publication_bias_for_two_study_grade_cache(tmp_path: Path) -> None:
+def test_manuscript_facts_does_not_downgrade_publication_bias_for_two_study_grade_cache(tmp_path: Path) -> None:
     project = Project("facts sparse grade cache", output_dir=tmp_path)
     grade = GRADEProfile(outcomes=[
         GRADEOutcome(
@@ -6703,8 +6612,9 @@ def test_manuscript_facts_downgrades_publication_bias_for_two_study_grade_cache(
 
     outcome = facts["grade"]["outcomes"][0]
     pub_bias = next(item for item in outcome["domains"] if item["domain"] == "publication_bias")
-    assert pub_bias["rating"] == "serious"
-    assert outcome["certainty"] == "Moderate"
+    assert pub_bias["rating"] == "no concern"
+    assert "absence of publication bias is not claimed" in pub_bias["rationale"]
+    assert outcome["certainty"] == "High"
 
 
 def test_remove_near_duplicate_sentences_preserves_references() -> None:
