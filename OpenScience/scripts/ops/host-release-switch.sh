@@ -256,6 +256,15 @@ case "$ACTIVITY" in
     fi
     ;;
 esac
+# The release this switch replaces is named `previous`, beside `current`, before `current` moves (2026-12-11): retention orders
+# releases by the build time their manifests record, a tree cut outside these scripts carries none and sorts oldest, and the weekly
+# timer would have deleted the one release a rollback goes back to. A plan moves `current` only to look and leaves `previous` alone.
+OUTGOING="$(readlink -f "${ROOT}/current" 2>/dev/null || true)"
+if [ "$PLAN" -eq 0 ] && [ -n "$OUTGOING" ] && [ -d "$OUTGOING" ] && [ "$OUTGOING" != "$(readlink -f "$REL")" ]; then
+  ln -sfn "$OUTGOING" "${ROOT}/previous.next"
+  node -e 'require("node:fs").renameSync(process.argv[1], process.argv[2])' "${ROOT}/previous.next" "${ROOT}/previous"
+  echo "=== previous -> $(basename "$OUTGOING") ==="
+fi
 echo "=== current -> ${NEW} ==="
 ln -sfn "$REL" "${ROOT}/current.next"
 # Both names are in the same directory: rename replaces the link atomically

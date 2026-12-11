@@ -10,18 +10,24 @@
  * outage where a candidate build filled the filesystem and the public site
  * answered 502.
  *
- * Two rules decide what stays, and a directory or image is kept if either
+ * These rules decide what stays, and a directory or image is kept if any
  * rule keeps it:
  *
- *   - the newest `keep` releases by directory name, which sorts
- *     chronologically because the id is `evimed-YYYYMMDD-<rev>`; and
+ *   - the newest `keep` releases by the build time their manifests record
+ *     (`sortByBuildTime`);
  *   - anything a container still references, because a stopped container is
  *     restartable and its bind mounts have to survive. The active release
  *     mounts its own `release-manifest.json`, and a previous one can still be
  *     mounted for a receipt, which is exactly the case a name-only rule
- *     would have deleted out from under a running deployment.
+ *     would have deleted out from under a running deployment; and
+ *   - the releases `current` and `previous` name. `previous` is the release
+ *     the last switch replaced (host-release-switch.sh writes it before it
+ *     moves `current`): the one a rollback goes back to. Build time alone
+ *     could not keep it — a tree cut outside the release scripts carries no
+ *     manifest and sorts oldest, and on 2026-12-11 the release serving before
+ *     the unified release was such a tree, due for removal by the weekly timer.
  *
- * Refuses to follow symlinks and refuses to touch `current`.
+ * Refuses to follow symlinks and refuses to touch `current` or `previous`.
  */
 import fsp from "node:fs/promises";
 import { realpathSync } from "node:fs";
@@ -249,13 +255,15 @@ export async function plan(releasesDir, keep, heldBy = mountedReleases) {
   const releases = await sortByBuildTime(releasesDir, named);
   const newest = new Set(releases.slice(-keep));
   const held = await heldBy(releasesDir);
-  const current = await currentRelease(releasesDir);
+  const current = await linkedRelease(releasesDir, "current");
+  const previous = await linkedRelease(releasesDir, "previous");
   const keptFor = new Map();
   for (const name of releases) {
     const reasons = [];
     if (newest.has(name)) reasons.push("newest");
     if (held.has(name)) reasons.push("mounted");
     if (name === current) reasons.push("current");
+    if (name === previous) reasons.push("previous");
     if (reasons.length) keptFor.set(name, reasons.join("+"));
   }
   return { releases, keep: keptFor, remove: releases.filter((name) => !keptFor.has(name)) };
@@ -295,16 +303,16 @@ async function sortByBuildTime(releasesDir, names) {
 }
 
 /**
- * The release `current` points at, beside the releases directory, if any.
- * It is kept whatever the other rules say: a cutover that has just moved the
- * link and not yet recreated every container is the one moment neither the
- * name rule nor the mount rule is guaranteed to protect it.
+ * The release a link beside the releases directory points at, if any: `current`, or `previous`.
+ * Each is kept whatever the other rules say. `current`: a cutover that has just moved the link and not yet recreated every container
+ * is the one moment neither the build-time rule nor the mount rule is guaranteed to protect it. `previous`: the rollback target, which
+ * no container mounts once the cutover is done and which the build-time rule orders oldest when its tree carries no manifest.
  *
- * @param {string} releasesDir
+ * @param {string} releasesDir @param {"current" | "previous"} link
  */
-async function currentRelease(releasesDir) {
+async function linkedRelease(releasesDir, link) {
   try {
-    const target = await fsp.realpath(path.join(path.dirname(releasesDir), "current"));
+    const target = await fsp.realpath(path.join(path.dirname(releasesDir), link));
     const name = path.basename(target);
     return path.dirname(target) === (await fsp.realpath(releasesDir)) && isRelease(name) ? name : null;
   } catch {

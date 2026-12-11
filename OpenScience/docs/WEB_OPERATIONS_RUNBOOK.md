@@ -498,7 +498,10 @@ receipt, it now also:
    `RELEASE … IS LIVE, BUT THE BACKUP IS UNHEALTHY (<code>)` with a non-zero
    exit. Fix the backup under "Evidence and Recovery" below.
 
-Retention (`release-retention.mjs`) keeps, beyond the newest two and anything a
+Retention (`release-retention.mjs`) keeps the releases `current` and `previous`
+name — `previous` is the release the last switch replaced, written by the switch
+before it moves `current`, so the rollback target survives even when its tree
+carries no manifest — and, beyond the newest two and anything a
 container names, every release built before a running container that binds
 through `current` started, if that container started before `current` last
 moved — the release it reads is among them. It names such a container on

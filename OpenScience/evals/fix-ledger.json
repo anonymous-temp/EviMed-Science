@@ -3415,6 +3415,18 @@
    ],
    "kind": "property",
    "test": "apps/server/test/publicSourceCache.test.mjs::E8-cache-9 (property): the cache never holds more than its bound, never serves past an entry's time, and serves only bytes that hash to what it kept"
+  },
+  {
+   "id": "RELEASE-previous-kept",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the release a switch replaces is named previous and retention keeps it",
+   "class": "lifecycle",
+   "source": [
+    "Aliyun host, unified release 2026-12-11: the serving tree cut outside the release scripts had no manifest and sorted oldest"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/releaseRetention.test.mjs::PROP-release-retention: whatever the trees, links and mounts, the plan removes exactly what no rule keeps"
   }
  ]
 }
