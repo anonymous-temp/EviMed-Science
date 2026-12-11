@@ -3367,6 +3367,18 @@
    ],
    "kind": "not-property-testable",
    "reason": "test-harness"
+  },
+  {
+   "id": "REVIEW-drug-safety-concurrency",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the drug-safety engine keeps the concurrency setting its runner path reads",
+   "class": "config",
+   "source": [
+    "CI python-services on PR #37, 2026-12-11"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
   }
  ]
 }

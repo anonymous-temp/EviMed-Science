@@ -79,6 +79,8 @@ class Settings(BaseSettings):
 
     # Service
     log_level: str = "INFO"
+    #: How many analyses one service instance runs at once (`SafetyService`'s semaphore); the runner path reads it too.
+    max_concurrent_sessions: int = Field(default=8, ge=1, le=64)
 
     @property
     def resolved_cache_dir(self) -> Path:
