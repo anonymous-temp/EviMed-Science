@@ -28,7 +28,7 @@ test("a Feishu message runs through the real dispatch path and comes back as a c
   const fake = createFakeFeishuSdk();
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
-    modelGatewaySigningSecret: "m".repeat(48), runTitlesEnabled: false,
+    modelGatewaySigningSecret: "m".repeat(48),
     imEnabled: true, imPollMs: 100, imProgressIntervalMs: 1_000, appApiEnabled: true,
     publicUrl: "https://science.example.com", loadFeishuSdk: async () => fake.sdk });
   const username = `im${randomUUID().slice(0, 8)}`;
@@ -125,7 +125,7 @@ test("with the module off nothing channel-shaped runs, the inbox stays in-app, a
   const fake = createFakeFeishuSdk();
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
-    modelGatewaySigningSecret: "m".repeat(48), runTitlesEnabled: false, loadFeishuSdk: async () => fake.sdk });
+    modelGatewaySigningSecret: "m".repeat(48), loadFeishuSdk: async () => fake.sdk });
   const username = `imoff${randomUUID().slice(0, 8)}`;
   let user;
   let listening = false;
@@ -171,7 +171,7 @@ test("a scan completed after its sign-in ended binds nothing; a bind is told in 
   const fake = createFakeFeishuSdk();
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
-    modelGatewaySigningSecret: "m".repeat(48), runTitlesEnabled: false,
+    modelGatewaySigningSecret: "m".repeat(48),
     imEnabled: true, imPollMs: 100, imProgressIntervalMs: 1_000,
     publicUrl: "https://science.example.com", loadFeishuSdk: async () => fake.sdk });
   const username = `imb${randomUUID().slice(0, 8)}`;

@@ -54,6 +54,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import {
   CREDIT_GIFT_MAX_DAYS, CREDIT_OPERATOR_GRANT_DEFAULT_DAYS, CREDIT_OPERATOR_GRANT_SOURCES, RESEARCH_MONEY_SCALE,
   SIMULATED_START_CREDITS, expiryInstantAfterDays, expiryInstantOfDate, monthlyCycleAt, researchMoneyDecimal, researchMoneyUnits,
@@ -339,6 +340,8 @@ export async function migrateSimulatedWallet(database, { now = () => new Date() 
   const attempt = database.transaction(async (/** @type {any} */ client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-credits-simulated-v1'))");
     await client.query(sql);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    await refreshVocabularyChecks(client, sql, "evimed_credits");
     await migrateWalletsToLots(client, now());
   });
   migrations.set(database, attempt);

@@ -69,6 +69,7 @@ import {
 } from "@evimed/domain";
 
 import { HttpError, randomId } from "./security.mjs";
+import { keyedMutex } from "./keyedMutex.mjs";
 import { readVcrReviewExportProof } from "./vcrReview.mjs";
 import { studyReviewDigest } from "./studyReview.mjs";
 import { vcrModelApplicabilityIssues, vcrModelExecutionIssues, vcrPopulationVariables } from "./vcrModelApplicability.mjs";
@@ -1728,10 +1729,11 @@ export class VcrOrchestrator {
    *     fidelity: (step: string) => string }) => string | Promise<string>) | null,
    *   longitudinal?: { providers: { list: () => Promise<any[]> }, prepare: (study: any, request: any, actor: string, extra?: Record<string, any>) => Promise<{ job: any }> } | null,
    *   modelExecution?: ((study:any, modelId:string, kind:string, scenario:any) => Promise<any>) | null,
+   *   runStatus?: ((input: { userId: string, projectId: string, runId: string, dispatchId: string | null }) => Promise<{ status?: string | null } | null>) | null,
    *   now?: () => Date, report?: (code: string) => void }} dependencies
    */
   constructor({ store, jobs, config = {}, notifier = null, seal = null, queueExport = null, queueReviews = null, dispatchRun = null,
-    briefFor = null, longitudinal = null, modelExecution = null, now = () => new Date(), report = () => {} }) {
+    briefFor = null, longitudinal = null, modelExecution = null, runStatus = null, now = () => new Date(), report = () => {} }) {
     if (!store) throw new TypeError("The VCR orchestrator needs the VCR store.");
     if (!jobs) throw new TypeError("The VCR orchestrator needs the VCR job queue.");
     this.store = store;
@@ -1747,6 +1749,11 @@ export class VcrOrchestrator {
     // the forecast service is not connected, in the platform's own sentence, and nothing else waits for it.
     this.longitudinal = longitudinal;
     this.modelExecution = modelExecution;
+    // The run ledger's own record of a run (its status and the rest of it): every pass folds the marks still `running` against it
+    // (`#foldRuns`, C-01), so a run whose finished hook never came - a restart between the terminal write and the hook - does not hold
+    // its study for good. Absent (a test double), marks move by the hook alone, as before.
+    /** @type {((input: { userId: string, projectId: string, runId: string, dispatchId: string | null }) => Promise<any | null>) | null} */
+    this.runStatus = typeof runStatus === "function" ? runStatus : null;
     this.now = now;
     this.report = report;
     this.owner = `vcr-${process.pid}-${randomId().slice(0, 12)}`;
@@ -1759,12 +1766,12 @@ export class VcrOrchestrator {
       },'orchestrator');
     }
     this.leaseSeconds = Math.max(60, Math.round(Number(config.vcrLeaseMs ?? 900_000) / 1000));
-    /** @type {Map<string, Promise<unknown>>} one advance per study at a time, in this process */
-    this.locks = new Map();
+    /** One advance per study at a time, in this process, a waiter refused past the bound (`keyedMutex.mjs`). */
+    this.locks = keyedMutex({ name: "vcr-study", timeoutMs: Number.isSafeInteger(config.keyedMutexWaitMs) && config.keyedMutexWaitMs > 0 ? config.keyedMutexWaitMs : 10 * 60_000 });
     /** @type {Map<string, number>} when a settled-review request was last attempted for a study, so a review that cannot be queued is not rebuilt every tick */
     this.reviewAttempts = new Map();
     this.counters = { ticks: 0, dispatched: 0, deferred: 0, dispatchFailed: 0, runsFinished: 0, jobsEnqueued: 0,
-      jobsSkipped: 0, recomputes: 0, notices: 0, studyErrors: 0, verdicts: 0, evidenceRefreshes: 0, runtimeJobsNoted: 0 };
+      jobsSkipped: 0, recomputes: 0, notices: 0, studyErrors: 0, verdicts: 0, evidenceRefreshes: 0, runtimeJobsNoted: 0, runsFolded: 0 };
     /** @type {string | null} */
     this.lastDeferral = null;
     /** @type {string | null} */
@@ -1863,11 +1870,7 @@ export class VcrOrchestrator {
 
   /** @param {string} studyId @param {() => Promise<any>} work */
   async #exclusive(studyId, work) {
-    const previous = this.locks.get(studyId) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(work);
-    const settled = next.catch(() => {});
-    this.locks.set(studyId, settled);
-    try { return await next; } finally { if (this.locks.get(studyId) === settled) this.locks.delete(studyId); }
+    return this.locks.run(studyId, work);
   }
 
   /** @param {any} study @param {string} step @param {Record<string, any>} fields */
@@ -2466,6 +2469,9 @@ export class VcrOrchestrator {
       let study = await this.store.studyById(studyId);
       if (!study || study.status !== "active") return { skipped: study ? "paused" : "gone" };
       if (study.purpose === "calculation") return { skipped: "calculation" };
+      // Runs whose end the ledger knows and no hook told this module: folded first, so the rest of the pass reads the steps as they are.
+      await this.#foldRuns(study);
+      study = (await this.store.studyById(studyId)) ?? study;
       await this.#detectChanges(study);
       await this.#refreshReviewExports(study);
       // Two passes, because what the programme wants depends on what is
@@ -3770,6 +3776,38 @@ export class VcrOrchestrator {
     });
     await this.advance(String(row.study_id));
     return true;
+  }
+
+  /**
+   * The study's `running` run marks folded against the run ledger (C-01, the copy of GEO's `#foldRuns`): a mark whose run the ledger
+   * says has ended is finished as the hook would have finished it, and a claim nobody finished (a process that died between the
+   * claim and the dispatch) goes back to pending past the stale window, keeping its dispatch id. Called inside the study's turn.
+   * A ledger that cannot be read leaves the mark for the next pass.
+   * @param {any} study
+   */
+  async #foldRuns(study) {
+    const open = await this.store.rows(`SELECT * FROM ${VCR_SCHEMA}.schedule_marks WHERE study_id = $1 AND kind = 'run'
+      AND state IN ('claimed', 'running')`, [study.id]);
+    for (const mark of open) {
+      if (mark.state === "claimed") {
+        // An intake claim is the conversation's, released by its own path (`claimIntake`'s stale window).
+        if (object(mark.detail).purpose === "intake") continue;
+        await this.store.query(`UPDATE ${VCR_SCHEMA}.schedule_marks SET state = 'pending', updated_at = now()
+          WHERE study_id = $1 AND key = $2 AND state = 'claimed' AND updated_at < now() - make_interval(mins => $3)`,
+        [study.id, mark.key, VCR_RUN_RULES.staleClaimMinutes]);
+        continue;
+      }
+      if (!mark.run_id || !this.runStatus) continue;
+      const run = await this.runStatus({ userId: study.userId, projectId: study.projectId, runId: String(mark.run_id), dispatchId: mark.dispatch_id ?? null })
+        .catch(() => null);
+      if (!run || !TERMINAL_RUN.has(String(run.status))) continue;
+      this.counters.runsFolded += 1;
+      if (object(mark.detail).purpose === "intake") {
+        await this.#settleIntake(study, mark, { ...run, id: String(mark.run_id), dispatchId: run.dispatchId ?? mark.dispatch_id });
+      } else {
+        await this.#finishRun(study, mark, String(run.status));
+      }
+    }
   }
 
   /** @param {any} study @param {any} mark @param {string} status */

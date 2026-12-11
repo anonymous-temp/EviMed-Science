@@ -133,6 +133,23 @@ export function isClinicalContractKind(kind) {
   return CLINICAL_CONTRACT_KINDS.includes(String(kind))
 }
 
+/** Capabilities whose manifests declare the clinical safety class. */
+const CLINICAL_CAPABILITY_IDS = Object.freeze(new Set(
+  (Array.isArray(capabilityContracts?.capabilities) ? capabilityContracts.capabilities : [])
+    .filter((capability) => capability?.safetyClass === 'clinical')
+    .map((capability) => String(capability?.id ?? ''))
+    .filter(Boolean),
+))
+
+/**
+ * Whether a capability is clinical by its own manifest's safety class — the same source `CLINICAL_CONTRACT_KINDS` is
+ * derived from, so a capability declared clinical needs nothing else remembered.
+ * @param {string} capabilityId @returns {boolean}
+ */
+export function isClinicalCapability(capabilityId) {
+  return CLINICAL_CAPABILITY_IDS.has(String(capabilityId))
+}
+
 /** @param {string} kind @returns {boolean} */
 export function isRegulatedContractKind(kind) {
   return REGULATED_CONTRACT_KINDS.includes(String(kind))

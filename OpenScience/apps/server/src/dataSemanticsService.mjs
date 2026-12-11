@@ -151,13 +151,16 @@ export class DataSemanticsService {
 
   /**
    * Apply a patch of facts and bindings. `via` is where the words came from: the runtime's tool says
-   * 'conversation', the files page says 'page'.
-   * @param {string} userId @param {string} projectId @param {unknown} patch @param {{ via: 'conversation' | 'page' }} context
+   * 'conversation', the files page says 'page'. `humanSaid` decides whether a conversation's `researcher_confirmed` statement is in
+   * what the person typed (the gateway builds it from the project's recorded human messages); without it, a conversation write is
+   * never stored as researcher-confirmed (E7 C-07).
+   * @param {string} userId @param {string} projectId @param {unknown} patch
+   * @param {{ via: 'conversation' | 'page', humanSaid?: ((statement: string) => boolean) | null }} context
    */
-  async write(userId, projectId, patch, { via }) {
+  async write(userId, projectId, patch, { via, humanSaid = null }) {
     const datasetId = requireDatasetId(/** @type {any} */ (patch)?.datasetId);
     const done = await this.#mutate(userId, projectId, datasetId, true, (asset, now) => {
-      const result = applySemanticsPatch(asset, patch, { now, via });
+      const result = applySemanticsPatch(asset, patch, { now, via, humanSaid });
       return { asset: result.asset, changed: result.changed, answer: { outcomes: result.outcomes, issues: result.issues } };
     });
     return {

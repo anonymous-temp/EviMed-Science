@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { refreshVocabularyChecks } from './vocabularyChecks.mjs';
 import { secretHash } from './memoryHistorySecrets.mjs';
 import { migrateMemorySettings } from './memorySettingsPersistence.mjs';
 import { migrateNativeMemory } from './nativeMemoryPersistence.mjs';
@@ -173,7 +174,9 @@ export class MemoryHistoryLedger {
     if (!migrations.has(this.database)) {
       const attempt = (async () => {
         await migrateMemorySettings(this.database); await migrateNativeMemory(this.database);
-        await this.database.transaction(async c => { await c.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-history-v1'))"); await c.query(sql); });
+        await this.database.transaction(async c => { await c.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-history-v1'))"); await c.query(sql);
+          // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+          await refreshVocabularyChecks(c, sql, 'evimed_memory'); });
       })().catch(error => { migrations.delete(this.database); throw error; });
       migrations.set(this.database, attempt);
     }

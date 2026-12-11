@@ -118,7 +118,7 @@ test("cancelling records who stopped the run, is idempotent, and names the child
 
 test("the cancel route stops the kernel first, then the ledger, and the dispatch answer carries the estimate", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-cancel-route-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -198,7 +198,7 @@ async function appendRunning(/** @type {string} */ ledger, /** @type {string} */
 
 test("the runs page's stop records the user's intent before the kernel is asked, so the monitor cannot win the race unattributed (review F4)", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-cancel-intent-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -228,7 +228,7 @@ test("the runs page's stop records the user's intent before the kernel is asked,
 
 test("deleting a conversation that is still working stops its kernel session first, as the stop button does, and settles it as the user's stop (review F6)", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-delete-stop-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -277,7 +277,7 @@ test("a line the researcher chose replaces the router and is recorded as theirs"
     };
   };
   const app = createWebApiApp({
-    dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false,
+    dataDir, port: 0, runtimeMode: "mock", devAuth: true,
     llmRoutingEnabled: true, deepseekProviderEnabled: true, deepseekApiKey: "sk-test", specialistClassifierFetch,
   });
   const address = await app.listen(0, "127.0.0.1");

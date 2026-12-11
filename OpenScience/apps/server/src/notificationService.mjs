@@ -5,6 +5,7 @@ import { isResearchGoalRun } from "./researchGoal.mjs";
 import { HttpError } from "./security.mjs";
 import { migrateNotifications } from "./notificationPersistence.mjs";
 import { productId, productInteger } from "./productPersistence.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /**
  * How much an inbox item may interrupt (contract C1, 2026-09-18). `safety` is
@@ -286,6 +287,33 @@ function runLabel(run) {
   if (!label) return "一项任务";
   const characters = [...label.replace(/\s+/g, " ").trim()];
   return characters.length > 24 ? `${characters.slice(0, 23).join("")}…` : characters.join("");
+}
+
+/**
+ * The idempotency key of the one inbox item that says a run is waiting on the person's answer to one question.
+ * @param {string} runId @param {string} callId
+ */
+export function questionWaitingKey(runId, callId) {
+  return `run-question:${runId}:${createHash("sha256").update(String(callId)).digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * The inbox item for a run that is waiting on the person's answer (E2 A2): the kernel holds the turn until they answer in the
+ * conversation, so the item opens that conversation. Plain words, no internal names; one per question, settled when the
+ * question is answered or the run ends (`settleQuestion`).
+ * @param {{ id: string }} project @param {Record<string, any>} run @param {string} callId
+ */
+export function questionWaitingInboxItem(project, run, callId) {
+  return {
+    noticeType: "question",
+    severity: "attention",
+    title: "有一个问题在等你回答",
+    body: `「${runLabel(run)}」需要你的回答才能继续，打开对话回答后它会接着做。`,
+    actions: [{ id: "open", label: "打开对话", style: "primary" }],
+    projectId: project.id,
+    source: { type: "run", id: run.id },
+    idempotencyKey: questionWaitingKey(run.id, callId),
+  };
 }
 
 /**
@@ -636,7 +664,7 @@ export class NotificationService {
     // channel's outbox is idempotent per (item, event), so announcing a
     // replayed item costs nothing. The hook never fails the write.
     if (this.channels && saved) {
-      try { this.channels.onChange(saved); } catch { /* isolated: evimed_im_events_total{kind="notice_hook_failed"} */ }
+      try { this.channels.onChange(saved); } catch (error) { noteIsolatedFailure("evimed_im_events_total", error, { kind: "notice_hook_failed" }); }
     }
     return saved;
   }
@@ -802,6 +830,21 @@ export class NotificationService {
    * default. Recorded as a default, as `applyDueDefaults` records its own, so a reader can tell it from their answer.
    * @param {string} userId @param {string} id @param {{ actionId: string, expectedRevision: number }} input
    */
+  /**
+   * Settles the waiting-question item of one question (`questionWaitingKey`): it was answered, or its run ended. Recorded as the
+   * platform's resolution, read; an item already settled, or never written, is left as it is.
+   * @param {string} userId @param {string} idempotencyKey @returns {Promise<boolean>} whether an open item was settled
+   */
+  async settleQuestion(userId, idempotencyKey) {
+    const user = productId(userId, "user");
+    const id = notificationEventId(user, text(idempotencyKey, "idempotency key", 200));
+    await migrateNotifications(this.database);
+    const result = await this.database.query(`UPDATE evimed_inbox.notifications SET read_at=coalesce(read_at,clock_timestamp()),
+      resolved_at=clock_timestamp(),resolution=jsonb_build_object('actionId','open','source','platform'),revision=revision+1,updated_at=clock_timestamp()
+      WHERE user_id=$1 AND id=$2 AND notice_type='question' AND resolved_at IS NULL RETURNING id`, [user, id]);
+    return (result.rowCount ?? 0) > 0;
+  }
+
   async resolveByDefault(userId, id, { actionId, expectedRevision }) {
     const item = await this.get(userId, id);
     const action = productId(actionId, "action");

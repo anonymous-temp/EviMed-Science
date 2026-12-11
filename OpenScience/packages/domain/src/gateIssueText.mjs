@@ -297,6 +297,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   gate_notice: '另有核验提示',
   // The platform's own notices about a run, named where they are raised.
   run_stall_observed: '一段时间没有可观测的进展',
+  run_waiting_for_answer: '在等你回答问题',
   run_unverified_delivery: '文件按「未核验」交付',
   run_stopped_after_answer: '运行时在回答之后停止，回答未经核验',
   run_brief_lost: '未按原始题面核对药品范围',
@@ -323,6 +324,7 @@ export const GATE_CODE_TITLES_ZH = Object.freeze({
   run_side_notice: '运行过程的技术提示',
   // The run side's own "degraded" lines, by the template each is written
   // with (`runSideDegradedNotice` in the control plane).
+  run_research_tools_absent: '科研工具本次没有加载',
   run_root_tools_unnarrowed: '根任务未能收窄研究工具',
   run_root_claim_tools_unnarrowed: '根任务未能收窄结论工具',
   run_method_sections_unregistered: '方法说明未注册，改读技能文件',

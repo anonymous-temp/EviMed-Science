@@ -18,6 +18,7 @@
 import { isIP } from "node:net";
 
 import { HttpError } from "./security.mjs";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 
 export const SERVICE_AUDIT_SCHEMA = "evimed_audit";
 export const SERVICE_AUDIT_MAX_BATCH = 200;
@@ -82,6 +83,8 @@ export async function migrateServiceAudit(database) {
   const attempt = database.transaction(async (/** @type {any} */ client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-service-audit-v1'))");
     await client.query(migrationSql);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    await refreshVocabularyChecks(client, migrationSql, SERVICE_AUDIT_SCHEMA);
   });
   migrations.set(database, attempt);
   try { await attempt; } catch (error) { migrations.delete(database); throw error; }

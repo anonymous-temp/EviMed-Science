@@ -39,11 +39,32 @@ export const JOB_RETRY_BY_KIND = Object.freeze({
   "personal-skill-apply": Object.freeze({ baseMs: 5_000, capMs: 6 * 3_600_000, maxDeferrals: 400 }),
   // A plugin configuration waits for its project's runtime to be opened (days, `NO_RUNTIME_RECHECK_SECONDS`), like a personal skill.
   "plugin-apply": Object.freeze({ baseMs: 5_000, capMs: 6 * 3_600_000, maxDeferrals: 400 }),
+  // A source's runtime replica waits for its project's runtime to be opened (2026-12-11, E7 C-14: it was re-armed with a fresh
+  // attempt budget every fifteen minutes, for ever). Configured by `OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_*`.
+  "ov-resource-sync": Object.freeze({ baseMs: 5_000, capMs: 3_600_000, maxDeferrals: 400 }),
 });
+
+/** Bounds a deployment's configuration sets for a kind (`configureJobRetryPolicy`), over the table above. @type {Map<string, Record<string, number>>} */
+const configuredPolicies = new Map();
+
+/**
+ * Let a worker's configuration bound its kind (a config key per limit, principle 15): the wait cap and the deferral count. Only
+ * positive integers are taken; anything else leaves the table's value.
+ * @param {string} kind @param {{ baseMs?: number, capMs?: number, maxDeferrals?: number }} bounds
+ */
+export function configureJobRetryPolicy(kind, bounds) {
+  /** @type {Record<string, number>} */
+  const taken = {};
+  for (const key of /** @type {const} */ (["baseMs", "capMs", "maxDeferrals"])) {
+    const value = Number(bounds?.[key]);
+    if (Number.isSafeInteger(value) && value > 0) taken[key] = value;
+  }
+  configuredPolicies.set(kind, { ...(configuredPolicies.get(kind) ?? {}), ...taken });
+}
 
 /** @param {string} kind */
 export function jobRetryPolicyFor(kind) {
-  return { ...JOB_RETRY_DEFAULT, ...(/** @type {Record<string, any>} */ (JOB_RETRY_BY_KIND)[kind] ?? {}) };
+  return { ...JOB_RETRY_DEFAULT, ...(/** @type {Record<string, any>} */ (JOB_RETRY_BY_KIND)[kind] ?? {}), ...(configuredPolicies.get(kind) ?? {}) };
 }
 
 /**

@@ -302,11 +302,12 @@ test("a delegated child reads the child guidance instead of the root's, and no c
   const child = childSections[0].text;
   assert.match(child, /<evimed-delegated>/);
   assert.doesNotMatch(child, /evimed_plan|evimed_delegate|evimed_complete_run|专业工作流|ask_user_question/, "nothing about running a run the child cannot run");
-  // The rules of an evidence deliverable travel with the work they belong to:
-  // a child may be handed one, the root reads them in the method it loads.
-  for (const kept of ["## 注入的上下文怎么用", "## 证据类交付物", "网页只作线索，不作证据", "不要在正文里出现工具名、网关名、检索过程、产物路径或第一人称检索日记", "## 对用户说话", "evimed_capsule_recall"]) {
+  // The rules of an evidence deliverable travel with the work they belong to: the root reads them in the method it loads,
+  // and a child reads them as a section of its own only when its parent does evidence work (N12, the run policy).
+  for (const kept of ["## 注入的上下文怎么用", "## 对用户说话", "evimed_capsule_recall"]) {
     assert.ok(child.includes(kept), `the child keeps ${kept}`);
   }
+  assert.ok(!child.includes("## 证据类交付物"), "a child is not told the rules of one kind of work whatever it was handed");
   assert.ok(!orchestration.text.includes("## 证据类交付物"), "the root is not told the rules of one kind of work on every task");
   // The shared rules are the root's own text, not a second copy to drift.
   const voice = (/** @type {string} */ text) => text.slice(text.indexOf("## 对用户说话"), text.indexOf("## Where a skill's own files are"));

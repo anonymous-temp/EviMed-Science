@@ -6,7 +6,9 @@ export { registrableDomain } from "./geoDomains.mjs";
 import { APPEAL_REASONS, MEDIA_FIELD_TYPES, MEDIA_TYPES, mediaMarketConfigured } from "./mediaMarketClient.mjs";
 import { compareProtectedSpans, extractProtectedSpans, htmlToText, markdownToHtml, sha256Hex, splitLeadingTitle } from "./geoMarketText.mjs";
 import { budgetStopped, dailyReserved, projectMoney, sendInFlight } from "./geoMarketStore.mjs";
+import { GEO_ORDER_ARTICLE_LIVE_STATES } from "./geoPersistence.mjs";
 import { geoAudienceAllows } from "./geoService.mjs";
+import { recordUnknownOrderAnnouncement, recordUnknownOrderRecheck, setOldestUnknownOrderAge } from "./consistencyMetrics.mjs";
 
 export { projectMoney };
 
@@ -166,7 +168,13 @@ function neverAttempted(order) {
 }
 
 /** Orders that still stand for their article (a new placement waits for them). */
-const LIVE_STATES = Object.freeze(["planned", "reserved", "submitted", "accepted", "published", "verified", "settled", "unknown", "problem"]);
+/**
+ * The states in which an order still stands for its article, as the planner reads them: the database's one-live-order-per-article set
+ * (`GEO_ORDER_ARTICLE_LIVE_STATES`, the partial unique index) and `problem`. The planner holds back a new order while one is a problem
+ * (it may still be up); the index does not, so a rejected or cancelled order the vendor later reports on can move into `problem` beside
+ * a newer live one. One constant, and the difference is exactly `problem` (E7 C-22).
+ */
+const LIVE_STATES = Object.freeze([...GEO_ORDER_ARTICLE_LIVE_STATES, "problem"]);
 /** Orders that count against the same-domain cap. */
 const DOMAIN_CAP_STATES = Object.freeze(["planned", "reserved", "submitted", "accepted", "published", "verified", "settled", "unknown", "problem", "lost"]);
 /** Orders whose vendor status is still worth reading. */
@@ -323,10 +331,22 @@ async function listAllBudgetedProjects(store, { activeOnly = true } = {}) {
 async function transition(ctx, order, to, { detail = {}, patch = {}, ledger = [] } = {}) {
   const allowed = ORDER_TRANSITIONS[/** @type {keyof typeof ORDER_TRANSITIONS} */ (order.state)] ?? [];
   if (!allowed.includes(to)) throw new Error(`An order may not move from ${order.state} to ${to}.`);
-  return ctx.store.transitionOrder(order.id, {
-    from: [order.state], to, at: ctx.now().toISOString(), detail, patch,
-    ledger: ledger.map((row) => ({ ...row, userId: order.userId, geoProjectId: order.geoProjectId })),
-  });
+  try {
+    return await ctx.store.transitionOrder(order.id, {
+      from: [order.state], to, at: ctx.now().toISOString(), detail, patch,
+      ledger: ledger.map((row) => ({ ...row, userId: order.userId, geoProjectId: order.geoProjectId })),
+    });
+  } catch (error) {
+    // A move into a live state while another order of the same article is live (a problem order the vendor reports on after its
+    // article was placed again): the database refuses it. It used to throw out of the tick and leave the order unresolvable (E7
+    // C-22); now the order stays where it was, the refusal is in its history, and the operators are told once — they settle it as lost
+    // or refunded, which the index allows.
+    if (/** @type {any} */ (error)?.code !== "geo_order_article_live") throw error;
+    await ctx.store.annotateOrder(order.id, { at: ctx.now().toISOString(), detail: { phase: "move_refused_article_live", to, from: order.state } }).catch(() => null);
+    await fire(ctx.alertOperator, { type: "order_article_conflict", orderId: order.id, amountCny: order.priceCny ?? null,
+      idempotencyKey: `geo:order:${order.id}:article_live:${to}` });
+    return null;
+  }
 }
 
 /** The reserve an order still holds by its state (what the ledger must agree with). @param {any} order */
@@ -1816,6 +1836,112 @@ async function notePendingRefunds(ctx, flagged, refunded) {
   return pending;
 }
 
+/** The re-announcement schedule of an unknown order, from the server's config (keys in `config.mjs`). @param {Record<string, any>} config */
+export function unknownOrderSchedule(config = {}) {
+  const positive = (/** @type {unknown} */ value, /** @type {number} */ fallback) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
+  return {
+    realertMs: positive(config.geoUnknownOrderRealertHours, 6) * HOUR,
+    ownerAfterMs: positive(config.geoUnknownOrderOwnerAfterHours, 24) * HOUR,
+    rechecksMax: Math.floor(positive(config.geoUnknownOrderRechecksMax, 6)),
+  };
+}
+
+/**
+ * How many times an unknown order of this age should have been announced again: once at `realertMs`, then at every doubling of it
+ * (T, 2T, 4T, …), so the interval grows and the count is floor(log2(age/T)) + 1 from T on. Pure.
+ * @param {number} ageMs @param {number} realertMs
+ */
+export function unknownOrderAnnouncementsDue(ageMs, realertMs) {
+  if (!(ageMs >= realertMs) || !(realertMs > 0)) return 0;
+  return Math.floor(Math.log2(ageMs / realertMs)) + 1;
+}
+
+/**
+ * Every order whose send outcome is unknown, told again and checked again (E2 Liveness-4, E7 C-23). Before, one alert went out when
+ * the order became unknown, and the order — its money counted out, its outlet blocked for every project — waited for an operator with
+ * nothing more said. Now, each pass:
+ *
+ * - the operators are alerted again when one more announcement is due (`unknownOrderAnnouncementsDue`: T, 2T, 4T, … after the order
+ *   became unknown, T = `geoUnknownOrderRealertHours`), each under its own idempotency key;
+ * - once the order is older than `geoUnknownOrderOwnerAfterHours`, the project's owner is told too, once, in their inbox;
+ * - with each new announcement, where the order's number at the vendor is known (on the order, or in its history from a late answer),
+ *   the vendor's status is read — at most `geoUnknownOrderRechecksMax` times — and an order the vendor has for this outlet is settled
+ *   as submitted, as an operator would (`resolveUnknownOrder`);
+ * - the age of the oldest unknown order is the gauge `open_science_geo_unknown_order_oldest_age_seconds`.
+ *
+ * Every announcement and check is written into the order's history (`unknown_reannounced`, `unknown_owner_told`, `unknown_rechecked`),
+ * which is what is counted, so a restart neither repeats nor forgets one.
+ * @param {ReturnType<typeof context>} ctx
+ */
+async function escalateUnknown(ctx) {
+  const schedule = unknownOrderSchedule(ctx.config);
+  const now = ctx.now();
+  const orders = await ctx.store.listOrders({ states: ["unknown"], limit: 500 });
+  let oldest = 0;
+  let announced = 0;
+  let resolved = 0;
+  for (const order of orders) {
+    // Since when it is unknown: its last move into the state (an annotation is no move), as the store's `stateAt` reads it.
+    const events = await ctx.store.listOrderEvents(order.id, 500);
+    const entered = [...events].reverse().find((event) => event.toState === "unknown" && event.fromState !== "unknown");
+    const since = Date.parse(entered?.at ?? order.stateAt ?? order.createdAt ?? now.toISOString());
+    const age = Math.max(0, now.getTime() - since);
+    oldest = Math.max(oldest, age);
+    const history = events.filter((event) => Date.parse(event.at) >= since);
+    const phase = (/** @type {string} */ name) => history.filter((event) => event.detail?.phase === name);
+    const done = phase("unknown_reannounced").length;
+    const due = unknownOrderAnnouncementsDue(age, schedule.realertMs);
+    if (done >= due) continue;
+    const level = done + 1;
+    const at = now.toISOString();
+    // The number the vendor gave, on the order or kept from a late answer, and a bounded re-check with it.
+    const nid = order.vendorOrderNid ?? [...history].reverse().find((event) => event.detail?.vendorOrderNid)?.detail?.vendorOrderNid ?? null;
+    if (!nid) recordUnknownOrderRecheck("skipped_no_order_number");
+    else if (ctx.configured && phase("unknown_rechecked").length < schedule.rechecksMax) {
+      let outcome = "still_unknown";
+      try {
+        const [info] = await ctx.market.orderInfo(order.mediaType, [String(nid)]);
+        if (info && (!info.resourceId || info.resourceId === order.resourceId)) {
+          const moved = await transition(ctx, order, "submitted", { patch: { vendorOrderNid: String(nid) },
+            detail: { resolvedBy: "auto_recheck", vendorOrderNid: String(nid), reason: "unknown_recheck" } });
+          if (moved) { outcome = "resolved"; resolved += 1; }
+        }
+      } catch { outcome = "failed"; }
+      recordUnknownOrderRecheck(outcome);
+      if (outcome === "resolved") continue;
+      await ctx.store.annotateOrder(order.id, { at, detail: { phase: "unknown_rechecked", outcome }, expectState: "unknown" });
+    }
+    if (await fire(ctx.alertOperator, { type: "order_unknown", orderId: order.id, reason: "still_unknown", level, amountCny: order.priceCny ?? order.reserveCny ?? null,
+      idempotencyKey: `geo:order:${order.id}:unknown:${level}` })) recordUnknownOrderAnnouncement("operator");
+    const noted = await ctx.store.annotateOrder(order.id, { at, detail: { phase: "unknown_reannounced", level, ageHours: Math.floor(age / HOUR) }, expectState: "unknown" });
+    if (noted) announced += 1;
+    if (age >= schedule.ownerAfterMs && !phase("unknown_owner_told").length) {
+      if (await fire(ctx.notify, { type: "order_unknown", userId: order.userId, geoProjectId: order.geoProjectId, orderId: order.id,
+        idempotencyKey: `geo:order:${order.id}:unknown:owner` })) recordUnknownOrderAnnouncement("project_owner");
+      await ctx.store.annotateOrder(order.id, { at, detail: { phase: "unknown_owner_told" }, expectState: "unknown" });
+    }
+  }
+  setOldestUnknownOrderAge(oldest / 1000);
+  return { orders: orders.length, announced, resolved, oldestSeconds: Math.floor(oldest / 1000) };
+}
+
+/**
+ * One order move through the table and the store, as every tick makes it (`transition`): `null` when another writer moved it first,
+ * or when the one-live-order-per-article index refused it (recorded on the order, operators told — E7 C-22).
+ * @param {MarketDeps} deps @param {any} order @param {string} to @param {{ detail?: Record<string, any>, patch?: Record<string, any> }} [change]
+ */
+export async function moveOrder(deps, order, to, change = {}) {
+  return transition(context(deps), order, to, change);
+}
+
+/**
+ * Operator view and tests: the unknown-order escalation on its own (it also runs inside every poll, `tickPoll`).
+ * @param {MarketDeps} deps
+ */
+export async function tickUnknownOrders(deps) {
+  return escalateUnknown(context(deps));
+}
+
 /**
  * Read the vendor's status of every order it may still change, map it, and
  * act on the windows: unaccepted for 24 h → withdraw; accepted but not
@@ -1826,8 +1952,15 @@ export async function tickPoll(deps) {
   const ctx = context(deps);
   if (!ctx.configured) return { skipped: "market_unconfigured" };
   const counts = { polled: 0, transitions: 0, missing: 0, unmapped: 0, refunds: 0, pendingRefunds: 0, topupsConfirmed: 0, withdrawn: 0, windowProblems: 0,
-    recovered: 0, errors: 0 };
+    recovered: 0, errors: 0, unknownAnnounced: 0, unknownResolved: 0 };
   counts.recovered = await recoverInterruptedSends(ctx);
+  // An order whose send outcome is unknown is told again, wider, and re-checked where its number is known (E2 Liveness-4, E7 C-23). A
+  // failure here is counted and leaves the rest of the poll as it was.
+  try {
+    const escalated = await escalateUnknown(ctx);
+    counts.unknownAnnounced = escalated.announced;
+    counts.unknownResolved = escalated.resolved;
+  } catch { counts.errors += 1; }
   const now = ctx.now();
   const afterSale = now.getTime() - MARKET_RULES.afterSaleDays * DAY;
   const orders = (await ctx.store.listDecisionOrders({ states: [...POLL_STATES], hasVendorNid: true }))

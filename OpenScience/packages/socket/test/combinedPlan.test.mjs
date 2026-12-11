@@ -2556,3 +2556,69 @@ test("geo_write is not shown to a child the kernel's sub-agent started, and the 
     assert.ok(seen(filter).includes(geoWrite), `${id}'s child keeps geo_write`);
   }
 });
+
+test("N8: a session whose research server registered no tools is told so once, at its first root step, and the run records it", async () => {
+  const { RESEARCH_TOOLS_ABSENT_NOTE } = await import("../plugins/run-policy.mjs");
+  const told = (/** @type {string} */ text) => text.includes(RESEARCH_TOOLS_ABSENT_NOTE);
+  for (const withResearch of [false, true]) {
+    const f = await combinedFixture();
+    /** @type {string[]} */ const degraded = [];
+    const record = { degrade: (/** @type {string} */ line) => degraded.push(line), notice() {} };
+    f.ctx.provide("evimedDiagnostics", { ...record, forSession: () => record });
+    // The registry the kernel built: its own tools, and the research server's only when it came up.
+    /** @type {any} */ (f.ctx.get("tools")).schemas = () => ["bash", "read", "skill", ...(withResearch ? ["mcp__evimed__literature_search"] : [])].map((name) => ({ name }));
+    const entered = async (/** @type {number} */ step) => {
+      await f.prepareStep(f.agent);
+      /** @type {any[]} */ const messages = [];
+      for (const handler of f.ctx.listeners.get(SEAMS.events.preStep) ?? []) {
+        const decision = await handler({ agent: f.agent, turn: 1, step, messages: [], signal: AbortSignal.timeout(2000) }, async () => ({ kind: "enter", messages: [] }));
+        messages.push(...(decision?.messages ?? []));
+      }
+      return JSON.stringify(messages);
+    };
+    const first = await entered(1);
+    const second = await entered(2);
+    if (withResearch) {
+      assert.equal(told(first) || told(second), false, "a session with its research tools is told nothing");
+      assert.equal(degraded.some((line) => line.startsWith("research tools absent")), false);
+    } else {
+      assert.equal(told(first), true, `the first root step carries the state: ${first.slice(0, 400)}`);
+      assert.equal(told(second), false, "once per session");
+      assert.equal(degraded.filter((line) => line.startsWith("research tools absent at the first root step")).length, 1, JSON.stringify(degraded));
+    }
+  }
+});
+
+test("N12: a delegated child reads the evidence rules only when its parent does evidence work", async () => {
+  const { EVIDENCE_DELIVERABLE_SECTION_NAME } = await import("../src/guidanceText.mjs");
+  const { parentDoesEvidenceWork } = await import("../src/runPolicy.mjs");
+  const fc = (await import("fast-check")).default;
+  // The decision is structural: a clinical contract planned, or a clinical capability routed, taken on or bound.
+  fc.assert(fc.property(
+    fc.array(fc.constantFrom("appraisal-table", "bibliometric-analysis-report", "file-deliverable", "research-brief"), { maxLength: 3 }),
+    fc.constantFrom("", "bibliometric-analysis", "evidence-appraisal", "clinical-evidence-synthesis"),
+    fc.constantFrom(undefined, "", "statistical-analysis", "bibliometric-analysis"),
+    (kinds, routed, native) => {
+      const entry = { items: kinds.map((contractKind, index) => ({ id: `d${index}`, contractKind })), routedCapability: routed, nativeCapability: native, inlineCapabilities: new Set() };
+      const expected = kinds.includes("appraisal-table") || ["evidence-appraisal", "clinical-evidence-synthesis"].includes(routed) || native === "statistical-analysis";
+      assert.equal(parentDoesEvidenceWork(entry), expected, JSON.stringify(entry, (_key, value) => value instanceof Set ? [...value] : value));
+    },
+  ), { numRuns: 200 });
+  assert.equal(parentDoesEvidenceWork(undefined), false);
+
+  // Through the run policy's own session start: a child of a general parent, then a child after a clinical plan.
+  const f = await combinedFixture();
+  await f.step(1);
+  let children = 0;
+  const childSections = () => {
+    /** @type {any[]} */ const sections = [];
+    const id = `n12-child-${children += 1}`;
+    const child = { id, session: { id, header: { cwd: "/workspace", origin: "subagent", parentSession: "root-session" } },
+      ctx: { systemPrompt: { section: (/** @type {any} */ section) => { sections.push(section); return () => {}; } }, tools: { get: () => undefined, restrict: () => () => {} } } };
+    for (const handler of f.ctx.listeners.get(SEAMS.events.sessionStart) ?? []) handler({ agent: child, source: "startup" });
+    return sections.map((section) => section.name);
+  };
+  assert.equal(childSections().includes(EVIDENCE_DELIVERABLE_SECTION_NAME), false, "nothing planned yet: a general parent");
+  await f.plan();
+  assert.equal(childSections().includes(EVIDENCE_DELIVERABLE_SECTION_NAME), true, "an appraisal table is planned: the child reads the rules");
+});

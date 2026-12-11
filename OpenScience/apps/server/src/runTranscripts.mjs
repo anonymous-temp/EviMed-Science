@@ -40,6 +40,7 @@ import path from "node:path";
 import { SOCKET_TOOL_NAMES, methodSourceIdentifierShapesIn } from "@evimed/domain";
 import { delegatedChildrenOf, socketToolResult } from "./dshRuntimeAdapter.mjs";
 import { HttpError, openScopedFileNoFollow, readStableFileHandle, readTextFileNoFollow, safeId, withProjectStorageMutation, writeFileAtomicNoFollow } from "./security.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /** Directory under a project's meta root that holds one file per finished run. */
 export const TRANSCRIPT_DIR_NAME = "transcripts";
@@ -676,8 +677,8 @@ export async function pruneRunTranscripts(project, options = {}) {
       await options.beforeRemove?.(entry.slice(0, -6));
       await rm(full, { force: true });
       removed.push(entry);
-    } catch {
-      // isolated: evimed_run_transcript_prune_failed_total
+    } catch (error) {
+      noteIsolatedFailure("evimed_run_transcript_prune_failed_total", error);
     }
   }
   return { removed };

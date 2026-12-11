@@ -1,3 +1,4 @@
+import { syncProjectInstructionsFile } from "./projectInstructions.mjs";
 import {withSessionPromptAdmission,runtimePromptAdmissionStatus} from './runtimePromptAdmission.mjs';
 import { contextGenerationPaths, prepareContextGeneration, verifyContextGeneration, remediateStartupContext } from './runtimeContextGeneration.mjs';
 import { contextPolicyIdentity, sameContextPolicy } from './geoContextItems.mjs';
@@ -88,6 +89,7 @@ import {
   writeJsonFileAtomicNoFollow,
   withProjectStorageMutation,
 } from "./security.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /**
  * The route a session's current index states for `runId`, or '' when it names another run, none, or cannot be read.
@@ -246,8 +248,27 @@ export const KERNEL_ADMISSION_RETRY_DELAYS_MS = Object.freeze([250, 750]);
 /** What the retries above came to, since this process started (`open_science_runtime_kernel_admission_retries_total`). */
 export const kernelAdmissionRetries = { recovered: 0, persisted: 0 };
 
-/** @param {any} runtime @param {any} target @param {Record<string, any>} [options] @param {{ retryDelaysMs?: readonly number[] }} [retry] */
+/**
+ * The deadline of a kernel call that names none (2026-12-11, E2 liveness 5; `OPEN_SCIENCE_RUNTIME_CALL_TIMEOUT_MS`, set from the
+ * configuration by `RuntimeManager`'s constructor). A call with its own `signal` keeps the bound it brought; one with neither a
+ * signal nor `timeoutMs` used to wait for as long as the kernel held the socket.
+ */
+export const runtimeCallDeadline = { defaultMs: 120_000 };
+/** @param {unknown} ms */
+export function configureRuntimeCallDeadline(ms) {
+  const value = Number(ms);
+  if (Number.isFinite(value) && value >= 1000) runtimeCallDeadline.defaultMs = Math.trunc(value);
+}
+
+/** @param {any} runtime @param {any} target @param {Record<string, any>} [options] `timeoutMs`: this call's deadline, request and
+ *  reply (default: none when a `signal` is given, else `runtimeCallDeadline.defaultMs`; `null` for none)
+ *  @param {{ retryDelaysMs?: readonly number[] }} [retry] */
 export async function requestRuntime(runtime, target, options = {}, { retryDelaysMs = KERNEL_ADMISSION_RETRY_DELAYS_MS } = {}) {
+  const timeoutMs = options.timeoutMs !== undefined ? options.timeoutMs : options.signal ? null : runtimeCallDeadline.defaultMs;
+  if (typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    const deadline = AbortSignal.timeout(timeoutMs);
+    options = { ...options, signal: options.signal ? AbortSignal.any([options.signal, deadline]) : deadline };
+  }
   const body = options.body;
   const replayable = body == null || Buffer.isBuffer(body) || typeof body === "string" || body instanceof Uint8Array;
   for (let attempt = 0; ; attempt += 1) {
@@ -1114,6 +1135,42 @@ async function bufferProxyRequestBody(req, method, limit) {
  *  session.history call — so they get their own bound instead of a global
  *  raise, which would let every OTHER endpoint balloon unnoticed. */
 const HISTORY_PAGE_MAX_BYTES = 64 * 1024 * 1024;
+
+/** How many whole session reads are kept for the next read to resume from. */
+const TRANSCRIPT_READS_KEPT = 48;
+
+/**
+ * The record types `normalizeTranscript` reads. Every other record (the chunk and delta events between messages, which on a long
+ * turn are most of the bytes) only moves its `lastSeq`, so a kept read holds these and the last record of all.
+ */
+const TRANSCRIPT_RECORD_TYPES = new Set(["turn/start", "user/message", "assistant/message", "tool/call", "tool/result",
+  "subagent/descriptor", "subagent/catalog", "session/end-seed", "turn/end"]);
+
+/**
+ * A whole read of a session, kept: the records `normalizeTranscript` reads, in order, and the record with the highest sequence when it
+ * is of another type (so `lastSeq` comes out the same). `entries()` is what a fresh whole read would hand `normalizeTranscript`.
+ * @param {any} runtime the runtime it was read from @param {number} throughSeq the head it was read through
+ * @param {readonly Record<string, any>[]} records in sequence order
+ */
+function keptTranscriptRead(runtime, throughSeq, records) {
+  const kept = [];
+  /** @type {Record<string, any> | null} */
+  let last = null;
+  let lastSeq = -Infinity;
+  for (const record of records) {
+    const event = record?.event ?? record;
+    const seq = Number(event?.seq ?? -1);
+    if (Number.isFinite(seq) && seq >= lastSeq) { lastSeq = seq; last = record; }
+    if (TRANSCRIPT_RECORD_TYPES.has(String(event?.type ?? ""))) kept.push(structuredClone(record));
+  }
+  const tail = last && !TRANSCRIPT_RECORD_TYPES.has(String((last.event ?? last)?.type ?? "")) ? structuredClone(last) : null;
+  return {
+    runtime, throughSeq, kept,
+    // A copy each time: what reads a transcript may change what it was handed, and a kept read must stay what the kernel wrote.
+    /** @returns {Record<string, any>[]} */
+    entries: () => structuredClone(tail ? [...kept, tail] : kept),
+  };
+}
 
 export async function readRuntimeResponseBody(body, limit, onReader, onBytes) {
   const reader = body.getReader();
@@ -2290,6 +2347,8 @@ export function dshProfileInput(config, project, plan, model, workloadTokenPath)
       deliveryAttemptLimit: config.deliveryAttemptLimit,
       maxChildrenTotal: config.maxChildrenTotal,
       maxConcurrentChildren: config.maxConcurrentChildren,
+      // The wall-clock limit of one native sub-agent child, enforced by the run policy (`OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS`).
+      childMaxMs: config.runtimeChildMaxMs,
       maxSteps: config.runMaxSteps,
       maxTokens: config.runMaxTokens,
       evidenceStaleMinutes: config.evidenceStaleMinutes,
@@ -2456,6 +2515,9 @@ export async function syncRuntimeDshProfile(
   // installed while the provider is disabled; the gateway also denies calls.
   const credentials = renderCredentialsFile({ token: providerConfigured ? modelGatewayToken : null, browserSessionSecret });
   await writeFile(project.rootDir, path.join(plan.dshHomeDir, ".credentials.yaml"), credentials, { encoding: "utf8", mode: 0o600 });
+  // The project's instructions, where the kernel's instruction row reads the user-global chain (`$DSH_HOME/AGENTS.md`):
+  // outside `/workspace`, so no tool of the model can write its own standing orders (projectInstructions.mjs).
+  await syncProjectInstructionsFile(project, plan.dshHomeDir, { writeFile, hostHome });
   // A route-specific credential, never the model gateway's token. It is rotated with this runtime's bootstrap and
   // read only by the control-plane proxy and this plugin's native handler; the browser is never given it.
   if (plan.searchTopics) await writeFile(project.rootDir, path.join(plan.dshHomeDir, SEARCH_TOPICS_TOKEN_FILE),
@@ -2991,6 +3053,8 @@ export function buildRuntimeLaunchPlan(config, project, port, {
           disabledPlugins: config.runtimeDisabledSocketPlugins ?? [],
           loopxEnabled: config.loopxEnabled !== false && !isDataAnalysisProject(project),
           geoSkills: geoSkills === true,
+          // The kernel clock's zone for a turn that carries no browser zone.
+          timeZone: config.runtimeTimeZone,
           // `retainTokens` is a port-level option with no row to read it, so it
           // never crosses the boundary. Sending it would put a name on the
           // container's env that nothing reads, which is the same defect as a
@@ -3012,9 +3076,11 @@ export function buildRuntimeLaunchPlan(config, project, port, {
             requiredEnforcement: /** @type {'full'|'partial'} */ (config.runtimeSandboxEnforcement),
           },
           limits: {
+            maxConsecutiveJobWakes: config.runtimeMaxConsecutiveJobWakes,
             deliveryAttemptLimit: config.deliveryAttemptLimit,
             maxChildrenTotal: config.maxChildrenTotal,
             maxConcurrentChildren: config.maxConcurrentChildren,
+            childMaxMs: config.runtimeChildMaxMs,
             maxSteps: config.runMaxSteps,
             maxTokens: config.runMaxTokens,
             evidenceStaleMinutes: config.evidenceStaleMinutes,
@@ -3674,6 +3740,7 @@ export class RuntimeManager {
   } = {}) {
     assertExtensionAssessmentAuthority(assessmentAuthority);this.#assessmentAuthority=assessmentAuthority;
     this.config = config;
+    if (config?.runtimeCallTimeoutMs !== undefined) configureRuntimeCallDeadline(config.runtimeCallTimeoutMs);
     /** @type {any} */ this.sourceDeletion = null;
     this.sourceMaintenance = new Set();
     this.runtimeCreationMutation = runtimeCreationMutation;
@@ -3781,6 +3848,10 @@ export class RuntimeManager {
       agentbay: (manager) => new AgentBayRuntimeProvider(manager, { client: agentbayClient ?? createAgentBayClient(config) }),
     });
     this.runtimes = new Map();
+    /** Whole session reads kept for the next read to resume from (`sessionTranscript`, E8-26). @type {Map<string, ReturnType<typeof keptTranscriptRead>>} */
+    this.transcriptReads = new Map();
+    /** How the session reads were served: whole walks, resumed walks, unchanged heads (no page read). */
+    this.transcriptReadStats = { whole: 0, incremental: 0, unchanged: 0 };
     this.runtimeStops = new Map();
     /**
      * Runtimes whose provider close was not confirmed, by project key. The
@@ -4374,6 +4445,20 @@ export class RuntimeManager {
    *   `projectId` absent: every live runtime of the account
    * @returns {Promise<{ refreshed: number, skipped: string[] }>}
    */
+  /**
+   * Put a project's saved instructions in front of the conversations its running runtime starts next: the file in the
+   * runtime's DSH home is rewritten now instead of at the next bootstrap. A shared-context runtime (a shared 循证 GEO
+   * project) and a runtime that was never bootstrapped here take them at their next bootstrap.
+   * @param {any} project @returns {Promise<"written" | "removed" | "emptied" | "not_bootstrapped">}
+   */
+  async refreshProjectInstructions(project) {
+    const dshHomeDir = path.join(containerRuntimeRoot(project), "dsh-home");
+    const exists = await fs.stat(dshHomeDir).then((stat) => stat.isDirectory(), () => false);
+    if (!exists) return "not_bootstrapped";
+    await assertNoSymlinkPath(project.rootDir, dshHomeDir);
+    return syncProjectInstructionsFile(project, dshHomeDir);
+  }
+
   async refreshCapsuleMethods({ userId, projectId = null, query = null, scopeId = undefined, sessionId = null, force = false }) {
     /** @type {string[]} */
     const skipped = [];
@@ -5212,10 +5297,9 @@ export class RuntimeManager {
       if (runtime === created) this.observeMemoryRegistration(project, runtime);
       try {
         this.onRuntimeStart(project, runtime);
-      } catch {
-        // isolated: evimed_runtime_start_hook_failures_total — a live-stream
-        // attachment failure must not fail the run itself; request/response
-        // calls never depend on it.
+      } catch (error) {
+        // A live-stream attachment failure must not fail the run itself; request/response calls never depend on it.
+        noteIsolatedFailure("evimed_runtime_start_hook_failures_total", error);
       }
       return runtime;
     } catch (error) {
@@ -5912,7 +5996,7 @@ export class RuntimeManager {
       await this.provider.mirrorWrite(project, relative, content);
     } catch (error) {
       if (required) throw error;
-      // isolated: evimed_runtime_mirror_write_failures_total
+      noteIsolatedFailure("evimed_runtime_mirror_write_failures_total", error);
     }
   }
 
@@ -6128,6 +6212,19 @@ export class RuntimeManager {
         // error, while this path is read from the first moment of a run.
         return normalizeTranscript(sessionId, []);
       }
+      // What an earlier whole read of this session left (E8-26): the run monitor reads every session's whole history every 500 ms,
+      // which re-read the same pages each time. A whole read that reached the session's start is kept, and a later one reads only
+      // the records after it - the log is append-only, a record at or below a head the kernel published never changes - and joins
+      // them on. Only the default whole read (no `currentTurn`, no `beforeSeq`, the default page bound), only on the same runtime,
+      // and only when the earlier read was not truncated: every other read walks the pages exactly as before.
+      const cacheable = !currentTurn && requestedBeforeSeq === undefined && maxPages === 200;
+      const cacheKey = cacheable ? JSON.stringify([project.userId, project.id, String(sessionId), address ?? null]) : null;
+      const cached = cacheKey ? this.transcriptReads.get(cacheKey) : undefined;
+      const resume = cached && cached.runtime === runtime && cached.throughSeq <= throughSeq ? cached : null;
+      if (resume && resume.throughSeq === throughSeq) {
+        this.transcriptReadStats.unchanged += 1;
+        return { ...normalizeTranscript(sessionId, resume.entries()), exhausted: true };
+      }
       /** @type {Record<string, any>[][]} */
       const pages = [];
       /** @type {number | undefined} */
@@ -6191,12 +6288,33 @@ export class RuntimeManager {
         if (!value?.hasMore || !pageEntries.length) { exhausted = true; break; }
         const firstSeq = Number(pageEntries[0]?.event?.seq ?? NaN);
         if (!Number.isFinite(firstSeq)) break;
+        // Everything after the earlier read's head is in hand: the rest is that read's.
+        if (resume && firstSeq <= resume.throughSeq + 1) { exhausted = true; break; }
         beforeSeq = firstSeq;
       }
-      return { ...normalizeTranscript(sessionId, pages.flat()), exhausted };
+      const fresh = resume ? pages.flat().filter((entry) => Number(entry?.event?.seq ?? -1) > resume.throughSeq) : pages.flat();
+      if (resume && exhausted) {
+        this.transcriptReadStats.incremental += 1;
+        const joined = keptTranscriptRead(runtime, throughSeq, [...resume.entries(), ...fresh]);
+        this.#keepTranscriptRead(/** @type {string} */ (cacheKey), joined);
+        return { ...normalizeTranscript(sessionId, joined.entries()), exhausted };
+      }
+      this.transcriptReadStats.whole += 1;
+      if (cacheKey && exhausted) this.#keepTranscriptRead(cacheKey, keptTranscriptRead(runtime, throughSeq, fresh));
+      return { ...normalizeTranscript(sessionId, fresh), exhausted };
     } finally {
       this.endProxy(project);
     }
+  }
+
+  /**
+   * Keeps one whole read of a session for the next (`sessionTranscript`), the most recent first out when the bound is reached.
+   * @param {string} key @param {ReturnType<typeof keptTranscriptRead>} read
+   */
+  #keepTranscriptRead(key, read) {
+    this.transcriptReads.delete(key);
+    this.transcriptReads.set(key, read);
+    while (this.transcriptReads.size > TRANSCRIPT_READS_KEPT) this.transcriptReads.delete(this.transcriptReads.keys().next().value);
   }
 
   /**
@@ -6513,10 +6631,9 @@ export class RuntimeManager {
       await this.mirrorWorkspaceWrite(project, relative, context, required);
     };
     if (required) return write();
-    // isolated: evimed_run_context_write_failures_total
     try {
       await write();
-    } catch { /* isolated: evimed_run_context_write_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_context_write_failures_total", error); }
   }
 
   /**
@@ -6544,7 +6661,7 @@ export class RuntimeManager {
       await this.mirrorWorkspaceWrite(project, workspaceLayout.capsuleProfileFile, "");
       return { withdrawn: true };
     } catch (error) {
-      // isolated: evimed_capsule_profile_write_failures_total
+      noteIsolatedFailure("evimed_capsule_profile_write_failures_total", error);
       return { withdrawn: false, error: typeof /** @type {any} */ (error)?.code === "string" ? /** @type {any} */ (error).code : "capsule_profile_write_failed" };
     }
   }
@@ -6570,10 +6687,9 @@ export class RuntimeManager {
       await this.mirrorWorkspaceWrite(project, relative, memoryContext, required);
     };
     if (required) return write();
-    // isolated: evimed_run_memory_write_failures_total
     try {
       await write();
-    } catch { /* isolated: evimed_run_memory_write_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_memory_write_failures_total", error); }
   }
 
   /**
@@ -6651,10 +6767,9 @@ export class RuntimeManager {
       return { unattended: withoutReader };
     };
     if (required) return write();
-    // isolated: evimed_run_brief_index_write_failures_total
     try {
       return await write();
-    } catch { /* isolated: evimed_run_brief_index_write_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_brief_index_write_failures_total", error); }
   }
 
   /** Authenticate the exact prompt before it can be claimed by a runtime, independently of optional enrichment.
@@ -6734,8 +6849,8 @@ export class RuntimeManager {
         sessionId: session, required: true, contextRevision: randomId("release_"), capability: null, unattended: false,
       });
       return true;
-    } catch {
-      // isolated: evimed_session_release_failures_total
+    } catch (error) {
+      noteIsolatedFailure("evimed_session_release_failures_total", error);
       return false;
     }
   }
@@ -6756,8 +6871,8 @@ export class RuntimeManager {
       await writeFileAtomicNoFollow(project.workspaceDir, path.join(project.workspaceDir, relative), text, { encoding: "utf8", mode: 0o444 });
       await this.mirrorWorkspaceWrite(project, relative, text);
       return true;
-    } catch {
-      // isolated: evimed_session_binding_write_failures_total
+    } catch (error) {
+      noteIsolatedFailure("evimed_session_binding_write_failures_total", error);
       return false;
     }
   }
@@ -6850,8 +6965,8 @@ export class RuntimeManager {
   async notifyRuntimeStopping(project, by = null, event = null) {
     try {
       await this.onRuntimeStopping(project, { by, event });
-    } catch {
-      /* isolated: evimed_runtime_stopping_notify_failures_total */
+    } catch (error) {
+      noteIsolatedFailure("evimed_runtime_stopping_notify_failures_total", error);
     }
   }
 
@@ -9080,9 +9195,9 @@ export class RuntimeManager {
     // Sampled on the quota monitor's existing cycle; the cgroup counts THREADS,
     // which is why a five-minute reading of 17 of 256 told us nothing about the
     // peak.
-    void this.recordRuntimePidPressure(project).catch(() => {
-      // isolated: evimed_runtime_pid_sample_failures_total -- a cgroup file
-      // this kernel does not expose must not end a healthy run.
+    void this.recordRuntimePidPressure(project).catch((error) => {
+      // A cgroup file this kernel does not expose must not end a healthy run.
+      noteIsolatedFailure("evimed_runtime_pid_sample_failures_total", error);
     });
     try {
       await assertProjectUsageWithinQuota(project, this.config);

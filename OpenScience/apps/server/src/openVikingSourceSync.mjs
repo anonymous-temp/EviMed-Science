@@ -4,6 +4,7 @@ import path from "node:path";
 import { sourceOriginOf } from "@evimed/domain";
 import { resourcesRoot } from "./openVikingLayout.mjs";
 import { isResearchDatabaseSource, sourceIndexDocument, sourceReadable } from "./sourceService.mjs";
+import { configureJobRetryPolicy } from "./productJobRetry.mjs";
 import { HttpError } from "./security.mjs";
 
 /**
@@ -459,6 +460,10 @@ export class OpenVikingSourceSyncWorker {
     if (!jobs || !service) throw new TypeError("OpenVikingSourceSyncWorker dependencies are required.");
     this.jobs = jobs; this.service = service; this.projects = projects; this.pollMs = pollMs; this.leaseMs = leaseMs; this.reconcileMs = reconcileMs;
     this.workerId = `ov-resource-sync-${randomUUID()}`;
+    // A replica that waits for its project's runtime is a deferral of the job ledger, bounded by the deployment's configuration.
+    const config = service.config ?? {};
+    configureJobRetryPolicy(SOURCE_SYNC_JOB_KIND, { capMs: config.knowledgeSourceReplicaDeferCapMs, maxDeferrals: config.knowledgeSourceReplicaMaxDeferrals });
+    /** @type {Promise<number> | null} */ this.legacyReplicaAdoption = null;
     /** @type {any} */ this.timer = null;
     /** @type {any} */ this.reconcileTimer = null;
     /** @type {Promise<any> | null} */ this.running = null;
@@ -490,15 +495,27 @@ export class OpenVikingSourceSyncWorker {
     return this.running;
   }
 
+  /**
+   * Once per worker, before its first claim: the source jobs an earlier build ended `failed` with `source_runtime_replica_pending`
+   * are given back to the queue with one attempt left, so they continue as deferrals. That build re-armed them every fifteen minutes
+   * with a fresh attempt budget (E7 C-14); this build never ends a job with that code (a waiting replica is a deferral, and the
+   * deferrals end in `product_job_deferrals_exhausted`), so no row can return to the state this reads and running it again finds
+   * nothing. The attempt count is not reset: the job keeps the attempts it spent, less the one it is given.
+   * @returns {Promise<number>} how many were given back
+   */
+  async adoptLegacyReplicaFailures() {
+    if (!this.jobs.database) return 0;
+    const result = await this.jobs.database.query(`UPDATE evimed_product.jobs SET status='queued',attempts=LEAST(attempts,max_attempts-1),
+        run_after=clock_timestamp(),finished_at=NULL,updated_at=clock_timestamp(),lease_token=NULL,lease_expires_at=NULL
+      WHERE kind=$1 AND status='failed' AND payload->>'action'='lifecycle' AND payload->>'scope'='source'
+        AND error->>'code'='source_runtime_replica_pending'`, [SOURCE_SYNC_JOB_KIND]);
+    return result?.rowCount ?? 0;
+  }
+
   async #tick() {
     if (!this.service.enabled && !this.service.lifecycle) return null;
-    if (this.jobs.database && (!this.lastReplicaRearm || Date.now() - this.lastReplicaRearm >= this.reconcileMs)) {
-      this.lastReplicaRearm = Date.now();
-      await this.jobs.database.query(`UPDATE evimed_product.jobs SET status='queued',attempts=0,run_after=clock_timestamp(),
-        finished_at=NULL,updated_at=clock_timestamp(),lease_token=NULL,lease_expires_at=NULL
-        WHERE id IN (SELECT id FROM evimed_product.jobs WHERE kind=$1 AND status='failed' AND payload->>'action'='lifecycle'
-          AND payload->>'scope'='source' AND error->>'code'='source_runtime_replica_pending' ORDER BY updated_at,id LIMIT 25)`, [SOURCE_SYNC_JOB_KIND]);
-    }
+    this.legacyReplicaAdoption ??= this.adoptLegacyReplicaFailures().catch(() => 0);
+    await this.legacyReplicaAdoption;
     const job = await this.jobs.claim([SOURCE_SYNC_JOB_KIND], this.workerId, { leaseMs: this.leaseMs });
     if (!job) return null;
     try {
@@ -516,9 +533,13 @@ export class OpenVikingSourceSyncWorker {
       this.service.counters.failed += 1;
       // A document id that cannot be a path will not become one by waiting.
       const terminal = code === "source_id_invalid";
+      // A committed source waiting for its project's runtime never started the work this attempt was for: a deferral, which spends
+      // no attempt and is bounded by its own count with a growing wait (the ledger's `decideJobFailure`).
+      const waiting = code === "source_runtime_replica_pending";
       try {
         await this.jobs.fail(job.userId, job.id, job.leaseToken, { code, message: "The document could not be synchronised with the engine." },
-          { retry: !terminal, delayMs: terminal ? 0 : Math.min(600_000, 5000 * 2 ** Math.min(job.attempts, 7)) });
+          waiting ? { retry: true, refundAttempt: true, delayMs: 5000 }
+            : { retry: !terminal, delayMs: terminal ? 0 : Math.min(600_000, 5000 * 2 ** Math.min(job.attempts, 7)) });
       } catch (/** @type {any} */ failure) {
         if (failure?.code !== "product_job_lease_lost") throw failure;
       }

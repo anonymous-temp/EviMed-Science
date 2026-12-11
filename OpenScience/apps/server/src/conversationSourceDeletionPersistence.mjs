@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { HttpError, safeId } from './security.mjs';
+import { refreshVocabularyChecks } from './vocabularyChecks.mjs';
 
 const migrations = new WeakMap();
 const sql = `CREATE SCHEMA IF NOT EXISTS evimed_source_deletion;
@@ -31,6 +32,7 @@ export class ConversationSourceDeletionLedger {
   async migrate() {
     if (!migrations.has(this.database)) migrations.set(this.database, this.database.transaction(async c => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('source-conversation-delete-v1'))"); await c.query(sql);
+      await refreshVocabularyChecks(c, sql, 'evimed_source_deletion');
     }).catch(error => { migrations.delete(this.database); throw error; }));
     await migrations.get(this.database);
   }

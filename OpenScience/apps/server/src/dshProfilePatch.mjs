@@ -27,7 +27,7 @@ import path from "node:path";
  */
 
 import { validatePluginConfig } from "./pluginService.mjs";
-import { MCP_SERVER_NAME, RESEARCH_NATIVE_BUNDLES, nativeResearchToolProfileHolds } from "@evimed/domain";
+import { DEEPSEEK_MODEL_NATIVE_UPDATES, MCP_SERVER_NAME, MODEL_RETRY_POLICY, RESEARCH_NATIVE_BUNDLES, nativeResearchToolProfileHolds } from "@evimed/domain";
 
 /** The reference name the kernel resolves the workload token through. */
 export const WORKLOAD_TOKEN_REF = "EVIMED_WORKLOAD_TOKEN";
@@ -105,7 +105,7 @@ export const HOSTED_PERMISSION_PRESET_DESCRIPTION = "只能读写本项目的工
  * @property {string} workloadTokenFile
  * @property {string} bundleVersion
  * @property {string} dshVersion
- * @property {{ deliveryAttemptLimit: number, maxChildrenTotal?: number, maxConcurrentChildren?: number, maxParallelChildren?: number, maxSteps: number, maxTokens: number, evidenceStaleMinutes: number, screeningBatchSize?: number }} limits
+ * @property {{ deliveryAttemptLimit: number, maxChildrenTotal?: number, maxConcurrentChildren?: number, maxParallelChildren?: number, childMaxMs?: number, maxConsecutiveJobWakes?: number, maxSteps: number, maxTokens: number, evidenceStaleMinutes: number, screeningBatchSize?: number }} limits
  *   `maxParallelChildren` is the retired single limit, read only as the
  *   fallback for the two that replaced it.
  * @property {{ hosted: boolean, askUser: boolean, askUserMode?: 'attended'|'timed', memorySearchHint?: boolean, memoryForgetToolHint?: boolean, memoryForgetTargets?: boolean, memoryPersonMerge?: boolean, memoryStandingInstructions?: boolean, scheduleNewSessionIntervalSeconds?: number, review: boolean, capsule: boolean, operator?: boolean, requiredEnforcement: 'full'|'partial' }} flags
@@ -168,17 +168,8 @@ export const CHAT_PRESENTATION = Object.freeze({ transcriptView: "standard", lin
 /** What a researcher sees where the kernel names the model (its /model popup); the catalogue id is not shown. */
 export const MODEL_DISPLAY_NAME = "DeepSeek";
 
-/**
- * The model provider's retry policy: the adapter's own defaults (5 retries,
- * 0.5–10 s backoff, 10% jitter; EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT,
- * TRANSPORT) plus MALFORMED_RESPONSE. Written whole because a provider's
- * `retryPolicy` replaces the default list rather than extending it.
- */
-export const MODEL_RETRY_POLICY = Object.freeze({
-  maxRetries: 5,
-  retryableCodes: Object.freeze(["EMPTY_RESPONSE", "RATE_LIMIT", "SERVER", "TIMEOUT", "TRANSPORT", "MALFORMED_RESPONSE"]),
-  backoff: Object.freeze({ initialDelayMs: 500, maxDelayMs: 10000, jitterRatio: 0.1 }),
-});
+/** The model provider's retry policy; defined in `@evimed/domain` beside the other mirrored kernel rows. */
+export { MODEL_RETRY_POLICY };
 
 /**
  * Renders the patch.
@@ -225,6 +216,12 @@ export function renderProfilePatch(input) {
     // image input" (2026-09-22). Said for the models the adapter's default
     // catalog marks image-capable.
     ...(IMAGE_INPUT_MODELS.has(String(input.model)) ? ["        inputModalities: [text, image]"] : []),
+    // And the two native update modes the kernel's catalogue gives the same model (`DEEPSEEK_MODEL_NATIVE_UPDATES`):
+    // without them a changed system prompt rewrote the first message and a tool could not join a running conversation.
+    ...(Object.hasOwn(DEEPSEEK_MODEL_NATIVE_UPDATES, String(input.model))
+      ? [`        systemPromptUpdate: ${DEEPSEEK_MODEL_NATIVE_UPDATES[/** @type {keyof typeof DEEPSEEK_MODEL_NATIVE_UPDATES} */ (String(input.model))].systemPromptUpdate}`,
+        `        toolUpdate: ${DEEPSEEK_MODEL_NATIVE_UPDATES[/** @type {keyof typeof DEEPSEEK_MODEL_NATIVE_UPDATES} */ (String(input.model))].toolUpdate}`]
+      : []),
     // The adapter's default retry codes leave out MALFORMED_RESPONSE, and
     // 0.1.7's Messages stream raises it when the model's tool call arguments
     // do not parse: the turn then ends as a session error instead of the
@@ -334,10 +331,12 @@ export function renderProfilePatch(input) {
     "      config:",
     // The transport is a discriminator on a flat object, not a nested one:
     // `transport: stdio` selects a shape whose `command`, `args` and `env` sit
-    // beside `serverName`. Nesting them under `transport:` produced a schema
-    // rejection that took down the whole plugin tree — and with
-    // `failOnStartupError: true` that is the intended severity, since a runtime
-    // without the research tools cannot do the work it would accept.
+    // beside `serverName`. `failOnStartupError: true` rejects this row's
+    // activation when the server does not start, and nothing more: the kernel's
+    // app boot stops only for its own required entries, so the session starts
+    // without the research tools (DSH 0.2.x `dsh-app-boot`). The run policy
+    // checks at the first root step, tells the model and records
+    // `run_research_tools_absent` (N8); ordinary work goes on without them.
     "        transport: stdio",
     `        serverName: ${yamlScalar(MCP_SERVER_NAME)}`,
     "        failOnStartupError: true",
@@ -748,7 +747,7 @@ export const SOCKET_PLUGIN_SWITCHES = Object.freeze({
  * asking for the full input would make building an environment depend on
  * something it never reads.
  *
- * @typedef {Pick<ProfilePatchInput, 'presetSkillsDir'|'capabilitiesDir'|'capabilitySkillsDir'|'capsuleMethodsDir'|'personalSkillsDir'|'disabledPlatformSkills'|'disabledClientBundles'|'extensionProjectionFile'|'extensionGatewayUrl'|'vcrGatewayUrl'|'capsuleGatewayUrl'|'revisionGatewayUrl'|'publicSourceGatewayUrl'|'webSearchGatewayUrl'|'pluginConfig'|'modelGatewayTokenFile'|'attendanceAuthority'|'workloadTokenFile'|'bundleVersion'|'flags'|'limits'> & { compaction?: Record<string, string>, disabledToolsFile?: string, disabledPlugins?: readonly string[], loopxEnabled?: boolean, geoSkills?: boolean }} RuntimeEnvironmentInput
+ * @typedef {Pick<ProfilePatchInput, 'presetSkillsDir'|'capabilitiesDir'|'capabilitySkillsDir'|'capsuleMethodsDir'|'personalSkillsDir'|'disabledPlatformSkills'|'disabledClientBundles'|'extensionProjectionFile'|'extensionGatewayUrl'|'vcrGatewayUrl'|'capsuleGatewayUrl'|'revisionGatewayUrl'|'publicSourceGatewayUrl'|'webSearchGatewayUrl'|'pluginConfig'|'modelGatewayTokenFile'|'attendanceAuthority'|'workloadTokenFile'|'bundleVersion'|'flags'|'limits'> & { compaction?: Record<string, string>, disabledToolsFile?: string, disabledPlugins?: readonly string[], loopxEnabled?: boolean, geoSkills?: boolean, timeZone?: string }} RuntimeEnvironmentInput
  *
  * @param {RuntimeEnvironmentInput} input
  * @returns {Record<string, string>}
@@ -820,6 +819,10 @@ export function runtimeEnvironment(input) {
     EVIMED_ASK_USER_MODE: input.flags.askUserMode === "timed" ? "timed" : "attended",
     // The `schedule` row of the socket's bundle reads it; 900 is the same default as the row's own.
     EVIMED_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS: String(input.flags.scheduleNewSessionIntervalSeconds ?? 900),
+    // The kernel's clock row reads it for a turn that carries no browser zone (config `runtimeTimeZone`).
+    EVIMED_TIME_ZONE: String(input.timeZone ?? "Asia/Shanghai"),
+    // The `tool-jobs` row's cap on turns a finished background command opens in a row (config `runtimeMaxConsecutiveJobWakes`).
+    EVIMED_MAX_CONSECUTIVE_JOB_WAKES: String(integer(input.limits.maxConsecutiveJobWakes, 3)),
     EVIMED_CAPSULE_ACTIVE: input.flags.capsule ? "1" : "0",
     EVIMED_REVIEW_ENABLED: input.flags.review ? "1" : "0",
     // Where the control plane wrote the tools this runtime does not offer
@@ -839,6 +842,8 @@ export function runtimeEnvironment(input) {
     // second one real.
     EVIMED_MAX_CHILDREN_TOTAL: String(integer(input.limits.maxChildrenTotal ?? input.limits.maxParallelChildren, 30)),
     EVIMED_MAX_CONCURRENT_CHILDREN: String(integer(input.limits.maxConcurrentChildren ?? input.limits.maxParallelChildren, 30)),
+    // The wall-clock limit of one native sub-agent child, in ms (`OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS`, 45 minutes by default).
+    EVIMED_CHILD_MAX_MS: String(integer(input.limits.childMaxMs, 45 * 60_000)),
     EVIMED_MAX_STEPS: String(integer(input.limits.maxSteps, 200)),
     EVIMED_MAX_TOKENS: String(integer(input.limits.maxTokens, 400_000)),
     EVIMED_EVIDENCE_STALE_MINUTES: String(integer(input.limits.evidenceStaleMinutes, 10)),

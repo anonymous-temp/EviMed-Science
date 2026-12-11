@@ -34,6 +34,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 import { CONNECTOR_CREDENTIALS, connectorDeploymentSource, validateConnectorCredentialValue } from "@evimed/domain";
 
 import { HttpError, sendError, sendJson } from "./security.mjs";
+import { refreshVocabularyChecksOnce } from "./vocabularyChecks.mjs";
 
 const SCHEMA = "evimed_control";
 const HKDF_INFO = "evimed-user-connector-credentials-v1";
@@ -53,8 +54,8 @@ CREATE TABLE IF NOT EXISTS ${SCHEMA}.user_connector_credentials (
 );
 -- What the upstream said when the value was saved (connectorCredentialCheck.mjs): one of
 -- verified / rejected / unreachable / unchecked, null before any check ran.
-ALTER TABLE ${SCHEMA}.user_connector_credentials
-  ADD COLUMN IF NOT EXISTS check_state text CHECK (check_state IN ('verified', 'rejected', 'unreachable', 'unchecked'));
+-- One line, so the vocabulary refresh reads it (vocabularyChecks.mjs).
+ALTER TABLE ${SCHEMA}.user_connector_credentials ADD COLUMN IF NOT EXISTS check_state text CHECK (check_state IN ('verified', 'rejected', 'unreachable', 'unchecked'));
 ALTER TABLE ${SCHEMA}.user_connector_credentials
   ADD COLUMN IF NOT EXISTS checked_at timestamptz(3);
 `;
@@ -86,6 +87,9 @@ export class ConnectorCredentialStore {
 
   async migrate() {
     await this.database.query(migrationSql);
+    // A word added to a list CHECK reaches a database that already has the table (E7 C-15).
+    const database = /** @type {any} */ (this.database);
+    if (typeof database.transaction === "function") await refreshVocabularyChecksOnce(database, migrationSql, SCHEMA);
   }
 
   /**

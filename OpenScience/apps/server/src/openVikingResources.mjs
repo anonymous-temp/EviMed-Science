@@ -5,6 +5,7 @@ import {
   OPENVIKING_SKILL_NAMES, libraryResourcesUri, nativeMemoryRoot, openVikingUserId, projectGraphUri, projectResourcesRoot, projectSourcesUri, projectWikiUri,
   resourcesRoot, skillUri,
 } from "./openVikingLayout.mjs";
+import { COMPILE_LEASE_MS, WRITE_LEASE_MS, createTargetLeases } from "./knowledgeTargetLeases.mjs";
 import { HttpError } from "./security.mjs";
 
 /**
@@ -101,10 +102,23 @@ export function compileIdempotencyKey({ projectId, tree, round, attempt = 0, req
   return `evimed-${tree}-${sha256(`${projectId}\u0000${tree}\u0000${round}\u0000${attempt}${requestDigest ? `\u0000${requestDigest}` : ""}`).slice(0, 40)}`;
 }
 
+/** A write-back while a compile holds its tree, or a compile while a write-back holds one of its pages (E7 C-11). Retryable. */
+function targetBusy() {
+  return new HttpError(409, "knowledge_target_busy", "A compile and a write-back of the same pages do not run together; it is kept and tried again.");
+}
+
 export class OpenVikingResources {
-  /** @param {{ client: any }} dependencies `client`: an `OpenVikingClient` */
-  constructor({ client }) {
+  /**
+   * @param {{ client: any, leases?: import("./knowledgeTargetLeases.mjs").TargetLeases | null, compileLeaseMs?: number }} dependencies
+   *   `client`: an `OpenVikingClient`; `leases`: the per-target lease a write-back and a compile share (`knowledgeTargetLeases.mjs`; one
+   *   in this process when none is given); `compileLeaseMs`: how long a compile holds its target when nothing reads its task
+   */
+  constructor({ client, leases = null, compileLeaseMs = COMPILE_LEASE_MS }) {
     this.client = client;
+    this.leases = leases ?? createTargetLeases();
+    this.compileLeaseMs = Math.max(60_000, Number(compileLeaseMs) || COMPILE_LEASE_MS);
+    /** @type {Map<string, { target: string, token: string }>} the compile lease each submitted task holds, by user and task */
+    this.compileLeases = new Map();
     /** Observable counters (principle 15). */
     this.counters = { pushes: 0, removals: 0, compiles: 0, engineParses: 0, failures: 0 };
   }
@@ -434,26 +448,44 @@ export class OpenVikingResources {
    * that is gone) answers `knowledge_page_engine_changed` (409) and is not written; a directory still being processed answers the
    * client's `memory_index_conflict` (retryable). The comparison is this side's since v0.5.3: v0.5.1 and v0.5.2 checked it inside
    * the engine's file locks with `expected_sha256` on the `batch-write` operation, and v0.5.3 removed the key (its operation model
-   * forbids unknown keys, so sending it is a 4xx). The read and the write are two requests: a change that lands between them is
-   * not seen, which the page worker's round discipline (a save is queued while a compile runs) keeps from happening.
+   * forbids unknown keys, so sending it is a 4xx). The read and the write are two requests, so they are made under the page's lease
+   * (`knowledgeTargetLeases.mjs`), which a compile of the tree also takes from its submission until its task is seen ended: a
+   * write-back while a compile holds the tree, or a compile while a write-back holds one of its pages, answers
+   * `knowledge_target_busy` (409, retryable — the save stays queued) and touches nothing (E7 C-11).
    * @param {string} userId @param {string} uri @param {string} content
    * @param {{ expectedSha256: string, wait?: boolean }} options `expectedSha256`: the hex digest of the file as last read
    */
   async writePage(userId, uri, content, { expectedSha256, wait = true }) {
     if (!/^[a-f0-9]{64}$/.test(String(expectedSha256 ?? ""))) throw new HttpError(500, "knowledge_write_back_invalid", "A write-back always names the hash of the page it replaces.");
     const changed = () => new HttpError(409, "knowledge_page_engine_changed", "The page in the engine is not the one this write was made against.");
-    const held = await this.download(userId, uri);
-    if (!held || sha256(held) !== expectedSha256) throw changed();
-    const parent = String(uri).slice(0, String(uri).lastIndexOf("/"));
+    const target = String(uri);
+    const token = await this.leases.acquire(String(userId), target, "write", WRITE_LEASE_MS);
+    if (!token) throw targetBusy();
     try {
-      await this.client.request({ method: "POST", path: "/api/v1/content/batch-write", userId, timeoutMs: WRITE_TIMEOUT_MS,
-        body: { root_uri: parent, wait: Boolean(wait), operations: [{ uri, content: String(content ?? ""), mode: "replace" }] } });
-    } catch (error) {
-      // 409 is two refusals: the directory is still being processed (`path_busy`, retryable), and anything else the engine refuses.
-      if (/** @type {any} */ (error)?.code === "memory_index_conflict" && /** @type {any} */ (error)?.upstreamDetails?.conflict_type !== "path_busy") throw changed();
-      throw error;
+      const held = await this.download(userId, uri);
+      if (!held || sha256(held) !== expectedSha256) throw changed();
+      const parent = target.slice(0, target.lastIndexOf("/"));
+      try {
+        await this.client.request({ method: "POST", path: "/api/v1/content/batch-write", userId, timeoutMs: WRITE_TIMEOUT_MS,
+          body: { root_uri: parent, wait: Boolean(wait), operations: [{ uri, content: String(content ?? ""), mode: "replace" }] } });
+      } catch (error) {
+        // 409 is two refusals: the directory is still being processed (`path_busy`, retryable), and anything else the engine refuses.
+        if (/** @type {any} */ (error)?.code === "memory_index_conflict" && /** @type {any} */ (error)?.upstreamDetails?.conflict_type !== "path_busy") throw changed();
+        throw error;
+      }
+      return { uri, bytes: Buffer.byteLength(String(content ?? "")) };
+    } finally {
+      await this.leases.release(String(userId), target, token).catch(() => {});
     }
-    return { uri, bytes: Buffer.byteLength(String(content ?? "")) };
+  }
+
+  /** Give back a task's compile lease once the task is seen ended or is cancelled. @param {string} userId @param {string} taskId */
+  async #releaseCompileLease(userId, taskId) {
+    const key = `${userId}\u0000${taskId}`;
+    const held = this.compileLeases.get(key);
+    if (!held) return;
+    this.compileLeases.delete(key);
+    await this.leases.release(String(userId), held.target, held.token).catch(() => {});
   }
 
   /** Remove a whole subtree (a project's resources, a staging directory). @param {string} userId @param {string} uri */
@@ -480,12 +512,25 @@ export class OpenVikingResources {
         throw new HttpError(500, "knowledge_compile_invalid", "A compile reads and writes inside the acting user's own resources.");
       }
     }
+    // The target is held from here until a read of the task finds it ended (`task`), it is cancelled, or the lease expires: a write-back
+    // of one of its pages meanwhile is refused and stays queued (E7 C-11). The idempotency key is the lease's token, so a re-submission of
+    // the same compile after a restart takes its own lease again.
+    const target = String(to);
+    const token = await this.leases.acquire(String(userId), target, "compile", this.compileLeaseMs, String(idempotencyKey));
+    if (!token) throw targetBusy();
     try {
       const body = await this.client.request({ method: "POST", path: "/api/v1/compile", userId, idempotencyKey, timeoutMs: READ_TIMEOUT_MS,
         body: { from, to, skill: skillUri(skill), ...(instruction ? { instruction: String(instruction) } : {}), ...(mode === "full" ? { args: { mode: "full" } } : {}) } });
       this.counters.compiles += 1;
-      return compileTask(body?.result);
-    } catch (error) { this.counters.failures += 1; throw error; }
+      const task = compileTask(body?.result);
+      if (task.taskId) this.compileLeases.set(`${userId}\u0000${task.taskId}`, { target, token });
+      if (task.terminal || !task.taskId) await this.leases.release(String(userId), target, token).catch(() => {});
+      return task;
+    } catch (error) {
+      this.counters.failures += 1;
+      await this.leases.release(String(userId), target, token).catch(() => {});
+      throw error;
+    }
   }
 
   /**
@@ -518,20 +563,27 @@ export class OpenVikingResources {
 
   /** A task as the engine reports it now, or null for one it no longer holds (expired, or never there). @param {string} userId @param {string} taskId */
   async task(userId, taskId) {
-    try { return compileTask((await this.client.request({ path: `/api/v1/tasks/${taskSegment(taskId)}`, userId }))?.result); }
+    let task;
+    try { task = compileTask((await this.client.request({ path: `/api/v1/tasks/${taskSegment(taskId)}`, userId }))?.result); }
     catch (error) {
-      if (/** @type {any} */ (error)?.code === "memory_index_not_found") return null;
-      throw error;
+      if (/** @type {any} */ (error)?.code !== "memory_index_not_found") throw error;
+      task = null;
     }
+    // An ended task, or one the engine no longer holds, gives its target back to write-backs.
+    if (!task || task.terminal) await this.#releaseCompileLease(userId, taskId);
+    return task;
   }
 
   /** Ask a task to stop. One that already ended answers its final state; one that is gone answers null. @param {string} userId @param {string} taskId */
   async cancelTask(userId, taskId) {
-    try { return compileTask((await this.client.request({ method: "POST", path: `/api/v1/tasks/${taskSegment(taskId)}/cancel`, userId }))?.result); }
+    let task;
+    try { task = compileTask((await this.client.request({ method: "POST", path: `/api/v1/tasks/${taskSegment(taskId)}/cancel`, userId }))?.result); }
     catch (error) {
-      if (/** @type {any} */ (error)?.code === "memory_index_not_found") return null;
-      throw error;
+      if (/** @type {any} */ (error)?.code !== "memory_index_not_found") throw error;
+      task = null;
     }
+    if (!task || task.terminal) await this.#releaseCompileLease(userId, taskId);
+    return task;
   }
 
   // -------------------------------------------------------------------------------------------------------------------

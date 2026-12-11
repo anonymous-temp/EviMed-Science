@@ -122,7 +122,7 @@ test("every setting the runtime depends on still holds in the composition the im
   // (`command-compact`, inside the compaction group) are mounted for general
   // multi-step work.
   // 27 since 2026-11-04: `tool-schedule`, the kernel's scheduled tasks, said in the conversation.
-  assert.equal(report.counts.presetRows, 27, "the preset includes core policy, grouped native tools and the trusted optional hosted extension shim");
+  assert.equal(report.counts.presetRows, 31, "the preset includes core policy, grouped native tools, the clock, the project instructions file, plan mode and the trusted optional hosted extension shim");
   const preset = parseCordisDocument(await readFile(source("preset"), "utf8"));
   assert.equal(preset.rows.filter(row => row.id === "evimed-cowork-bridge").length, 1);
   assert.equal(preset.byId.get("evimed-cowork-bridge").name, "@evimed/dsh-socket/extensions/cowork");
@@ -283,11 +283,13 @@ test("the invariant list is read out of the composition, not retyped beside it",
   // task had no step list and nothing to delegate with), and `tool-lsp` /
   // `code-runtime` were never rows of the pinned kernel — the entry banned a
   // product direction (「this is not a coding agent」), not a row. What stays is
-  // what an uploaded file, an unrecorded egress or a second child-to-parent
-  // channel would cost.
+  // what an unrecorded egress or a second child-to-parent channel would cost.
+  // Eight since 2026-12-11: plan mode and the instruction files are mounted
+  // (the latter reading only the file the control plane writes, never the
+  // workspace), and `command-goal` is named beside `tool-goal`.
   assert.deepEqual(
     names,
-    ["agent-instructions", "str_replace_editor", "tool-web", "plan-mode", "tool-ralph", "tool-goal",
+    ["str_replace_editor", "tool-web", "tool-ralph", "tool-goal", "command-goal",
       "tool-subagent-control", "tool-workflow", "workflow-worker-thread"],
     "the preset's deliberately-absent block is the list; if it changed, this is where you notice",
   );
@@ -300,8 +302,8 @@ test("the invariant list is read out of the composition, not retyped beside it",
   // A reason that spans three comment lines has to arrive whole, or the entry
   // reads as an unexplained ban.
   const toolWeb = absent.find((invariant) => invariant.row === "tool-web");
-  assert.match(toolWeb.why, /web_fetch is an SSRF surface/);
-  assert.match(toolWeb.why, /retrieval goes through MCP so the runtime never names a host/);
+  assert.match(toolWeb.why, /every web read goes through the control plane's gateways/);
+  assert.match(toolWeb.why, /a second pair would only make the model choose between equals/);
 });
 
 test("an upstream default flipping back on is caught - a different one from the incident that prompted this", async () => {
@@ -408,7 +410,7 @@ test("adding a deliberately-absent tool back to the preset is caught with the pr
   assert.deepEqual(rest, []);
   assert.equal(problem.row, "tool-web");
   assert.match(problem.found, /tool-web/);
-  assert.match(problem.why, /SSRF surface/);
+  assert.match(problem.why, /control plane's gateways/);
 });
 
 test("a row that upstream renamed takes its invariant with it, loudly", async () => {
@@ -594,7 +596,7 @@ test("losing one entry from the ban list is caught, not absorbed", async () => {
   const report = await checkKernelDefaults({ overrideFiles: { preset: presetPath } });
   const drift = report.problems.filter((problem) => problem.kind === "extraction-drift");
   assert.equal(drift.length, 1, "one demoted entry must be reported");
-  assert.match(drift[0].detail, /found 8, expected exactly 9/);
+  assert.match(drift[0].detail, /found 7, expected exactly 8/);
 });
 
 test("a row form the parser cannot read stops it, rather than shrinking the list", () => {

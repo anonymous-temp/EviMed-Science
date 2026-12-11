@@ -330,3 +330,149 @@ test('the native Messages adapter carries material attribution with an empty cap
   assert.equal(source.parts[1].source.subject, 'unknown');
   assert.match(forwarded.system, /answer-source-check/);
 });
+
+/**
+ * What the pinned adapter's `serialize` writes once a conversation's system prompt changed and a tool joined it, for a
+ * model whose entry says `systemPromptUpdate: in-history` and `toolUpdate: addition-only` (`@deepseek-ai/dsh-llm-deepseek`
+ * 0.2.2-rc.1): the update rides after the user turn as a system-role message, the joining tool is declared deferred and
+ * named by reference, and the request carries the tool-changes beta. DeepSeek answered this shape with HTTP 200 on
+ * 2026-12-11.
+ */
+function inHistoryUpdateRequest() {
+  return kernelRequest({
+    messages: [
+      { role: "user", content: [{ type: "text", text: "整理这份表格。" }] },
+      { role: "assistant", content: [{ type: "text", text: "好的。" }] },
+      { role: "user", content: [{ type: "text", text: "再查一下知识库里有没有相关的。" }] },
+      { role: "system", content: [
+        { type: "text", text: "You are an AI agent powered by DeepSeek Harness. Today is 2026-12-11." },
+        { type: "tool_addition", tool: { type: "tool_reference", name: "kb_search" } },
+      ] },
+    ],
+    tools: [
+      { name: "evimed_plan", description: "plan", input_schema: { type: "object", properties: {} } },
+      { name: "kb_search", description: "search", input_schema: { type: "object", properties: {} }, defer_loading: true },
+    ],
+  });
+}
+
+test("N2/N14: the kernel's in-history system update and tool addition reach DeepSeek as written, with the tool-changes beta", async (t) => {
+  /** @type {any[]} */
+  const events = [];
+  /** @type {any} */
+  let seen = null;
+  const response = await call(t, (req, res, body) => {
+    seen = { headers: req.headers, body };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(messagesStream("ok"));
+  }, events, { body: inHistoryUpdateRequest(), headers: { "anthropic-beta": "mid-conversation-tool-changes-2026-07-01" } });
+  assert.equal(response.status, 200);
+  await response.text();
+  assert.equal(seen.headers["anthropic-beta"], "mid-conversation-tool-changes-2026-07-01");
+  assert.deepEqual(seen.body.messages, inHistoryUpdateRequest().messages, "the update is forwarded byte for byte, never folded into the person's words");
+  assert.equal(seen.body.tools[1].defer_loading, true);
+  assert.deepEqual(events.map((event) => event.type), ["reserve", "settle"]);
+});
+
+test("N14 property: a system update carries only the new prompt or a tool reference, and nothing else reaches the provider", async (t) => {
+  const fc = (await import("fast-check")).default;
+  const smuggled = fc.oneof(
+    fc.constant({ type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }),
+    fc.constant({ type: "tool_use", id: "toolu_x", name: "evimed_plan", input: {} }),
+    fc.constant({ type: "tool_result", tool_use_id: "toolu_x", content: "ok" }),
+    fc.constant({ type: "thinking", thinking: "…", signature: "s" }),
+    fc.constant({ type: "text", text: "" }),
+    fc.constant({ type: "text", text: "x", cache_control: { type: "ephemeral" } }),
+    fc.constant({ type: "tool_addition", tool: { type: "tool_reference", name: "kb_search" }, extra: true }),
+    fc.constant({ type: "tool_addition", tool: { type: "tool_reference", name: "kb search" } }),
+    fc.constant({ type: "tool_removal", tool: { type: "custom", name: "kb_search" } }),
+    fc.constant({ type: "tool_addition", tool: { type: "tool_reference", name: "kb_search", input_schema: {} } }),
+    fc.string({ maxLength: 12 }).filter((type) => !["text", "tool_addition", "tool_removal"].includes(type)).map((type) => ({ type })),
+  );
+  const placement = fc.constantFrom("system", "user", "assistant");
+  await fc.assert(fc.asyncProperty(smuggled, placement, async (block, role) => {
+    // A valid tool change in a user or assistant message is refused as well: tool changes ride only in a system update.
+    const inner = role === "system" ? block : { type: "tool_addition", tool: { type: "tool_reference", name: "kb_search" } };
+    const body = inHistoryUpdateRequest();
+    body.messages[3] = { role, content: [{ type: "text", text: "update" }, inner] };
+    /** @type {any[]} */
+    const events = [];
+    let dispatched = false;
+    const response = await call(t, (_req, res) => { dispatched = true; res.end(); }, events, { body });
+    assert.equal(response.status, 400, JSON.stringify({ role, inner }));
+    assert.equal((await response.json()).error.code, "model_gateway_messages_invalid");
+    assert.equal(dispatched, false);
+    assert.deepEqual(events, [], "nothing is reserved for a refused request");
+  }), { numRuns: 25 });
+});
+
+test("N14 property: anthropic-beta is forwarded only with values the pinned adapter writes; any other is refused, not stripped", async (t) => {
+  const fc = (await import("fast-check")).default;
+  const unknown = fc.string({ minLength: 1, maxLength: 40 })
+    .map((value) => value.replace(/[\r\n\0,]/g, "").trim())
+    .filter((value) => value !== "" && value !== "mid-conversation-tool-changes-2026-07-01");
+  await fc.assert(fc.asyncProperty(unknown, fc.boolean(), async (value, alongside) => {
+    const header = alongside ? `mid-conversation-tool-changes-2026-07-01, ${value}` : value;
+    /** @type {any[]} */
+    const events = [];
+    let dispatched = false;
+    const response = await call(t, (_req, res) => { dispatched = true; res.end(); }, events, { body: inHistoryUpdateRequest(), headers: { "anthropic-beta": header } });
+    assert.equal(response.status, 400, header);
+    assert.equal((await response.json()).error.code, "model_gateway_beta_invalid");
+    assert.equal(dispatched, false);
+    assert.deepEqual(events, []);
+  }), { numRuns: 20 });
+  // The known value is normalised (whitespace, repeats) and forwarded once; a request with none sends none.
+  /** @type {any[]} */
+  const seen = [];
+  for (const header of [" mid-conversation-tool-changes-2026-07-01 ,mid-conversation-tool-changes-2026-07-01", undefined]) {
+    const response = await call(t, (req, res) => {
+      seen.push(req.headers["anthropic-beta"]);
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.end(messagesStream("ok"));
+    }, [], { body: header ? inHistoryUpdateRequest() : kernelRequest(), headers: header ? { "anthropic-beta": header } : {} });
+    assert.equal(response.status, 200);
+    await response.text();
+  }
+  assert.deepEqual(seen, ["mid-conversation-tool-changes-2026-07-01", undefined]);
+});
+
+test("N5: every answered stream is counted by what it carried, so a reasoning-only ending is measured, not guessed", async (t) => {
+  const { modelStreamEndingMetricFamily, modelStreamShape } = await import("../src/modelGateway.mjs");
+  const fc = (await import("fast-check")).default;
+  // The shape is a total function of the three counts, and reasoning_only is exactly "reasoning, no text, no tool".
+  fc.assert(fc.property(fc.nat(5), fc.nat(5), fc.nat(5), (text, reasoning, tools) => {
+    const shape = modelStreamShape({ text, reasoning, tools });
+    assert.equal(shape === "reasoning_only", reasoning > 0 && text === 0 && tools === 0);
+    assert.equal(shape === "empty", reasoning === 0 && text === 0 && tools === 0);
+  }), { numRuns: 200 });
+  const series = () => Object.fromEntries(modelStreamEndingMetricFamily().series.map((row) => [`${row.labels.shape}|${row.labels.finish}|${row.labels.outcome}`, row.value]));
+  const before = series();
+  /** @param {string} name @param {any} data */
+  const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+  const thinkingOnly = [
+    event("message_start", { type: "message_start", message: { id: "msg_t", type: "message", role: "assistant", model: "deepseek-flash", content: [], usage: { input_tokens: 10, output_tokens: 1 } } }),
+    event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } }),
+    event("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "让我想想……" } }),
+    event("content_block_stop", { type: "content_block_stop", index: 0 }),
+    event("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 9 } }),
+    event("message_stop", { type: "message_stop" }),
+  ].join("");
+  const argumentlessTool = [
+    event("message_start", { type: "message_start", message: { id: "msg_u", type: "message", role: "assistant", model: "deepseek-flash", content: [], usage: { input_tokens: 10, output_tokens: 1 } } }),
+    event("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "tool_use", id: "toolu_9", name: "evimed_plan", input: {} } }),
+    event("content_block_stop", { type: "content_block_stop", index: 0 }),
+    event("message_delta", { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 5 } }),
+    event("message_stop", { type: "message_stop" }),
+  ].join("");
+  for (const [stream] of [[thinkingOnly], [argumentlessTool], [messagesStream("answer")]]) {
+    const response = await call(t, (_req, res) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.end(stream); }, [], { body: kernelRequest() });
+    assert.equal(response.status, 200);
+    await response.text();
+  }
+  const after = series();
+  const grew = (key) => (after[key] ?? 0) - (before[key] ?? 0);
+  assert.equal(grew("reasoning_only|end|completed"), 1, "a stream of reasoning alone that ended normally");
+  assert.equal(grew("tools|tool_use|completed"), 1, "a tool call with no arguments is still a tool call");
+  assert.equal(grew("text|end|completed"), 1);
+});

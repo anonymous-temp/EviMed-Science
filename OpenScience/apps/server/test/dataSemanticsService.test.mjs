@@ -65,7 +65,7 @@ test("a researcher's correction is kept as a confirmed fact and is not overwritt
   await service.write("u", "p", { datasetId: "labs", ...inferred, variables: [{ table: "l.csv", name: "glucose", unit: "mg/dL" }] }, { via: "conversation" });
   const corrected = await service.write("u", "p", {
     datasetId: "labs", basis: "researcher_confirmed", statement: "这一列的单位是 mmol/L", variables: [{ table: "l.csv", name: "glucose", unit: "mmol/L" }],
-  }, { via: "conversation" });
+  }, { via: "conversation", humanSaid: () => true });
   assert.equal(outcomeOf(corrected.outcomes, "variable:l.csv/glucose:unit"), "applied");
   const later = await service.write("u", "p", { datasetId: "labs", ...inferred, variables: [{ table: "l.csv", name: "glucose", unit: "mg/dL" }] }, { via: "conversation" });
   assert.equal(outcomeOf(later.outcomes, "variable:l.csv/glucose:unit"), "kept_stronger");

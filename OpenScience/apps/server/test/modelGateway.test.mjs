@@ -841,3 +841,75 @@ test('a revoked source permission refuses the provider request before any extern
   assert.equal(response.status, 403);
   assert.equal(sent, 0);
 });
+
+test("N3: a provider's request-shape refusal reaches the kernel with the provider's own fields, so a context overflow is recognised", async (t) => {
+  const overflow = { error: { type: "invalid_request_error", code: "invalid_request_error", message: "This model's maximum context length is 131072 tokens. However, you requested 150000 tokens." } };
+  let reply = { status: 400, body: JSON.stringify(overflow) };
+  const upstream = createServer(async (req, res) => {
+    for await (const _chunk of req) { /* consume */ }
+    res.writeHead(reply.status, { "content-type": "application/json" });
+    res.end(reply.body);
+  });
+  const upstreamBase = await listen(upstream);
+  t.after(() => close(upstream));
+  const gateway = createServer(createModelGatewayHandler(config(upstreamBase), runtimeManager()));
+  const base = await listen(gateway);
+  t.after(() => close(gateway));
+  const call = () => fetch(`${base}/internal/model/v1/chat/completions`, {
+    method: "POST", headers: { authorization: "Bearer runtime-token", "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "x" }] }),
+  });
+
+  let response = await call();
+  assert.equal(response.status, 400);
+  assert.deepEqual((await response.json()).error, overflow.error, "the provider's type, code and message pass through");
+
+  // A credential the provider echoes never passes, whatever field it is in.
+  reply = { status: 400, body: JSON.stringify({ error: { type: "invalid_request_error", message: "bad key sk-abcdefghijklmnopqrstuvwxyz0123456789 in Bearer abcdefghijklmnop" } }) };
+  response = await call();
+  const echoed = (await response.json()).error;
+  assert.doesNotMatch(JSON.stringify(echoed), /sk-abcdef|Bearer abcdefgh/);
+  assert.match(echoed.message, /\[redacted\]/);
+
+  // Authentication refusals and server errors keep the gateway's own sentence: their bodies can carry anything.
+  for (const status of [401, 403, 503]) {
+    reply = { status, body: JSON.stringify({ error: { type: "authentication_error", message: "Incorrect API key provided: sk-live-secret-value-123456" } }) };
+    response = await call();
+    assert.doesNotMatch(await response.text(), /sk-live|Incorrect API key/, `status ${status} never passes provider text`);
+  }
+
+  // Not JSON: the gateway's own answer, nothing of the body.
+  reply = { status: 400, body: "<html>proxy error with patient name</html>" };
+  response = await call();
+  assert.doesNotMatch(await response.text(), /patient name|proxy error/);
+});
+
+test("N3: whatever a provider's message holds, what passes through is bounded and free of credential shapes", async () => {
+  const { default: fc } = await import("fast-check");
+  const { withoutCredentialShapes } = await import("../src/modelGateway.mjs");
+  const secret = fc.oneof(
+    fc.stringMatching(/^sk-[A-Za-z0-9]{12,40}$/),
+    fc.stringMatching(/^Bearer [A-Za-z0-9._-]{8,40}$/),
+    fc.stringMatching(/^eyJ[A-Za-z0-9_-]{8,20}\.[A-Za-z0-9_-]{8,20}\.[A-Za-z0-9_-]{4,20}$/),
+  );
+  fc.assert(fc.property(fc.string({ maxLength: 300 }), secret, fc.string({ maxLength: 300 }), (before, credential, after) => {
+    const out = withoutCredentialShapes(`${before} ${credential} ${after}`);
+    assert.ok(out.length <= 400);
+    assert.equal(out.includes(credential), false, `kept ${credential}`);
+  }), { numRuns: 300 });
+});
+
+test("N3: the gateway's own oversize refusal is worded as a context window exceeded", async (t) => {
+  const gateway = createServer(createModelGatewayHandler(config("http://127.0.0.1:1", { modelGatewayMaxBodyBytes: 1024 }), runtimeManager()));
+  const base = await listen(gateway);
+  t.after(() => close(gateway));
+  const response = await fetch(`${base}/internal/model/v1/chat/completions`, {
+    method: "POST", headers: { authorization: "Bearer runtime-token", "content-type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "x".repeat(4096) }] }),
+  });
+  assert.equal(response.status, 413);
+  const { error } = await response.json();
+  assert.equal(error.type, "invalid_request_error");
+  assert.equal(error.code, "model_gateway_body_too_large");
+  assert.match(error.message, /too large for the model's context window/);
+});

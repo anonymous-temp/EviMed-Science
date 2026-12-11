@@ -289,7 +289,7 @@ export class UsageLedger {
     this.database = database;
     /** Late attribution since this process started: sweeps made and calls they named a run for
      *  (`open_science_usage_late_attributed_calls_total`). */
-    this.lateAttribution = { sweeps: 0, calls: 0 };
+    this.lateAttribution = { sweeps: 0, calls: 0, outside: 0 };
     /** Settlements that cost more than their reservation since this process started (INV-13). */
     this.overruns = { calls: 0, cost: 0 };
   }
@@ -448,7 +448,11 @@ export class UsageLedger {
    * run, never one of another session. A call that belongs to no run (memory
    * extraction, a control-plane call) carries no session and is never touched.
    * Serialized with reservations by the account's usage lock.
-   * @param {{userId:string,projectId:string,sessionId:string,runId:string,since:Date}} input
+   *
+   * `until` (exclusive) is where the run stopped being the session's active run (`lateAttributionWindow`, C-04): a call booked after
+   * it is another run's or, if the run had ended and nothing followed, nobody's, and it is left unattributed. With `ended`, those
+   * calls are counted (`lateAttribution.outside`): spend of a turn whose run was already over.
+   * @param {{userId:string,projectId:string,sessionId:string,runId:string,since:Date,until?:Date|null,ended?:boolean}} input
    * @returns {Promise<number>} how many calls were attributed
    */
   async attributeSession(input) {
@@ -456,17 +460,27 @@ export class UsageLedger {
       userId: productId(input.userId, "user"), projectId: productId(input.projectId, "project"),
       sessionId: text(input.sessionId, "session", 200), runId: productId(input.runId, "run"),
       since: instant(input.since, "attribution start"),
+      until: input.until == null ? null : instant(input.until, "attribution end"),
     };
     await migrateUsageLedger(this.database);
-    const attributed = await this.database.transaction(async (client) => {
+    const { attributed, outside } = await this.database.transaction(async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`evimed-usage:${values.userId}`]);
       const result = await client.query(`UPDATE evimed_usage.model_requests SET run_id=$4
-        WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $5::timestamptz`,
-      [values.userId, values.projectId, values.sessionId, values.runId, values.since]);
-      return result.rowCount ?? 0;
+        WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $5::timestamptz
+          AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz)`,
+      [values.userId, values.projectId, values.sessionId, values.runId, values.since, values.until]);
+      let left = 0;
+      if (input.ended === true && values.until !== null) {
+        const after = await client.query(`SELECT count(*)::integer AS n FROM evimed_usage.model_requests
+          WHERE user_id=$1 AND project_id=$2 AND session_id=$3 AND run_id IS NULL AND purpose='kernel' AND created_at >= $4::timestamptz`,
+        [values.userId, values.projectId, values.sessionId, values.until]);
+        left = Number(after.rows[0]?.n ?? 0);
+      }
+      return { attributed: result.rowCount ?? 0, outside: left };
     });
     this.lateAttribution.sweeps += 1;
     this.lateAttribution.calls += attributed;
+    this.lateAttribution.outside += outside;
     return attributed;
   }
 

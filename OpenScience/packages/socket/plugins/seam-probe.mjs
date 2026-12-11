@@ -9,10 +9,11 @@
  * exists; it drives a real tool through the pipeline and asserts both the
  * policy seam and the observation seam actually fired.
  *
- * Failure is graded. A gate-level seam missing means the deployment cannot
- * enforce what it promises, so the process must not start. An enhancement
- * missing means one capability is off, which a run survives with a named
- * counter and a visible notice.
+ * Failure is graded. A sandbox that cannot enforce is an engineering boundary
+ * that does not hold, so the process does not start. A gate seam missing or
+ * silent turns off what reads it, and only that (N13, 2026-12-11): until then
+ * one renamed seam upstream stopped every conversation, the ones with nothing
+ * medical in them included. It is said on every run as a degraded line.
  *
  * @module @evimed/dsh-socket/plugins/seam-probe
  */
@@ -69,6 +70,7 @@ export async function apply(ctx, config) {
     throw new Error(`evimed: startup self-check failed — ${result.fatal.join('; ')}`)
   }
   const diagnostics = ctx.get('evimedDiagnostics')
+  for (const line of result.gaps) diagnostics?.degrade?.(`seam gap: ${line}; what reads it is off for this runtime`)
   for (const line of result.degraded) diagnostics?.degrade?.(line)
   // The agent half of what pinned bundles rely on (`SEAMS.bundleSeams`) exists only once an agent does: asked of the first
   // one, and said once.

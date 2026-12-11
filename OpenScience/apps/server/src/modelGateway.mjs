@@ -8,7 +8,7 @@ import { reasoningFields } from "./modelReasoningPolicy.mjs";
 // the gate will run against whichever of these is configured, so a model that
 // cannot drive the chain fails the release rather than reaching a reader.
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { isPeak, priceUsage, REFERENCE_PRICE_LIST } from "@evimed/domain";
+import { DEEPSEEK_MESSAGES_NATIVE_SHAPES, MODEL_GATEWAY_OVERSIZE_REFUSAL, isPeak, priceUsage, REFERENCE_PRICE_LIST } from "@evimed/domain";
 import { verifyEngineModelToken } from "./modelGatewayEngineTokens.mjs";
 import { recordProviderRefusal } from "./providerRefusals.mjs";
 import { closeUnsettledReservation } from "./usageLedger.mjs";
@@ -77,6 +77,62 @@ let filesRefusals = 0;
 /** How many provider-side image uploads the gateway has refused since this process started. */
 export function modelGatewayFilesRefusals() {
   return filesRefusals;
+}
+
+/**
+ * How each stream the provider answered ended, by what it carried (N5, 2026-12-11).
+ *
+ * The kernel counts a reply as empty only when it has no content block at all, so a stream that carried reasoning and
+ * nothing else and ended normally finishes the turn: no answer, no tool call, and the run ledger reads a run that called
+ * a tool earlier as delivered. The gateway already read every frame for the failure ledger; the successful streams are
+ * counted too, so the share of `reasoning_only` endings is measured before anything is built on the stream to retry
+ * them. Closed labels: five shapes, six finishes, two outcomes.
+ */
+const STREAM_FINISHES = Object.freeze({
+  stop: "end", end_turn: "end", stop_sequence: "end",
+  tool_calls: "tool_use", tool_use: "tool_use",
+  length: "length", max_tokens: "length",
+  content_filter: "filtered",
+  insufficient_system_resource: "resource",
+});
+/** @type {Map<string, number>} */
+const streamEndings = new Map([["reasoning_only|end|completed", 0], ["empty|end|completed", 0]]);
+
+/**
+ * What a stream carried, from the progress tracker's counts.
+ * @param {{ text: number, reasoning: number, tools: number }} snapshot
+ * @returns {"text" | "tools" | "text_and_tools" | "reasoning_only" | "empty"}
+ */
+export function modelStreamShape({ text, reasoning, tools }) {
+  if (text > 0 && tools > 0) return "text_and_tools";
+  if (text > 0) return "text";
+  if (tools > 0) return "tools";
+  return reasoning > 0 ? "reasoning_only" : "empty";
+}
+
+/**
+ * Count one stream the provider answered with a 200.
+ * @param {{ text: number, reasoning: number, tools: number, finishReason: string | null }} snapshot
+ * @param {"completed" | "incomplete"} outcome
+ */
+export function recordModelStreamEnding(snapshot, outcome) {
+  const finish = snapshot.finishReason && Object.hasOwn(STREAM_FINISHES, snapshot.finishReason)
+    ? STREAM_FINISHES[/** @type {keyof typeof STREAM_FINISHES} */ (snapshot.finishReason)] : "none";
+  const key = `${modelStreamShape(snapshot)}|${finish}|${outcome === "completed" ? "completed" : "incomplete"}`;
+  streamEndings.set(key, (streamEndings.get(key) ?? 0) + 1);
+}
+
+/** @returns {{ name: string, help: string, type: "counter", series: Array<{ value: number, labels: Record<string, string> }> }} */
+export function modelStreamEndingMetricFamily() {
+  return {
+    name: "open_science_model_stream_endings_total",
+    help: "Model streams the provider answered, by what they carried (text, tools, both, reasoning only, nothing), how they finished (end, tool_use, length, filtered, resource, none) and whether the stream completed. reasoning_only with finish end is a turn that ended with no answer and no tool call.",
+    type: "counter",
+    series: [...streamEndings].sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
+      const [shape, finish, outcome] = key.split("|");
+      return { value, labels: { shape, finish, outcome } };
+    }),
+  };
 }
 const budgetMarkerPattern = /<evimed-budget-scope>([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)<\/evimed-budget-scope>/g;
 const allowedRequestFields = new Set([
@@ -223,11 +279,95 @@ class GatewayError extends Error {
     super(message);
     this.status = status;
     this.code = code;
+    /** @type {string | undefined} the error `type` the caller classifies by, where the gateway sets one */
+    this.type = undefined;
+    /** @type {{ type?: string, code?: string, message?: string } | undefined} a provider refusal's own fields */
+    this.providerError = undefined;
   }
 }
 
 function gatewayError(status, code, message) {
   return new GatewayError(status, code, message);
+}
+
+/**
+ * The gateway's own refusal of an oversized body, worded so the kernel's adapter reads it as a context window
+ * exceeded (it classifies by the error's type, code and message) and condenses the conversation before sending again,
+ * instead of ending the turn. The socket's request-size guard asks for that condensation before the limit is reached;
+ * this is the recovery when a request passes it anyway.
+ */
+function bodyTooLarge() {
+  return Object.assign(gatewayError(413, MODEL_GATEWAY_OVERSIZE_REFUSAL.code, MODEL_GATEWAY_OVERSIZE_REFUSAL.message),
+    { type: MODEL_GATEWAY_OVERSIZE_REFUSAL.type });
+}
+
+/**
+ * Provider refusals whose own error fields reach the caller.
+ *
+ * The kernel's model adapter decides what a refusal means from the provider's error `type`, `code` and `message`:
+ * a context window exceeded is recognised there, and only there, and is what starts the kernel's native recovery
+ * (condense the conversation, then send again). Answered with the gateway's own fixed sentence instead, every such
+ * refusal read as an ordinary invalid request and ended the turn. So for the request-shape statuses the provider's
+ * three fields are passed through, bounded and with credential-shaped runs removed. Never for 401/403 (an
+ * authentication refusal can echo the credential), 402/429 (the gateway answers those itself) or 5xx (nothing in
+ * them helps the caller, and the body may be anything).
+ */
+const PROVIDER_ERROR_PASSTHROUGH_STATUSES = new Set([400, 413, 422]);
+const PROVIDER_ERROR_BODY_LIMIT_BYTES = 16 * 1024;
+const PROVIDER_ERROR_FIELD_LIMIT = 400;
+
+/** Credential and opaque-value shapes, by format only: key prefixes, bearer values, JWTs, long base64/hex runs. */
+const CREDENTIAL_SHAPES = [
+  /\b(?:sk|pk|rk|ak)-[A-Za-z0-9_-]{12,}/g,
+  /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
+  /[A-Za-z0-9+/_-]{40,}={0,2}/g,
+];
+
+/** @param {string} value */
+export function withoutCredentialShapes(value) {
+  // Control characters become spaces (a provider's message is shown as one line), counted by code point, not by pattern.
+  let text = [...String(value)].map((char) => { const code = char.codePointAt(0) ?? 0; return code < 32 || code === 127 ? " " : char; }).join("").replace(/ {2,}/g, " ");
+  for (const shape of CREDENTIAL_SHAPES) text = text.replace(shape, "[redacted]");
+  return text.slice(0, PROVIDER_ERROR_FIELD_LIMIT);
+}
+
+/**
+ * The provider's error fields from a refusal body, or null. Reads at most PROVIDER_ERROR_BODY_LIMIT_BYTES.
+ * @param {Response} response
+ * @returns {Promise<{ type?: string, code?: string, message?: string } | null>}
+ */
+async function providerErrorFields(response) {
+  if (!response.body) return null;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (total < PROVIDER_ERROR_BODY_LIMIT_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+  } catch {
+    return null;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).subarray(0, PROVIDER_ERROR_BODY_LIMIT_BYTES).toString("utf8"));
+  } catch {
+    return null;
+  }
+  const error = parsed && typeof parsed === "object" && parsed.error && typeof parsed.error === "object" ? parsed.error : null;
+  if (!error) return null;
+  /** @type {{ type?: string, code?: string, message?: string }} */
+  const fields = {};
+  for (const key of /** @type {const} */ (["type", "code", "message"])) {
+    if (typeof error[key] === "string" && error[key].trim()) fields[key] = withoutCredentialShapes(error[key]);
+  }
+  return Object.keys(fields).length ? fields : null;
 }
 
 // Only accept opaque, UUID-shaped identifiers from an untrusted upstream.
@@ -253,6 +393,8 @@ export function createModelProgress() {
     if (event?.type === 'message_delta' && ['end_turn', 'max_tokens', 'tool_use', 'stop_sequence'].includes(event?.delta?.stop_reason)) finishReason = event.delta.stop_reason;
     const deltas = Array.isArray(event?.choices) ? event.choices.map(choice => choice?.delta) : [event?.delta];
     let semantic = false;
+    // A Messages tool call opens with its block; a call with no arguments may send no input delta at all.
+    if (event?.type === 'content_block_start' && event?.content_block?.type === 'tool_use') { tools++; semantic = true; }
     for (const delta of deltas) {
       if (!delta || typeof delta !== 'object') continue;
       if (typeof delta.content === 'string' && delta.content.length || typeof delta.text === 'string' && delta.text.length) { text++; semantic = true; }
@@ -320,7 +462,15 @@ function sendError(res, error, onFailure) {
   const message = error instanceof GatewayError
     ? error.message
     : spendLimitRefusalMessage(error) ?? "The model gateway is temporarily unavailable.";
-  const body = Buffer.from(JSON.stringify({ error: { code, message } }));
+  // A provider refusal the caller must classify carries the provider's own fields (`providerErrorFields`); every other
+  // refusal is the gateway's, with a `type` only where the gateway set one.
+  const provider = error instanceof GatewayError && error.providerError ? error.providerError : null;
+  const type = provider?.type ?? (error instanceof GatewayError && typeof error.type === "string" ? error.type : undefined);
+  const body = Buffer.from(JSON.stringify({ error: {
+    code: provider?.code ?? code,
+    message: provider?.message ?? message,
+    ...(type ? { type } : {}),
+  } }));
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
     "content-length": String(body.length),
@@ -373,14 +523,14 @@ async function readJsonBody(req, limit) {
   }
   const declared = Number(req.headers["content-length"] ?? 0);
   if (Number.isFinite(declared) && declared > limit) {
-    throw gatewayError(413, "model_gateway_body_too_large", "The model request body is too large.");
+    throw bodyTooLarge();
   }
   const chunks = [];
   let total = 0;
   for await (const chunk of req) {
     total += chunk.length;
     if (total > limit) {
-      throw gatewayError(413, "model_gateway_body_too_large", "The model request body is too large.");
+      throw bodyTooLarge();
     }
     chunks.push(chunk);
   }
@@ -596,14 +746,71 @@ function validateMessagesBlock(block, depth) {
   }
 }
 
+const messagesRoles = new Set(DEEPSEEK_MESSAGES_NATIVE_SHAPES.roles);
+const systemUpdateBlockTypes = new Set(DEEPSEEK_MESSAGES_NATIVE_SHAPES.systemUpdateBlockTypes);
+const messagesBetas = new Set(DEEPSEEK_MESSAGES_NATIVE_SHAPES.betas);
+const toolNamePattern = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * A system-role message inside the history: the kernel's native update, written only for a model whose entry says
+ * `systemPromptUpdate: in-history` (`DEEPSEEK_MODEL_NATIVE_UPDATES`). It carries the new system prompt as text, or a
+ * tool joining or leaving the conversation as a reference to a tool the request declares — nothing else, so no image,
+ * tool call or tool result can ride in it.
+ * @param {any[]} content
+ */
+function validateSystemUpdate(content) {
+  for (const block of content) {
+    assertPlainObject(block, "model_gateway_messages_invalid", "Message content blocks must be objects.");
+    if (!systemUpdateBlockTypes.has(block.type)) {
+      throw gatewayError(400, "model_gateway_messages_invalid", "A system update carries an unsupported block.");
+    }
+    if (block.type === "text") {
+      if (Object.keys(block).some((key) => key !== "type" && key !== "text") || typeof block.text !== "string" || block.text === "") {
+        throw gatewayError(400, "model_gateway_messages_invalid", "A system update's text is invalid.");
+      }
+      continue;
+    }
+    const tool = block.tool;
+    if (Object.keys(block).some((key) => key !== "type" && key !== "tool") || tool == null || typeof tool !== "object"
+      || Array.isArray(tool) || Object.keys(tool).some((key) => key !== "type" && key !== "name")
+      || tool.type !== "tool_reference" || typeof tool.name !== "string" || !toolNamePattern.test(tool.name)) {
+      throw gatewayError(400, "model_gateway_messages_invalid", "A tool change must reference a tool by name.");
+    }
+  }
+}
+
+/**
+ * The provider betas a kernel request asks for in `anthropic-beta`, forwarded only when every one is a value the pinned
+ * adapter writes (`DEEPSEEK_MESSAGES_NATIVE_SHAPES.betas`). An unknown one is refused, not stripped: it means the
+ * adapter has started relying on a provider feature this gateway has not looked at, and dropping it would hide that day.
+ * @param {any} req @returns {Record<string, string>}
+ */
+function forwardedMessagesBetas(req) {
+  const raw = req.headers["anthropic-beta"];
+  if (raw == null) return {};
+  const joined = Array.isArray(raw) ? raw.join(",") : String(raw);
+  const values = [...new Set(joined.split(",").map((value) => value.trim()).filter(Boolean))];
+  if (joined.length > 512 || values.some((value) => !messagesBetas.has(value))) {
+    throw gatewayError(400, "model_gateway_beta_invalid", "The model request asks for a provider feature this gateway does not forward.");
+  }
+  return values.length === 0 ? {} : { "anthropic-beta": values.join(",") };
+}
+
 /** @param {any} message */
 function validateMessagesMessage(message) {
   assertPlainObject(message, "model_gateway_messages_invalid", "Each message must be an object.");
   if (Object.keys(message).some((key) => key !== "role" && key !== "content")) {
     throw gatewayError(400, "model_gateway_messages_invalid", "A message contains an unsupported field.");
   }
-  if (message.role !== "user" && message.role !== "assistant") {
+  if (!messagesRoles.has(message.role)) {
     throw gatewayError(400, "model_gateway_messages_invalid", "A message contains an unsupported role.");
+  }
+  if (message.role === "system") {
+    if (!Array.isArray(message.content) || message.content.length < 1 || message.content.length > 256) {
+      throw gatewayError(400, "model_gateway_messages_invalid", "A system update contains invalid content.");
+    }
+    validateSystemUpdate(message.content);
+    return;
   }
   if (typeof message.content === "string") return;
   if (!Array.isArray(message.content) || message.content.length > 256) {
@@ -618,7 +825,7 @@ function validateMessagesTool(tool) {
   if (Object.keys(tool).some((key) => !["name", "description", "input_schema", "defer_loading"].includes(key))) {
     throw gatewayError(400, "model_gateway_tools_invalid", "A tool contains an unsupported field.");
   }
-  if (typeof tool.name !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(tool.name)) {
+  if (typeof tool.name !== "string" || !toolNamePattern.test(tool.name)) {
     throw gatewayError(400, "model_gateway_tools_invalid", "A tool name is invalid.");
   }
   if (tool.description != null && (typeof tool.description !== "string" || tool.description.length > 8 * 1024)) {
@@ -696,7 +903,7 @@ function messagesUpstreamUrl(base, production = false) {
  * The two routes the kernel can reach, by path.
  * @type {Record<string, { protocol: "chat" | "messages", token: (req: any) => string,
  *   normalize: (body: any, config: Record<string, any>) => any, upstream: (base: string, production: boolean) => URL,
- *   headers: (apiKey: string) => Record<string, string> }>}
+ *   headers: (apiKey: string) => Record<string, string>, forwarded: (req: any) => Record<string, string> }>}
  */
 const GATEWAY_ROUTES = {
   [gatewayPath]: {
@@ -705,6 +912,7 @@ const GATEWAY_ROUTES = {
     normalize: normalizedRequest,
     upstream: (base, production) => upstreamUrl(base, production),
     headers: (apiKey) => ({ authorization: `Bearer ${apiKey}` }),
+    forwarded: () => ({}),
   },
   [messagesGatewayPath]: {
     protocol: "messages",
@@ -712,6 +920,7 @@ const GATEWAY_ROUTES = {
     normalize: normalizedMessagesRequest,
     upstream: messagesUpstreamUrl,
     headers: (apiKey) => ({ "x-api-key": apiKey, "anthropic-version": "2023-06-01" }),
+    forwarded: forwardedMessagesBetas,
   },
 };
 
@@ -1098,6 +1307,8 @@ export function createModelGatewayHandler(config, runtimeManager, {
         throw gatewayError(503, "model_gateway_unavailable", "The model gateway is not configured.");
       }
       const token = route.token(req);
+      // What the caller's headers may add to the provider request, checked before anything is read or held.
+      const forwardedHeaders = route.forwarded(req);
       /** @type {any} */
       let caller = route.protocol === "chat" ? serviceCaller?.identify(token) ?? null : null;
       if (!caller) {
@@ -1211,6 +1422,7 @@ export function createModelGatewayHandler(config, runtimeManager, {
         upstream = await fetchImpl(providerUrl, {
           method: "POST",
           headers: {
+            ...forwardedHeaders,
             ...route.headers(config.deepseekApiKey),
             "content-type": "application/json",
             accept: normalized.stream ? "text/event-stream" : "application/json",
@@ -1232,6 +1444,7 @@ export function createModelGatewayHandler(config, runtimeManager, {
         upstreamStatus = upstream.status;
         providerRequestId = safeProviderRequestId(upstream.headers.get("x-request-id"));
         recordProviderRefusal("deepseek", upstream.status);
+        const providerError = PROVIDER_ERROR_PASSTHROUGH_STATUSES.has(upstream.status) ? await providerErrorFields(upstream) : null;
         await upstream.body?.cancel().catch(() => {});
         throw Object.assign(gatewayError(
           mappedUpstreamStatus(upstream.status),
@@ -1240,7 +1453,7 @@ export function createModelGatewayHandler(config, runtimeManager, {
           upstream.status === 429 ? "The model provider rate limit was reached."
             : upstream.status === 402 ? "The model provider refused the call: its balance is exhausted."
               : "The model provider rejected the request.",
-        ), { upstreamStatus, providerRequestId });
+        ), { upstreamStatus, providerRequestId, ...(providerError ? { providerError } : {}) });
       }
       providerDisposition = "accepted";
       const contentType = String(upstream.headers.get("content-type") ?? "").toLowerCase();
@@ -1280,6 +1493,7 @@ export function createModelGatewayHandler(config, runtimeManager, {
       providerRequestId = tail.providerRequestId() ?? providerRequestId;
       const exactUsage = tail.usage();
       callOutcome = streamRequested && !tail.finished() ? 'incomplete' : 'completed';
+      if (streamRequested) recordModelStreamEnding(progress.snapshot(), callOutcome === 'completed' ? 'completed' : 'incomplete');
       // After the body, never before: a call that failed halfway is not a call
       // to bill, and awaiting a ledger write before the last byte would put
       // the accounting in the answer's way.

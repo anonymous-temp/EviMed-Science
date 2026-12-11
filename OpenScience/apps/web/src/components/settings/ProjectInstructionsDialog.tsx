@@ -28,7 +28,7 @@ export function ProjectInstructionsDialog({ projectId, projectLabel, onClose }: 
       setState({ kind: "ready", saved: read.text, maxBytes: read.maxBytes });
       setDraft(read.text);
     }, (failure: unknown) => {
-      if (live) setState({ kind: "failed", message: webErrorMessage(failure, "项目说明暂时读不到。") });
+      if (live) setState({ kind: "failed", message: webErrorMessage(failure, { fallback: "项目说明暂时读不到。" }) });
     });
     return () => { live = false; };
   }, [projectId, attempt]);
@@ -49,7 +49,7 @@ export function ProjectInstructionsDialog({ projectId, projectLabel, onClose }: 
       close();
     } catch (failure) {
       // A save whose outcome is unknown keeps the draft and says so; the reader decides whether to try again.
-      setError(isAmbiguousMutationError(failure) ? unknownOutcomeMessage("项目说明") : webErrorMessage(failure, "项目说明没有保存。"));
+      setError(isAmbiguousMutationError(failure) ? unknownOutcomeMessage("项目说明") : webErrorMessage(failure, { fallback: "项目说明没有保存。" }));
     } finally {
       setBusy(false);
     }

@@ -3,9 +3,10 @@
 // Runs were listed by their question, and a run started from a capability card
 // stored the card's naming line as the first thing its question said, so a
 // ledger of twelve runs of one capability read as twelve copies of one
-// sentence. A run now has a title: what it asked until one small model call
-// names it, and the researcher's own name once they give one — which nothing
-// automatic may replace.
+// sentence. A run now has a title: what it asked until the kernel names the
+// conversation (its own title row, N6 — the control plane no longer makes a
+// second call of its own), and the researcher's own name once they give one —
+// which nothing automatic may replace.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,10 +15,8 @@ import test from "node:test";
 
 import { capabilityBrief } from "@evimed/domain";
 import { AgentRunStore, normalizeRunTitle } from "../src/agentRuns.mjs";
+import { kernelRunTitle } from "../src/kernelRunTitle.mjs";
 import { createWebApiApp } from "../src/server.mjs";
-import { RunTitleScheduler, RunTitler, cleanRunTitle } from "../src/runTitles.mjs";
-
-const flashConfig = { runTitlesEnabled: true, deepseekProviderEnabled: true, deepseekApiKey: "test-only-key", deepseekModel: "deepseek-flash" };
 
 async function withStore(fn, options = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "os-run-titles-"));
@@ -39,71 +38,38 @@ async function withStore(fn, options = {}) {
   }
 }
 
-test("a model's title is cleaned to one short line, and anything else is no title", () => {
-  assert.equal(cleanRunTitle("「阿司匹林一级预防在≥70岁人群的获益」。"), "阿司匹林一级预防在≥70岁人群的获益");
-  assert.equal(cleanRunTitle("  Metformin and lactic\\nacidosis risk  ".replace("\\n", "\n")), "Metformin and lactic acidosis risk");
-  assert.equal(cleanRunTitle("一".repeat(24)), "一".repeat(24));
-  assert.equal(cleanRunTitle("一".repeat(25)), null, "longer than a list can show is not a title");
-  assert.equal(cleanRunTitle(""), null);
-  assert.equal(cleanRunTitle("。"), null);
-  assert.equal(cleanRunTitle(42), null);
-  assert.equal(normalizeRunTitle("两行\n标题"), "两行 标题");
-  assert.equal(normalizeRunTitle("x".repeat(81)), null);
+test("N6: a run takes the kernel's provider title for its conversation, and nothing else the pump sees names it", async () => {
+  const fc = (await import("fast-check")).default;
+  const titled = (overrides = {}) => ({ child: false, replay: false, event: { type: "session/title", seq: 3, title: "二甲双胍的肾功能界限", source: "provider" }, ...overrides });
+  assert.equal(kernelRunTitle(titled()), "二甲双胍的肾功能界限");
+  // The first-prompt stand-in, a delegated child's title, a replayed record and every other event name nothing.
+  assert.equal(kernelRunTitle(titled({ event: { type: "session/title", seq: 2, title: "帮我看看这个", source: "fallback" } })), null);
+  assert.equal(kernelRunTitle(titled({ child: true })), null);
+  assert.equal(kernelRunTitle(titled({ replay: true })), null);
+  fc.assert(fc.property(fc.string({ maxLength: 20 }), fc.string({ maxLength: 120 }), (type, title) => {
+    if (type === "session/title") return;
+    assert.equal(kernelRunTitle({ child: false, replay: false, event: { type, title, source: "provider" } }), null);
+  }), { numRuns: 200 });
+  // Whatever the kernel sends, what is recorded is a title the ledger accepts, or nothing.
+  fc.assert(fc.property(fc.string({ maxLength: 120 }), (title) => {
+    const recorded = kernelRunTitle(titled({ event: { type: "session/title", seq: 4, title, source: "provider" } }));
+    assert.equal(recorded, normalizeRunTitle(title));
+  }), { numRuns: 200 });
 });
 
-test("the titler makes one metered flash call attributed to the run, and fails safe", async () => {
-  const calls = [];
-  const answer = (message) => ({ choices: [{ message }] });
-  let reply = answer({ content: "{\"title\": \"二甲双胍与乳酸酸中毒风险\"}" });
-  const titler = new RunTitler(flashConfig, {
-    usageLedger: { marker: true },
-    callModel: async (deps, call) => { calls.push({ deps, call }); if (reply instanceof Error) throw reply; return reply; },
+test("N6: the kernel's title reaches the run through the ledger, and a researcher's own title stays", async () => {
+  await withStore(async ({ store, project, binding }) => {
+    const run = await store.dispatch(project, { sessionId: binding.sessionId, dispatchId: "kernel_title_1", question: "二甲双胍在 eGFR 30 以下能不能用" }, async () => ({ accepted: true }));
+    assert.equal(run.titleSource, "question");
+    const title = kernelRunTitle({ child: false, replay: false, event: { type: "session/title", seq: 5, title: "二甲双胍的肾功能界限", source: "provider" } });
+    assert.ok(title);
+    const named = await store.recordRunLabels(project, run.id, { title, titleSource: "auto" });
+    assert.equal(named.title, "二甲双胍的肾功能界限");
+    assert.equal(named.titleSource, "auto");
+    await store.recordRunLabels(project, run.id, { title: "我的肾功能问题", titleSource: "user" });
+    const kept = await store.recordRunLabels(project, run.id, { title, titleSource: "auto" });
+    assert.equal(kept.title, "我的肾功能问题", "a researcher's title is never replaced by the kernel's");
   });
-  const owner = { userId: "u1", projectId: "p1", runId: "run_1" };
-  assert.equal(await titler.titleFor("二甲双胍会不会增加乳酸酸中毒风险？", owner), "二甲双胍与乳酸酸中毒风险");
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].call.runId, "run_1", "the call is charged to the run it names");
-  assert.equal(calls[0].call.userId, "u1");
-  assert.equal(calls[0].call.purpose, "title", "the ledger can say what titles cost");
-  assert.equal(calls[0].call.body.model, "deepseek-flash");
-  // A title needs no reasoning: thinking off costs a thirtieth of the tokens.
-  assert.deepEqual(calls[0].call.body.thinking, { type: "disabled" });
-  assert.deepEqual(calls[0].deps.usageLedger, { marker: true }, "through the metered control-plane path");
-  // The answer written into the reasoning text still counts.
-  reply = answer({ content: "", reasoning_content: "思考……最后答案 {\"title\": \"阿司匹林一级预防\"}" });
-  assert.equal(await titler.titleFor("问题", owner), "阿司匹林一级预防");
-  for (const failure of [answer({ content: "not json" }), answer({ content: "{\"title\": \"" + "长".repeat(40) + "\"}" }), Object.assign(new Error("down"), { code: "model_gateway_upstream_error" })]) {
-    reply = failure;
-    assert.equal(await titler.titleFor("问题", owner), null, "a failure is no title, never a throw");
-  }
-  const before = calls.length;
-  assert.equal(await new RunTitler({ ...flashConfig, runTitlesEnabled: false }, { callModel: async () => assert.fail("called while off") }).titleFor("问题", owner), null);
-  assert.equal(await new RunTitler({ ...flashConfig, deepseekApiKey: "" }, { callModel: async () => assert.fail("called with no key") }).titleFor("问题", owner), null);
-  assert.equal(calls.length, before);
-});
-
-test("a run is titled once, only while it is still named by its question, and never when it is old", async () => {
-  const recorded = [];
-  const asked = [];
-  const scheduler = new RunTitleScheduler({
-    titler: { available: true, titleFor: async (question) => { asked.push(question); return `标题：${question.slice(0, 4)}`; } },
-    recordTitle: async (_project, runId, title) => { recorded.push({ runId, title }); },
-    now: () => Date.parse("2026-09-18T12:00:00.000Z"),
-  });
-  const project = { id: "p1", userId: "u1" };
-  const fresh = { id: "run_a", question: "阿司匹林一级预防", titleSource: "question", createdAt: "2026-09-18T11:59:00.000Z" };
-  scheduler.consider(project, fresh);
-  scheduler.consider(project, fresh);
-  scheduler.consider(project, { ...fresh, id: "run_user", titleSource: "user" });
-  scheduler.consider(project, { ...fresh, id: "run_auto", titleSource: "auto" });
-  scheduler.consider(project, { ...fresh, id: "run_blank", question: null });
-  scheduler.consider(project, { ...fresh, id: "run_old", createdAt: "2026-09-01T00:00:00.000Z" });
-  await scheduler.settle();
-  assert.deepEqual(asked, ["阿司匹林一级预防"]);
-  assert.deepEqual(recorded, [{ runId: "run_a", title: "标题：阿司匹林" }]);
-  const quiet = new RunTitleScheduler({ titler: { available: false, titleFor: async () => assert.fail("off") }, recordTitle: async () => assert.fail("off") });
-  quiet.consider(project, { ...fresh, id: "run_off" });
-  await quiet.settle();
 });
 
 test("a card's naming line never reaches the question, and every run has a title", async () => {
@@ -200,7 +166,7 @@ test("a notice that carries a kind of work from the retired classifier still rea
 
 test("the run routes take archived or deleted one at a time, and the desk and the shelf list different runs", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-shelf-route-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -266,7 +232,7 @@ test("a run adopted before its first message could be read learns what it asked,
 
 test("the rename route takes a title and nothing else, and the list names every run", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-title-route-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };

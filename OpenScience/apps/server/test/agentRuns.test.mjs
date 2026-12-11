@@ -10206,7 +10206,7 @@ test("LG6 startup adoption settles a run stranded at the ledger ceiling by rotat
     readSessionHistory: async () => { throw Object.assign(new Error("gone"), { code: "runtime_not_running" }); },
     onRunFinished: async (_project, finished) => { completed.push(finished.id); },
   });
-  assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 1 });
+  assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 1, unreadable: 0 }, "C-24: adoption also says how many projects it could not read");
   await awaitBackgroundMonitor(restarted.monitors.get(run.id)?.promise);
   const settled = (await restarted.list(project))[0];
   assert.equal(settled.status, "failed");
@@ -10214,5 +10214,5 @@ test("LG6 startup adoption settles a run stranded at the ledger ceiling by rotat
   assert.deepEqual(completed, [run.id]);
   assert.deepEqual(await readFile(file()), full);
   assert.ok((await stat(file(1))).size > 0);
-  assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 0 });
+  assert.deepEqual(await restarted.adoptRunningRuns([project]), { adopted: 0, unreadable: 0 });
 });

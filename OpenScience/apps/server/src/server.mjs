@@ -196,18 +196,24 @@ import {
 } from "./specialistRouting.mjs";
 import { SpecialistClassifier } from "./specialistClassifier.mjs";
 import { ROUTING_DECISION_PATH, createRoutingDecisionRoutes } from "./routingDecision.mjs";
-import { RunTitleScheduler, RunTitler } from "./runTitles.mjs";
+import { kernelRunTitle } from "./kernelRunTitle.mjs";
+import { PROJECT_INSTRUCTIONS_MAX_BYTES, readProjectInstructions, saveProjectInstructions } from "./projectInstructions.mjs";
+import { terminalNoticeMetricFamily } from "./runNotices.mjs";
+import { consistencyMetricFamilies } from "./consistencyMetrics.mjs";
+import { createPgTargetLeases } from "./knowledgeTargetLeases.mjs";
 import { runEstimate } from "./runRoute.mjs";
 import { BUNDLED_EXAMPLES, createCommandRegistry } from "./commands.mjs";
 import { loadConfig } from "./config.mjs";
 import { assertDockerVolumeName } from "./dockerMounts.mjs";
-import { callModelForControlPlane, createModelGatewayHandler, isModelGatewayPath, issueModelGatewayBudgetMarker, modelGatewayFilesRefusals, supportedDeepSeekModels } from "./modelGateway.mjs";
+import { callModelForControlPlane, createModelGatewayHandler, isModelGatewayPath, issueModelGatewayBudgetMarker, modelGatewayFilesRefusals, modelStreamEndingMetricFamily, supportedDeepSeekModels } from "./modelGateway.mjs";
 import { createRuntimeGatewayEntry } from "./runtimeGatewayEntry.mjs";
 import { assertSpendWithinLimits, readUsageEvents, summarizeUsage } from "./usageMetering.mjs";
 import { UsageLedger, usageUncertainMetricFamily } from "./usageLedger.mjs";
 import { createLateUsageAttribution } from "./lateUsageAttribution.mjs";
+import { RunFinishedJobs, RunFinishedJournal, runLifecycleMetricFamilies } from "./runFinishedJobs.mjs";
+import { keyedMutexMetricFamilies } from "./keyedMutex.mjs";
 import { accountUsageRuns } from "./accountUsageRuns.mjs";
-import { MEMORY_IMPORT_INVITATION, NotificationService, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
+import { MEMORY_IMPORT_INVITATION, NotificationService, questionWaitingInboxItem, questionWaitingKey, runFinishedInboxItem, runFinishedReachesInbox } from "./notificationService.mjs";
 import { createNotificationRoutes } from "./notificationRoutes.mjs";
 import { withdrawProjectDerivedMemory } from "./derivedMemory.mjs";
 import { createLearningRoutes } from "./learningRoutes.mjs";
@@ -248,6 +254,7 @@ import { createResearchHandoffRoutes } from "./researchHandoff.mjs";
 import {
   createPublicSourceGatewayHandler,
   PUBLIC_SOURCE_GATEWAY_PATH,
+  publicSourceCacheMetricFamilies,
   publicSourceCredentialMissingMetricFamily,
   publicSourceCredentialReadiness,
 } from "./publicSourceGateway.mjs";
@@ -267,6 +274,7 @@ import { createRecallDecision } from "./nativeMemoryRecallDecision.mjs";
 import { OpenVikingClient } from "./openVikingClient.mjs";
 import { ProductDocuments, ProductJobs } from "./productStore.mjs";
 import { productJobTerminalCounts } from "./productJobRetry.mjs";
+import { noteIsolatedFailure, processCounterFamilies } from "./isolatedFailure.mjs";
 import { FeedbackEvents, deliverableSubjectId } from "./feedbackEvents.mjs";
 import { withAccountExportSnapshot, appendAccountStateArchiveEntry, accountMemoryProjection } from "./accountExport.mjs";
 import { migrateProductStore } from "./productPersistence.mjs";
@@ -1471,7 +1479,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     : null);
   // The Resources and Compile half of the engine (`openVikingResources.mjs`): a project's documents as the files a compile
   // reads, and the wiki and the graph it writes. Built on the same client, so it exists exactly when the engine does.
-  const openVikingResources = overrides.openVikingResources ?? new OpenVikingResources({ client: openVikingClient });
+  // A compile and a write-back on one target share a lease (C-11); in PostgreSQL when there is one, so it outlives a restart
+  // and binds every process of the deployment.
+  const openVikingResources = overrides.openVikingResources ?? new OpenVikingResources({ client: openVikingClient,
+    leases: productDatabase ? createPgTargetLeases(productDatabase) : null, compileLeaseMs: config.knowledgeCompileLeaseMs });
   const sharedKnowledgeCompileExecution = new OpenVikingCompileExecution({ client: openVikingClient, controller: new RuntimeControllerClient(config),
     documents: productDocuments, ensureOwner: () => ensureOpenVikingProject(store) });
   // The engine's own model calls, as a caller of the model gateway (`openVikingModelCaller.mjs`).
@@ -1484,7 +1495,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // transaction and drained by the index worker (`memoryIndexWithdrawals.mjs`):
   // deleting a project, resetting memory or erasing an account never waits on
   // the index answering. Exists exactly when the index does.
-  const memoryWithdrawals = memoryIndexActive ? new MemoryIndexWithdrawals({ database: productDatabase, openViking: openVikingClient }) : null;
+  const memoryWithdrawals = memoryIndexActive ? new MemoryIndexWithdrawals({ database: productDatabase, openViking: openVikingClient, maxAttempts: config.memoryIndexWithdrawalMaxAttempts }) : null;
   const memorySettings = overrides.memorySettings ?? new MemorySettingsStore(config, { database: productDatabase });
   // Memory on OpenViking's engine: the calls the control plane makes of it, with the gateway's short deadlines, and the overlay of
   // what the engine has no place for. Both exist whenever their dependency does; whether memory is on at all is whether the engine
@@ -3986,12 +3997,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     if (runPurposes.size > 5_000) runPurposes.delete(runPurposes.keys().next().value);
     return purpose;
   };
-  // What a run is called (C3): one metered flash call per new run, off the
-  // critical path, never over a title the researcher gave it.
-  const runTitles = new RunTitleScheduler({
-    titler: new RunTitler(config, { usageLedger, fetchImpl: overrides.runTitleFetch ?? globalThis.fetch }),
-    recordTitle: (project, runId, title) => agentRuns.recordRunLabels(project, runId, { title, titleSource: "auto" }),
-  });
   // One fan-out per live run. The browser subscribes here, never to a kernel.
   const runEvents = new RunEventHub();
   // The kernel's own live stream, decoded onto the same fan-out. The flag is
@@ -4003,6 +4008,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     runEvents,
     isDshKernel: true,
     maxListBytes: config.maxJsonBytes,
+    reconnectMaxDelayMs: config.runtimeDownlinkReconnectMaxMs, restartBaseMs: config.runtimeEventPumpRestartBaseMs,
+    restartMaxMs: config.runtimeEventPumpRestartMaxMs, callTimeoutMs: config.runtimeCallTimeoutMs,
     // Sessions the runtime's own browser application creates. `agentRuns` is
     // assigned just below, so this reads it at call time rather than closing
     // over the binding before it exists.
@@ -4060,6 +4067,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     onRunEvent: (project, runId, observed) => {
       agentRuns?.noteRunEvent(project, runId, observed);
       observeResult(project, runId, observed);
+      // What a run is called (C3): the kernel's own title for the conversation, never over the researcher's (N6).
+      const title = kernelRunTitle(observed);
+      if (title) {
+        void agentRuns?.recordRunLabels(project, runId, { title, titleSource: "auto" })
+          .catch((error) => noteIsolatedFailure("evimed_run_title_record_failures_total", error));
+      }
     },
     // Recorded, not merely published: the browser shows a compaction card and
     // forgets it, while "does compaction ever fire, and what does it cost"
@@ -4569,6 +4582,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let researchGoals = null;
   /** 「虚拟课题组」 (`researchTeamService.mjs`); composed with the goals, below. @type {ResearchTeams | null} */
   let researchTeams = null;
+  /** The durable finish of runs (`runFinishedJobs.mjs`), composed just after the run store. @type {RunFinishedJobs | null} */
+  let runFinished = null;
   agentRuns = new AgentRunStore(researchSessions, {
     ledgerRotationEnabled: config.agentRunLedgerRotationEnabled,
     onLedgerRotation: (project, segments) => securityAudit(config, "run_ledger.rotate", "completed", {
@@ -4603,6 +4618,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // A run cancelled while its prompt was in flight: the turn the prompt began is stopped (the cancel route cannot reach what had not started).
     stopKernelTurn: (project, sessionId) => runtimeManager.cancelRuntimeSession(project, sessionId),
     monitorMaxPolls: Math.max(1, Math.ceil(config.agentRunMonitorTimeoutMs / AGENT_RUN_MONITOR_INTERVAL_MS)),
+    // The same bound as a wall-clock deadline stored in each run (E2-liveness-1): the poll count above restarts with a restart.
+    runDeadlineMs: config.agentRunMonitorTimeoutMs,
+    // A question the run waits on the person for: one inbox item while it waits, settled when it is answered or the run ends.
+    onQuestionPending: (project, run, question) => {
+      if (!notificationService || internalFor(project.userId, project.id) || automatedRun(run)) return Promise.resolve();
+      return question.waiting
+        ? notificationService.create(project.userId, questionWaitingInboxItem(project, run, question.callId))
+        : notificationService.settleQuestion(project.userId, questionWaitingKey(run.id, question.callId));
+    },
     monitorStallPolls: Math.max(
       0,
       Math.ceil(Number(config.agentRunMonitorStallMs) / AGENT_RUN_MONITOR_INTERVAL_MS) || 0,
@@ -4677,7 +4701,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // a fresh run's session becomes routable the moment the ledger knows
       // it, and a finished run's stops being routed at all.
       runtimeEventPump.noteRun(project, run);
-      if (usagePurposeOfRun(run) !== "evolution") independentProductWork(() => runTitles.consider(project, run));
       // A run started or ended: which one a model request belongs to may
       // have changed.
       runAttribution.delete(`${project.userId}\0${project.id}`);
@@ -4703,7 +4726,28 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         userId: project.userId, runId: run.id, capabilityId: run.effectiveAgentId ?? run.agentId ?? null, startedAt: run.startedAt ?? run.createdAt ?? null,
       });
     },
-    onRunFinished: async (project, run) => {
+    // The finish of a run is a durable job (`runFinishedJobs.mjs`, C-02): this hook is its fast path, and a process that dies
+    // mid-way leaves the job to a worker that runs only the steps not yet attempted. Without a product database, as before.
+    onRunFinished: (project, run) => (runFinished ? runFinished.runNow(project, run) : completeFinishedRun(project, run, new RunFinishedJournal())),
+    onRunFinishedError: async (error, project, run) => {
+      await securityAudit(config, "run.finished_hook", "failed", {
+        userId: project.userId,
+        projectId: project.id,
+        runId: run.id,
+        runStatus: run.status,
+        code: typeof error?.code === "string" ? error.code : "memory_unavailable",
+        // The code alone says a call was rejected, not which one. Six different
+        // requests reach this handler under one code, so without the message
+        // the only way to find the failing endpoint is to probe each by hand.
+        detail: String(error?.message ?? "").slice(0, 300),
+      });
+    },
+  });
+  /**
+   * The finishing steps of one run (the run ledger's `onRunFinished`), each journaled in `journal` so none runs twice.
+   * @param {any} project @param {any} run @param {RunFinishedJournal} journal
+   */
+  async function completeFinishedRun(project, run, journal) {
       // 灵豆 settlement (§9.6): one charge per finished run, in EviMed's currency, from the CNY this run already
       // has recorded against it. It is idempotent on the run id and it never throws, so it can be asked for twice:
       // where it falls in the completion below, and in the `finally` that ends it. The platform's own background
@@ -4740,7 +4784,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // themselves: a throw in any other went to `onRunFinishedError`, one audit line, and the run's transcript, memory
       // and lessons were skipped without a word (2026-10-10 review M-17). Each failure is audited under the step's name;
       // the credit settlement is still the `finally`'s.
-      const step = async (/** @type {string} */ name, /** @type {() => unknown} */ work) => {
+      const stepOnce = async (/** @type {string} */ name, /** @type {() => unknown} */ work) => {
         try {
           return await work();
         } catch (error) {
@@ -4753,6 +4797,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           return undefined;
         }
       };
+      // Each effect is a step of the run's finish job (`runFinishedJobs.mjs`, C-02): journaled once attempted, so a process that takes
+      // the job over after a crash runs only what had not been attempted. A read that only decides (`clinical.context`) is not an
+      // effect and is asked again (`stepOnce`).
+      const step = (/** @type {string} */ name, /** @type {() => unknown} */ work) => journal.once(name, () => stepOnce(name, work));
       // The person's turn is over: the conversation's engine session is committed once its quiet has passed, so a short
       // conversation reaches extraction while the runtime lives. Arms a timer and is not waited for (it never throws, and
       // its one settings read is not a reason for the rest of this completion to wait).
@@ -4768,7 +4816,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       }
       if (resultProvenance) {
         await step("results.drain", () => resultCaptureQueue.drain());
-        try {
+        await step("results.capture", async () => { try {
           // Every deliverable file the run left gets a version, receipt or not
           // (2026-10-04): the receipt labels what was graded, and the files a
           // researcher was handed are theirs to inspect, revise, replay and
@@ -4783,15 +4831,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         } catch (error) {
           await securityAudit(config, "result.capture", "failed", { userId: project.userId, projectId: project.id,
             runId: run.id, code: error?.code ?? "result_capture_failed" });
-        }
+        } });
       }
       // Import business metadata only after immutable bytes exist; even a cached import replays the idempotent result join.
       if (geo && !internalFor(project.userId, project.id)) await step("geo.import", () => geo.importDelivery(project, run));
       // The run's files, bindings and business links are captured: settle the corrections now.
       if (resultProvenance) {
-        try { await resultCorrections?.settle(project, run); } catch { /* the revision record stays as it was */ }
+        await step("results.corrections", async () => { try { await resultCorrections?.settle(project, run); } catch { /* the revision record stays as it was */ } });
       }
-      await attributeLateCalls(project, run);
+      await step("usage.late_attribution", () => attributeLateCalls(project, run));
       await step("run.events", () => {
         runEvents.publish(run.id, "run/state", {
           state: run.status,
@@ -4802,33 +4850,34 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         });
         runtimeEventPump.noteRun(project, run);
       });
-      await observeRunMetrics(project, run);
+      await step("run.metrics", () => observeRunMetrics(project, run));
       // Join the run to what it used and produced, off the path: one job per run, never throws.
       await step("availability", () => availability.collector?.enqueueRun(project, run));
-      if (sourceUnderstandingRuntime) {
-        await sourceUnderstandingRuntime.complete(project, run).catch(async error => {
+      if (sourceUnderstandingRuntime) await step("source.runtime.release", async () => {
+        await sourceUnderstandingRuntime?.complete(project, run).catch(async error => {
           await securityAudit(config, "source.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
             code: typeof error?.code === "string" ? error.code : "runtime_stop_failed",
           });
         });
-      }
+      });
       // A finished learning step lets go of the runtime it held. `complete`
       // existed and nothing called it, so a distillation's bounded scope
       // outlived its run and the project answered 423 until someone stopped
       // the container by hand (2026-09-21, the first live distillations).
-      if (learningRuntime) {
-        await learningRuntime.complete(project, run).catch(async (error) => {
+      if (learningRuntime) await step("learning.runtime.release", async () => {
+        await learningRuntime?.complete(project, run).catch(async (error) => {
           await securityAudit(config, "learning.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
             code: typeof error?.code === "string" ? error.code : "runtime_stop_failed",
           });
         });
-      }
+      });
       // A 虚拟临床研究 run (dispatch id `vcr-…`): its bounded runtime is let go,
       // then the orchestrator folds it into the study's steps — the same order
       // a GEO run takes below. Released whether or not the orchestrator is
       // composed: the reservation belongs to the dispatch, not to the module.
+      await step("vcr.complete", async () => {
       if (String(run.dispatchId ?? "").startsWith("vcr-")) {
         if (runtimeManager.boundedRuntimeScope(project)?.runId === run.dispatchId) {
           await runtimeManager.endBoundedRuntime(project, run.dispatchId).catch(error => securityAudit(config, "vcr.runtime.release", "failed", {
@@ -4857,9 +4906,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           userId: project.userId, projectId: project.id, runId: run.id, code: error?.code ?? "vcr_run_completion_failed",
         }));
       }
+      });
       // A GEO run (dispatch id `geo-…`): its bounded runtime is let go, then
       // the orchestrator folds it into the program's steps.
-      if (geo?.orchestrator && String(run.dispatchId ?? "").startsWith("geo-")) {
+      if (geo?.orchestrator && String(run.dispatchId ?? "").startsWith("geo-")) await step("geo.complete", async () => {
+        if (!geo?.orchestrator) return;
         if (runtimeManager.boundedRuntimeScope(project)?.runId === run.dispatchId) {
           await runtimeManager.endBoundedRuntime(project, run.dispatchId).catch(error => securityAudit(config, "geo.runtime.release", "failed", {
             userId: project.userId, projectId: project.id, runId: run.id,
@@ -4870,7 +4921,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           userId: project.userId, projectId: project.id, runId: run.id,
           code: typeof error?.code === "string" ? error.code : "geo_run_completion_failed",
         }));
-      }
+      });
       await step("credits.settle", () => settleCharge());
       // Background work is not a person's research: a lesson, a source being
       // read and an evaluation cell run in the account's internal projects,
@@ -4881,13 +4932,14 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // leaves no item either, not even a quiet one (plan 2026-09-23 §5.8):
       // an evaluation harness says so at dispatch (`automated`).
       // A goal's round: a person's stop, and the guard over rounds without progress and over the goal's spend. Never throws.
-      await researchGoals?.observeRound(project, run);
+      await step("goals.round", () => researchGoals?.observeRound(project, run));
       // A 课题's round: its notebook decides the next one. Never throws.
-      await researchTeams?.observeRound(project, run);
+      await step("teams.round", () => researchTeams?.observeRound(project, run));
       if (notificationService && runFinishedReachesInbox(run, {
         internalProject: internalFor(project.userId, project.id),
         automated: automatedRun(run),
-      })) {
+      })) await step("inbox.run_finished", async () => {
+        if (!notificationService) return;
         try {
           // Say what happened, in the notice itself. The mapping lives in
           // `notificationService.runFinishedInboxItem` so it is a tested pure
@@ -4901,7 +4953,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             code: typeof error?.code === "string" ? error.code : "notification_unavailable",
           });
         }
-      }
+      });
       // Write the run down before anything else can decide not to.
       //
       // This is the only moment the conversation is still readable: the
@@ -4920,8 +4972,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // `.catch(() => false)`: the run's evolution outcome, handbook observations, graph evidence and memory extraction were
       // skipped with no audit line and no number (2026-10-10 review D7). It is a step now, so the failure is audited under its
       // name and counted, and the run's own completion goes on.
-      const reusableClinicalContext = (await step("clinical.context", () => canReuseRun(project, run))) === true;
-      await trackLearningWrite((async () => {
+      const reusableClinicalContext = (await stepOnce("clinical.context", () => canReuseRun(project, run))) === true;
+      await step("run.transcript", () => trackLearningWrite((async () => {
         try {
           // A stop already read this one while its container was alive. That
           // snapshot is the whole conversation; a live read here would answer
@@ -5004,7 +5056,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
             code: typeof error?.code === "string" ? error.code : "run_transcript_unavailable",
           });
         }
-      })());
+      })()));
       // The platform's own projects (an evaluation harness's among them) must not
       // recursively distil benchmark answers or seed the researcher's memory.
       if (internalFor(project.userId, project.id)) { learningMetrics.observeTriggerRefused("internal_project"); return; }
@@ -5022,7 +5074,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // It runs for a conversation that read a patient record too (2026-10-10, OpenMed review E-16): those are the answers that
       // report counts from that record, and the check is a notice that holds nothing back. What such a conversation must not do is
       // seed memory and lessons, which is the return below; the reviewer calls ask the privacy hook like every other provider path.
-      if (review && run.status === "succeeded") {
+      if (review && run.status === "succeeded") await step("review.reply", () => {
+        if (!review) return;
         void (async () => {
           const stored = await readRunTranscript(project, run.id);
           const reply = stored ? replyOfRun(stored.messages.filter((/** @type {any} */ message) => message.sessionId === run.sessionId), run) : null;
@@ -5031,31 +5084,33 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           const study=scopedStudy && await vcrReplyUsesStudy({selectRunHistory:runHistory,store:vcr.store,userId:project.userId,projectId:project.id,run,studyId:scopedStudy.id,transcript:stored,replySeq:reply.turnSeq,children:await agentRuns.childSessionsOf(project,run).catch(()=>[])}) ? scopedStudy : null;
           if (reply) await review.service.considerReply({ userId: project.userId, projectId: project.id }, run, reply, { studyId: study?.id ?? null });
         })().catch((error) => process.stderr.write(`review reply check not queued: ${typeof error?.code === "string" ? error.code : error?.name ?? "error"}\n`));
-      }
+      });
       // A conversation that read a clinical source seeds neither research memory nor lessons: its text is the study's, not the account's.
       // Counted, like every other refusal of the loop: a gate nobody counts looks like a loop with nothing to learn.
       if (!reusableClinicalContext) { learningMetrics.observeTriggerRefused("clinical_context"); return; }
       // Queue the lessons this run is evidence for — a finished delivery, a correction, a repeated routine (learningTriggers.mjs).
       // What the researcher said about how they work is the memory engine's to keep, from the turn's commit after it ends
       // (`nativeTurnCommit.mjs`); the learning loop reads its own evidence (`learningEvidence.mjs`) and does not wait for it.
-      if (learningWorker && learningTriggers) await learningTriggers.afterRun(project, run).catch(() => null);
+      if (learningWorker && learningTriggers) await step("learning.triggers", () => learningTriggers?.afterRun(project, run).catch(() => null));
       } finally {
-        await settleCharge();
+        await step("credits.settle", () => settleCharge());
       }
+  }
+  // The durable finish (C-02): the job ledger's `run-finished` jobs, their worker, and the sweep that finds terminal chargeable runs
+  // a dead process left without a settlement.
+  runFinished = new RunFinishedJobs({
+    jobs: productJobs,
+    complete: completeFinishedRun,
+    resolveProject: async (userId, projectId) => {
+      const owner = await store.userById(userId);
+      return owner ? store.requireProject(owner, projectId).catch(() => null) : null;
     },
-    onRunFinishedError: async (error, project, run) => {
-      await securityAudit(config, "run.finished_hook", "failed", {
-        userId: project.userId,
-        projectId: project.id,
-        runId: run.id,
-        runStatus: run.status,
-        code: typeof error?.code === "string" ? error.code : "memory_unavailable",
-        // The code alone says a call was rejected, not which one. Six different
-        // requests reach this handler under one code, so without the message
-        // the only way to find the failing endpoint is to probe each by hand.
-        detail: String(error?.message ?? "").slice(0, 300),
-      });
-    },
+    readRuns: (project) => agentRuns.list(project),
+    chargeable: (project, run) => !internalFor(project.userId, project.id) && isChargeableResearchRun(run),
+    // Asked at each sweep: a settlement row is evidence only while the credits service is settling (it answers null otherwise).
+    unsettledRunIds: credits ? (userId, runIds) => /** @type {any} */ (credits).service.unsettledRunIds(userId, runIds) : null,
+    sweepWindowMs: config.runFinishedSweepWindowMs,
+    report: (code) => process.stderr.write(`run finished: ${code}\n`),
   });
   const resultCaptureRepairRoutes = createResultCaptureRepairRoutes({ store, runs: agentRuns, config, maxJsonBytes: config.maxJsonBytes,
     refreshAndReconcile: geo && geoPlanContexts ? createGeoArtifactRefresh({ runs: agentRuns, results: resultProvenance, geo, contexts: geoPlanContexts }) : null,
@@ -5482,8 +5537,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
                   userId: user.id, projectId: project.id, code: `removed:${removed.length}`,
                 });
               }
-            } catch {
-              // isolated: evimed_run_transcript_prune_failed_total
+            } catch (error) {
+              noteIsolatedFailure("evimed_run_transcript_prune_failed_total", error);
             }
           }
         }
@@ -5876,7 +5931,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const revisionGatewayHandler = createRevisionGatewayHandler({ runtimeManager, store, agentRuns });
   const resultGatewayHandler = createResultGateway({ runtimeManager, store, service: resultReplays, agentRuns, lineage: resultLineage,
     resolveSession: (project, sessionId) => runtimeEventPump.sessionOwner(project, sessionId) });
-  const dataSemanticsGatewayHandler = createDataSemanticsGateway({ config, runtimeManager, store, service: dataSemantics });
+  // The run ledger lets a conversation's `researcher_confirmed` stand only on the researcher's own words (C-07).
+  const dataSemanticsGatewayHandler = createDataSemanticsGateway({ config, runtimeManager, store, service: dataSemantics, agentRuns });
   const toolUniverseGatewayHandler = createToolUniverseGateway({ config, runtimeManager, store });
   const assertVcrCloudAccess = vcrPrivacyStore ? createVcrCloudEgress({ store: vcrPrivacyStore, destinations: () => vcrCloudDestinations(config),
     resolveSession: createVcrSessionResolver({ sourceProject, agentRuns }),
@@ -6349,6 +6405,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       queueExport: documentExportService && vcrDocumentAdapter ? (user, study, row) => vcrDocumentAdapter.queue(documentExportService, user, study, row) : null,
       queueReviews: (studyId, options) => vcr.review?.queue(studyId, options) ?? Promise.resolve([]),
       dispatchRun: overrides.vcrDispatchRun ?? dispatchVcrRun,
+      // The ledger's run: every pass folds the study's running marks against it (C-01), as GEO's does.
+      runStatus: async ({ userId, projectId, runId }) => {
+        const owner = await store.userById(userId);
+        if (!owner) return null;
+        return (await agentRuns.list(await store.requireProject(owner, projectId))).find((entry) => entry.id === runId) ?? null;
+      },
       report: (code) => process.stderr.write(`vcr orchestrator: ${code}\n`),
     });
     vcr.orchestrator = orchestrator;
@@ -6551,12 +6613,15 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       });
       return { runId: run.id, sessionId: session.id, status: run.status, placement };
     } catch (error) {
-      const recorded = (await agentRuns.list(project).catch(() => [])).find((run) => run.dispatchId === dispatchId);
+      // Three states, not two (C-06): a ledger that could not be read is "unknown", never "no run", and the runtime a run may be
+      // working in is not ended on it - the bounded runtime's own idle sweep lets it go if nothing is.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      const recorded = lookup.state === "found" ? lookup.run : null;
       if (recorded?.status === "running") return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status, placement };
       // The run did not start, so nothing will ever finish it and release the
       // bounded runtime reserved for it: let it go here, as a GEO step does,
       // or the project's one runtime slot stays held until the idle sweep.
-      if (!interactive) await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
+      if (!interactive && lookup.state === "absent") await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
       if (recorded) return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status, placement };
       throw error;
     }
@@ -6649,9 +6714,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       });
       return { runId: run.id, sessionId: session.id, status: run.status };
     } catch (error) {
-      const recorded = (await agentRuns.list(project).catch(() => [])).find((run) => run.dispatchId === dispatchId);
+      // Three states (C-06): an unreadable ledger never ends the runtime a run may be working in.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      const recorded = lookup.state === "found" ? lookup.run : null;
       if (recorded?.status === "running") return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status };
-      if (!interactive) await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
+      if (!interactive && lookup.state === "absent") await runtimeManager.endBoundedRuntime(project, dispatchId).catch(() => {});
       if (recorded) return { runId: recorded.id, sessionId: recorded.sessionId ?? session.id, status: recorded.status };
       throw error;
     }
@@ -6914,8 +6981,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   function readDispatchedTurn(project, { sessionId, dispatchId, text }) {
     if (!learningEvidence || !dispatchId) return;
     void (async () => {
-      const known = (await agentRuns.list(project).catch(() => [])).some((/** @type {any} */ run) => run?.dispatchId === dispatchId);
-      if (!known) await learningEvidence?.onNewTurn(project, { sessionId, text, requestId: dispatchId, dispatchId });
+      // Only a ledger that was read and holds no run of this dispatch makes it a new turn of the person's (C-06): an unreadable one
+      // is unknown, and reading a platform turn as the person's would teach the loop something nobody said.
+      const lookup = await agentRuns.findByDispatchId(project, dispatchId);
+      if (lookup.state === "absent") await learningEvidence?.onNewTurn(project, { sessionId, text, requestId: dispatchId, dispatchId });
     })().catch(() => null);
   }
 
@@ -7437,6 +7506,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           officialPromotion,
           officialPacks,
           researchDb: researchDbRoutes,
+          runLifecycle: { runs: agentRuns, finished: runFinished },
         });
         return;
       }
@@ -8791,6 +8861,28 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           sendJson(res, 200, { data: await withProjectActivity(user, data) });
           return;
         }
+        // The project's instructions (owner, 2026-12-11): read and saved here, handed to the kernel's own instruction row
+        // through the runtime's DSH home (projectInstructions.mjs). A save reaches the conversations that start after it.
+        if (action === "instructions" && (req.method === "GET" || req.method === "PUT")) {
+          const user = await store.ensureUser(req, res);
+          const project = await store.requireProject(user, projectId);
+          if (req.method === "GET") {
+            sendJson(res, 200, { data: { ...(await readProjectInstructions(project)), maxBytes: PROJECT_INSTRUCTIONS_MAX_BYTES } });
+            return;
+          }
+          const body = assertObject(await readJson(req, config.maxJsonBytes), "project instructions");
+          const unknown = Object.keys(body).filter((field) => field !== "text");
+          if (unknown.length > 0) throw new HttpError(400, "invalid_payload", `Unknown project instructions field(s): ${unknown.sort().join(", ")}.`);
+          const saved = await saveProjectInstructions(project, body.text);
+          // The running runtime's copy; a failure leaves the saved text, which the next bootstrap writes.
+          const applied = await Promise.resolve(runtimeManager.refreshProjectInstructions?.(project) ?? "not_bootstrapped").catch((error) => {
+            noteIsolatedFailure("evimed_project_instructions_runtime_sync_failures_total", error);
+            return "deferred";
+          });
+          await audit({ config, user, project }, "project.instructions", "completed", { target: projectId });
+          sendJson(res, 200, { data: { ...saved, maxBytes: PROJECT_INSTRUCTIONS_MAX_BYTES, applied } });
+          return;
+        }
         // Archived rather than deleted: out of the way, still whole and
         // exportable, and back with `{ archived: false }` (C4).
         if (action === "archive" && req.method === "POST") {
@@ -9483,6 +9575,26 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   let usageReconcileTimer = null;
   let idleRuntimeSweepTimer = null;
   let runtimeCleanupTimer = null;
+  /** The run lifecycle sweep's timer (E2-liveness-1, C-02, C-05, C-24). @type {ReturnType<typeof setInterval> | null} */
+  let runLifecycleTimer = null;
+  /** @type {Promise<void> | null} */
+  let runLifecycleRun = null;
+  let runFinishedSweptAt = 0;
+  // Every project's running runs against their stored deadline, monitors for the runs that have none, unreadable ledgers read
+  // again; and, less often, terminal chargeable runs with no settlement given their finish job. Independent of any monitor, so a
+  // restart cannot reset what it enforces. One pass at a time.
+  const sweepRunLifecycle = () => {
+    if (runLifecycleRun) return runLifecycleRun;
+    runLifecycleRun = (async () => {
+      const projects = await store.listStoredProjects();
+      await agentRuns.sweepLifecycle(projects);
+      if (runFinished && Date.now() - runFinishedSweptAt >= config.runFinishedSweepMs) {
+        runFinishedSweptAt = Date.now();
+        await runFinished.sweep(projects);
+      }
+    })().catch(() => { agentRuns.lifecycle.sweepFailures += 1; }).finally(() => { runLifecycleRun = null; });
+    return runLifecycleRun;
+  };
   let usageReconcileRun = null;
   // A reservation whose settlement never arrived would otherwise stay 'reserved'
   // forever: nothing else in the system reads reservation_expires_at, so the row
@@ -9539,7 +9651,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       process.stderr.write("managed browser pause: cleanup remains unconfirmed\n");
     });
     for (const worker of [patientMatchingLifecycleWorker, patientMatchingContinuation, pluginApplyWorker, personalSkillWorker, hostedExtensions?.preparation, hostedExtensions?.worker, memoryIndexWorker, nativeMemoryWorker, sourceDeletion, sourceWorker, knowledgePagesWorker, sourceSyncWorker, learningWorker, im.worker, kbIndex, frontier?.worker, review?.worker,
-      geo?.worker, vcr?.worker, credits?.worker, documentExportWorker, resultReplayWorker, availability.worker]) {
+      geo?.worker, vcr?.worker, credits?.worker, documentExportWorker, resultReplayWorker, availability.worker, runFinished]) {
       if (worker?.timer) clearInterval(worker.timer);
       if (worker) worker.timer = null;
     }
@@ -9555,6 +9667,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     if (sessionPurgeTimer) clearInterval(sessionPurgeTimer);
     if (idleRuntimeSweepTimer) clearInterval(idleRuntimeSweepTimer);
     if (runtimeCleanupTimer) clearInterval(runtimeCleanupTimer);
+    if (runLifecycleTimer) clearInterval(runLifecycleTimer);
+    runLifecycleTimer = null;
     capsuleCleanupTimer = null;
     consolidationScheduleTimer = null;
     notificationTimer = null;
@@ -9809,6 +9923,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       resultReplayWorker?.start();
       availability.start();
       credits?.worker.start();
+      runFinished?.start();
       await retryCapsuleCleanup();
       if (maintenanceService && !maintenanceService.claimingAllowed()) { pauseRecurringWork(); return; }
       if (capsuleTransferService && !capsuleCleanupTimer) {
@@ -9861,6 +9976,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         runtimeCleanupTimer = setInterval(() => { void runtimeManager.reconcileFailedStops().catch(() => {}); },
           Math.max(1_000, Math.min(60_000, Number(config.runtimeCleanupRetryMs) || 15_000)));
         runtimeCleanupTimer.unref();
+      }
+      if (!runLifecycleTimer) {
+        runLifecycleTimer = setInterval(() => { void sweepRunLifecycle(); }, config.agentRunLifecycleSweepMs);
+        runLifecycleTimer.unref();
+        void sweepRunLifecycle();
       }
     } catch (error) {
       recurringWorkStarted = false;
@@ -10077,6 +10197,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       await documentExportWorker?.close();
       await resultReplayWorker?.close();
       await availability.close();
+      await runFinished?.close();
       await resultCaptureQueue.drain();
       await credits?.worker.close();
       if (consolidationScheduleTimer) clearInterval(consolidationScheduleTimer);
@@ -10087,6 +10208,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (sessionPurgeTimer) clearInterval(sessionPurgeTimer);
       if (idleRuntimeSweepTimer) clearInterval(idleRuntimeSweepTimer);
       if (runtimeCleanupTimer) clearInterval(runtimeCleanupTimer);
+      if (runLifecycleTimer) clearInterval(runLifecycleTimer);
+      await runLifecycleRun;
       await usageReconcileRun;
       await sessionPurgeRun;
       await runtimeUi.close();
@@ -10094,7 +10217,6 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // Before the runtimes, because stopping a runtime the pump is still
       // following makes it reconnect to a kernel that is going away.
       await runtimeEventPump.closeAll();
-      await runTitles.settle();
       await agentRuns.closeAll();
       // After the run store, before the runtimes — and that order is the whole
       // point rather than a detail.
@@ -10998,7 +11120,7 @@ function addHistogramMetric(lines, name, help, series) {
   }
 }
 
-async function operatorMetricsText({ webVitals = null, judgeService = null, recallDecision = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null }) {
+async function operatorMetricsText({ webVitals = null, judgeService = null, recallDecision = null, openViking = null, config, store, taskManager, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, operationalMetrics, activeCommands, memoryIndexProvider = null, runMetrics = null, imMetrics = null, webReader = null, deepseekTools = null, sourceUpdates = null, sourceChanges = null, frontier = null, review = null, geo = null, vcr = null, credits = null, learning = null, alertReceiver = null, availability = null, eventPump = null, evolutionSignals = null, evolutionRetention = null, evidenceBudget = null, entityVocabulary = null, evidencePublish = null, evidenceUpkeep = null, evidenceFeed = null, evidencePublic = null, predictionRegistry = null, evidenceFlywheel = null, evidenceOutcomes = null, officialPromotion = null, capsuleService = null, officialPacks = null, researchDb = null, runLifecycle = null }) {
   const readiness = await readinessStatus(config, store, runtimeManager, memorySettings, memoryIndexWorker, usageLedger, notificationService, documentParser, openList, productDatabase, memoryIndexProvider, frontier, review, geo, vcr, credits, judgeService, capsuleService, openViking, researchDb);
   const memory = process.memoryUsage();
   const cpu = process.resourceUsage();
@@ -11047,6 +11169,8 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
       "gauge", { value: withdrawals.pending });
     addMetric(lines, "open_science_memory_index_withdrawals_oldest_seconds",
       "How long the oldest owed withdrawal has waited.", "gauge", { value: Math.round(withdrawals.oldestSeconds) });
+    addMetric(lines, "open_science_memory_index_withdrawals_stalled",
+      "Owed withdrawals that reached their attempt cap and are no longer tried: deleted memory still in the index.", "gauge", { value: withdrawals.stalled ?? 0 });
     addMetric(lines, "open_science_memory_index_withdrawals_most_attempts",
       "The most times one owed withdrawal has been tried and refused.", "gauge", { value: withdrawals.mostAttempts });
   }
@@ -11332,6 +11456,11 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
     "counter",
     { value: usageLedger?.lateAttribution?.calls ?? 0 },
   );
+  addMetric(lines, "open_science_usage_late_unattributed_calls_total",
+    "Model calls a session made after its run had ended and before another began, left unattributed instead of charged to the next run.", "counter",
+    { value: usageLedger?.lateAttribution?.outside ?? 0 });
+  // Process counters: the isolated failures (isolatedFailure.mjs), event pump restarts, database lock and statement time-outs.
+  for (const family of processCounterFamilies()) addMetric(lines, family.name, family.help, family.type, family.samples);
   addMetric(lines, "open_science_product_job_terminal_total",
     "Product jobs that ended failed since this process started, by kind and code (the retry bound and the terminal codes of productJobRetry.mjs).", "counter",
     productJobTerminalCounts().map(({ kind, code, count }) => ({ value: count, labels: { kind, code } })));
@@ -11646,12 +11775,25 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
   // pages (providerRefusals.mjs, alert ModelProviderBalanceExhausted).
   const refusals = providerRefusalMetricFamily();
   addMetric(lines, refusals.name, refusals.help, refusals.type, refusals.series);
+  // How each answered model stream ended, by what it carried: reasoning only with a normal finish is a turn with no
+  // answer and no tool call (modelGateway.mjs, N5 — measured before any retry is built on it).
+  const streamEndings = modelStreamEndingMetricFamily();
+  addMetric(lines, streamEndings.name, streamEndings.help, streamEndings.type, streamEndings.series);
+  // Runs that ended carrying a notice, by code, once per run (runNotices.mjs): among them a session that started without
+  // the research tools (N8).
+  const terminalNotices = terminalNoticeMetricFamily();
+  addMetric(lines, terminalNotices.name, terminalNotices.help, terminalNotices.type, terminalNotices.series);
+  // The consistency register's counters and gauges: the oldest unknown GEO order, refused moves, the knowledge leases
+  // (consistencyMetrics.mjs).
+  for (const family of consistencyMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // Public-source requests refused for a missing credential, by source and
   // whether the deployment's configured one could not be read
   // (publicSourceGateway.mjs; alerts PublicSourceCredentialUnusable,
   // EvimedEvidenceRefused).
   const credentialMissing = publicSourceCredentialMissingMetricFamily();
   addMetric(lines, credentialMissing.name, credentialMissing.help, credentialMissing.type, credentialMissing.series);
+  // The cross-run public evidence cache: hits, misses, stores, bypasses, evictions and its size (publicSourceGateway.mjs).
+  for (const family of publicSourceCacheMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // What the per-project limits of the public-source and web-search gateways held back: requests over a project's minute, and
   // buffered requests queued or refused behind its in-flight cap (projectGatewayLimit.mjs).
   const projectLimits = projectGatewayLimitMetricFamily();
@@ -11666,6 +11808,8 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
   // What the control plane did about long research goals, by event (researchGoalMetrics.mjs).
   for (const family of researchGoalMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of researchTeamMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
+  for (const family of runLifecycleMetricFamilies(runLifecycle?.runs ?? null, runLifecycle?.finished ?? null)) addMetric(lines, family.name, family.help, family.type, family.series);
+  for (const family of keyedMutexMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of scheduleWakeMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   for (const family of schedulerRetirementMetricFamilies()) addMetric(lines, family.name, family.help, family.type, family.series);
   // Model requests booked uncertain, by why (usageLedger.mjs): a burst is a
@@ -12615,7 +12759,13 @@ export async function readinessBackup(config, database = null) {
   if (mode === "external") {
     if (!config.backupExternalAck) throw readinessFailure("backup_external_unconfirmed");
     if (!config.restoreDrillAck) throw readinessFailure("restore_drill_unconfirmed");
-    return { ...summary, external: true, postgres: await postgresBackupReadiness(config, database),
+    // The two acknowledgements say where the backups go; they are not evidence that one happened (E2 D4, 2026-12-11: this mode
+    // was green on two flags). Where the data is in PostgreSQL, its host receipt is that evidence — the last successful backup
+    // and the last restore drill, each within the allowed age, verified by postgresBackupReadiness — and an external deployment
+    // without one is not known to be backed up.
+    const postgres = await postgresBackupReadiness(config, database);
+    if (postgres.required && postgres.configured === false) throw readinessFailure("backup_external_unverified");
+    return { ...summary, external: true, postgres,
       ...(config.vcrEnabled ? { vcr: await vcrBackupReadiness(config) } : {}),
       ...(await openVikingBackupNotice(config)) };
   }

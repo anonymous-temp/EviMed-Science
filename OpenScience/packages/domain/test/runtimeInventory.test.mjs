@@ -154,7 +154,7 @@ test('the listed inventory: an item the deployment switched off or the account i
 
   const [first] = listInventory({})
   const find = (/** @type {string} */ id) => /** @type {any} */ (first.items.find((item) => item.id === id))
-  assert.equal(find('basics').parts.length, 6, 'the six basic abilities, one sentence each')
+  assert.equal(find('basics').parts.length, 9, 'the nine basic abilities, one sentence each (plan mode, project instructions and the clock since 2026-12-11)')
   assert.deepEqual(first.items.filter((item) => item.showsTools).map((item) => item.id), ['research-tools'], 'one drawer lists the account\'s tools')
   assert.deepEqual(Object.keys(find('citations').toolSentences).sort(), ['cite_bibtex', 'cite_check', 'cite_format', 'cite_lookup'], 'the plugin\'s tool sentences are the vocabulary\'s')
   assert.deepEqual(find('memory').opens, { kind: 'page', to: '/app/memory' }, 'memory is a page, never a drawer')

@@ -27,7 +27,7 @@ test("an analysis made through the API is outside the person's projects, is dele
   const app = createWebApiApp({
     dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true,
-    databaseUrl, dataAnalysisApiEnabled: true, dataAnalysisMaxPerAccount: 2, maxProjectsPerUser: 2, runTitlesEnabled: false,
+    databaseUrl, dataAnalysisApiEnabled: true, dataAnalysisMaxPerAccount: 2, maxProjectsPerUser: 2,
   });
   const username = `analysis${randomUUID().replaceAll("-", "").slice(0, 10)}`;
   const password = "test-only-analysis-password";

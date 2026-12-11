@@ -60,7 +60,7 @@ test('an API with a mangled evolution setting boots', async () => {
   const path = await import('node:path');
   const { createWebApiApp } = await import('../src/server.mjs');
   const dataDir = await mkdtemp(path.join(tmpdir(), 'os-evolution-config-'));
-  const app = withAllowlist('{not json', () => createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: true, runTitlesEnabled: false }));
+  const app = withAllowlist('{not json', () => createWebApiApp({ dataDir, port: 0, runtimeMode: 'mock', devAuth: true }));
   try {
     await app.listen(0, '127.0.0.1');
   } finally { await app.close(); await rm(dataDir, { recursive: true, force: true }); }

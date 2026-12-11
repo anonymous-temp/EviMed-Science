@@ -9,6 +9,7 @@ import { isEvimedAccountPath } from "./evimedAccountService.mjs";
 import { evimedSessionEncryptionAvailable, openEvimedSessionCredential, sealEvimedSessionCredential } from "./evimedSessionCredentials.mjs";
 import { authSessionPage, authSessionReference } from "./authSessionRecords.mjs";
 import { assertClientProject } from "./internalProjects.mjs";
+import { keyedMutex } from "./keyedMutex.mjs";
 import { accountNameReserved, externalDisplayName, isEvimedDerivedAccountId, isPlatformAccount, isReservedAccountIdentity, platformAccountProtected, platformAccountReserved } from "./platformAccount.mjs";
 import {
   assertNoSymlinkPath,
@@ -24,6 +25,7 @@ import {
   writeJsonFileAtomicNoFollow,
 } from "./security.mjs";
 
+/** The state-file write mutex, by its bound. @type {Map<number, ReturnType<typeof keyedMutex>>} */
 const stateWriteQueues = new Map();
 
 /**
@@ -132,14 +134,19 @@ export function projectDisplayName(value) {
   return name;
 }
 
-function serializeStateWrite(file, operation) {
-  const key = path.resolve(file);
-  const previous = stateWriteQueues.get(key) ?? Promise.resolve();
-  const current = previous.catch(() => {}).then(operation);
-  stateWriteQueues.set(key, current);
-  return current.finally(() => {
-    if (stateWriteQueues.get(key) === current) stateWriteQueues.delete(key);
-  });
+/**
+ * One write of a state file at a time, per file: the shared keyed mutex with the configured bound (`keyedMutexWaitMs`), so a write that
+ * never ends refuses the writes behind it instead of holding them for the life of the process (E2 no-deadlock 3).
+ * @param {any} config @param {string} file @param {() => Promise<any>} operation
+ */
+function serializeStateWrite(config, file, operation) {
+  const timeoutMs = Number.isSafeInteger(config?.keyedMutexWaitMs) && config.keyedMutexWaitMs > 0 ? config.keyedMutexWaitMs : 10 * 60_000;
+  let mutex = stateWriteQueues.get(timeoutMs);
+  if (!mutex) {
+    mutex = keyedMutex({ name: "state-write", timeoutMs });
+    stateWriteQueues.set(timeoutMs, mutex);
+  }
+  return mutex.run(path.resolve(file), operation);
 }
 
 /**
@@ -306,7 +313,7 @@ async function readJsonState(config, file, fallback) {
 }
 
 async function writeJsonState(config, file, value) {
-  return serializeStateWrite(file, async () => {
+  return serializeStateWrite(config, file, async () => {
     const root = await ensureStateParent(config, file);
     await assertStateFile(config, file, { allowMissingTail: true });
     await writeJsonFileAtomicNoFollow(root, file, value);

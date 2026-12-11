@@ -30,8 +30,8 @@ test("runtime replica failure survives worker restart and retries the committed 
     const database = ctx.app.sourceService.documents.database;
     const pending = await database.query("SELECT status,error FROM evimed_product.jobs WHERE user_id=$1 AND kind='ov-resource-sync' AND payload->>'action'='lifecycle' AND payload->>'sourceId'=$2", [ctx.user.id, source.id]);
     assert.ok(pending.rows.some(row => row.status === "queued" && row.error?.code === "source_runtime_replica_pending"));
-    // Simulate exhausted attempts before this worker process went away. The existing
-    // lifecycle cadence must re-arm only replica-pending jobs after restart.
+    // Simulate a job an earlier build ended failed with replica-pending (it re-armed them every
+    // fifteen minutes, E7 C-14). A restarted worker gives them back once, as deferrals, never a fresh budget.
     await database.query("UPDATE evimed_product.jobs SET status='failed',attempts=max_attempts,finished_at=clock_timestamp() WHERE user_id=$1 AND kind='ov-resource-sync' AND payload->>'action'='lifecycle'", [ctx.user.id]);
     accepted = true;
     const restarted = new OpenVikingSourceSyncWorker({ jobs, service: ctx.app.sourceSync });

@@ -25,6 +25,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { METHOD_RELEVANT_MOUNT_REASONS, NEVER_SHARED_LAYERS, sourceAllowsEgress } from "@evimed/domain";
 import { entryReaches } from "./capsuleEntryProject.mjs";
+import { inForceWindow } from "./capsuleActivation.mjs";
 import { sharedFrom } from "./capsuleShareLabel.mjs";
 import { MAX_MOUNTED_LEARNED_METHODS, selectLearnedMethods, selectOfficialMethods } from "./learnedMethodMount.mjs";
 import { assertNoSymlinkPath, safeId, writeFileAtomicNoFollow } from "./security.mjs";
@@ -82,8 +83,6 @@ const MOUNTABLE_STATUS = "approved";
  */
 const UNMOUNTABLE_LAYERS = NEVER_SHARED_LAYERS;
 
-/** The activation cap `CapsuleService.recall` applies, applied to the same list. */
-const ACTIVE_CAPSULE_LIMIT = 8;
 
 /** One page of entries. `ProductDocuments.list` allows 100 at most. */
 const CAPSULE_ENTRY_PAGE = 100;
@@ -375,9 +374,8 @@ async function receivedCapsule(capsules, userId, selection) {
  */
 export async function selectCapsuleMethods(capsules, { userId, projectId, maxBytes = MAX_MOUNTED_CAPSULE_METHOD_BYTES, onLeftOut = null, contextPolicy = null, contextItems = null }) {
   if(contextPolicy?.kind === "geo-project" && (contextPolicy.ownerId!==userId || contextPolicy.controlProjectId!==projectId)) return [];
-  const active = (await capsules.active(userId)).items
-    .filter((item, index, all) => all.findIndex((other) => other.capsuleId === item.capsuleId) === index)
-    .slice(0, ACTIVE_CAPSULE_LIMIT);
+  // The window `CapsuleService.recall` reads through, from the one module that decides it (E7-S5: the limit was written twice).
+  const active = inForceWindow((await capsules.active(userId)).items);
   /** @type {{ id: string, directoryName: string, capsuleId: string, factKind: string, content: string, document: string, bytes: number, received: boolean, confirmedAt: number }[]} */
   const candidates = [];
   const snapshots=new Map();

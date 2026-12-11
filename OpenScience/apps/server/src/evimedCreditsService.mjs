@@ -268,6 +268,22 @@ export class EvimedCreditsService {
     };
   }
 
+  /**
+   * Of these runs of one account, the ones with no settlement row (C-02's sweep). Null when the module is not settling: then
+   * `settleRun` writes no row for any run, and the absence of one says nothing.
+   * @param {string} userId @param {readonly string[]} runIds @returns {Promise<Set<string> | null>}
+   */
+  async unsettledRunIds(userId, runIds) {
+    if (!this.enabled) return null;
+    const ids = [...new Set(runIds.map((id) => productId(id, "run")))];
+    if (!ids.length) return new Set();
+    await migrateEvimedCredits(this.database);
+    const found = await this.database.query("SELECT run_id FROM evimed_credits.settlements WHERE user_id=$1 AND run_id=ANY($2::text[])",
+      [productId(userId, "user"), ids]);
+    const settled = new Set(found.rows.map((/** @type {any} */ row) => String(row.run_id)));
+    return new Set(ids.filter((id) => !settled.has(id)));
+  }
+
   /** On only when the toggle, the database, the two addresses, the key and the
    *  rate are all there. Anything missing is named by `status()` and settles
    *  nothing — it never half-charges. */

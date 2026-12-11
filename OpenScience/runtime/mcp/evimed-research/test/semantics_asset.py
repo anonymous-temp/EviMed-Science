@@ -24,7 +24,9 @@ import('@evimed/domain').then(async (m) => {
   const outcomes = []
   const issues = []
   for (const patch of patches) {
-    const result = m.applySemanticsPatch(asset, patch, { now, via: patch.__via ?? 'conversation' })
+    // The person typed every statement these fixtures confirm; the gateway's check of that (E7 C-07) is held by
+    // apps/server/test/dataSemanticsGateway.test.mjs.
+    const result = m.applySemanticsPatch(asset, patch, { now, via: patch.__via ?? 'conversation', humanSaid: () => true })
     asset = result.asset
     outcomes.push(...result.outcomes)
     issues.push(...result.issues)

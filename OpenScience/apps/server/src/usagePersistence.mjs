@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 import { USAGE_PURPOSES } from "@evimed/domain";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
 
 const migrations = new WeakMap();
 
@@ -213,6 +215,10 @@ export async function migrateUsageLedger(database) {
     const plan = await database.transaction(async (/** @type {any} */ client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-usage-v1'))");
       await client.query(sql);
+      // A word added to the status list reaches a database that already has the table (E7 C-15); `purpose` is named by its list's hash below.
+      await refreshVocabularyChecks(client, sql, "evimed_usage");
+      // The settled/reserved row invariants (consistencyConstraints.mjs, E7 D(2)), NOT VALID here and validated after.
+      await addConsistencyConstraints(client, "evimed_usage");
       const held = await client.query(`SELECT conname AS name, pg_get_constraintdef(oid) AS definition, convalidated AS validated FROM pg_constraint
         WHERE conrelid='evimed_usage.model_requests'::regclass AND contype='c' AND conname ~ '^usage_model_requests_purpose_[0-9a-f]+_check$'`);
       const decided = purposeCheckPlan(held.rows.map((/** @type {any} */ row) => ({ name: String(row.name), definition: String(row.definition), validated: row.validated === true })));
@@ -224,6 +230,7 @@ export async function migrateUsageLedger(database) {
       }
       return decided;
     });
+    await validateConsistencyConstraints(database, "evimed_usage");
     if (!plan.validate) return;
     // Its own transaction: VALIDATE takes SHARE UPDATE EXCLUSIVE, which lets reservations write while the ledger is scanned.
     await database.transaction(async (/** @type {any} */ client) => {

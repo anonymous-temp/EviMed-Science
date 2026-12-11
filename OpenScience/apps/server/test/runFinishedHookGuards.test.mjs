@@ -23,7 +23,7 @@ async function auditRows(/** @type {string} */ dataDir) {
 
 test("a step of the run-finished hook that throws costs that step, and the run still reaches its end", async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-run-finished-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false, memorySettings: memoryStore });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, memorySettings: memoryStore });
   try {
     const address = await app.listen(0, "127.0.0.1");
     const base = `http://127.0.0.1:${address.port}`;
@@ -65,7 +65,7 @@ test("a clinical-privacy check that cannot answer is audited under its step and 
     async hasClinicalContext() { asked.push("one"); throw Object.assign(new Error("the privacy store is down"), { code: "privacy_store_down" }); },
     async clinicalContextsHeld() { asked.push("many"); throw Object.assign(new Error("the privacy store is down"), { code: "privacy_store_down" }); },
   };
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false,
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true,
     memorySettings: memoryStore, operatorMetricsToken: "test-only-metrics-token", vcrPrivacyStore });
   try {
     const address = await app.listen(0, "127.0.0.1");

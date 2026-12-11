@@ -21,7 +21,13 @@
 //   warning the run reads and goes on from — the analysis then proceeds from the files, as it
 //   did before the tool existed.
 // - Rate: a run asks a handful of times; the ceiling is for a loop, not a researcher.
+// - A conversation's `researcher_confirmed` holds only when its statement is in what the person typed in this project (E7 C-07):
+//   the human messages the control plane recorded — each person-started run's question and the steers typed into it — read from
+//   the run ledger when such a write arrives. Anything else is stored as `model_inferred` and the write's `issues` say so. A ledger
+//   that cannot be read, or a deployment that did not hand the ledger in, confirms nothing: the safe reading of "not known".
 
+import { isVerificationRun, runRoleOf, statementTraceable } from "@evimed/domain";
+import { recordSemanticsConfirmation } from "./consistencyMetrics.mjs";
 import { HttpError, readJson, sendError, sendJson } from "./security.mjs";
 
 export const DATA_SEMANTICS_GATEWAY_PATH = "/internal/semantics/v1";
@@ -35,10 +41,37 @@ const OPERATIONS = Object.freeze({
 const MAX_BODY_BYTES = 1024 * 1024;
 const WINDOW_LIMIT = 120;
 
+/** Route reasons the control plane writes for its own dispatches: the question of such a run is the platform's sentence, never the person's. */
+const PLATFORM_ROUTE_PREFIXES = Object.freeze(["geo:", "vcr:", "autopilot:", "evidence-programme:"]);
+
 /**
- * @param {{ config: any, runtimeManager: any, store: any, service: any }} dependencies
+ * What the person typed in a project, as the run ledger recorded it: the question of every run a person started and every steer
+ * they typed into a run. A run the platform started (automated, a programme step, a verification, a module's own route) lends
+ * nothing.
+ * @param {any} agentRuns `AgentRunStore` @param {any} project @returns {Promise<string[]>}
  */
-export function createDataSemanticsGateway({ config, runtimeManager, store, service }) {
+export async function recordedHumanTexts(agentRuns, project) {
+  if (typeof agentRuns?.list !== "function") return [];
+  const runs = await agentRuns.list(project);
+  /** @type {string[]} */
+  const texts = [];
+  for (const run of runs) {
+    if (!run || run.deleted) continue;
+    const route = String(run.effectiveRouteReason ?? "");
+    const personStarted = run.automated !== true && runRoleOf(run) === null && !isVerificationRun(run)
+      && !PLATFORM_ROUTE_PREFIXES.some((prefix) => route.startsWith(prefix));
+    if (personStarted && typeof run.question === "string" && run.question) texts.push(run.question);
+    // A steer is typed by the person into a running turn whoever started it.
+    for (const steer of Array.isArray(run.steers) ? run.steers : []) if (typeof steer?.text === "string" && steer.text) texts.push(steer.text);
+  }
+  return texts;
+}
+
+/**
+ * @param {{ config: any, runtimeManager: any, store: any, service: any, agentRuns?: any }} dependencies `agentRuns`: the run ledger,
+ *   whose recorded human messages decide a conversation's `researcher_confirmed`; absent, none is.
+ */
+export function createDataSemanticsGateway({ config, runtimeManager, store, service, agentRuns = null }) {
   /** @type {Map<string, { until: number, count: number }>} */
   const windows = new Map();
   /** @param {any} req @param {any} res @param {(failure: { code: string, status: number }) => void} [onFailure] */
@@ -81,7 +114,16 @@ export function createDataSemanticsGateway({ config, runtimeManager, store, serv
         }
       } else if (operation === "write") {
         if (input.patch == null || typeof input.patch !== "object" || Array.isArray(input.patch)) throw new HttpError(400, "semantics_request_invalid", "write takes a patch object.");
-        data = await service.write(user.id, project.id, input.patch, { via: "conversation" });
+        /** @type {string[]} */
+        let texts = [];
+        let unreadable = false;
+        if (input.patch.basis === "researcher_confirmed") {
+          texts = await recordedHumanTexts(agentRuns, project).catch(() => { unreadable = true; return []; });
+        }
+        const trace = { asked: false, traced: false };
+        const humanSaid = (/** @type {string} */ statement) => { trace.asked = true; return (trace.traced = statementTraceable(statement, texts)); };
+        data = await service.write(user.id, project.id, input.patch, { via: "conversation", humanSaid });
+        if (trace.asked) recordSemanticsConfirmation(trace.traced ? "kept" : unreadable ? "ledger_unreadable" : "downgraded");
       } else if (operation === "report") {
         data = await service.recordCheck(user.id, project.id, input.datasetId, input.report, input.denominators ?? {});
       } else {

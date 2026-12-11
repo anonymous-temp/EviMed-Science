@@ -1,0 +1,164 @@
+{
+  "$comment": "Every data class with its required consistency level and what holds it (2026-12-11, E2 §C and E7 §D; lane L2b). Levels: strong = every reader sees one agreed state and no write is lost; read-your-own-writes = the writer sees their own write at once, others eventually; eventual = converges, may lag or reset. A `test` is a file path from the OpenScience root (it must exist); a `constraint` is a database constraint or index name (it must appear in the server's DDL or in consistencyConstraints.mjs); a `reconcile` is a check id of scripts/ops/reconcile-invariants.mjs. A strong class names at least one; `gaps` says what is not held yet and by whom (apps/server/test/consistencyRegister.test.mjs).",
+  "levels": ["strong", "read-your-own-writes", "eventual"],
+  "classes": [
+    {
+      "id": "usage-ledger",
+      "data": "model spend reserve/settle — evimed_usage.model_requests",
+      "level": "strong",
+      "holds": "one transaction under the account advisory lock; request id + fingerprint idempotency; terminal states by compare-and-set",
+      "tests": ["apps/server/test/invariants/usageLedger.test.mjs", "apps/server/test/usageLedger.integration.test.mjs"],
+      "constraints": ["usage_settled_has_cost", "usage_reserved_unsettled"],
+      "reconcile": ["usage_unattributed"]
+    },
+    {
+      "id": "credits-settlement",
+      "data": "research credits settlements — evimed_credits.settlements",
+      "level": "strong",
+      "holds": "run id primary key, the insert in the wallet draw's transaction, advisory locks in a fixed order",
+      "tests": ["apps/server/test/evimedCredits.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": ["usage_settled_run_has_settlement", "credits_month_entries_vs_settlements"],
+      "gaps": "every finished chargeable run is settled only by the in-process run hook (E7 C-02, lane L1); the hold TTL follows the restartable monitor bound (C-18, lane L1)"
+    },
+    {
+      "id": "credits-wallet",
+      "data": "simulated wallets, lots, holds and entries — evimed_credits.simulated_*",
+      "level": "strong",
+      "holds": "balance and remaining never negative (CHECK), one hold per run (UNIQUE), wallet = sum of lots re-derived under the wallet lock",
+      "tests": ["apps/server/test/evimedCreditsWallet.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": ["wallet_equals_lots", "holds_within_wallet"]
+    },
+    {
+      "id": "run-state",
+      "data": "the run ledger — one event log per project (runs.jsonl)",
+      "level": "strong",
+      "holds": "a single writer per project behind the project mutex; terminal written once through finishInternal",
+      "tests": ["apps/server/test/invariants/runLifecycle.test.mjs", "apps/server/test/invariants/dispatchIdempotency.test.mjs"],
+      "constraints": [],
+      "reconcile": [],
+      "gaps": "ledger and kernel diverge on a monitor timeout or a supersede without a stop (E7 C-03/C-04/C-05, lane L1); one writer is process-local (C-09)"
+    },
+    {
+      "id": "delivery-state",
+      "data": "delivery verdicts and labels of a run's package",
+      "level": "strong",
+      "holds": "one domain implementation for the run side and the control plane",
+      "tests": ["apps/server/test/clinicalEvidenceSingleImplementation.test.mjs", "apps/server/test/invariants/deliveryLabels.test.mjs"],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "geo-orders-budgets",
+      "data": "GEO media orders, their events and the money ledger — evimed_geo.orders / order_events / ledger",
+      "level": "strong",
+      "holds": "order moves by compare-and-set under FOR UPDATE with the ledger rows in the same transaction; one live order per article (partial unique index); budget and day cap checked under the project lock; unknown orders re-announced and re-checked",
+      "tests": ["apps/server/test/geoMarket.test.mjs", "apps/server/test/geoUnknownOrders.test.mjs"],
+      "constraints": ["geo_orders_live_article_key", "geo_order_planned_unsent", "geo_order_settled_amount", "geo_ledger_magnitude"],
+      "reconcile": ["geo_reconciliation_mismatch", "geo_unknown_order_old", "row_geo_ledger_magnitude"]
+    },
+    {
+      "id": "vcr-plans-seals",
+      "data": "VCR frozen analysis plans and outcome seals — evimed_vcr.studies.outcome_seal",
+      "level": "strong",
+      "holds": "planFrozenAt and outcomeFirstReadAt set once under the study row lock",
+      "tests": ["apps/server/test/vcrSeal.test.mjs"],
+      "constraints": [],
+      "reconcile": ["vcr_running_mark_stale"],
+      "gaps": "a running programme mark has no reconciliation against the run ledger (E7 C-01, lane L1)"
+    },
+    {
+      "id": "product-jobs",
+      "data": "leased jobs — evimed_product.jobs",
+      "level": "strong",
+      "holds": "lease-token fencing; one job per (user, idempotency key)",
+      "tests": ["apps/server/test/invariants/productJobs.test.mjs"],
+      "constraints": ["product_jobs_kind_check"],
+      "reconcile": [],
+      "gaps": "a canceled running job's unfenced side effects continue (E7 C-13, sourceService.mjs)"
+    },
+    {
+      "id": "product-documents",
+      "data": "the product ledger's documents and revisions — evimed_product.documents",
+      "level": "strong",
+      "holds": "every write a compare-and-set on the revision; one revision row per write",
+      "tests": ["apps/server/test/productStore.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "capsule-entries",
+      "data": "the person's capsule, its entries and the list in force — evimed_product.documents (capsule, fact, preferences)",
+      "level": "strong",
+      "holds": "one capsule per person by a fixed id; the list in force by revision compare-and-set; at most eight packs and the own capsule, no pack dropped without the person (capsuleActivation.mjs)",
+      "tests": ["apps/server/test/capsuleActivationProperty.test.mjs", "apps/server/test/capsuleService.test.mjs"],
+      "constraints": ["capsule_activation_packs_at_most_eight"],
+      "reconcile": ["row_capsule_activation_packs_at_most_eight"]
+    },
+    {
+      "id": "data-semantics",
+      "data": "what a project's datasets mean — dataset-semantics documents",
+      "level": "strong",
+      "holds": "read-modify-write on one revision, retried; a weaker basis never overwrites a stronger one; researcher_confirmed from a conversation only for words the person typed",
+      "tests": ["packages/domain/test/dataSemantics.test.mjs", "apps/server/test/dataSemanticsGateway.test.mjs"],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "plugin-revisions",
+      "data": "per-project plugin configuration revisions",
+      "level": "strong",
+      "holds": "expectedRevision compare-and-set and the job re-arm in one transaction, job before document",
+      "tests": ["apps/server/test/pluginService.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "vocabulary-checks",
+      "data": "closed vocabularies written into database CHECKs",
+      "level": "strong",
+      "holds": "every list CHECK refreshed on start against the module's DDL",
+      "tests": ["apps/server/test/vocabularyChecksRegistered.test.mjs", "apps/server/test/vocabularyUpgradeClass.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "knowledge-mirror",
+      "data": "knowledge pages and graph: the engine's copy, the ledger mirror and a person's edits",
+      "level": "strong",
+      "holds": "a write-back and a compile of one target exclude each other by a shared lease (knowledgeTargetLeases.mjs); the mirror by content hash",
+      "tests": ["apps/server/test/knowledgeTargetLeases.test.mjs", "apps/server/test/knowledgePages.integration.test.mjs"],
+      "constraints": [],
+      "reconcile": ["knowledge_lease_dead_holder"]
+    },
+    {
+      "id": "memory-overlay",
+      "data": "native memory overlay versus the engine — evimed_memory.native_commits and the engine's files",
+      "level": "read-your-own-writes",
+      "holds": "pending_text shown on the memory page until the engine has written it; the write fence with lock_timeout",
+      "tests": ["apps/server/test/nativeMemoryPendingText.test.mjs", "apps/server/test/nativeTurnCommit.test.mjs"],
+      "constraints": [],
+      "reconcile": ["native_commit_stuck"],
+      "gaps": "a settled commit can still be marked replayed or abandoned (E7 C-10, nativeMemoryOverlay.mjs)"
+    },
+    {
+      "id": "knowledge-index",
+      "data": "the engine's recall index of documents and capsule facts",
+      "level": "eventual",
+      "holds": "leased outbox workers, reconciled both ways",
+      "tests": [],
+      "constraints": [],
+      "reconcile": []
+    },
+    {
+      "id": "counters-metrics",
+      "data": "process-local counters and gauges read by /api/ops/metrics",
+      "level": "eventual",
+      "holds": "reset on restart; increase() tolerates resets",
+      "tests": [],
+      "constraints": [],
+      "reconcile": []
+    }
+  ]
+}

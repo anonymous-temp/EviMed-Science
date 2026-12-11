@@ -4,6 +4,7 @@ import { EVIDENCE_CARD_MATCHES_SQL } from "./evidenceCardMatchPersistence.mjs";
 import { FRONTIER_EVENT_READING_SQL } from "./frontierEventReading.mjs";
 import { FRONTIER_INTERACTIONS_SQL } from "./frontierInteractions.mjs";
 import { frontierTagSeedRows, tagKey } from "./frontierTags.mjs";
+import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 
 /**
  * The frontier feed's own schema, `evimed_frontier` (「前沿动态」, plan §10.4).
@@ -1096,12 +1097,18 @@ export async function migrateFrontier(database, { dimension }) {
   if (cached?.dimension === dimension) return cached.attempt;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
-    await client.query(sql());
+    const ddl = sql();
+    await client.query(ddl);
     await seedFrontierTags(client);
     await backfillTimelineRule(client);
     await client.query(EVIDENCE_ZONE_SQL);
     await client.query(EVIDENCE_ZONE_TOPICS_SQL);
     await client.query(EVIDENCE_CARD_MATCHES_SQL);
+    // A word added to one of the feed's list CHECKs reaches a database that already has the table (E7 C-15); the evidence zones' own
+    // tables are refreshed by their module, and the zone topics this migration runs are refreshed here.
+    await refreshVocabularyChecks(client, ddl, "evimed_frontier");
+    await refreshVocabularyChecks(client, EVIDENCE_CARD_MATCHES_SQL, "evimed_frontier");
+    await refreshVocabularyChecks(client, EVIDENCE_ZONE_TOPICS_SQL, "evimed_frontier");
     const trigramVersion = await ensureExtension(client, "pg_trgm");
     if (trigramVersion) {
       await client.query(`CREATE INDEX IF NOT EXISTS frontier_items_title_trgm_idx

@@ -141,6 +141,7 @@ function dayIn(date, timeZone) {
 
 const OPERATOR_TITLES = Object.freeze({
   order_unknown: "投放：一笔订单发送结果不明，需要人工核对",
+  order_article_conflict: "投放：一篇稿件已有在投订单，另一笔订单无法恢复，需要人工结案",
   reconciliation_mismatch: "投放：对账不平，新订单已暂停",
   orders_missing_at_vendor: "投放：有订单在媒介平台查不到",
   topup_requested: "投放：媒介平台余额偏低，请充值",
@@ -398,6 +399,9 @@ export function createGeoNotifier({ notifications, store, config = {}, now = () 
      * @param {{ userId?: string, geoProjectId?: string, orderId?: string, articleId?: string, mediaName?: string, changed?: string[], idempotencyKey?: string }} event
      */
     async textChanged(event) {
+      // The market's one `notify` hook also carries an order whose send outcome stayed unknown past the owner's threshold (geoMarket.mjs
+      // `escalateUnknown`, E2 Liveness-4): told to the owner once, as it holds their budget.
+      if (/** @type {any} */ (event)?.type === "order_unknown") return notifier.orderUnknown(event);
       const project = await projectRow(store, event.geoProjectId, event.userId);
       if (!project) return null;
       const article = event.articleId
@@ -410,6 +414,22 @@ export function createGeoNotifier({ notifications, store, config = {}, now = () 
         severity: "safety", source: source(project.id, "distribution"),
         idempotencyKey: String(event.idempotencyKey || `geo:order:${event.orderId}:text_changed`),
       }, HEARD_BY.publishedText, null, compatible);
+    },
+
+    /**
+     * 5d. A media order whose send outcome is still unknown after the owner's threshold: the money stays counted as spent until it is
+     * settled, which the platform is checking. Told once per order, to the owner.
+     * @param {{ userId?: string, geoProjectId?: string, orderId?: string, idempotencyKey?: string }} event
+     */
+    async orderUnknown(event) {
+      const project = await projectRow(store, event.geoProjectId, event.userId);
+      if (!project) return null;
+      return send(project, "wrong_or_safety", {
+        title: "一笔媒体投放还没有确认结果",
+        body: "下单时没收到媒体平台的答复，这笔费用先按已花出记在预算里。平台正在核对，结果确定后预算会自动更新。",
+        severity: "attention", source: source(project.id, "distribution"),
+        idempotencyKey: String(event.idempotencyKey || `geo:order:${event.orderId}:unknown:owner`),
+      }, []);
     },
 
     /**

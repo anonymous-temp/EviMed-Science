@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import { methodContentDigest } from '@evimed/domain';
 import { canonicalJson } from './geoStore.mjs';
+import { inForceWindow } from './capsuleActivation.mjs';
 
 export const CONTEXT_ITEM_FIELDS = Object.freeze(Object.fromEntries([
   'source','provenance','dependencies','contentDigest','frontmatter','recordType','status','binding','projectId','capsuleId',
@@ -121,7 +122,7 @@ export class ContextItemAuthorization {
   }
   async capsuleActive(policy,activation) {
     const active=await this.documents.get(policy.ownerId,'preferences','active-capsules:account');
-    if(!(active?.payload?.items??[]).slice(0,8).some(item=>item.capsuleId===activation.capsuleId)) return false;
+    if(!inForceWindow(active?.payload?.items??[]).some(item=>item.capsuleId===activation.capsuleId)) return false;
     const capsule=await this.documents.get(policy.ownerId,'capsule',activation.capsuleId);
     return Boolean(capsule) && !capsule.payload.takenDown;
   }

@@ -463,13 +463,38 @@ export function mergeFact(current, incoming) {
  */
 
 /**
+ * Text as compared for "is this in what the person typed": Unicode-compatibility folded, lower case, every run of whitespace one
+ * space. A code normalisation of characters, never a reading of the words.
+ * @param {unknown} value @returns {string}
+ */
+export function normalizeSaid(value) {
+  return String(value ?? '').normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim()
+}
+
+/**
+ * Whether a statement is traceable to what the person typed: after `normalizeSaid`, a substring of one of their messages. The
+ * check behind `researcher_confirmed` from a conversation (2026-12-11, E7 C-07): the run may only write down words that are there.
+ * @param {unknown} statement @param {Iterable<unknown>} humanTexts @returns {boolean}
+ */
+export function statementTraceable(statement, humanTexts) {
+  const needle = normalizeSaid(statement)
+  if (!needle) return false
+  for (const text of humanTexts) if (normalizeSaid(text).includes(needle)) return true
+  return false
+}
+
+/**
  * The provenance one patch carries, checked against what its basis requires: a
  * researcher's own words (or the files page as the channel), the data dictionary
  * file, or what the inference was read from. Returns the problem as a sentence.
- * @param {Record<string, any>} input @param {string} via @param {string} now
- * @returns {{ provenance: Provenance } | { problem: string }}
+ *
+ * `researcher_confirmed` from anywhere but the files page holds only when `humanSaid(statement)` says the words are in what the
+ * person typed; otherwise the facts are written as `model_inferred` from that statement and `downgraded` says so — never stored
+ * at the top of the lattice on the run's word alone, and never upgraded later without the person's act (C-07).
+ * @param {Record<string, any>} input @param {string} via @param {string} now @param {((statement: string) => boolean) | null} humanSaid
+ * @returns {{ provenance: Provenance, downgraded?: boolean } | { problem: string }}
  */
-function readProvenance(input, via, now) {
+function readProvenance(input, via, now, humanSaid) {
   const basis = input.basis
   if (!SEMANTIC_BASES.includes(basis)) return { problem: `basis is one of: ${SEMANTIC_BASES.join(', ')}.` }
   /** @type {Provenance} */
@@ -480,6 +505,9 @@ function readProvenance(input, via, now) {
     // On the page the button is the researcher's act; in the conversation a run
     // writes it down, so the words they used have to be there.
     if (!statement && via !== 'page') return { problem: 'a researcher-confirmed fact needs statement: what the researcher said, in their words.' }
+    if (statement && via !== 'page' && !(typeof humanSaid === 'function' && humanSaid(statement))) {
+      return { provenance: { basis: 'model_inferred', via, at: now, inferredFrom: [statement.slice(0, 200)] }, downgraded: true }
+    }
     if (statement) provenance.statement = statement
   } else if (basis === 'dictionary_stated') {
     const stated = typeof input.statedIn === 'string' ? { path: input.statedIn } : input.statedIn
@@ -569,10 +597,12 @@ const JOIN_ITEM_KEYS = ['left', 'right', 'cardinality']
  *
  * @param {SemanticsAsset | null} current
  * @param {unknown} input the patch (see `PATCH_KEYS`)
- * @param {{ now: string, via: string }} context `via`: 'conversation' from the runtime's tool, 'page' from the files page
+ * @param {{ now: string, via: string, humanSaid?: ((statement: string) => boolean) | null }} context `via`: 'conversation' from the
+ *   runtime's tool, 'page' from the files page; `humanSaid`: whether a statement is in what the person typed (`statementTraceable`
+ *   over the project's recorded human messages) — absent, no conversation write is researcher-confirmed
  * @returns {{ asset: SemanticsAsset, outcomes: SemanticsOutcome[], issues: SemanticsIssue[], changed: boolean }}
  */
-export function applySemanticsPatch(current, input, { now, via }) {
+export function applySemanticsPatch(current, input, { now, via, humanSaid = null }) {
   /** @type {SemanticsIssue[]} */
   const issues = []
   /** @type {SemanticsOutcome[]} */
@@ -600,9 +630,15 @@ export function applySemanticsPatch(current, input, { now, via }) {
   /** @type {Provenance | null} */
   let provenance = null
   if (hasFacts) {
-    const read = readProvenance(patch, via, now)
+    const read = readProvenance(patch, via, now, humanSaid)
     if ('problem' in read) issues.push({ path: 'basis', code: 'provenance_invalid', message: `Nothing about meaning was written: ${read.problem}` })
-    else provenance = read.provenance
+    else {
+      provenance = read.provenance
+      if (read.downgraded) {
+        issues.push({ path: 'statement', code: 'researcher_words_not_found',
+          message: 'The statement is not in what the researcher typed in this project, so these facts were written as model_inferred. Quote their words exactly, or ask them to confirm on the files page.' })
+      }
+    }
   }
 
   /**

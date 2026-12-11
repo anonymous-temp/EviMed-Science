@@ -1,5 +1,6 @@
 import { HttpError } from "./security.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
 import { EXTENSION_PRODUCT_KINDS, EXTENSION_JOB_KINDS, EVOLUTION_JOB_KINDS } from "@evimed/domain";
 
 export const PRODUCT_KINDS = Object.freeze([
@@ -40,7 +41,9 @@ export const PRODUCT_JOB_KINDS = Object.freeze(["ingest", "distill", "consolidat
   "ov-resource-sync", "geo-judgment-recheck",
   // A finished run's reaction window closing (`learningEvidence.mjs`): thirty minutes after it ended, the run is read for the evidence
   // the researcher left (a follow-up, a correction) or its silence, and a routine is looked for.
-  "learning-evidence", "patient-matching-continuation", "patient-matching-lifecycle-apply"]);
+  "learning-evidence", "patient-matching-continuation", "patient-matching-lifecycle-apply",
+  // A finished run's finishing steps, durable across a restart (`runFinishedJobs.mjs`, E7 C-02).
+  "run-finished"]);
 
 /**
  * What the researcher did, as a closed vocabulary.
@@ -799,11 +802,14 @@ export async function migrateProductStore(database) {
     // its own block (wiki-compile and ov-resource-sync, 2026-10-12 and 10-13) was refused by production's `jobs`
     // table until it was repaired by hand. This step compares the stored words with the lists and has no block to forget.
     await refreshVocabularyChecks(client, sql, "evimed_product");
+    // The capsule activation list's bound (consistencyConstraints.mjs, E7 C-21), NOT VALID here and validated below.
+    await addConsistencyConstraints(client, "evimed_product");
   });
   migrations.set(database, attempt);
   try { await attempt; }
   catch (error) { migrations.delete(database); throw error; }
   await validateJobKindCheck(database);
+  await validateConsistencyConstraints(database, "evimed_product");
 }
 
 /** The jobs kind CHECK is rebuilt NOT VALID by the migration (its lock on the hot table lasts a moment), and its old rows are checked

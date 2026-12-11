@@ -1553,19 +1553,26 @@ export const writeWorkspaceFile = writeFileAt
  *
  * @param {any} ctx
  * @param {{ dshVersion?: string, requiredEnforcement?: 'full'|'partial' }} options
- * @returns {Promise<{ fatal: string[], degraded: string[], checked: string[] }>}
+ * @returns {Promise<{ fatal: string[], degraded: string[], gaps: string[], checked: string[] }>}
  */
 export async function probeSeams(ctx, options = {}) {
-  /** @type {string[]} */
+  /** What stops the process: only an engineering boundary that cannot hold (the sandbox). @type {string[]} */
   const fatal = []
   /** @type {string[]} */
   const degraded = []
+  /**
+   * Gate seams that are missing or silent, or a kernel the seams were not recorded for (N13, 2026-12-11). Each turns off
+   * what reads it — a listener on a renamed event never fires — and is said out loud; the process starts, so a renamed
+   * seam upstream no longer takes down every conversation, the ones with nothing medical in them included.
+   * @type {string[]}
+   */
+  const gaps = []
   /** @type {string[]} */
   const checked = []
 
   for (const key of SEAMS.services.required) {
     checked.push(`service:${key}`)
-    if (!ctx.get(key)) fatal.push(`seam missing: ctx.${key}`)
+    if (!ctx.get(key)) gaps.push(`seam missing: ctx.${key}`)
   }
   for (const key of SEAMS.services.optional) {
     checked.push(`service:${key}?`)
@@ -1576,22 +1583,22 @@ export async function probeSeams(ctx, options = {}) {
   if (ctx.get('sessions') && typeof ctx.get('sessions').flush !== 'function') degraded.push(`optional seam missing: ctx.sessions.flush (${SEAMS.events.sessionFlush})`)
 
   if (options.dshVersion && options.dshVersion !== SEAMS.dsh) {
-    fatal.push(`dsh version ${options.dshVersion} != seam-manifest.dsh ${SEAMS.dsh}`)
+    gaps.push(`dsh version ${options.dshVersion} != seam-manifest.dsh ${SEAMS.dsh}`)
   }
 
-  if (!fatal.length) {
+  if (ctx.get('tools')) {
     const pipeline = await probeToolPipeline(ctx)
     checked.push('pipeline:tools')
-    if (!pipeline.policyFired) fatal.push(`seam silent: ${SEAMS.events.toolPolicy} never fired`)
-    if (!pipeline.observedFired) fatal.push(`seam silent: ${SEAMS.events.toolObserved} never fired`)
-    if (pipeline.error) fatal.push(`tool pipeline probe failed: ${pipeline.error}`)
+    if (!pipeline.policyFired) gaps.push(`seam silent: ${SEAMS.events.toolPolicy} never fired`)
+    if (!pipeline.observedFired) gaps.push(`seam silent: ${SEAMS.events.toolObserved} never fired`)
+    if (pipeline.error) gaps.push(`tool pipeline probe failed: ${pipeline.error}`)
   }
 
   const sandbox = await probeSandbox(ctx, options.requiredEnforcement ?? 'full')
   checked.push('sandbox')
   if (sandbox.error) fatal.push(sandbox.error)
 
-  return { fatal, degraded, checked }
+  return { fatal, degraded, gaps, checked }
 }
 
 /**

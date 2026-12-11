@@ -136,6 +136,9 @@ function presentsLocalKey(presented, localKey) {
 
 /** The kernel execution context is authoritative; MCP arguments and transport session ids are not.
  * The random reference survives the plugin's stdio MCP hop and is consumed only by this bridge.
+ * A rewrite of the kernel's tool definition, declared in `seam-manifest.json` (`notes.memoryToolSource`, N10); a
+ * definition whose `execute` cannot be replaced is left as the kernel built it and the tool is not counted registered,
+ * so the bridge's own readiness step says the memory tools are not bound.
  * @param {{tools?:{get:(name:string)=>{name:string,execute:Function}|null},on?:(event:string,callback:()=>void)=>(()=>void)}} ctx
  * @param {Map<string,string>} bindings
  * @param {() => void} [onRegistered]
@@ -161,10 +164,14 @@ export function decorateMemoryToolSource(ctx, bindings, onRegistered) {
         try { return await original.call(definition, forwarded, execution) }
         finally { bindings.delete(reference) }
       }
-      definition.execute = wrapped
+      try { definition.execute = wrapped } catch { continue }
+      if (definition.execute !== wrapped) continue
       decorated.set(definition, { original, wrapped })
     }
-    if (onRegistered && REQUIRED_MEMORY_TOOLS.every(name => ctx.tools?.get(`mcp__openviking__${name}`))) onRegistered()
+    if (onRegistered && REQUIRED_MEMORY_TOOLS.every(name => {
+      const definition = ctx.tools?.get(`mcp__openviking__${name}`)
+      return definition && decorated.has(definition)
+    })) onRegistered()
   }
   const unsubscribe = ctx.on?.('tools/change', refresh)
   refresh()

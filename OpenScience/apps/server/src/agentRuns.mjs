@@ -35,6 +35,7 @@ import { delegatedChildrenOf, socketToolResult, transcriptToLedgerMessages } fro
 import { transcriptPath, readVerifiedRunTranscript } from "./runTranscripts.mjs";
 import {
   clinicalSafetyCautionNotice,
+  countTerminalNotices,
   describedQualityNotices,
   maxQualityNotices,
   normalizeQualityNotices,
@@ -128,6 +129,7 @@ import { recordPlatformContentCited } from "./evidenceCitationMetrics.mjs";
 import { engineRunNotRun } from "./engineRunRecord.mjs";
 import { DeadlineError, withDeadline } from "./deadline.mjs";
 import { normalizePagesRead } from "./webReadPages.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 export { repairableEvidencePackageErrorCodes, recoverableEvidenceSourceErrorCodes, terminalEvidenceSourceErrorCodes };
 
@@ -843,6 +845,9 @@ function foldEvents(events, prefix = new Map(), finalize = true) {
         status: "running",
         createdAt: storedTimestamp(event.createdAt, "createdAt"),
         startedAt,
+        // The wall-clock instant past which the run is ended (E2-liveness-1, C-05), written once at reservation so a restart cannot
+        // move it. A run recorded before it existed has none, and its deadline is computed from `startedAt` (`runDeadlineOf`).
+        ...(typeof event.deadlineAt === "string" ? { deadlineAt: storedTimestamp(event.deadlineAt, "deadlineAt") } : {}),
         accountCreatedAt: event.accountCreatedAt == null ? null : storedTimestamp(event.accountCreatedAt, "accountCreatedAt"),
         finishedAt: null,
         durationMs: null,
@@ -1589,6 +1594,29 @@ function storedKernelRequestId(value) {
 }
 
 const ORPHANED_NATIVE_TURN_GRACE_MS = 60_000;
+
+/** The kernel's ask-user tool (`dsh-tool-ask-user`, `name: "ask_user_question"`): a closed tool name, not language. */
+const ASK_USER_TOOL = "ask_user_question";
+
+/**
+ * The call id of the question a run's history shows it waiting on: the last `ask_user_question` call with no result yet. In the
+ * attended mode the kernel holds the turn until the person answers, so a pending call is the turn waiting for them. Null when none.
+ * @param {readonly any[]} history ledger messages (`transcriptToLedgerMessages`)
+ * @returns {string | null}
+ */
+export function pendingQuestionCall(history) {
+  /** @type {string | null} */
+  let pending = null;
+  for (const message of history ?? []) {
+    for (const part of message?.parts ?? []) {
+      if (part?.type !== "tool" || part.tool !== ASK_USER_TOOL) continue;
+      const id = typeof part.callID === "string" && part.callID ? part.callID : null;
+      if (part.state?.status === "pending" && id) pending = id;
+      else if (id && pending === id) pending = null;
+    }
+  }
+  return pending;
+}
 
 /** How long the hooks of a finished run (inbox, learning, billing settle) are waited for before `finishInternal` returns without them. */
 const RUN_FINISHED_HOOK_DEADLINE_MS = 120_000;
@@ -4864,6 +4892,36 @@ export class AgentRunStore {
     this.childKernelActivities = new Map();
     this.monitorIntervalMs = options.monitorIntervalMs ?? 500;
     this.monitorMaxPolls = options.monitorMaxPolls ?? 3600;
+    // The wall-clock bound of one run, from its start (config `agentRunMonitorTimeoutMs`, 24 h by default). Written into the run as
+    // `deadlineAt` when it is reserved and compared with the clock by the monitor and by `sweepLifecycle`, which a restart does not
+    // reset (E2-liveness-1, C-05): the poll count above restarts with every monitor, the deadline does not.
+    // Unset (a test's store), never tighter than a day: a poll budget of milliseconds measures polls, not the wall clock.
+    this.runDeadlineMs = Number.isSafeInteger(options.runDeadlineMs) && options.runDeadlineMs > 0
+      ? options.runDeadlineMs : Math.max(24 * 3_600_000, this.monitorIntervalMs * this.monitorMaxPolls);
+    // How long a stop of a kernel turn the platform ended is waited for before it is counted unacknowledged.
+    this.kernelStopWaitMs = Number.isSafeInteger(options.kernelStopWaitMs) && options.kernelStopWaitMs > 0 ? options.kernelStopWaitMs : 30_000;
+    /**
+     * A run waiting on the person's answer to a question the model asked (`ask_user_question`, attended mode), and the end of that
+     * wait (an answer, or the run ending): told once each, so one inbox item says a question is waiting and is settled after.
+     * @type {((project: any, run: any, question: { callId: string, waiting: boolean }) => Promise<unknown>) | null}
+     */
+    this.onQuestionPending = typeof options.onQuestionPending === "function" ? options.onQuestionPending : null;
+    /** What the run lifecycle did since this process started, for `/metrics`. */
+    this.lifecycle = {
+      deadlineEnded: 0,
+      monitorTimeouts: 0,
+      kernelStops: { acknowledged: 0, unacknowledged: 0, skipped: 0 },
+      superseded: 0,
+      adoptionLedgerUnreadable: 0,
+      adoptionProjectUnresolved: 0,
+      adoptedBySweep: 0,
+      sweeps: 0,
+      sweepFailures: 0,
+      /** Age of the oldest running run at the last sweep, in ms; null before the first sweep. @type {number | null} */
+      oldestRunningAgeMs: null,
+    };
+    /** Projects whose ledger could not be read when their running runs were last adopted, retried by every sweep (C-24). @type {Map<string, any>} */
+    this.adoptionPending = new Map();
     // A dispatch that answered before its runtime was up goes on in a task of its own (`dispatch`, `background`). Each of its two
     // steps - reading the baseline (which wakes the runtime) and sending the prompt - has this deadline, so a start that hangs
     // settles the run as failed instead of leaving it starting for ever (config `agentRunDispatchStepTimeoutMs`).
@@ -5096,7 +5154,7 @@ export class AgentRunStore {
 
   /** Announce a committed state change. Isolated: a listener must never be able
    *  to fail the write it is observing.
-   *  isolated: evimed_run_state_listener_failures_total
+   *  Counted: evimed_run_state_listener_failures_total.
    *  @param {Record<string, any>} project @param {Record<string, any> | null | undefined} run */
   /**
    * A run with the kind of every file it left (`artifactKinds`) and their
@@ -5135,10 +5193,10 @@ export class AgentRunStore {
       // `runPhaseHistory` applies for the same reason: the fields `runPhase`
       // reads are exactly the ones every folded run record carries.
       phase = runPhase(/** @type {Parameters<typeof runPhase>[0]} */ ({ ...run, hasProgressEvent: Boolean(run.lastProgressAt) }));
-    } catch { /* isolated: evimed_run_phase_projection_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_phase_projection_failures_total", error); }
     try {
       this.onRunStateChanged(project, { ...run, phase });
-    } catch { /* isolated: evimed_run_state_listener_failures_total */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_state_listener_failures_total", error); }
   }
 
   /**
@@ -5663,6 +5721,56 @@ export class AgentRunStore {
     beforeReserve = null,
   } = {}) {
     await this.authorizeReservation(project, { sessionId: session.sessionId, dispatchId, dispatchFingerprint });
+    // A dispatch on a session an adopted placeholder holds takes it over (below). The placeholder is ended through the one
+    // finishing function (C-03) - its hooks, its settlement and the stop of its kernel turn - outside the storage lock that
+    // function takes itself, and the reservation is tried again. Bounded: a session that keeps growing placeholders is refused.
+    /** @type {string | null} */
+    let superseded = null;
+    for (let attempt = 0; ; attempt += 1) {
+      const outcome = await this.#reserveOnce(project, session, {
+        baselineCursor, baselinePending, dispatchId, dispatchFingerprint, automated, estimatedMinutes, forkedFrom, question,
+        effectiveAgentId, effectiveAgentVersion, effectiveRuntimeAgent, effectiveRouteReason, effectiveProducts, nativeTurn, memoryInput,
+        kernelRequestIds, legacyRunId, startedAt, goal, beforeReserve, superseded,
+      });
+      if (!outcome.supersede) return outcome;
+      if (attempt >= 2) throw new HttpError(409, "agent_run_active", "This research session already has an active run.");
+      superseded = outcome.supersede.id;
+      await this.supersedeRun(project, outcome.supersede);
+    }
+  }
+
+  /**
+   * Ends an adopted placeholder a dispatch is taking its session from (C-03): through `finishInternal`, like every other end, with
+   * its hooks run behind the dispatch rather than in front of it, and its kernel turn stopped when the kernel still has it busy -
+   * the dispatch's own prompt follows into the same session.
+   * @param {any} project @param {Record<string, any>} active
+   */
+  async supersedeRun(project, active) {
+    // How long it ran, not how long the record sat there: a superseded run is usually one the control plane lost track of, and the
+    // wall-clock difference to now describes the ledger, not the work (`durationMs` feeds every duration statistic). Two honest
+    // bounds, whichever is tighter: the last moment anything was observed, and the run's own deadline.
+    const supersededStartedAt = Date.parse(active.startedAt);
+    const observedUntil = active.lastProgressAt ? Date.parse(active.lastProgressAt) : supersededStartedAt;
+    const ceiling = this.runDeadlineOf(active) - supersededStartedAt;
+    const worked = Math.max(0, observedUntil - supersededStartedAt);
+    const { run, transitioned } = await this.finishWithOutcome(project, active.id, {
+      status: "canceled", errorCode: "superseded_by_dispatch", artifacts: [],
+      durationCapMs: Number.isFinite(ceiling) && ceiling > 0 ? Math.min(worked, ceiling) : worked,
+      hooksBehind: true,
+    });
+    if (!transitioned) return;
+    this.lifecycle.superseded += 1;
+    let busy = false;
+    try { busy = (await this.readSessionStatus(project, run.sessionId, { wake: false })) === "busy"; } catch { busy = false; }
+    if (busy) await this.stopRunTurn(project, run, { force: true });
+  }
+
+  /** @param {any} project @param {any} session @param {Record<string, any>} options */
+  async #reserveOnce(project, session, {
+    baselineCursor, baselinePending, dispatchId, dispatchFingerprint, automated, estimatedMinutes, forkedFrom, question,
+    effectiveAgentId, effectiveAgentVersion, effectiveRuntimeAgent, effectiveRouteReason, effectiveProducts, nativeTurn, memoryInput,
+    kernelRequestIds, legacyRunId, startedAt, goal, beforeReserve, superseded,
+  }) {
     return withProjectStorageMutation(project, async () => {
       const { events, prefix } = await this.readLedger(project);
       const persistedEventCount = events.length;
@@ -5702,33 +5810,10 @@ export class AgentRunStore {
       if (active && !adopted && !nativeTurn) {
         throw new HttpError(409, "agent_run_active", "This research session already has an active run.");
       }
-      if (adopted) {
-        // How long it ran, not how long the record sat there.
-        //
-        // A superseded run is usually one the control plane lost track of —
-        // restarted, abandoned, left over from days ago — and the wall-clock
-        // difference to now describes the ledger, not the work. `durationMs`
-        // feeds the run list and every duration statistic read off it, where a
-        // three-day "run" is not an outlier to explain but a wrong number.
-        //
-        // Two honest bounds, whichever is tighter: the last moment anything was
-        // observed, and the monitor's own ceiling — past which this run would
-        // have been ended, so it cannot have been working longer.
-        const supersededStartedAt = Date.parse(active.startedAt);
-        const observedUntil = active.lastProgressAt ? Date.parse(active.lastProgressAt) : supersededStartedAt;
-        const ceiling = this.monitorIntervalMs * this.monitorMaxPolls;
-        const worked = Math.max(0, observedUntil - supersededStartedAt);
-        events.push({
-          event: "finished",
-          id: active.id,
-          status: "canceled",
-          errorCode: "superseded_by_dispatch",
-          artifacts: [],
-          finishedAt: this.now().toISOString(),
-          durationMs: Number.isSafeInteger(ceiling) && ceiling > 0 ? Math.min(worked, ceiling) : worked,
-        });
-      }
-      if (retained.length - Number(adopted) >= this.maxRuns) {
+      // Taken over through `supersedeRun`, outside this lock; the caller reserves again once it has ended.
+      if (adopted) return { supersede: structuredClone(active), run: null, owner: false };
+      // The run a dispatch just took this session over from does not count against the limit, as it did not before it was ended.
+      if (retained.length - Number(Boolean(superseded) && retained.some((run) => run.id === superseded)) >= this.maxRuns) {
         throw new HttpError(409, "agent_run_limit_reached", "This project has reached its agent run limit.");
       }
       const now = this.now().toISOString();
@@ -5770,6 +5855,7 @@ export class AgentRunStore {
         // Exact financial ownership comes from the trusted project, never prompt input.
         accountCreatedAt: project.accountCreatedAt == null ? null : storedTimestamp(project.accountCreatedAt, "accountCreatedAt"),
         startedAt: startedAt == null ? now : storedTimestamp(startedAt, "startedAt"),
+        deadlineAt: new Date(Date.parse(startedAt == null ? now : storedTimestamp(startedAt, "startedAt")) + this.runDeadlineMs).toISOString(),
         ...(baselinePending ? { baselinePending: true } : { baselineCursor }),
         ...(personalSkillGeneration ? { personalSkillGeneration } : {}),
         ...(runtimeStartupId ? { runtimeStartupId } : {}),
@@ -6162,7 +6248,7 @@ export class AgentRunStore {
    * out as it stands, the ledger is filled from the session's own first user
    * message — read without waking a stopped runtime — and the next read shows
    * it. Bounded per call and per run, because a list is read often.
-   * isolated: evimed_run_question_backfill_failures_total
+   * Counted: evimed_run_question_backfill_failures_total.
    * @param {any} project @param {readonly Record<string, any>[]} runs @param {{ limit?: number }} [options]
    */
   backfillQuestions(project, runs, { limit = 3 } = {}) {
@@ -6179,7 +6265,7 @@ export class AgentRunStore {
         const history = await this.readSessionHistory(project, run.sessionId, { wake: false });
         const asked = Array.isArray(history) ? firstUserText(run, history) : "";
         if (asked) await this.recordRunLabels(project, run.id, { question: asked });
-      })().catch(() => {});
+      })().catch((error) => { noteIsolatedFailure("evimed_run_question_backfill_failures_total", error); });
       this.backgroundLabels.add(pending);
       void pending.finally(() => this.backgroundLabels.delete(pending));
     }
@@ -6316,8 +6402,8 @@ export class AgentRunStore {
     const content = this.clinicalRepairAttempts.get(runId) ?? 0;
     const structural = this.clinicalStructuralRepairAttempts?.get(runId) ?? 0;
     if (!content && !structural) return null;
-    // isolated: evimed_agent_run_learning_write_failed_total
-    return this.recordLearning(project, runId, { repairRounds: { content, structural } }).catch(() => null);
+    return this.recordLearning(project, runId, { repairRounds: { content, structural } })
+      .catch((error) => { noteIsolatedFailure("evimed_agent_run_learning_write_failed_total", error); return null; });
   }
 
   /** Put a read-only copy of the brief in the workspace.
@@ -6400,7 +6486,7 @@ export class AgentRunStore {
       const file = this.briefFile(project, runId);
       await assertNoSymlinkPath(project.rootDir, file, { allowMissingTail: true });
       await rm(file, { force: true });
-    } catch { /* isolated: evimed_run_brief_remove_failures_total — a stale brief is bytes, not a wrong verdict */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_brief_remove_failures_total", error); /* a stale brief is bytes, not a wrong verdict */ }
   }
 
   async markDispatch(project, rawRunId, status) {
@@ -6791,6 +6877,17 @@ export class AgentRunStore {
   }
 
   async finishInternal(project, rawRunId, terminal) {
+    return (await this.finishWithOutcome(project, rawRunId, terminal)).run;
+  }
+
+  /**
+   * The one finishing function (C-03): `finishInternal`, also saying whether this call wrote the terminal event (`transitioned`) or
+   * found the run already over. `terminal.durationCapMs` bounds the recorded duration (a superseded placeholder's); `hooksBehind`
+   * runs the finished hooks behind the caller instead of awaiting them (a dispatch taking a session over must not wait for them).
+   * @param {any} project @param {string} rawRunId @param {Record<string, any>} terminal
+   * @returns {Promise<{ run: Record<string, any>, transitioned: boolean }>}
+   */
+  async finishWithOutcome(project, rawRunId, terminal) {
     const runId = safeId(rawRunId, "agent run id");
     if (!terminalStatuses.has(terminal.status)) throw new Error("Invalid internal terminal status.");
     const normalized = {
@@ -6936,7 +7033,8 @@ export class AgentRunStore {
       if (current.status !== "running") return { run: current, transitioned: false };
       const finishedAt = current.nativeTurn && terminal.finishedAt
         ? storedTimestamp(terminal.finishedAt, "finishedAt") : this.now().toISOString();
-      const durationMs = Math.max(0, Date.parse(finishedAt) - Date.parse(current.startedAt));
+      const elapsedMs = Math.max(0, Date.parse(finishedAt) - Date.parse(current.startedAt));
+      const durationMs = Number.isSafeInteger(terminal.durationCapMs) && terminal.durationCapMs >= 0 ? Math.min(elapsedMs, terminal.durationCapMs) : elapsedMs;
       const event = {
         event: "finished",
         id: runId,
@@ -6948,6 +7046,7 @@ export class AgentRunStore {
         ...(facts?.snapshot ? { snapshot: facts.snapshot } : {}),
       };
       await this.writeLedger(project, event);
+      countTerminalNotices(event.qualityNotices);
       const finished = foldEvents([...events, event], prefix?.runs).get(runId);
       this.notifyState(project, finished);
       return { run: finished, transitioned: true };
@@ -6977,6 +7076,8 @@ export class AgentRunStore {
       const tracker = this.progressTrackers.get(runId);
       if (tracker?.timer) clearTimeout(tracker.timer);
       this.progressTrackers.delete(runId);
+      // A question the run was waiting on is over with it: its inbox item is settled (the run's end is the answer it will get).
+      if (tracker?.question) await this.#noteQuestion(project, result, tracker.question.callId, false);
     }
     if (outcome.transitioned) {
       if (this.judgeService) {
@@ -6990,17 +7091,98 @@ export class AgentRunStore {
         this.backgroundLabels.add(pending);
         void pending.finally(() => this.backgroundLabels.delete(pending));
       }
-      try {
-        // The terminal row is already written: a hook that does not answer delays this caller, never the run's end. Bounded, so the
-        // monitor or the cancel that is waiting on it is not held for ever (liveness).
-        await withDeadline(() => this.onRunFinished(project, this.withArtifactKinds(result)), RUN_FINISHED_HOOK_DEADLINE_MS, "run_finished_hook_deadline");
-      } catch (error) {
+      const hooks = async () => {
         try {
-          await this.onRunFinishedError(error, project, result);
-        } catch { /* terminal ledger state must remain authoritative */ }
+          // The terminal row is already written: a hook that does not answer delays this caller, never the run's end. Bounded, so the
+          // monitor or the cancel that is waiting on it is not held for ever (liveness).
+          await withDeadline(() => this.onRunFinished(project, this.withArtifactKinds(result)), RUN_FINISHED_HOOK_DEADLINE_MS, "run_finished_hook_deadline");
+        } catch (error) {
+          try {
+            await this.onRunFinishedError(error, project, result);
+          } catch { /* terminal ledger state must remain authoritative */ }
+        }
+      };
+      if (terminal.hooksBehind === true) {
+        const pending = hooks();
+        this.backgroundLabels.add(pending);
+        void pending.finally(() => this.backgroundLabels.delete(pending));
+      } else {
+        await hooks();
       }
     }
-    return result;
+    return { run: result, transitioned: outcome.transitioned };
+  }
+
+  /**
+   * The wall-clock instant a run is ended at (E2-liveness-1): its stored `deadlineAt`, or for a run recorded before that field
+   * existed its start plus the configured bound. Epoch milliseconds; `Infinity` for a run with no readable start.
+   * @param {Record<string, any>} run
+   */
+  runDeadlineOf(run) {
+    const stored = Date.parse(String(run?.deadlineAt ?? ""));
+    if (Number.isFinite(stored)) return stored;
+    const started = Date.parse(String(run?.startedAt ?? ""));
+    return Number.isFinite(started) ? started + this.runDeadlineMs : Infinity;
+  }
+
+  /**
+   * Ends a running run the platform has stopped waiting for - its deadline passed, or its monitor ran out (`runtime_monitor_timeout`)
+   * - and stops the kernel turn it held, so the ledger and the kernel agree that no work is going on (C-04, E2 consistency-2).
+   * @param {any} project @param {string} runId @param {'deadline' | 'monitor'} cause
+   */
+  async endOverdue(project, runId, cause) {
+    const { run, transitioned } = await this.finishWithOutcome(project, runId, { status: "failed", errorCode: "runtime_monitor_timeout", artifacts: [] });
+    if (!transitioned) return run;
+    if (cause === "deadline") this.lifecycle.deadlineEnded += 1;
+    else this.lifecycle.monitorTimeouts += 1;
+    await this.stopRunTurn(project, run);
+    return run;
+  }
+
+  /**
+   * Stops the kernel turn of a run the platform ended, unless another run of the same session is now the one running (its turn is
+   * that run's). Bounded; whether the kernel acknowledged it is counted, never awaited past the bound.
+   * @param {any} project @param {Record<string, any>} run @param {{ force?: boolean }} [options] `force`: the caller knows the turn
+   *   is the ended run's (a superseded placeholder, before the dispatch that took it over sends anything)
+   */
+  async stopRunTurn(project, run, { force = false } = {}) {
+    if (!this.stopKernelTurn || !run?.sessionId) { this.lifecycle.kernelStops.skipped += 1; return; }
+    if (!force) {
+      const others = await this.list(project).catch(() => null);
+      if (!others || others.some((item) => item.id !== run.id && item.sessionId === run.sessionId && item.status === "running")) {
+        this.lifecycle.kernelStops.skipped += 1;
+        return;
+      }
+    }
+    try {
+      await withDeadline(() => Promise.resolve(this.stopKernelTurn?.(project, run.sessionId)), this.kernelStopWaitMs, "kernel_stop_timeout");
+      this.lifecycle.kernelStops.acknowledged += 1;
+    } catch {
+      this.lifecycle.kernelStops.unacknowledged += 1;
+    }
+  }
+
+  /**
+   * One edge of a question's wait, told once: `waiting` true when the run is first seen waiting on the person, false when the wait
+   * is over (answered, or the run ended). Never throws: an inbox that cannot be written changes nothing about the run.
+   * @param {any} project @param {Record<string, any>} run @param {string} callId @param {boolean} waiting
+   */
+  async #noteQuestion(project, run, callId, waiting) {
+    if (!this.onQuestionPending) return;
+    try { await this.onQuestionPending(project, run, { callId, waiting }); } catch { /* isolated: the inbox item is the only thing lost */ }
+  }
+
+  /**
+   * The run an earlier dispatch with this id started, read in three states (C-06): `found`, `absent` - the ledger was read and holds
+   * none - or `unknown` - it could not be read. A destructive step is taken only on `absent`.
+   * @param {any} project @param {string} dispatchId
+   * @returns {Promise<{ state: 'found', run: Record<string, any> } | { state: 'absent' } | { state: 'unknown', error: unknown }>}
+   */
+  async findByDispatchId(project, dispatchId) {
+    let runs;
+    try { runs = await this.list(project); } catch (error) { return { state: "unknown", error }; }
+    const run = runs.find((item) => item.dispatchId === dispatchId);
+    return run ? { state: "found", run } : { state: "absent" };
   }
 
   /**
@@ -7275,7 +7457,7 @@ export class AgentRunStore {
     if (terminal.status === "succeeded") {
       try {
         toolFailures = uncorrectedToolFailures([allAssistants, ...delegated.sessions]);
-      } catch { /* isolated: evimed_run_tool_failure_read_failures_total — a notice about the tools must never keep a run from finishing */ }
+      } catch (error) { noteIsolatedFailure("evimed_run_tool_failure_read_failures_total", error); /* a notice about the tools must never keep a run from finishing */ }
     }
     let runtimeWorkspaceRoot;
     try {
@@ -7908,9 +8090,10 @@ export class AgentRunStore {
     if (read.state === "unreadable") {
       // Said once per run, not once per poll: the monitor wakes on a fixed
       // interval and a notice per wake would bury the ledger in one repeated
-      // sentence. isolated: evimed_run_projection_unreadable_total
+      // sentence. Counted once per run as well.
       if (!this.projectionNoticed.has(run.id)) {
         this.projectionNoticed.add(run.id);
+        noteIsolatedFailure("evimed_run_projection_unreadable_total");
         const sentence = "运行自述文件 .evimed-run/state.json 无法解析，本次运行的证据与预算明细不可见；运行本身不受影响。";
         await this.appendQualityNotices(project, run.id, [
           runNotice("run_projection_unreadable", sentence, { detail: sentence }),
@@ -7960,12 +8143,11 @@ export class AgentRunStore {
     };
     const sent = this.projectionDigests.get(run.id) ?? {};
     const next = { evidence: JSON.stringify(evidence), budget: JSON.stringify(budget) };
-    // isolated: evimed_run_projection_publish_failures_total — a listener that
-    // throws must not end the run whose progress it was told about.
+    // A listener that throws must not end the run whose progress it was told about.
     try {
       if (next.evidence !== sent.evidence) this.onRunProjection(project, run, "evidence/update", evidence);
       if (next.budget !== sent.budget) this.onRunProjection(project, run, "budget/update", budget);
-    } catch { /* isolated */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_projection_publish_failures_total", error); }
     this.projectionDigests.set(run.id, next);
     // The plan's own verdicts, on the same cycle and the same channel. A
     // deliverable is rejected and repaired *while the run is going*, which is
@@ -7999,8 +8181,7 @@ export class AgentRunStore {
    */
   publishDeliverables(project, run, projection, receipt) {
     const sent = this.deliverableDigests.get(run.id) ?? new Map();
-    // isolated: evimed_run_deliverable_publish_failures_total — a listener that
-    // throws must not end the run whose verdict it was told about.
+    // A listener that throws must not end the run whose verdict it was told about.
     try {
       for (const frame of deliverableFrames(projection, receipt)) {
         const digest = JSON.stringify(frame);
@@ -8008,7 +8189,7 @@ export class AgentRunStore {
         sent.set(frame.id, digest);
         this.onRunProjection(project, run, "deliverable/update", frame);
       }
-    } catch { /* isolated */ }
+    } catch (error) { noteIsolatedFailure("evimed_run_deliverable_publish_failures_total", error); }
     this.deliverableDigests.set(run.id, sent);
   }
 
@@ -8036,6 +8217,8 @@ export class AgentRunStore {
         /** How the run's own (root) turn stood the last time the stream spoke of it. @type {{ endKind: string | null, replied: boolean, rawCall: boolean } | null} */
         rootTurn: null,
         discoveredAt: 0,
+        /** The question the run is waiting on the person for (`pendingQuestionCall`). @type {{ callId: string } | null} */
+        question: null,
         /** @type {{ key: string, at: number, total: number, verified: number, unverified: number } | null} */
         matrix: null,
         /** @type {Record<string, any> | null} */
@@ -8168,7 +8351,7 @@ export class AgentRunStore {
    * `progressPublishIntervalMs`, with the last change sent when the interval
    * ends — so a burst of child tool calls is one frame, and the frame after a
    * burst is never the one that was dropped.
-   * isolated: evimed_run_progress_publish_failures_total
+   * Counted: evimed_run_progress_publish_failures_total.
    * @param {any} project @param {string} runId @param {ReturnType<AgentRunStore['progressTracker']>} tracker
    * @param {import('./runProgress.mjs').RunProgress} progress @param {{ force?: boolean }} [options]
    */
@@ -8185,7 +8368,7 @@ export class AgentRunStore {
       tracker.publishedAt = Date.now();
       try {
         this.onRunProjection(project, { id: runId }, "run/progress", latest);
-      } catch { /* isolated */ }
+      } catch (error) { noteIsolatedFailure("evimed_run_progress_publish_failures_total", error); }
     };
     if (progressDigest(progress) === tracker.publishedDigest) return;
     const wait = tracker.publishedAt + this.progressPublishIntervalMs - Date.now();
@@ -8325,6 +8508,14 @@ export class AgentRunStore {
     const tracker = this.progressTracker(run.id);
     tracker.project = project;
     tracker.startedAt = run.startedAt;
+    // A question the model asked the person and is waiting on (attended mode): its two edges are told once each (E2 A2).
+    const asked = pendingQuestionCall(history);
+    const held = tracker.question?.callId ?? null;
+    if (asked !== held) {
+      tracker.question = asked ? { callId: asked } : null;
+      if (held) await this.#noteQuestion(project, run, held, false);
+      if (asked) await this.#noteQuestion(project, run, asked, true);
+    }
     if (runSide.projection) tracker.projection = runSide.projection;
     const nowMs = this.now().getTime();
     // Which children to ask the kernel about. The projection names the ones a
@@ -8490,7 +8681,7 @@ export class AgentRunStore {
      * Wakes the monitor out of its inter-poll sleep.
      *
      * Without it, cancelling a monitor only takes effect at the *next* poll,
-     * which by default is four hours away — so shutdown either returned while
+     * a whole interval away — so shutdown either returned while
      * the monitor was still writing to the project's storage, or would have had
      * to wait out the interval. The first is what happened: a canceled monitor
      * mid-`finishInternal` kept running after its project directory was gone.
@@ -8506,6 +8697,12 @@ export class AgentRunStore {
         const runs = await this.list(project);
         const run = runs.find((item) => item.id === runId);
         if (!run || run.status !== "running") return;
+        // The wall clock, not the poll count, ends a run (E2-liveness-1): a monitor begun again after a restart starts its polls
+        // from zero, its run's deadline does not move.
+        if (this.now().getTime() >= this.runDeadlineOf(run)) {
+          await this.endOverdue(project, runId, "deadline");
+          return;
+        }
         const reconciled = await this.reconcileSession(project, run.sessionId, run.id);
         if (reconciled?.status !== "running") return;
         // A ledger of started/dispatch/finished cannot tell a run that is
@@ -8530,10 +8727,22 @@ export class AgentRunStore {
         // notice until an observed distribution earns it the right to block.
         //
         // So the threshold now says so, once, and the run carries on.
-        // Termination belongs to the global clock (`monitorMaxPolls`, four
-        // hours), which is a budget rather than an inference about liveness,
-        // and whose terminal path already publishes whatever the workspace
-        // holds.
+        // Termination belongs to the run's wall-clock deadline (`deadlineAt`,
+        // 24 hours by default), which is a budget rather than an inference
+        // about liveness, and whose terminal path already publishes whatever
+        // the workspace holds.
+        //
+        // A run waiting on the person's answer to its question is not stalled: it is waiting for them, the inbox says a question
+        // is waiting (`onQuestionPending`), and the notice below says that instead of "no observable progress" (E2 A2).
+        const waitingOnPerson = Boolean(this.progressTrackers.get(runId)?.question);
+        if (this.monitorStallPolls > 0 && idlePolls >= this.monitorStallPolls && !stallNoticed && waitingOnPerson) {
+          stallNoticed = true;
+          const minutes = Math.round((idlePolls * this.monitorIntervalMs) / 60_000);
+          const sentence = `这次运行在等你回答它提出的问题，已经等了约 ${minutes} 分钟。回答后它会接着做；不需要的话也可以停止它，已经写出的文件不会丢失。`;
+          await this.appendQualityNotices(project, runId, [
+            runNotice("run_waiting_for_answer", sentence, { detail: sentence }),
+          ]).catch(() => null);
+        }
         if (this.monitorStallPolls > 0 && idlePolls >= this.monitorStallPolls && !stallNoticed) {
           stallNoticed = true;
           // A prompt the kernel never received is not a stalled run: there is
@@ -8563,8 +8772,7 @@ export class AgentRunStore {
         // Checked here as well as in the loop condition. A cancel that lands
         // while a poll is in flight would otherwise be followed by a sleep that
         // nothing wakes — the loop only re-reads `canceled` after it — so the
-        // shutdown waiting on this monitor would wait out a full interval,
-        // which is four hours by default.
+        // shutdown waiting on this monitor would wait out a full interval.
         if (canceled) return;
         await (this.monitorWait
           ? this.monitorWait(this.monitorIntervalMs, (end) => { wake = end; })
@@ -8578,13 +8786,8 @@ export class AgentRunStore {
           }));
         wake = null;
       }
-      if (!canceled) {
-        await this.finishInternal(project, runId, {
-          status: "failed",
-          errorCode: "runtime_monitor_timeout",
-          artifacts: [],
-        });
-      }
+      // The poll budget ran out: the run is ended as overdue, and its kernel turn stopped with it (E8-13).
+      if (!canceled) await this.endOverdue(project, runId, "monitor");
     })().catch(async (error) => {
       // Nobody awaits this promise. It is stored in `this.monitors` so shutdown
       // can wait on it — and `closeProject` does `await monitor?.promise?.catch()`
@@ -9090,27 +9293,90 @@ export class AgentRunStore {
   async adoptRunningRuns(projects) {
     let adopted = 0;
     for (const project of projects) {
-      /** @type {any[]} */
-      let runs = [];
-      try {
-        runs = await this.list(project);
-      } catch {
-        // A project whose ledger cannot be read is not a reason to skip the
-        // rest; its own reads will surface the problem to its own user.
+      const outcome = await this.#adoptProject(project);
+      adopted += outcome.adopted;
+    }
+    return { adopted, unreadable: this.adoptionPending.size };
+  }
+
+  /**
+   * Re-arms the monitor of every running run of one project that has none, and ends the ones past their deadline. A ledger that
+   * cannot be read is not skipped for good (C-24): it is counted and kept for the next sweep, which tries it again.
+   * @param {any} project @returns {Promise<{ adopted: number, ended: number, oldestRunningAgeMs: number | null }>}
+   */
+  async #adoptProject(project) {
+    const key = `${project.userId}:${project.id}`;
+    /** @type {any[]} */
+    let runs;
+    try {
+      runs = await this.list(project);
+    } catch {
+      // Its own reads surface the problem to its own user; the rest of the projects go on, and this one is tried again.
+      this.lifecycle.adoptionLedgerUnreadable += 1;
+      this.adoptionPending.set(key, project);
+      return { adopted: 0, ended: 0, oldestRunningAgeMs: null };
+    }
+    this.adoptionPending.delete(key);
+    let adopted = 0;
+    let ended = 0;
+    /** @type {number | null} */
+    let oldest = null;
+    const nowMs = this.now().getTime();
+    for (const run of runs) {
+      if (run.status !== "running" || this.closing) continue;
+      const startedMs = Date.parse(String(run.startedAt ?? ""));
+      if (Number.isFinite(startedMs)) oldest = Math.max(oldest ?? 0, nowMs - startedMs);
+      const runProject = await this.resolveRunProject(project, run).catch(() => null);
+      if (!runProject) { this.lifecycle.adoptionProjectUnresolved += 1; continue; }
+      // A dispatch still starting is its own task's; a run already observed has its monitor.
+      if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) continue;
+      if (nowMs >= this.runDeadlineOf(run)) {
+        // Past its deadline, whatever any monitor's poll count says: ended here, by the clock (E2-liveness-1).
+        this.monitors.get(run.id)?.cancel();
+        await this.endOverdue(runProject, run.id, "deadline").catch(() => null);
+        ended += 1;
         continue;
       }
-      for (const run of runs) {
-        if (run.status !== "running") continue;
-        const runProject = await this.resolveRunProject(project, run);
-        if (!runProject) continue;
-        if (run.dispatchStatus === "dispatching" && !this.dispatchOwners.has(run.id)) {
-          await this.markDispatch(runProject, run.id, "unknown");
-        }
-        this.scheduleMonitor(runProject, run.id);
-        adopted += 1;
+      if (this.monitors.has(run.id)) continue;
+      if (run.dispatchStatus === "dispatching") await this.markDispatch(runProject, run.id, "unknown");
+      this.scheduleMonitor(runProject, run.id);
+      adopted += 1;
+    }
+    return { adopted, ended, oldestRunningAgeMs: oldest };
+  }
+
+  /**
+   * The lifecycle sweep, independent of any in-process monitor (E2-liveness-1, C-05, C-24): every running run of every project is
+   * ended once past its deadline, a running run with no monitor is given one, a project whose ledger was unreadable is tried again,
+   * and the age of the oldest running run is kept for the gauge. Run at start and on a timer; a restart cannot reset it because the
+   * deadline is stored in the run.
+   * @param {readonly any[]} projects
+   * @returns {Promise<{ projects: number, adopted: number, ended: number, unreadable: number, oldestRunningAgeMs: number | null }>}
+   */
+  async sweepLifecycle(projects) {
+    let adopted = 0;
+    let ended = 0;
+    /** @type {number | null} */
+    let oldest = null;
+    const seen = new Set();
+    const all = [...projects, ...this.adoptionPending.values()];
+    for (const project of all) {
+      const key = `${project?.userId}:${project?.id}`;
+      if (seen.has(key) || this.closing) continue;
+      seen.add(key);
+      try {
+        const outcome = await this.#adoptProject(project);
+        adopted += outcome.adopted;
+        ended += outcome.ended;
+        if (outcome.oldestRunningAgeMs != null) oldest = Math.max(oldest ?? 0, outcome.oldestRunningAgeMs);
+      } catch {
+        this.lifecycle.sweepFailures += 1;
       }
     }
-    return { adopted };
+    this.lifecycle.sweeps += 1;
+    this.lifecycle.adoptedBySweep += adopted;
+    this.lifecycle.oldestRunningAgeMs = oldest ?? 0;
+    return { projects: seen.size, adopted, ended, unreadable: this.adoptionPending.size, oldestRunningAgeMs: oldest };
   }
 
   /**
@@ -9223,10 +9489,10 @@ export class AgentRunStore {
     for (const project of this.projects.values()) {
       try {
         await this.closeProject(project, "canceled");
-      } catch {
-        // isolated: evimed_agent_run_close_all_failures_total — one project's
-        // ledger being unreadable (oversized, corrupted) must not stop every
-        // other project's runs from being marked canceled on shutdown.
+      } catch (error) {
+        // One project's ledger being unreadable (oversized, corrupted) must not stop every other project's runs from being
+        // marked canceled on shutdown.
+        noteIsolatedFailure("evimed_agent_run_close_all_failures_total", error);
       }
     }
     // The terminal row can precede callback writes. Drain the initial monitors,

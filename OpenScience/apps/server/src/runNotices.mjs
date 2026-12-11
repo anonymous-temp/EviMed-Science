@@ -90,6 +90,7 @@ const legacyNoticeOpenings = Object.freeze([
  * @type {readonly [(line: string) => boolean, string][]}
  */
 const runSideDegradedTemplates = Object.freeze([
+  [(line) => line.startsWith("research tools absent at the first root step"), "run_research_tools_absent"],
   [(line) => line.startsWith("root research-tool narrowing"), "run_root_tools_unnarrowed"],
   [(line) => line.startsWith("root claim-tool narrowing"), "run_root_claim_tools_unnarrowed"],
   [(line) => line.startsWith("method section"), "run_method_sections_unregistered"],
@@ -109,6 +110,32 @@ const runSideDegradedTemplates = Object.freeze([
   // The image and the control plane were built for different hand-off revisions (`RUN_CONTEXT_PROTOCOL`), in either direction.
   [(line) => line.startsWith(domain.RUN_PROTOCOL_SKEW_OPENING), "run_protocol_skew"],
 ]);
+
+/**
+ * Terminal notices by code, counted once per run when the run ledger writes its end (`AgentRunStore.finishWithOutcome`):
+ * how often runs end saying that something did not work — the research tools absent at start (N8), a compaction that
+ * failed, a capability catalogue that was incomplete — read from the metric instead of from the ledgers. Codes are the
+ * platform's own identifiers (`noticeCodePattern`), so the label set is closed.
+ * @type {Map<string, number>}
+ */
+const terminalNoticeCounts = new Map([["run_research_tools_absent", 0]]);
+
+/** @param {readonly { code?: unknown }[]} notices */
+export function countTerminalNotices(notices) {
+  for (const code of new Set((notices ?? []).map((notice) => notice?.code))) {
+    if (typeof code === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(code)) terminalNoticeCounts.set(code, (terminalNoticeCounts.get(code) ?? 0) + 1);
+  }
+}
+
+/** @returns {{ name: string, help: string, type: "counter", series: Array<{ value: number, labels: Record<string, string> }> }} */
+export function terminalNoticeMetricFamily() {
+  return {
+    name: "open_science_run_terminal_notices_total",
+    help: "Runs that ended carrying a notice, by notice code, counted once per run when its end is written. run_research_tools_absent is a session that started without the research tools.",
+    type: "counter",
+    series: [...terminalNoticeCounts].sort(([left], [right]) => left.localeCompare(right)).map(([code, value]) => ({ value, labels: { code } })),
+  };
+}
 
 /** @param {string} line @returns {StoredNotice} */
 export function runSideDegradedNotice(line) {

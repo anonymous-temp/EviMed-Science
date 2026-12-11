@@ -152,6 +152,22 @@ export function parseDocumentParserEngine(value) {
  * @param {unknown} value
  * @returns {'attended'|'timed'}
  */
+
+/**
+ * An IANA zone name exactly as Intl writes it, or the fallback. A name it rejects or rewrites (a typo, a padded
+ * value, a legacy alias) would reach the kernel's clock row, which refuses a non-canonical zone at every step.
+ * @param {unknown} value @param {string} fallback
+ */
+export function canonicalTimeZone(value, fallback) {
+  if (typeof value !== "string" || value.trim() === "") return fallback;
+  try {
+    const resolved = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
+    return resolved === value ? value : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export function parseAskUserMode(value) {
   const mode = String(value ?? '').trim().toLowerCase();
   if (mode === '' || mode === 'attended') return 'attended';
@@ -1194,6 +1210,14 @@ function geoSettings(overrides) {
     // answer. Off by default: the cited sentences are recorded and called neither good nor bad. Counted as
     // `open_science_geo_link_checks_total`.
     geoLinkCheckEnabled: overrides.geoLinkCheckEnabled ?? boolEnv("OPEN_SCIENCE_GEO_LINK_CHECK_ENABLED", false),
+    // A media order whose send outcome is unknown holds its money and blocks its outlet until it is settled (geoMarket.mjs
+    // `escalateUnknown`, E2 Liveness-4): the operators are alerted again at T, 2T, 4T … after it became unknown (T in hours), the
+    // project owner is told once after the second number of hours, and where the vendor's order number is known its status is read
+    // at most the third number of times. Counted as `open_science_geo_unknown_order_announcements_total{audience}` and
+    // `…_rechecks_total{outcome}`; the oldest is `open_science_geo_unknown_order_oldest_age_seconds`.
+    geoUnknownOrderRealertHours: integer("geoUnknownOrderRealertHours", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_REALERT_HOURS", 6, 1, 168),
+    geoUnknownOrderOwnerAfterHours: integer("geoUnknownOrderOwnerAfterHours", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_OWNER_AFTER_HOURS", 24, 1, 720),
+    geoUnknownOrderRechecksMax: integer("geoUnknownOrderRechecksMax", "OPEN_SCIENCE_GEO_UNKNOWN_ORDER_RECHECKS_MAX", 6, 0, 50),
     // The platform's own medication question bank (F22): about sixty neutral questions by drug class, measured monthly on the probe
     // host under the module's budget, in a GEO project the platform publisher holds. Off unless this and the module are on; an
     // engine that is down is skipped and retried the next round. Counted as `open_science_geo_question_bank_total`.
@@ -2555,6 +2579,14 @@ export function loadConfig(overrides = {}) {
     databaseIdleInTransactionMs: Number(
       overrides.databaseIdleInTransactionMs ?? process.env.OPEN_SCIENCE_DATABASE_IDLE_IN_TRANSACTION_MS ?? 120_000,
     ),
+    // Startup parameters of every control-plane connection (2026-12-11, E2 no-deadlock 1): how long one statement may wait for a
+    // row, table or advisory lock (55P03 past it) and how long one statement may run (57014 past it). 0 = unbounded. Work that
+    // legitimately needs longer — migrations, retirements, rebuilds — raises them for its own transaction
+    // (`raiseMaintenanceBounds`, the two maintenance keys below), never the other way round.
+    databaseLockTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(3_600_000, Math.trunc(value))) : 60_000)(Number(overrides.databaseLockTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_LOCK_TIMEOUT_MS ?? 60_000)),
+    databaseStatementTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 900_000)(Number(overrides.databaseStatementTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_STATEMENT_TIMEOUT_MS ?? 900_000)),
+    databaseMaintenanceLockTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 600_000)(Number(overrides.databaseMaintenanceLockTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_MAINTENANCE_LOCK_TIMEOUT_MS ?? 600_000)),
+    databaseMaintenanceStatementTimeoutMs: ((value) => Number.isFinite(value) ? Math.max(0, Math.min(86_400_000, Math.trunc(value))) : 3_600_000)(Number(overrides.databaseMaintenanceStatementTimeoutMs ?? process.env.OPEN_SCIENCE_DATABASE_MAINTENANCE_STATEMENT_TIMEOUT_MS ?? 3_600_000)),
     securityHeaders: overrides.securityHeaders ?? boolEnv("OPEN_SCIENCE_SECURITY_HEADERS", true),
     corsOrigins: overrides.corsOrigins ?? listEnv("OPEN_SCIENCE_CORS_ORIGINS"),
     maxJsonBytes: Number(overrides.maxJsonBytes ?? process.env.OPEN_SCIENCE_MAX_JSON_BYTES ?? 12 * 1024 * 1024),
@@ -2662,6 +2694,14 @@ export function loadConfig(overrides = {}) {
     runtimeProxyRequestTimeoutMs: Number(
       overrides.runtimeProxyRequestTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_PROXY_REQUEST_TIMEOUT_MS ?? 120_000,
     ),
+    // The deadline of a kernel call that brings none of its own: the event pump's unary calls and replies to kernel questions, and
+    // any `requestRuntime` with no signal (2026-12-11, E2 liveness 5). A call with its own signal keeps its own bound.
+    runtimeCallTimeoutMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.runtimeCallTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_CALL_TIMEOUT_MS ?? 120_000)) || 120_000)),
+    // The event pump's reconnect wait grows from two seconds to this while a runtime keeps refusing its downlink, and the
+    // supervisor that restarts an exited pump loop waits from the first to the second bound (doubling between them).
+    runtimeDownlinkReconnectMaxMs: Math.max(2_000, Math.min(600_000, Math.trunc(Number(overrides.runtimeDownlinkReconnectMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_DOWNLINK_RECONNECT_MAX_MS ?? 30_000)) || 30_000)),
+    runtimeEventPumpRestartBaseMs: Math.max(100, Math.min(60_000, Math.trunc(Number(overrides.runtimeEventPumpRestartBaseMs ?? process.env.OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_BASE_MS ?? 1_000)) || 1_000)),
+    runtimeEventPumpRestartMaxMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.runtimeEventPumpRestartMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_EVENT_PUMP_RESTART_MAX_MS ?? 60_000)) || 60_000)),
     // How long an idle runtime is kept warm: two hours (owner ruling 2026-12-10, B1-8: the 4 vCPU / 14 GiB host holds four
     // 3 GiB runtimes, and twelve hours kept them resident for half a day). It was twelve hours from 2026-09-22 and thirty
     // minutes before that. The compose default is the same number, so the two cannot disagree. An idle runtime holds no slot
@@ -2733,6 +2773,22 @@ export function loadConfig(overrides = {}) {
     // run is settled `failed` (`runtime_prompt_not_seen`). Fifteen minutes is past any start; it is what ends a run the monitor would
     // otherwise watch for its 24-hour ceiling.
     agentRunUnseenDispatchGraceMs: Number(overrides.agentRunUnseenDispatchGraceMs ?? 15 * 60_000),
+    // The run lifecycle sweep (E2-liveness-1, C-05, C-24): how often every project's running runs are compared with their stored
+    // deadline (`agentRunMonitorTimeoutMs` from their start), given a monitor if they have none, and a ledger that could not be read
+    // is read again. It also runs once at start. A minute: the bound it enforces is a day.
+    agentRunLifecycleSweepMs: boundedInteger(overrides.agentRunLifecycleSweepMs ?? process.env.OPEN_SCIENCE_AGENT_RUN_LIFECYCLE_SWEEP_MS,
+      60_000, 5_000, 3_600_000, "OPEN_SCIENCE_AGENT_RUN_LIFECYCLE_SWEEP_MS"),
+    // The durable run-finished job (C-02): how often terminal chargeable runs with no settlement row are looked for, and how far
+    // back. The window protects the platform from re-running the finish of old runs it never owed; older than it, a run is left as it is.
+    runFinishedSweepMs: boundedInteger(overrides.runFinishedSweepMs ?? process.env.OPEN_SCIENCE_RUN_FINISHED_SWEEP_MS,
+      15 * 60_000, 60_000, 86_400_000, "OPEN_SCIENCE_RUN_FINISHED_SWEEP_MS"),
+    runFinishedSweepWindowMs: boundedInteger(overrides.runFinishedSweepWindowMs ?? process.env.OPEN_SCIENCE_RUN_FINISHED_SWEEP_WINDOW_MS,
+      2 * 86_400_000, 3_600_000, 30 * 86_400_000, "OPEN_SCIENCE_RUN_FINISHED_SWEEP_WINDOW_MS"),
+    // How long one in-process exclusive section (a GEO project's or a study's pass, a state write) may be waited for before the
+    // waiter is refused (`keyedMutex.mjs`): the work holding it awaits engines and the database, and a hung holder must not
+    // queue every later operation on that key for the life of the process. Ten minutes is far above any measured pass.
+    keyedMutexWaitMs: boundedInteger(overrides.keyedMutexWaitMs ?? process.env.OPEN_SCIENCE_KEYED_MUTEX_WAIT_MS,
+      10 * 60_000, 1_000, 3_600_000, "OPEN_SCIENCE_KEYED_MUTEX_WAIT_MS"),
     maxRuntimeProxyConnections: Number(
       overrides.maxRuntimeProxyConnections ?? process.env.OPEN_SCIENCE_MAX_RUNTIME_PROXY_CONNECTIONS ?? 64,
     ),
@@ -2833,6 +2889,10 @@ export function loadConfig(overrides = {}) {
     // screening — and non-blocking delegation needs both, separately. Each
     // falls back to the old variable, so a deployment that set it keeps what
     // it had; unset, both are the old default.
+    // The wall-clock limit of one native sub-agent child (`subagent`), enforced by the run policy in the runtime: past it the child is
+    // interrupted and recorded. The kernel bounds a child by nothing else; 45 minutes is far above a child's measured work.
+    runtimeChildMaxMs: boundedInteger(overrides.runtimeChildMaxMs ?? process.env.OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS,
+      45 * 60_000, 60_000, 24 * 3_600_000, "OPEN_SCIENCE_RUNTIME_CHILD_MAX_MS"),
     maxChildrenTotal: Number(
       overrides.maxChildrenTotal ?? overrides.maxParallelChildren
         ?? process.env.OPEN_SCIENCE_MAX_CHILDREN_TOTAL ?? process.env.OPEN_SCIENCE_MAX_PARALLEL_CHILDREN ?? 30,
@@ -2927,6 +2987,14 @@ export function loadConfig(overrides = {}) {
     // How long a runtime started for a task stays up with nothing to do. It stops at the usual idle timeout otherwise, and nobody is coming back to it.
     scheduleWakeRestAfterMs: Number(overrides.scheduleWakeRestAfterMs ?? process.env.OPEN_SCIENCE_SCHEDULE_WAKE_REST_AFTER_MS ?? 600_000),
     scheduleNewSessionIntervalSeconds: Math.min(604_800, Math.max(60, Number(overrides.scheduleNewSessionIntervalSeconds ?? process.env.OPEN_SCIENCE_SCHEDULE_NEW_SESSION_INTERVAL_SECONDS ?? 900) || 900)),
+    // The zone the kernel's clock (`time-context`) shows when a turn carries no browser zone: one the control plane
+    // dispatched rather than one typed in the kernel's own page, which sends the person's zone with every message. The
+    // runtime container runs in UTC; a name Intl does not accept falls back to the default instead of reaching the row.
+    runtimeTimeZone: canonicalTimeZone(overrides.runtimeTimeZone ?? process.env.OPEN_SCIENCE_RUNTIME_TIME_ZONE, "Asia/Shanghai"),
+    // How many turns in a row a finished background command may open with nobody writing in between (the kernel's
+    // `tool-jobs` `maxConsecutiveWakes`). Each is a model turn nobody dispatched; the count starts over at the next
+    // message the person sends. 1 to 20.
+    runtimeMaxConsecutiveJobWakes: Math.min(20, Math.max(1, Math.trunc(Number(overrides.runtimeMaxConsecutiveJobWakes ?? process.env.OPEN_SCIENCE_RUNTIME_MAX_CONSECUTIVE_JOB_WAKES ?? 3)) || 3)),
     // The socket plugins a runtime runs without (preset row ids, comma
     // separated). Empty — every plugin on — is the product; naming one is how
     // a plugin is measured against the kernel's own composition (principle 11).
@@ -3162,6 +3230,14 @@ export function loadConfig(overrides = {}) {
     //    web reading's own).
     publicSourceProjectRatePerMinute: boundedInteger(overrides.publicSourceProjectRatePerMinute ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE, 600, 0, 100_000, "OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_RATE_PER_MINUTE"),
     publicSourceProjectConcurrency: boundedInteger(overrides.publicSourceProjectConcurrency ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY, 16, 0, 1_000, "OPEN_SCIENCE_PUBLIC_SOURCE_PROJECT_CONCURRENCY"),
+    // The cross-run public evidence cache (publicSourceGateway.mjs): what a public source answered to an unauthenticated read —
+    // a label, a guideline page, a DOI record, a PubMed answer — kept for every run of the process, so a repeat question does
+    // not fetch it again (audit 2026-12-11, E3 lever E8). It protects memory: 64 MiB in all and 4 MiB an answer bound what the
+    // process holds, and six hours bounds how stale a label or a page may be served (a source that changed is read again after
+    // that). 0 bytes turns it off. Counted in open_science_public_source_cache_total{event} and the _cache_bytes gauge.
+    publicSourceCacheMaxBytes: boundedInteger(overrides.publicSourceCacheMaxBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES, 64 * 1024 * 1024, 0, 1024 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES"),
+    publicSourceCacheMaxEntryBytes: boundedInteger(overrides.publicSourceCacheMaxEntryBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES, 4 * 1024 * 1024, 0, 64 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES"),
+    publicSourceCacheTtlMs: 1000 * boundedInteger(overrides.publicSourceCacheTtlSeconds ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS, 6 * 3600, 0, 7 * 24 * 3600, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS"),
     // The self-hosted metasearch origin. Empty means the deployment has no
     // open-web channel; the tool then refuses with a stated reason instead of
     // the runtime silently getting nothing back.
@@ -3456,6 +3532,10 @@ export function loadConfig(overrides = {}) {
     memoryIndexLeaseMs: Number(
       overrides.memoryIndexLeaseMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_LEASE_MS ?? 300_000,
     ),
+    // How many times one owed withdrawal of the memory index is tried (backoff thirty seconds doubling to an hour) before it stops
+    // being tried and is held as `stalled` — counted, exported and alertable — instead of retried silently for ever (2026-12-11,
+    // E2 A5). 72 is about three days.
+    memoryIndexWithdrawalMaxAttempts: Math.max(1, Math.min(10_000, Math.trunc(Number(overrides.memoryIndexWithdrawalMaxAttempts ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_WITHDRAWAL_MAX_ATTEMPTS ?? 72)) || 72)),
     memoryIndexReconcileMs: Number(
       overrides.memoryIndexReconcileMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_RECONCILE_MS ?? 300_000,
     ),
@@ -3847,10 +3927,6 @@ export function loadConfig(overrides = {}) {
     approvalMode: overrides.approvalMode ?? process.env.OPEN_SCIENCE_APPROVAL_MODE ?? "approve",
     sessionCookieName: overrides.sessionCookieName ?? "os_session",
     // --- S1 (run ledger & control-plane APIs, 2026-09-18) ---
-    // Automatic run titles: one metered deepseek-flash call per new run, off
-    // the critical path (runTitles.mjs). Off leaves every run named by its
-    // question, which is also what any failure leaves.
-    runTitlesEnabled: overrides.runTitlesEnabled ?? boolEnv("OPEN_SCIENCE_RUN_TITLES_ENABLED", true),
     // Per-run spend cap for interactive runs, in CNY; 0 = none. Enforceable
     // since the model gateway attributes an interactive runtime's calls to
     // the run (modelGateway.mjs `attributeRun`); bounded runtimes carry
@@ -4068,10 +4144,19 @@ export function loadConfig(overrides = {}) {
     knowledgePagesTaskTimeoutMs: Math.max(60_000, Math.min(7_200_000, Math.trunc(Number(overrides.knowledgePagesTaskTimeoutMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_TASK_TIMEOUT_MS ?? 1_800_000)) || 1_800_000)),
     knowledgePagesPollMs: Math.max(100, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgePagesPollMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_POLL_MS ?? 5_000)) || 5_000)),
     knowledgePagesLeaseMs: Math.max(1_000, Math.min(3_600_000, Math.trunc(Number(overrides.knowledgePagesLeaseMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_PAGES_LEASE_MS ?? 900_000)) || 900_000)),
+    // How long a compile holds its target against write-backs when nothing reads its task (knowledgeTargetLeases.mjs, E7 C-11): longer
+    // than the task timeout above, so a write-back never lands while the engine may still be writing the same pages. Counted as
+    // `open_science_knowledge_writeback_lease_total{outcome}`.
+    knowledgeCompileLeaseMs: Math.max(60_000, Math.min(14_400_000, Math.trunc(Number(overrides.knowledgeCompileLeaseMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_COMPILE_LEASE_MS ?? 3_600_000)) || 3_600_000)),
     knowledgeGraphEnabled: overrides.knowledgeGraphEnabled ?? boolEnv("OPEN_SCIENCE_KNOWLEDGE_GRAPH_ENABLED", true),
     // How often every project's documents are compared with the engine's copies and repaired (openVikingSourceSync.mjs).
     // A change to one document is pushed at once by its own job; this is the net under that.
     knowledgeSourceSyncReconcileMs: Math.max(60_000, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgeSourceSyncReconcileMs ?? process.env.OPEN_SCIENCE_KNOWLEDGE_SOURCE_SYNC_RECONCILE_MS ?? 900_000)) || 900_000)),
+    // A source whose runtime replica is waiting (its project's runtime is not open) is deferred through the job ledger, not re-armed
+    // (2026-12-11, E7 C-14): at most this many deferrals, the wait between them doubling from five seconds to the cap; past it the job
+    // ends `product_job_deferrals_exhausted` and is counted. Defaults: 400 deferrals, one hour (about seventeen days in all).
+    knowledgeSourceReplicaMaxDeferrals: Math.max(1, Math.min(10_000, Math.trunc(Number(overrides.knowledgeSourceReplicaMaxDeferrals ?? process.env.OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_MAX_DEFERRALS ?? 400)) || 400)),
+    knowledgeSourceReplicaDeferCapMs: Math.max(5_000, Math.min(86_400_000, Math.trunc(Number(overrides.knowledgeSourceReplicaDeferCapMs ?? process.env.OPEN_SCIENCE_OV_SOURCE_SYNC_REPLICA_DEFER_CAP_MS ?? 3_600_000)) || 3_600_000)),
     // The summary and key claims of each readable document, written into the memory capsule's `sources` layer
     // (libraryService.publishSourceUnderstanding). Off since 2026-10-13: cross-document knowledge now has a place a person can
     // see and edit — the compiled pages — and a hidden second channel that is recalled but cannot be read has no reason to be

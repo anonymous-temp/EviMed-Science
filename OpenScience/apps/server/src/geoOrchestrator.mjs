@@ -8,6 +8,7 @@ import { GEO_PROBE_HOST_FAILURE_CODES } from "./geoProbeQueue.mjs";
 import { geoMonitoringSet } from "./geoMeasureStore.mjs";
 import { budgetOpen } from "./geoMarketStore.mjs";
 import { HttpError, randomId } from "./security.mjs";
+import { keyedMutex } from "./keyedMutex.mjs";
 
 /**
  * 「循证 GEO」's program state machine (build spec 2026-09-25 §5; plan §6):
@@ -558,8 +559,8 @@ export class GeoOrchestrator {
     this.timeZone = String(config.geoTimeZone || "Asia/Shanghai");
     this.leaseSeconds = Math.max(60, Math.round(Number(config.geoLeaseMs ?? 600_000) / 1000));
     this.owner = `geo-${process.pid}-${randomId().slice(0, 12)}`;
-    /** @type {Map<string, Promise<unknown>>} one advance per project at a time, in this process */
-    this.locks = new Map();
+    /** One advance per project at a time, in this process, a waiter refused past the bound (`keyedMutex.mjs`). */
+    this.locks = keyedMutex({ name: "geo-project", timeoutMs: Number.isSafeInteger(config.keyedMutexWaitMs) && config.keyedMutexWaitMs > 0 ? config.keyedMutexWaitMs : 10 * 60_000 });
     this.counters = { ticks: 0, scheduleTicks: 0, dispatched: 0, deferred: 0, dispatchFailed: 0, runsFinished: 0, roundsEnqueued: 0,
       roundsSkipped: 0, notices: 0, projectErrors: 0, importFailed: 0 };
     /** @type {string | null} */
@@ -685,11 +686,7 @@ export class GeoOrchestrator {
 
   /** @param {string} id @param {() => Promise<any>} work */
   async #exclusive(id, work) {
-    const previous = this.locks.get(id) ?? Promise.resolve();
-    const next = previous.catch(() => {}).then(work);
-    const settled = next.catch(() => {});
-    this.locks.set(id, settled);
-    try { return await next; } finally { if (this.locks.get(id) === settled) this.locks.delete(id); }
+    return this.locks.run(id, work);
   }
 
   /** @param {any} project @param {string} step @param {Record<string, any>} fields */

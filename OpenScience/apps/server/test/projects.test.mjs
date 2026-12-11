@@ -16,7 +16,7 @@ import { DEFAULT_PROJECT_NAME, projectIdFromName } from "../src/store.mjs";
 
 async function withApp(fn, overrides = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "os-projects-"));
-  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false, ...overrides });
+  const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, ...overrides });
   const address = await app.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${address.port}`;
   const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };
@@ -125,7 +125,7 @@ test("the seeded project is 「我的项目」, an old English one is renamed on
   await writeFile(path.join(projectRoot, "project.json"), `${JSON.stringify({ id: "default", name: "Default Project", activeWorkspace: "" })}\n`, "utf8");
   try {
     for (let pass = 0; pass < 2; pass += 1) {
-      const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true, runTitlesEnabled: false });
+      const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: true });
       const address = await app.listen(0, "127.0.0.1");
       const base = `http://127.0.0.1:${address.port}`;
       const headers = { "X-Open-Science-Project": "default", "Content-Type": "application/json" };

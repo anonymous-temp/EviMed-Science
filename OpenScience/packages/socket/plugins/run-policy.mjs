@@ -72,6 +72,7 @@ import {
   guardTools,
   injectContext,
   installChildComposition,
+  registerAgentSection,
   interruptSubagent,
   isSubagentSession,
   listDirAt,
@@ -104,6 +105,9 @@ import {
 import {
   AWAIT_TIMEOUT_SECONDS,
   CHILDREN_REMINDER_LIMIT,
+  NATIVE_CHILD_MAX_MS_DEFAULT,
+  armChildLimit,
+  nativeChildMaxMs,
   PLAN_ITEM_STATE_WORDS,
   accumulateBudget,
   awaitSelection,
@@ -135,7 +139,9 @@ import {
   unmetDependencies,
   NATIVE_CHILD_TOOL_DENY,
   CANCELLED_JOB_STOP_WAIT_MS,
+  parentDoesEvidenceWork,
 } from '../src/runPolicy.mjs'
+import { EVIDENCE_DELIVERABLE_SECTION_NAME, GUIDANCE_SECTION_ORDER, buildEvidenceDeliverableText } from '../src/guidanceText.mjs'
 import { advancePlanItem } from '../src/runMirror.mjs'
 import { collectSubagentRun } from '../src/subagentRun.mjs'
 import { REVIEW_BACKGROUND_WAIT_MS, answerReview, arrivalNote, awaitReview, nextStanding, reviewForSubmission, reviewIssues, reviewSummary, settledNote, settledStanding } from '../src/review.mjs'
@@ -163,6 +169,12 @@ import { attendanceReceiptFor, attendanceReceiptsFileFor, verifyRunContextAuthor
 const QUOTE_LOCATOR = 'locate_quote'
 
 import { concurrentWriteNotice } from '../src/runPolicy.mjs'
+
+/**
+ * What the model is told, once, when the research server registered no tools at session start (N8): the state, and
+ * what to do with it. Not a rule of the persona — it is in front of the model only in a session where it is true.
+ */
+export const RESEARCH_TOOLS_ABSENT_NOTE = '本次会话的科研工具（文献检索、证据保存、精确计算等）没有加载成功，暂时调用不了：需要它们的部分如实说明，其余照常完成。'
 import { sha256Hex, skillBodyDigestAsync } from '../src/digest.mjs'
 import { ChildAttendance } from '../src/childAttendance.mjs'
 import { earlierFilesText, listEarlierFiles } from '../src/earlierFiles.mjs'
@@ -198,6 +210,7 @@ export const inject = ['tools', 'agents', 'sessions', 'subagents', 'systemPrompt
  * @property {number} structuralAttemptAllowance
  * @property {number} maxChildrenTotal
  * @property {number} maxConcurrentChildren
+ * @property {number} [childMaxMs]
  * @property {number} maxSteps
  * @property {number} maxTokens
  * @property {string} capabilitiesDir
@@ -235,6 +248,8 @@ export const Config = Schema.object({
     .description('Delegations one run may start over its whole life, retries included. The control plane owns it.'),
   maxConcurrentChildren: Schema.number().default(30)
     .description('Delegated children of one run that may be working at the same moment. A smaller container sets it lower.'),
+  childMaxMs: Schema.number().default(NATIVE_CHILD_MAX_MS_DEFAULT)
+    .description('Wall-clock limit of one native sub-agent child, in ms: past it the child is interrupted and recorded. The control plane owns it (EVIMED_CHILD_MAX_MS).'),
   maxSteps: Schema.number().default(0)
     .description('Step ceiling for one run; 0 means the capability manifest decides. Set per deployment class.'),
   maxTokens: Schema.number().default(0)
@@ -1146,6 +1161,15 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       const parent = parentSessionOf(agent)
       unattendedChildren.inherit(String(agent.session.id ?? ''), parent, (id) => state.get(id)?.unattended === true)
       installChildComposition(agent, { deny: NATIVE_CHILD_TOOL_DENY })
+      // The rules of an evidence deliverable, for the child of evidence work alone (N12): a child drafting an e-mail
+      // for a general conversation no longer carries them.
+      if (parentDoesEvidenceWork(state.get(parent))) {
+        try {
+          registerAgentSection(agent, { name: EVIDENCE_DELIVERABLE_SECTION_NAME, order: GUIDANCE_SECTION_ORDER + 1, text: buildEvidenceDeliverableText() })
+        } catch (error) {
+          diagnostics(String(agent.session.id ?? ''))?.degrade?.(`child evidence rules not installed: ${errorMessage(error)}`)
+        }
+      }
     }
     narrowRootTools(agent)
     void loadBrief(ctx, agent, sessionState, config, undefined, () => mounted)
@@ -1237,6 +1261,21 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
           })
         } else {
           diagnostics(step.sessionId)?.degrade?.('root step entered with no live agent for its id; its context and capability method were not handed over')
+        }
+      }
+      // The kernel's app boot lets an optional MCP entry fail and starts the session without its tools (N8): a research
+      // server that did not come up is a session with no research tools, not one that refused to start. Checked at the
+      // first root step — the request the model is about to make — rather than at session start, when a server still
+      // registering would read as absent; said to the model once, and recorded for the run.
+      if (step.root && !entry.researchToolsChecked) {
+        const registered = registeredToolNames(ctx)
+        const statusAgent = ctx.get('agents')?.get?.(step.agentId)
+        if (statusAgent) {
+          entry.researchToolsChecked = true
+          if (registered.length && !registered.some((tool) => tool.startsWith(MCP_TOOL_PREFIX))) {
+            injectContext(statusAgent, RESEARCH_TOOLS_ABSENT_NOTE, name)
+            diagnostics(step.sessionId)?.degrade?.('research tools absent at the first root step: the research server registered no tools')
+          }
         }
       }
       if (step.root && entry.nativeGeoModuleScope && !entry.nativeGeoModuleTold) {
@@ -1396,12 +1435,33 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
   const nativeChildOwners = new Map()
   /** Children that settled before their call's answer was observed; bounded, every settlement passes through. */
   const settledEarly = new Set()
+  /** Native children stopped at their wall-clock limit since this plugin started (`expireNativeChild`). */
+  const nativeChildTimeouts = { count: 0 }
+  /**
+   * A child past its wall-clock limit (`childMaxMs`): interrupted, as a cancelled turn interrupts its children, and recorded - on the
+   * run (`childrenTimedOut`, in the run mirror) and as a degraded line. Its settlement then arrives as for any interrupted child.
+   * @param {Record<string, any>} entry @param {string} childId
+   */
+  const expireNativeChild = (entry, childId) => {
+    if (!entry.nativeChildren?.has(childId)) return
+    entry.childrenTimedOut = Number(entry.childrenTimedOut ?? 0) + 1
+    nativeChildTimeouts.count += 1
+    diagnostics(entry.sessionId)?.degrade?.(`a sub-agent was stopped after ${Math.round(nativeChildMaxMs(config.childMaxMs) / 60_000)} min, its time limit: ${childId}`)
+    try {
+      interruptSubagent(ctx, childId, entry.sessionId)
+    } catch (error) {
+      diagnostics(entry.sessionId)?.degrade?.(`a sub-agent past its time limit was not stopped: ${errorMessage(error)}`)
+    }
+    void putRunMirror(ctx, entry, config.bundleVersion)
+  }
   /** @param {Record<string, any>} entry @param {string} childId */
   const trackNativeChild = (entry, childId) => {
     entry.turnChildren?.add(childId)
     if (settledEarly.delete(childId)) return
     entry.nativeChildren ??= new Map()
-    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString() })
+    // Each child's wall-clock limit (E2-liveness-2): the kernel bounds a child by nothing, so a child that never settles is stopped here.
+    const limit = armChildLimit({ limitMs: nativeChildMaxMs(config.childMaxMs), expire: () => expireNativeChild(entry, childId) })
+    entry.nativeChildren.set(childId, { startedAt: new Date().toISOString(), limit })
     nativeChildOwners.set(childId, entry)
   }
   ctx.effect(() => onSubagentSettled(ctx, (childId) => {
@@ -1415,6 +1475,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       return
     }
     nativeChildOwners.delete(childId)
+    entry.nativeChildren?.get(childId)?.limit?.settle?.()
     entry.nativeChildren?.delete(childId)
     if (!entry.nativeChildren?.size) for (const resolve of (entry.nativeChildWaiters ?? []).splice(0)) resolve()
   }))
@@ -3917,6 +3978,7 @@ async function putRunMirror(ctx, entry, bundleVersion) {
       steps: Number(entry.budget?.steps ?? 0),
       tokens: Number(entry.budget?.tokens ?? 0),
       children: Number(entry.budget?.children ?? 0),
+      childrenTimedOut: Number(entry.childrenTimedOut ?? 0),
       budget: entry.limits,
       lastTurnEnd: entry.lastTurnEnd ?? null,
       startedAt: entry.startedAt ?? new Date().toISOString(),

@@ -18,6 +18,7 @@ import { assertNoSymlinkPath, HttpError, mimeFor, openScopedFileNoFollow, readBo
 import { RUNTIME_UI_FRAME_COOKIE, parseRuntimeUiFramePath, runtimeUiCookie, runtimeUiOrigins, validateRuntimeUiFrame } from "./runtimeUiFrames.mjs";
 import { runtimeUiBootstrapSource } from "./runtimeUiDocument.mjs";
 import { IMMUTABLE_UI_CACHE, PLUGIN_CHUNK_ASSET, ROOT_PLUGIN_RUNTIME_ASSET, SHARED_UI_ASSET_PREFIX, isImmutableRuntimeUiAsset } from "./runtimeManager.mjs";
+import { noteIsolatedFailure } from "./isolatedFailure.mjs";
 
 /**
  * The methods that make the deployment spend money.
@@ -319,7 +320,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
    * a missing receipt makes the turn read as unattended at worst. The writer counts its own failures
    * (`open_science_attendance_receipt_write_failures_total`). @param {any} user @param {any} project @param {any} request */
   const attend = async (user, project, request) => {
-    try { await recordPromptAttendance?.(user, project, request); } catch { /* isolated: open_science_attendance_receipt_write_failures_total */ }
+    try { await recordPromptAttendance?.(user, project, request); } catch (error) { noteIsolatedFailure("open_science_attendance_receipt_write_failures_total", error); }
   };
   const delegatedPolicies = new Map();
   function pruneDelegatedPolicies() {
