@@ -902,10 +902,7 @@ class WritingAgent(
         # Post-write consistency validation
         manuscript = self._validate_consistency(manuscript)
 
-        # 【一b】移除凭空出现的统计软件声明
-        manuscript = self._remove_fabricated_software_claims(manuscript)
-
-        # 【新3】统计表达修复（p=0.0→p<0.001，单位缺失标记）
+        # 【新3】统计表达修复（p=0.0→p<0.001）
         manuscript = self._fix_statistical_expressions(manuscript)
 
         # 【九】自动一致性检查 — 少量研究降级 + 缺失统计量说明
@@ -926,12 +923,10 @@ class WritingAgent(
         # 【新6a】投稿主文语气与讨论压缩（避免流程复盘、重复临床主题）
         manuscript = self._polish_publication_body_language(manuscript)
 
-        # 【新6c】正文引用兜底（正式稿不能只有参考文献列表，没有主文引用）
-        manuscript = self._backfill_publication_inline_citations(manuscript)
+        # Figure references, legends and table notes the pipeline itself writes from the figures it produced.
         manuscript = self._backfill_publication_figure_references(manuscript)
         manuscript = self._backfill_publication_figure_legends(manuscript)
         manuscript = self._backfill_publication_table_notes(manuscript)
-        manuscript = self._cap_dominant_primary_trial_citations_from_references(manuscript)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
         manuscript = self._repair_markdown_image_syntax(manuscript)
 
@@ -945,7 +940,7 @@ class WritingAgent(
             # A pooled-effect template fragment ("RR NR (95% CI NR to NR)") is a
             # closed token the pipeline itself leaves behind; the studies' sides
             # of the null are labelled from the fact table (a count, not a verdict).
-            manuscript = self._repair_narrative_placeholder_effects(manuscript)
+            manuscript = self._label_narrative_placeholder_effects(manuscript)
             self._label_study_direction_agreement()
         else:
             self._label_pooled_effect_directions(meta_results)
@@ -956,10 +951,6 @@ class WritingAgent(
         # 【Meta-5】剂量组处理
         manuscript = self._check_dose_groups(manuscript, extracted_studies)
 
-        # Narrative mode: enforce title must not contain "Meta分析"
-        if self._narrative_mode:
-            manuscript = self._enforce_narrative_title(manuscript)
-
         # P10: Final consistency check
         rs = getattr(self, '_report_state', None)
         if rs is not None:
@@ -969,6 +960,7 @@ class WritingAgent(
 
         manuscript, citation_plan_audit = self._apply_claim_map_citations(manuscript, manuscript_facts)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
+        manuscript = self._label_sections_without_citations(manuscript)
         if project:
             project.save_json("final_claim_map_citation_plan.json", citation_plan_audit, subdir="manuscript")
             self._save_citation_contract(project, manuscript_facts)

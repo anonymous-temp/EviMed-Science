@@ -25,6 +25,14 @@ The paper text contains [PAGE N] markers indicating page boundaries.
 6. Control/comparator details
 7. Follow-up duration
 8. Funding source
+9. population_match: judge the trial's participants against the protocol Population above - match, mismatch or
+   uncertain (the protocol and the paper may use different languages, wording or abbreviations; a broader trial
+   population that contains the protocol's stratum is a match). Give population_match_quote, a verbatim passage
+   of the paper, whenever you answer mismatch.
+10. intervention_match: judge the experimental arm against the protocol Intervention above - match (the same
+   drug or a drug of the same class, or a combination that contains it), mismatch or uncertain. Give
+   intervention_match_quote, a verbatim passage of the paper, whenever you answer mismatch. Answer uncertain
+   when the paper does not allow a judgement.
 
 For EVERY extracted value, provide:
 - The exact value

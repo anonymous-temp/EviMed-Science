@@ -703,11 +703,9 @@ class FallbackReportsMixin:
         if outcome_is_continuous:
             manuscript_text = self._adapt_continuous_outcome_language(manuscript_text, outcome=short_outcome)
         manuscript = self._polish_publication_body_language(manuscript_text, template_vocabulary=True)
-        manuscript = self._backfill_publication_inline_citations(manuscript)
         manuscript = self._backfill_publication_figure_references(manuscript)
         manuscript = self._backfill_publication_figure_legends(manuscript)
         manuscript = self._backfill_publication_table_notes(manuscript)
-        manuscript = self._cap_dominant_primary_trial_citations_from_references(manuscript)
         manuscript = self._normalize_citation_marker_style(manuscript, lang=self._lang)
         return self._normalize_structured_abstract_spacing(manuscript)
 
@@ -1458,9 +1456,7 @@ class FallbackReportsMixin:
         if outcome_is_continuous:
             manuscript_text = self._adapt_continuous_outcome_language(manuscript_text, outcome=short_outcome)
         manuscript = self._polish_publication_body_language(manuscript_text, template_vocabulary=True)
-        manuscript = self._backfill_publication_inline_citations(manuscript)
         manuscript = self._backfill_publication_figure_references(manuscript)
         manuscript = self._backfill_publication_figure_legends(manuscript)
         manuscript = self._backfill_publication_table_notes(manuscript)
-        manuscript = self._cap_dominant_primary_trial_citations_from_references(manuscript)
         return self._normalize_citation_marker_style(manuscript, lang=self._lang)

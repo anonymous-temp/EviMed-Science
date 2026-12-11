@@ -6,7 +6,6 @@ from new_meta.core.artifact_package import (
     _clinical_interpretation_domain_rows,
     _extract_prisma_reported_values,
 )
-from new_meta.core.manuscript_facts import _repair_overlong_interpretive_sentences
 from new_meta.schemas.risk_of_bias import RoBDomain, StudyRoB
 
 
@@ -227,18 +226,6 @@ def test_grade_domain_rating_is_not_misclassified_as_overall_certainty() -> None
 
     assert _claim_support_grade_certainty_claim(domain_sentence, grade) is None
     assert _claim_support_grade_certainty_claim(certainty_sentence, grade)["status"] == "supported"
-
-
-def test_relative_and_absolute_effect_bridge_is_split_for_readability() -> None:
-    manuscript = (
-        "The pooled risk ratio was 0.80 (95% CI 0.58 to 1.10), corresponding to 24 fewer events per 1000 "
-        "(95% CI 51 fewer to 12 more)."
-    )
-
-    repaired, issues = _repair_overlong_interpretive_sentences(manuscript)
-
-    assert ". This corresponds to 24 fewer" in repaired
-    assert issues and issues[0]["kind"] == "overlong_interpretive_sentence_split"
 
 
 def test_chinese_publication_paragraphs_are_split_without_inter_sentence_spaces() -> None:

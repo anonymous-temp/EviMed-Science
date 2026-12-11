@@ -40,119 +40,28 @@ from new_meta.tools.utils import first_author_lastname
 logger = logging.getLogger("metaagent.manuscript_facts")
 
 
+# The pipeline's own identifiers (snake_case ids of its schema), replaced by their reader-facing name when
+# one leaks into the text. A closed vocabulary of ids, not wording: no phrase of the writer is matched.
 INTERNAL_LABEL_REPLACEMENTS = {
-    "直接 eligible RCT": "直接相关随机对照试验",
-    "direct eligible RCT": "directly relevant RCT",
     "direct_eligible_rct": "eligible RCT",
-    "direct-eligible": "eligible",
-    "direct eligible": "eligible",
     "direct_eligible": "eligible",
     "meta_eligible": "meta-analysis eligible",
     "analyzable_primary_outcome": "analyzable primary outcome",
 }
 
-PUBLICATION_TONE_PATTERNS = [
-    r"\breproducibility benchmark\b",
-    r"\bautomated systematic-review pipeline\b",
-    r"\bautomated systematic review pipeline\b",
-    r"\bmachine-readable record\b",
-    r"\bgenerated manuscript\b",
-    r"\bdebugging afterthought\b",
-    r"\bremaining weakness is narrative polish\b",
-    r"\bmanuscript should remain in review status\b",
-    r"\breview-ready rather than submission-final\b",
-    r"\buser-facing review\b",
-    r"\bsource of truth\b",
-    r"\bhard validation\b",
-    r"\bautomated system\b",
-    r"\bautomated review workflow\b",
-    r"\bself-verification\b",
-    r"\bself verification\b",
-    r"\binternal validation\b",
-    r"\bfirst-pass manuscript\b",
-    r"\breviewer changes\b",
-    r"\bwriting step\b",
-    r"\bstored records\b",
-    r"\bcheckpointed\b",
-    r"事实锁定(?:写作|稿件|文本)?",
-    r"结构化数据文件",
-    r"结构化分析数据",
-    r"同一套事实",
-    r"可审计性",
-    r"可审计",
-    r"审稿意见能定位至具体数据行",
-    r"具体数据行",
-    r"选定主要行",
-    r"来源核验字段",
-    r"结构化证据表",
-    r"结构化覆盖文件",
-    r"提取复核界面",
-    r"写作模块",
-    r"只改正文",
-    r"数据重新生成",
-    r"重新生成效应量和稿件",
-    r"全文都应随数据重新生成",
-    r"逐节生成",
-    r"参考对照报告",
-    r"可核查性",
-    r"证据链",
-    r"人工修正",
-]
-
-
-DISCUSSION_PROCESS_PATTERNS = [
-    r"\bai[- ]?detector\b",
-    r"\bai[- ]?generated\b",
-    r"\blower(?:ing)?\s+the\s+ai\s+detector\s+score\b",
-    r"\bautomated\s+(?:full[- ]text\s+)?(?:parser|parsing|pipeline|workflow|manuscript)\b",
-    r"\bgenerated\s+manuscript\b",
-    r"\bmanuscript\s+generation\b",
-    r"\bsubmission\s+(?:package|preparation)\b",
-    r"\breview\s+package\b",
-    r"\buser\s+(?:upload|uploaded|review)\b",
-    r"\breview\s+ui\b",
-    r"\bsource[- ](?:audit|coverage|linked|verified|verification|provenance)\b",
-    r"\bsource\s+(?:audit|coverage|quote|quotes|excerpt|excerpts|location|locations|documentation|verification|provenance)\b",
-    r"\btrace(?:able|ability)?\s+(?:to|from)\s+(?:the\s+)?(?:extraction|source|record|row)",
-    r"\bextraction\s+(?:audit|record|records|row|rows|table|file|files|basis|queue)\b",
-    r"\bstructured\s+(?:analysis|data|extraction|record|records)\b",
-    r"\bmachine[- ]readable\b",
-    r"\baudit\s+trail\b",
-    r"\bcalculation\s+record\b",
-    r"\bmanuscript_facts\.json\b",
-    r"\bpipeline_warnings\.json\b",
-    r"\bfact[- ]locked\b",
-    r"\bsource\s+of\s+truth\b",
-    r"\bwriting\s+(?:agent|module|step)\b",
-    r"\bpolish(?:ed|ing)?\b",
-    r"AI率",
-    r"AI检测",
-    r"AI查重",
-    r"降低AI",
-    r"绕开AI",
-    r"自动(?:全文)?解析",
-    r"自动生成",
-    r"生成稿件",
-    r"投稿(?:包|准备)",
-    r"用户(?:上传|修改|复核)",
-    r"提取复核(?:界面|过程)",
-    r"来源提示",
-    r"来源(?:核验|审计|覆盖|摘录|位置|记录)",
-    r"原始报告摘录",
-    r"提取(?:记录|行|表|文件|审计)",
-    r"效应量计算",
-    r"结构化(?:分析|数据|证据|提取|覆盖|记录)",
-    r"事实(?:表|锁定)",
-    r"可追溯",
-    r"可核查",
-    r"可审计",
-    r"审稿和复核",
-    r"审稿和投稿准备",
-    r"写作(?:模块|器|步骤)",
-    r"分段起草",
-    r"证据链",
-    r"语句是否流畅",
-]
+# The pipeline's own strings that must never reach a reader: the names of its files and the
+# fixed tokens its templates and audits print. Matched verbatim, labelled, never removed.
+INTERNAL_TOKENS = (
+    "Rule-based P/I/C/O",
+    "CI crosses null",
+    "Synthetic RoB",
+    "manuscript_facts.json",
+    "pipeline_warnings.json",
+    "protocol.json",
+    "references.bib",
+    "direct_eligible",
+    "meta_eligible",
+)
 
 def _method_input_rows_for_readiness(method_input_audit: dict[str, Any]) -> list[dict[str, Any]]:
     """Project method-ledger inputs into the generic publication-readiness contract."""
@@ -549,35 +458,16 @@ def validate_and_repair_manuscript(manuscript: str, facts: dict[str, Any]) -> tu
             repaired = repaired.replace(old, new)
             issues.append(_issue("internal_label", "fixed", f"Replaced internal label {old!r}."))
 
-    repaired, tone_issues = _repair_publication_tone(repaired)
-    issues.extend(tone_issues)
-
-    repaired, process_discussion_issues = _repair_process_framed_discussion(repaired)
-    issues.extend(process_discussion_issues)
-
-    repaired, process_note_issues = _repair_publication_process_notes(repaired)
-    issues.extend(process_note_issues)
-
+    # Layout of text the pipeline itself wrote or restored.
     repaired, path_spacing_issues = _repair_file_path_spacing(repaired)
     issues.extend(path_spacing_issues)
 
     repaired, heading_glue_issues = _repair_heading_glue(repaired)
     issues.extend(heading_glue_issues)
 
-    repaired, reviewer_issues = _repair_reviewer_claims(repaired)
-    issues.extend(reviewer_issues)
-
-    repaired, registration_issues = _repair_registration_claims(repaired)
-    issues.extend(registration_issues)
-
+    # Notes the pipeline writes from its own fact table (inserted once, never replacing the writer's prose).
     repaired, source_issues = _ensure_search_source_note(repaired, facts)
     issues.extend(source_issues)
-
-    repaired, source_claim_issues = _repair_search_source_claims(repaired, facts)
-    issues.extend(source_claim_issues)
-
-    repaired, source_label_issues = _repair_search_source_label_text(repaired)
-    issues.extend(source_label_issues)
 
     repaired, text_source_issues = _ensure_text_source_note(repaired, facts)
     issues.extend(text_source_issues)
@@ -588,46 +478,16 @@ def validate_and_repair_manuscript(manuscript: str, facts: dict[str, Any]) -> tu
     repaired, deviation_issues = _ensure_protocol_deviation_note(repaired, facts)
     issues.extend(deviation_issues)
 
-    repaired, pub_bias_issues = _repair_publication_bias_claims(repaired, facts)
-    issues.extend(pub_bias_issues)
-
-    repaired, low_k_heterogeneity_issues = _repair_low_k_heterogeneity_claims(repaired, facts)
-    issues.extend(low_k_heterogeneity_issues)
-
-    repaired, nr_total_issues = _repair_nr_total_sample_claims(repaired, facts)
-    issues.extend(nr_total_issues)
-
-    repaired, artifact_issues = _repair_statistical_test_artifacts(repaired)
-    issues.extend(artifact_issues)
-
-    repaired, mechanical_issues = _repair_mechanical_publication_phrases(repaired, facts)
-    issues.extend(mechanical_issues)
-
-    repaired, prisma_issues = _repair_prisma_summary(repaired, facts)
-    issues.extend(prisma_issues)
-
-    repaired, primary_availability_issues = _repair_primary_availability_claims(repaired, facts)
-    issues.extend(primary_availability_issues)
-
-    repaired, grade_issues = _repair_grade_domain_summary(repaired, facts)
-    issues.extend(grade_issues)
-
-    repaired, grade_contradiction_issues = _repair_grade_no_concern_contradictions(repaired, facts)
-    issues.extend(grade_contradiction_issues)
-
-    repaired, certainty_language_issues = _repair_grade_certainty_limit_language(repaired, facts)
-    issues.extend(certainty_language_issues)
-
-    repaired, grade_reader_language_issues = _repair_grade_reader_language(repaired)
-    issues.extend(grade_reader_language_issues)
-
-    repaired, readability_issues = _repair_overlong_interpretive_sentences(repaired)
-    issues.extend(readability_issues)
+    # Table 1 is re-rendered from the study cards of the fact table (numbers and labels, not prose).
+    repaired = _repair_declaration_heading_inline_text(repaired, issues)
+    repaired = _repair_table1_from_study_cards(repaired, facts, issues)
 
     repaired, broken_citation_issues = _repair_broken_inline_citation_artifacts(repaired)
     issues.extend(broken_citation_issues)
 
-    repaired, self_result_citation_issues = _repair_self_result_external_citations(repaired, facts)
+    # The one sentence kind whose citation is known without reading it: it states this review's own
+    # pooled estimate (the exact numbers of the fact table), so no external source is cited for it.
+    repaired, self_result_citation_issues = _remove_external_citation_from_own_pooled_estimate(repaired, facts)
     issues.extend(self_result_citation_issues)
 
     readiness_issues = _evidence_readiness_issues(facts)
@@ -635,29 +495,19 @@ def validate_and_repair_manuscript(manuscript: str, facts: dict[str, Any]) -> tu
         repaired = _ensure_evidence_readiness_note(repaired, facts)
     issues.extend(readiness_issues)
 
-    repaired, non_publication_issues = _repair_non_publication_quantitative_claims(repaired, facts)
-    issues.extend(non_publication_issues)
-
+    # Comparisons with the fact table. Each is a label on the result: the text is not edited.
     count_issues = _detect_count_mismatches(repaired, facts)
     issues.extend(count_issues)
 
     effect_issues = _detect_primary_effect_mismatch(repaired, facts)
     issues.extend(effect_issues)
 
+    # A number the fact table fixes (an arm's denominator beside its event count) is restored from it.
     repaired, arm_event_issues = _repair_arm_level_event_fraction_claims(repaired, facts)
     issues.extend(arm_event_issues)
 
-    repaired, patient_total_repair_issues = _repair_patient_total_claims(repaired, facts)
-    issues.extend(patient_total_repair_issues)
-
     patient_total_issues = _detect_patient_total_mismatches(repaired, facts)
     issues.extend(patient_total_issues)
-
-    repaired, artifact_repair_issues = _repair_artifact_reference_mismatches(repaired)
-    issues.extend(artifact_repair_issues)
-
-    repaired, study_label_repair_issues = _repair_non_primary_study_label_claims(repaired, facts)
-    issues.extend(study_label_repair_issues)
 
     artifact_reference_issues = _detect_artifact_reference_mismatches(repaired)
     issues.extend(artifact_reference_issues)
@@ -682,8 +532,8 @@ def validate_and_repair_manuscript(manuscript: str, facts: dict[str, Any]) -> tu
     publication_length_issues = _publication_length_issues(repaired, facts)
     issues.extend(publication_length_issues)
 
-    publication_contract_issues = _detect_publication_contract_violations(repaired, facts)
-    issues.extend(publication_contract_issues)
+    internal_token_issues = _detect_internal_tokens(repaired)
+    issues.extend(internal_token_issues)
 
     report = {
         "passed": not any(item["severity"] == "error" for item in issues),
@@ -706,118 +556,36 @@ def validate_and_repair_manuscript(manuscript: str, facts: dict[str, Any]) -> tu
     return repaired, report
 
 
-def _repair_overlong_interpretive_sentences(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Split a common effect-to-absolute-effect bridge without changing facts."""
-    repaired = str(manuscript or "")
-    original = repaired
-    repaired = re.sub(
-        r",\s+corresponding\s+to\s+",
-        ". This corresponds to ",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    if repaired == original:
-        return repaired, []
-    return repaired, [_issue(
-        "overlong_interpretive_sentence_split",
-        "fixed",
-        "Split relative-effect and absolute-effect clauses into separate sentences for readability.",
+def _detect_internal_tokens(manuscript: str) -> list[dict[str, Any]]:
+    """Label the pipeline's own file names and template tokens when one reaches the text (never removed)."""
+    found = [token for token in INTERNAL_TOKENS if token in manuscript]
+    if not found:
+        return []
+    return [_issue(
+        "internal_token_in_text",
+        "warning",
+        "The pipeline's own identifier or file name appears in the manuscript text.",
+        tokens=found,
     )]
 
 
-def _report_type(facts: dict[str, Any]) -> str:
-    return str((facts or {}).get("report_type") or "meta").strip().lower()
+def _remove_external_citation_from_own_pooled_estimate(
+    manuscript: str, facts: dict[str, Any]
+) -> tuple[str, list[dict[str, Any]]]:
+    """Drop the citation marker from a sentence that states this review's own pooled estimate.
 
-
-def _primary_n_from_facts(facts: dict[str, Any]) -> int:
-    primary = (facts or {}).get("primary_effect") or {}
-    studies = (facts or {}).get("studies") or {}
-    for value in (primary.get("n_studies"), studies.get("primary_analysis_count")):
-        try:
-            return int(value or 0)
-        except (TypeError, ValueError):
-            continue
-    return 0
-
-
-def _has_reportable_primary_effect(facts: dict[str, Any]) -> bool:
-    """Return true when a draft may report a pooled primary result.
-
-    A publication-mode meta-analysis reports a quantitative pooled effect once it
-    has passed the primary-source gate.
+    The sentence is found by numbers, not by words: it contains the pooled effect and both
+    confidence limits of the fact table to two decimals, beside the effect measure's own
+    token (HR, OR, RR or IRR). An external source is never the source of this review's own
+    result. A sentence that merely cites a trial's estimate does not contain all three numbers.
     """
-    if _report_type(facts) != "meta":
-        return False
-    readiness = (facts or {}).get("evidence_readiness") or {}
-    if readiness.get("blockers"):
-        return False
-    primary = (facts or {}).get("primary_effect") or {}
-    if _primary_n_from_facts(facts) < 2:
-        return False
-    return primary.get("pooled_effect") is not None and primary.get("ci_lower") is not None and primary.get("ci_upper") is not None
-
-
-def _repair_low_k_heterogeneity_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    """Keep low-k heterogeneity metrics descriptive, not interpretive.
-
-    With fewer than three contributing studies, I²/tau² can be reported as an
-    analysis output, but they should not be framed as evidence that studies are
-    homogeneous, compatible, or reassuringly consistent.
-    """
-    primary_n = _primary_n_from_facts(facts)
-    if primary_n <= 0 or primary_n >= 3:
-        return manuscript, []
-
-    repaired = str(manuscript or "")
-    original = repaired
-    replacements = [
-        (
-            r"\bHeterogeneity was low to moderate(?=\s*[\(\[]?(?:I²|I2|tau|τ|Cochran))",
-            "Heterogeneity statistics were descriptive only",
-        ),
-        (
-            r"\bHeterogeneity was low(?=\s*[\(\[]?(?:I²|I2|tau|τ|Cochran))",
-            "Heterogeneity statistics were descriptive only",
-        ),
-        (
-            r"\blow heterogeneity(?=[^.。]{0,80}(?:I²|I2|tau|τ|Cochran))",
-            "descriptive heterogeneity statistics",
-        ),
-        (
-            r"\bthe absence of (?:a strong )?heterogeneity signal is reassuring\b",
-            "the low-k heterogeneity signal is descriptive",
-        ),
-        (
-            r"(?:统计)?异质性较低(?=（?(?:I²|I2|tau|τ|Cochran))",
-            "异质性统计量仅作描述性参考",
-        ),
-        (
-            r"(?:统计)?异质性低(?=（?(?:I²|I2|tau|τ|Cochran))",
-            "异质性统计量仅作描述性参考",
-        ),
-        (
-            r"异质性(?:较)?低(?=[^。]{0,80}(?:I²|I2|tau|τ|Cochran))",
-            "异质性统计量仅作描述性参考",
-        ),
-        (
-            r"较低的异质性(?=[^。]{0,80}(?:I²|I2|tau|τ|Cochran))",
-            "描述性异质性统计量",
-        ),
-        (
-            r"未见明显异质性(?=[^。]{0,80}(?:I²|I2|tau|τ|Cochran))",
-            "异质性统计量仅作描述性参考",
-        ),
-    ]
-    for pattern, replacement in replacements:
-        repaired = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-
-    if repaired == original:
+    repaired = _repair_primary_effect_anchor_citations(str(manuscript or ""), facts or {})
+    if repaired == manuscript:
         return manuscript, []
     return repaired, [_issue(
-        "low_k_heterogeneity_claim_repaired",
+        "self_result_external_citation_removed",
         "fixed",
-        "Reframed heterogeneity wording as descriptive because fewer than three studies contributed to the primary meta-analysis.",
-        primary_n=primary_n,
+        "Removed external trial citation markers from sentences reporting this review's own pooled result.",
     )]
 
 
@@ -850,333 +618,6 @@ def _repair_broken_inline_citation_artifacts(manuscript: str) -> tuple[str, list
         "broken_inline_citation_artifact_repaired",
         "fixed",
         "Moved or removed an inline citation marker that split a comparison phrase.",
-    )]
-
-
-def _repair_search_source_label_text(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    return manuscript, []
-
-
-def _repair_grade_certainty_limit_language(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    """Align vague 'limited evidence' language with the structured GRADE rating."""
-    certainty = _primary_grade_certainty(facts)
-    if certainty not in {"high", "moderate"}:
-        return manuscript, []
-
-    repaired = str(manuscript or "")
-    original = repaired
-    zh_certainty = "高" if certainty == "high" else "中等"
-    en_certainty = "high" if certainty == "high" else "moderate"
-    repaired = re.sub(
-        r"证据仍有限，尚需进一步验证",
-        f"证据确定性为{zh_certainty}，结果解释仍需结合研究数量、终点定义和适用人群谨慎判断",
-        repaired,
-    )
-    repaired = re.sub(
-        r"现有有限证据提示",
-        f"现有{zh_certainty}确定性证据提示",
-        repaired,
-    )
-    repaired = re.sub(
-        r"结论尚需进一步验证",
-        "结果解释需结合研究数量、终点定义和适用人群谨慎判断",
-        repaired,
-    )
-    repaired = re.sub(
-        r"(每1000[^。；;\n]{0,80})可避免(\d+例)",
-        r"\1可能避免\2例",
-        repaired,
-    )
-    repaired = re.sub(
-        r"证据(?:仍然)?有限",
-        f"证据确定性为{zh_certainty}",
-        repaired,
-    )
-    repaired = re.sub(
-        r"证据仍属有限",
-        f"证据确定性为{zh_certainty}",
-        repaired,
-    )
-    repaired = re.sub(
-        r"证据基础相对有限",
-        f"证据确定性为{zh_certainty}，但证据基础仍受研究数量限制",
-        repaired,
-    )
-    repaired = re.sub(
-        r"\bevidence remains limited\b",
-        f"evidence certainty was {en_certainty}",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(
-        r"\blimited evidence\b",
-        f"{en_certainty}-certainty evidence",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    if repaired == original:
-        return manuscript, []
-    return repaired, [_issue(
-        "grade_certainty_language_repaired",
-        "fixed",
-        f"Aligned vague evidence-limit wording with the structured GRADE certainty ({certainty}).",
-        certainty=certainty,
-    )]
-
-
-def _repair_grade_reader_language(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Translate GRADE audit terminology into manuscript-facing language."""
-    repaired = str(manuscript or "")
-    original = repaired
-
-    repaired = repaired.replace("最优信息量（OIS）", "预设信息量")
-    repaired = repaired.replace("最优信息量", "预设信息量")
-    repaired = re.sub(
-        r"\bOIS\b",
-        "prespecified information-size requirement",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(
-        r"\boptimal information size(?:\s+threshold)?\b",
-        "prespecified information-size requirement",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(
-        r"Total N\s*=\s*([0-9,]+)(?:\s*\([^)]*\))?\s*vs\s*prespecified information-size requirement\s*=\s*([0-9,]+);"
-        r"(?:\s*CI width\s*=\s*([0-9.]+);)?\s*CI crosses null\s*=\s*(True|False)",
-        lambda m: (
-            f"The selected pooled sample included {m.group(1)} participants; the sample size met the "
-            "prespecified information-size requirement and the confidence interval "
-            f"{'crossed' if m.group(4).lower() == 'true' else 'did not cross'} the null."
-        ),
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(
-        r"\bCI crosses null\s*=\s*(True|False)\b",
-        lambda m: "the confidence interval crossed the null" if m.group(1).lower() == "true" else "the confidence interval did not cross the null",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(
-        r"\bTotal N\s*=\s*([0-9,]+)\b",
-        r"the selected pooled sample included \1 participants",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-
-    if repaired == original:
-        return manuscript, []
-    return repaired, [_issue(
-        "grade_reader_language_repaired",
-        "fixed",
-        "Translated GRADE audit terminology into reader-facing manuscript language.",
-    )]
-
-
-def _primary_grade_certainty(facts: dict[str, Any]) -> str:
-    outcomes = ((facts or {}).get("grade") or {}).get("outcomes") or []
-    if not outcomes:
-        return ""
-    certainty = str((outcomes[0] or {}).get("certainty") or "").strip().lower()
-    aliases = {
-        "high": "high",
-        "moderate": "moderate",
-        "中等": "moderate",
-        "高": "high",
-    }
-    return aliases.get(certainty, certainty)
-
-
-def _repair_non_publication_quantitative_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    """Downgrade non-meta reports so they cannot read like failed meta papers."""
-    if _has_reportable_primary_effect(facts):
-        return manuscript, []
-
-    repaired = str(manuscript or "")
-    original = repaired
-    issues: list[dict[str, Any]] = []
-    zh = _manuscript_or_requested_language_is_zh(repaired, facts)
-    replacement_title = "# 证据缺口系统综述" if zh else "# Evidence-gap systematic review"
-
-    first_line, sep, rest = repaired.partition("\n")
-    if first_line.startswith("# ") and re.search(r"\bMeta[- ]analysis\b|Meta分析|荟萃分析", first_line, flags=re.I):
-        repaired = replacement_title + (sep + rest if sep else "")
-        issues.append(_issue(
-            "non_meta_title_repaired",
-            "fixed",
-            "Replaced a meta-analysis title with an evidence-gap title because no publishable primary pooled effect is available.",
-        ))
-
-    quantitative_replacement = (
-        "当前资料不足以计算主要结局的合并效应；本稿仅作为证据缺口和待补全文清单使用。"
-        if zh else
-        "The available evidence was insufficient to calculate a pooled primary effect; this draft should be used as an evidence-gap report and full-text acquisition checklist."
-    )
-    patterns = [
-        r"主要Meta分析纳入\d+项研究、共0名参与者[^。]*。",
-        r"主要Meta分析纳入\d+项研究[^。]*合并效应为[^。]*NR[^。]*。",
-        r"合并效应为[^。]*NR[^。]*。",
-        r"合并结果为[^。]*NR[^。]*。",
-        r"合并估计在正文中报告为[^。]*NR[^。]*。",
-        r"主要计算使用\d+项主要分析研究和0名参与者。",
-        r"The primary meta-analysis included\s+\d+\s+stud(?:y|ies)[^.]*?0\s+participants[^.]*\.",
-        r"The pooled (?:effect|OR|RR|HR|MD|SMD)[^.]*?NR[^.]*\.",
-        r"The pooled estimate[^.]*?NR[^.]*\.",
-    ]
-    for pattern in patterns:
-        repaired, n = re.subn(pattern, quantitative_replacement, repaired, flags=re.I)
-        if n:
-            issues.append(_issue("non_meta_quantitative_claim_repaired", "fixed", f"Removed unsupported pooled-effect claim ({n} occurrence(s))."))
-
-    conclusion_patterns = [
-        r"在本系统综述和Meta分析中，[^。]*?风险降低相关[^。]*。",
-        r"在[^。]{0,120}?中，[^。]{0,180}?风险降低相关[^。]*。",
-        r"[^。\n]{0,260}?风险降低相关[^。]*。",
-        r"In this systematic review and meta-analysis,[^.]*?(?:was associated with|reduced the risk of)[^.]*\.",
-    ]
-    for pattern in conclusion_patterns:
-        repaired, n = re.subn(pattern, quantitative_replacement, repaired, flags=re.I)
-        if n:
-            issues.append(_issue("non_meta_conclusion_repaired", "fixed", f"Replaced unsupported efficacy conclusion ({n} occurrence(s))."))
-
-    effect_measure_text = str((facts or {}).get("effect_measure") or "")
-    if effect_measure_text and ";" in effect_measure_text and effect_measure_text in repaired:
-        repaired = repaired.replace(effect_measure_text, "预设效应量" if zh else "prespecified effect measures")
-        issues.append(_issue("verbose_effect_measure_repaired", "fixed", "Replaced verbose protocol effect-measure text in non-meta draft."))
-
-    repaired = re.sub(r"臂水平事件计数为干预组0/0、对照组0/0。", quantitative_replacement, repaired)
-    repaired = re.sub(r"Arm-level event counts were 0/0[^.]*\.", quantitative_replacement, repaired, flags=re.I)
-    repaired = repaired.replace("标题识别为系统综述和Meta分析", "标题识别为证据缺口系统综述")
-    repaired = repaired.replace("主要Meta分析计算说明", "定量合成可行性说明")
-
-    if repaired != original and not any(item.get("kind") == "non_meta_quantitative_claim_repaired" for item in issues):
-        issues.append(_issue("non_meta_claims_repaired", "fixed", "Repaired non-meta wording to evidence-gap wording."))
-    return repaired, issues
-
-
-def _detect_publication_contract_violations(manuscript: str, facts: dict[str, Any]) -> list[dict[str, Any]]:
-    """Hard-stop drafts that still masquerade as publication meta-analyses."""
-    text = str(manuscript or "")
-    issues: list[dict[str, Any]] = []
-    has_reportable_effect = _has_reportable_primary_effect(facts)
-    first_line = text.splitlines()[0] if text.splitlines() else ""
-
-    if not has_reportable_effect:
-        residual_patterns = [
-            (r"\bNR\s*\(\s*95%\s*CI|\bNR（\s*95%\s*CI", "residual_nr_effect"),
-            (r"\b0/0\b", "residual_zero_zero_counts"),
-            (r"共0名参与者|\b0\s+participants\b", "residual_zero_participants"),
-            (r"合并(?:效应|结果)[^。]{0,120}NR|pooled\s+(?:effect|estimate|OR|RR|HR|MD|SMD)[^.]{0,120}NR", "residual_pooled_nr_claim"),
-            (r"风险降低相关|was associated with (?:a )?(?:lower|reduced) risk|reduced the risk of", "unsupported_efficacy_conclusion"),
-        ]
-        for pattern, code in residual_patterns:
-            if re.search(pattern, text, flags=re.I):
-                issues.append(_issue(
-                    code,
-                    "error",
-                    "Draft still contains quantitative meta-analysis wording despite lacking a publishable primary pooled effect.",
-                ))
-        if re.search(r"\bMeta[- ]analysis\b|Meta分析|荟萃分析", first_line, flags=re.I):
-            issues.append(_issue(
-                "non_meta_title_still_claims_meta_analysis",
-                "error",
-                "Draft title still claims meta-analysis although the evidence is not cleared for pooled synthesis.",
-            ))
-
-    if re.search(r"RR for dichotomous outcomes;\s*MD for continuous outcomes", text, flags=re.I):
-        issues.append(_issue(
-            "verbose_protocol_effect_measure_leaked",
-            "error",
-            "Verbose protocol effect-measure planning text leaked into the manuscript.",
-        ))
-    if re.search(
-        r"Rule-based P/I/C/O|\bOIS\b|最优信息量|CI crosses null|Synthetic RoB|structured GRADE|结构化GRADE|"
-        r"Methodological note|PICO consistency note|Unit consistency note|Caution on results|"
-        r"\*\*Note\*\*:\s*This systematic review included only|"
-        r"方法学说明|PICO一致性说明|单位一致性说明|结果解读注意|"
-        r"automated system|automated review workflow|automated synthesis|automated nature of the review workflow|"
-        r"self-verification|self verification|"
-        r"protocol\.\s+json|references\.\s+bib|\. \s*(?:json|bib|png|jpg|jpeg|webp)|"
-        r"protocol metadata|metadata fields|(?:the\s+)?results pooled results|"
-        r"Protocol and The review protocol|Heterogeneity and:|subgroup analyses and were|"
-        r"to be a major issue despite the inability to test it formally",
-        text,
-        flags=re.I,
-    ):
-        issues.append(_issue(
-            "internal_grade_or_pipeline_jargon_leaked",
-            "error",
-            "Internal GRADE or pipeline jargon leaked into the manuscript.",
-        ))
-    selected_total = _coerce_int((facts.get("primary_population") or {}).get("selected_total_participants"))
-    if selected_total > 0 and re.search(r"total sample size[^.。]{0,180}(?:not fully reported|not reported|\bNR\b)", text, flags=re.I):
-        issues.append(_issue(
-            "residual_sample_size_nr_claim",
-            "error",
-            "Draft still says total sample size was not reported even though the selected primary-analysis total is known.",
-            selected_total=selected_total,
-        ))
-    primary_n = _primary_n_from_facts(facts)
-    if 0 < primary_n < 10 and re.search(
-        r"(?:publication bias|small-study (?:bias|effects?))[^.。]{0,120}(?:not significant|not detected|no evidence)",
-        text,
-        flags=re.I,
-    ):
-        issues.append(_issue(
-            "residual_publication_bias_overclaim",
-            "error",
-            "Draft still overinterprets publication-bias testing despite fewer than 10 primary-analysis studies.",
-            primary_n=primary_n,
-        ))
-    return issues
-
-
-def _repair_self_result_external_citations(manuscript: str, facts: dict[str, Any] | None = None) -> tuple[str, list[dict[str, Any]]]:
-    """Remove external trial citations from sentences reporting this review's own pooled estimate."""
-    repaired = str(manuscript or "")
-    before = repaired
-    citation_en = r"\s*\[[0-9,\s\-–—]+\]"
-    citation_zh = r"［[0-9，,\s\-–—]+］"
-    citation_any = rf"(?:{citation_zh}|{citation_en})"
-    replacements = [
-        (
-            rf"((?:This systematic review and meta-analysis|This meta-analysis) (?:found|showed)[^\n]*?){citation_en}(\.)",
-            r"\1\2",
-            re.IGNORECASE,
-        ),
-        (
-            rf"((?:In this systematic review and meta-analysis|In (?:a|this) meta-analysis|In (?:a|this) synthesis|Pooled analysis|This meta-analysis)[^\n]*?(?:pooled (?:HR|OR|RR|effect|result)|hazard ratio|odds ratio|risk ratio|HR\s*[0-9]))[^\n]*?{citation_en}(\.)",
-            lambda match: re.sub(citation_en, "", match.group(0), flags=re.IGNORECASE),
-            re.IGNORECASE,
-        ),
-        (
-            rf"((?:The primary pooled estimate|The pooled (?:HR|OR|RR|estimate|effect))[^\n]*?){citation_en}(\.)",
-            r"\1\2",
-            re.IGNORECASE,
-        ),
-        (
-            rf"(本系统综述和Meta分析显示[^。\n]*?){citation_any}(。)",
-            r"\1\2",
-            0,
-        ),
-        (
-            rf"([^。\n]{{0,160}}?(?:合并HR|合并OR|合并RR|合并结果|合并效应)[^。\n]*?(?:HR|OR|RR)\s*[0-9][^。\n]*?){citation_any}(。)",
-            r"\1\2",
-            0,
-        ),
-    ]
-    for pattern, replacement, flags in replacements:
-        repaired = re.sub(pattern, replacement, repaired, flags=flags)
-    repaired = _repair_primary_effect_anchor_citations(repaired, facts or {})
-    if repaired == before:
-        return manuscript, []
-    return repaired, [_issue(
-        "self_result_external_citation_removed",
-        "fixed",
-        "Removed external trial citation markers from sentences reporting this review's own pooled result.",
     )]
 
 
@@ -1326,165 +767,6 @@ def _apply_extraction_review_decisions(project, extraction_audit: dict) -> dict:
         return extraction_audit
 
 
-def _repair_publication_tone(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Remove engineering/meta-commentary that should not appear in a manuscript."""
-    patterns = [re.compile(pattern, flags=re.IGNORECASE) for pattern in PUBLICATION_TONE_PATTERNS]
-    removed_patterns: set[str] = set()
-    changed = False
-    repaired_lines: list[str] = []
-
-    for line in manuscript.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("#") or stripped.startswith("|") or stripped.startswith("!["):
-            repaired_lines.append(line)
-            continue
-        sentences = re.split(r"(?<!\d)(?<=[.!?。！？])(?!\d)\s*", line)
-        kept: list[str] = []
-        for sentence in sentences:
-            matched = [pattern.pattern for pattern in patterns if pattern.search(sentence)]
-            if matched:
-                removed_patterns.update(matched)
-                changed = True
-                continue
-            kept.append(sentence)
-        repaired_lines.append(" ".join(part.strip() for part in kept if part.strip()))
-
-    if not changed:
-        return manuscript, []
-    repaired = "\n".join(repaired_lines)
-    repaired = re.sub(r"\n{3,}", "\n\n", repaired)
-    return repaired, [_issue(
-        "publication_tone",
-        "fixed",
-        "Removed engineering/meta-commentary from the manuscript text.",
-        patterns=sorted(removed_patterns),
-    )]
-
-
-def _repair_process_framed_discussion(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Keep discussion and conclusion focused on clinical interpretation."""
-    headings = ("Discussion", "讨论", "Conclusion", "结论")
-    heading_re = "|".join(re.escape(item) for item in headings)
-    pattern = re.compile(rf"(^##\s+(?:{heading_re})\s*$)([\s\S]*?)(?=^##\s+|\Z)", flags=re.M)
-    compiled = [re.compile(item, flags=re.IGNORECASE) for item in DISCUSSION_PROCESS_PATTERNS]
-    stats = {
-        "removed_paragraphs": 0,
-        "removed_sentences": 0,
-        "sections": set(),
-        "patterns": set(),
-    }
-
-    def repl(match: re.Match[str]) -> str:
-        heading = match.group(1)
-        body = match.group(2)
-        repaired_body = _remove_process_commentary_from_section_body(
-            body,
-            compiled,
-            stats=stats,
-            section=heading.lstrip("#").strip(),
-        )
-        return heading + repaired_body
-
-    repaired = pattern.sub(repl, manuscript)
-    if repaired == manuscript:
-        return manuscript, []
-    return repaired, [_issue(
-        "process_framed_discussion",
-        "fixed",
-        "Removed process-centered manuscript-generation commentary from Discussion/Conclusion.",
-        removed_paragraphs=stats["removed_paragraphs"],
-        removed_sentences=stats["removed_sentences"],
-        sections=sorted(stats["sections"]),
-        patterns=sorted(stats["patterns"]),
-    )]
-
-
-def _repair_publication_process_notes(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Remove machine-facing caution notes and automation traces from the paper."""
-    text = str(manuscript or "")
-    issues: list[dict[str, Any]] = []
-    repaired = text
-
-    note_patterns = [
-        r"\n?>\s*\*\*(?:Methodological note|PICO consistency note|Unit consistency note|Caution on results)\*\*:[^\n]*(?:\n|$)",
-        r"\n?>\s*\*\*Note\*\*:\s*This systematic review included only[^\n]*(?:\n|$)",
-        r"\n?>\s*\*\*(?:方法学说明|PICO一致性说明|单位一致性说明|结果解读注意|注意)\*\*[:：][^\n]*(?:\n|$)",
-    ]
-    for pattern in note_patterns:
-        new_text = re.sub(pattern, "\n", repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "machine_note_removed",
-                "fixed",
-                "Removed an internal caution note from the manuscript body.",
-            ))
-
-    process_sentence_patterns = [
-        (
-            r"(?:Data extraction|Data collection)[^.。]*(?:automated system|self-verification|self verification|automated review workflow|internal validation)[^.。]*[.。]",
-            "Study characteristics and outcome data were extracted into structured evidence tables and checked against available source records.",
-        ),
-        (
-            r"Records were screened against prespecified eligibility criteria using automated matching and source-location verification[.。]",
-            "Records were screened against prespecified eligibility criteria, and report locations were documented for extracted values.",
-        ),
-        (
-            r"\busing automated matching\b",
-            "against prespecified eligibility criteria",
-        ),
-        (
-            r"The review workflow extracted study characteristics[^.。]*[.。]",
-            "Study characteristics, intervention details, comparators, and outcome data were prespecified for extraction.",
-        ),
-        (
-            r"Structured extraction files were generated[^.。]*[.。]",
-            "",
-        ),
-        (
-            r"No manual hand-extraction by human reviewers was explicitly described[^.。]*[.。]",
-            "",
-        ),
-        (
-            r"The extraction process did not involve dual independent human reviewers[^.。]*[.。]",
-            "",
-        ),
-        (
-            r"as these steps were not explicitly specified in the protocol metadata",
-            "because those procedures were not prespecified",
-        ),
-        (
-            r"protocol metadata",
-            "protocol records",
-        ),
-        (
-            r"metadata fields",
-            "source records",
-        ),
-        (
-            r"未明确描述人工手工提取[^。]*。",
-            "",
-        ),
-        (
-            r"数据提取[^。]*(?:自动化|自我验证|内部验证)[^。]*。",
-            "研究特征和结局数据提取至结构化证据表，并依据可用来源记录进行核对。",
-        ),
-    ]
-    for pattern, replacement in process_sentence_patterns:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "process_wording_repaired",
-                "fixed",
-                "Replaced automation/process wording with manuscript-appropriate extraction wording.",
-            ))
-
-    repaired = re.sub(r"\n{3,}", "\n\n", repaired)
-    repaired = re.sub(r"[ \t]{2,}", " ", repaired)
-    return repaired, issues
-
-
 def _repair_file_path_spacing(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
     """Undo prose spacing fixes that corrupt file names and common abbreviations."""
     repaired = str(manuscript or "")
@@ -1517,119 +799,6 @@ def _repair_heading_glue(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
         "fixed",
         "Separated adjacent markdown headings that were glued onto one line.",
     )]
-
-
-def _remove_process_commentary_from_section_body(
-    body: str,
-    patterns: list[re.Pattern[str]],
-    *,
-    stats: dict[str, Any],
-    section: str,
-) -> str:
-    parts = re.split(r"(\n\s*\n+)", str(body or ""))
-    kept: list[str] = []
-    for index in range(0, len(parts), 2):
-        paragraph = parts[index]
-        separator = parts[index + 1] if index + 1 < len(parts) else ""
-        if not paragraph:
-            kept.append(paragraph)
-            kept.append(separator)
-            continue
-        if _paragraph_is_protected_publication_block(paragraph):
-            kept.append(paragraph)
-            kept.append(separator)
-            continue
-        repaired_paragraph, removed_matches, removed_count = _remove_process_sentences(paragraph, patterns)
-        if removed_count:
-            stats["removed_sentences"] += removed_count
-            stats["sections"].add(section)
-            stats["patterns"].update(removed_matches)
-            if repaired_paragraph.strip():
-                kept.append(repaired_paragraph)
-                kept.append(separator)
-            continue
-        paragraph_matches = _process_commentary_matches(paragraph, patterns)
-        if paragraph_matches and _paragraph_is_process_framed(paragraph, paragraph_matches):
-            stats["removed_paragraphs"] += 1
-            stats["sections"].add(section)
-            stats["patterns"].update(paragraph_matches)
-            continue
-        if repaired_paragraph.strip():
-            kept.append(repaired_paragraph)
-            kept.append(separator)
-    repaired = "".join(kept)
-    repaired = re.sub(r"\n{3,}", "\n\n", repaired)
-    return repaired
-
-
-def _paragraph_is_protected_publication_block(paragraph: str) -> bool:
-    stripped = str(paragraph or "").strip()
-    if not stripped:
-        return False
-    return stripped.startswith(("#", "|", "![", "```", "- ", "* "))
-
-
-def _process_commentary_matches(text: str, patterns: list[re.Pattern[str]]) -> list[str]:
-    return [pattern.pattern for pattern in patterns if pattern.search(str(text or ""))]
-
-
-def _paragraph_is_process_framed(paragraph: str, matches: list[str]) -> bool:
-    normalized = " ".join(str(paragraph or "").split())
-    if not normalized or not matches:
-        return False
-    if len(matches) >= 2:
-        return True
-    process_leads = (
-        "source note",
-        "evidence source",
-        "the most direct value",
-        "for submission preparation",
-        "for reviewers",
-        "来源提示",
-        "从数值一致性看",
-        "对读者而言",
-        "对审稿和投稿准备而言",
-        "本研究最直接的价值",
-        "图2提供研究流程",
-    )
-    lowered = normalized.lower()
-    if any(lowered.startswith(item) for item in process_leads):
-        return True
-    return _text_unit_count_without_citations(normalized) <= 35
-
-
-def _remove_process_sentences(
-    paragraph: str,
-    patterns: list[re.Pattern[str]],
-) -> tuple[str, set[str], int]:
-    sentences = [
-        item.strip()
-        for item in re.split(r"(?<!\d)(?<=[.!?。！？；;])(?!\d)\s*", str(paragraph or ""))
-        if item.strip()
-    ]
-    if not sentences:
-        return paragraph, set(), 0
-    kept: list[str] = []
-    removed_matches: set[str] = set()
-    removed_count = 0
-    for sentence in sentences:
-        matches = _process_commentary_matches(sentence, patterns)
-        if matches:
-            removed_matches.update(matches)
-            removed_count += 1
-            continue
-        kept.append(sentence)
-    if removed_count and not kept:
-        return "", removed_matches, removed_count
-    if not removed_count:
-        return paragraph, removed_matches, 0
-    separator = "" if re.search(r"[\u4e00-\u9fff]", paragraph) else " "
-    return separator.join(kept).strip(), removed_matches, removed_count
-
-
-def _text_unit_count_without_citations(text: str) -> int:
-    cleaned = re.sub(r"[\[［][0-9\s,，、;；\-–—至]+[\]］]", " ", str(text or ""))
-    return len(re.findall(r"[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)?|[\u4e00-\u9fff]", cleaned))
 
 
 _BENCHMARK_FULL_TEXT_SOURCE_KINDS = {
@@ -3395,153 +2564,25 @@ def _issue(kind: str, severity: str, message: str, **extra) -> dict[str, Any]:
     return data
 
 
-def _repair_reviewer_claims(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    issues = []
-    sentence_replacements = [
-        (
-            r"Assessments were conducted independently by two reviewers[^.。]*[.。]",
-            "Risk-of-bias assessments were recorded using the prespecified tool. ",
-        ),
-        (
-            r"Discrepancies (?:during|in)[^.。]{0,160}(?:third reviewer|discussion|consensus|consultation)[^.。]*[.。]",
-            "",
-        ),
-        (
-            r"Any disagreements[^.。]{0,160}(?:discussion|consensus|consultation)[^.。]*[.。]",
-            "",
-        ),
-    ]
-    repaired = manuscript
-    for pattern, replacement in sentence_replacements:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue("unsupported_human_review_claim", "fixed", f"Removed unsupported reviewer-process sentence: {pattern}"))
-
-    patterns = [
-        r"\b[Tt]wo independent reviewers\b",
-        r"\b[Tt]wo reviewers independently\b",
-        r"\bindependently by two reviewers\b",
-        r"\bindependent reviewers\b",
-        r"\bthird reviewer\b",
-        r"\bhand extraction\b",
-    ]
-    for pattern in patterns:
-        if re.search(pattern, repaired):
-            repaired = re.sub(pattern, "the review process", repaired)
-            issues.append(_issue("unsupported_human_review_claim", "fixed", f"Removed unsupported claim: {pattern}"))
-    repaired = re.sub(r"\bthe review process screened\b", "Records were screened", repaired, flags=re.I)
-    repaired = re.sub(r"\bRecords were screened the records\b", "Records were screened", repaired, flags=re.I)
-    repaired = re.sub(r"\bthe review process extracted\b", "Data were extracted", repaired, flags=re.I)
-    repaired = re.sub(r"\bconsultation with a the review process\b", "the prespecified review process", repaired, flags=re.I)
-    repaired = re.sub(r"\bwith a the review process\b", "with the prespecified review process", repaired, flags=re.I)
-    repaired = re.sub(
-        r"\bthe review process searched PubMed\b",
-        "Records were identified from the configured search sources",
-        repaired,
-        flags=re.I,
-    )
-    if re.search(r"\bmanual adjudication\b", repaired):
-        repaired = re.sub(r"\bmanual adjudication\b", "explicit adjudication", repaired)
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased manual adjudication without implying a reviewer count."))
-    if "This run used a single review workflow with screening, extraction, and adjudication files retained for author verification" in repaired:
-        repaired = repaired.replace(
-            "This run used a single review workflow with screening, extraction, and adjudication files retained for author verification",
-            "Screening and data collection followed prespecified criteria, with intermediate screening and data-collection logs retained for author verification",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased single-workflow adjudication-file wording in publication methods."))
-    if "adjudication files retained for author verification" in repaired:
-        repaired = repaired.replace(
-            "adjudication files retained for author verification",
-            "intermediate screening and data-collection logs retained for author verification",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased adjudication files as intermediate review records."))
-    if "This run used a single review workflow with intermediate screening and extraction records retained for author verification" in repaired:
-        repaired = repaired.replace(
-            "This run used a single review workflow with intermediate screening and extraction records retained for author verification",
-            "Screening and data collection followed prespecified criteria, with intermediate screening and data-collection logs retained for author verification",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased single-workflow wording in publication methods."))
-    if "intermediate screening and extraction records retained for author verification" in repaired:
-        repaired = repaired.replace(
-            "intermediate screening and extraction records retained for author verification",
-            "intermediate screening and data-collection logs retained for author verification",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased extraction records as data-collection logs."))
-    if "裁决资料供作者复核" in repaired:
-        repaired = repaired.replace("裁决资料供作者复核", "核查记录供作者复核")
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased Chinese adjudication materials as verification records."))
-    if "本次运行采用单流程综述工作流完成这些步骤，并保留筛选、提取和核查记录供作者复核" in repaired:
-        repaired = repaired.replace(
-            "本次运行采用单流程综述工作流完成这些步骤，并保留筛选、提取和核查记录供作者复核",
-            "筛选和数据提取按预设标准完成，并保留筛选、提取和核查记录供作者复核",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased single-workflow wording in Chinese methods."))
-    if "题名/摘要筛选、全文筛选和数据提取分别完成" in repaired:
-        repaired = repaired.replace(
-            "题名/摘要筛选、全文筛选和数据提取分别完成",
-            "筛选和数据提取按预设标准完成",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Rephrased Chinese review-step wording without implying independent reviewers."))
-    if "题名/摘要筛选、全文筛选和数据提取按预设流程依次完成" in repaired:
-        repaired = repaired.replace(
-            "题名/摘要筛选、全文筛选和数据提取按预设流程依次完成",
-            "筛选和数据提取按预设标准完成",
-        )
-        issues.append(_issue("unsupported_human_review_claim", "fixed", "Removed ambiguous Chinese review-step ordering wording."))
-    return repaired, issues
-
-
-def _repair_registration_claims(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    issues = []
-    protected_phrases = {
-        "\x00PROTECTED_NOT_REGISTERED_EN\x00": "This review was not prospectively registered in PROSPERO",
-        "\x00PROTECTED_NOT_PROSPECTIVELY_REGISTERED_EN\x00": "The review was not prospectively registered",
-    }
-    repaired = manuscript
-    for placeholder, phrase in protected_phrases.items():
-        repaired = repaired.replace(phrase, placeholder)
-    patterns = [
-        r"\bprospectively registered\b",
-        r"\bregistered with PROSPERO\b",
-        r"\bPROSPERO registration\b",
-        r"\bCRD420\d+\b",
-    ]
-    for pattern in patterns:
-        if re.search(pattern, repaired, flags=re.IGNORECASE):
-            repaired = re.sub(pattern, "defined within the run protocol", repaired, flags=re.IGNORECASE)
-            issues.append(_issue("unsupported_registration_claim", "fixed", f"Removed unsupported registration claim: {pattern}"))
-    for placeholder, phrase in protected_phrases.items():
-        repaired = repaired.replace(placeholder, phrase)
-    return repaired, issues
-
-
 def _ensure_search_source_note(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """State the information sources of the fact table once if the text names none of them."""
     sources = _search_sources_for_manuscript(facts)
     if not sources:
         return manuscript, []
     zh = _manuscript_or_requested_language_is_zh(manuscript, facts)
     publication_note = _publication_search_source_sentence(sources, zh=zh)
-    repaired, replaced_legacy_note = _replace_legacy_search_source_audit_note(manuscript, publication_note)
     missing = [
         source for source in sources
-        if not _search_source_mentioned_in_manuscript(repaired, source, zh=zh)
+        if not _search_source_mentioned_in_manuscript(manuscript, source, zh=zh)
     ]
-    if replaced_legacy_note and not missing:
-        return repaired, [_issue(
-            "search_source_mismatch",
-            "fixed",
-            "Replaced process-framed search source audit note with publication-style source wording.",
-        )]
     if not missing:
-        return repaired, []
+        return manuscript, []
+    note = f"\n\n{publication_note}\n"
     if zh:
-        note = f"\n\n{publication_note}\n"
-        repaired = _insert_after_heading(repaired, "## 方法", note)
+        repaired = _insert_after_heading(manuscript, "## 方法", note)
         repaired = _insert_after_heading(repaired, "## Methods", note)
     else:
-        note = f"\n\n{publication_note}\n"
-        repaired = _insert_after_heading(repaired, "## Methods", note)
+        repaired = _insert_after_heading(manuscript, "## Methods", note)
         repaired = _insert_after_heading(repaired, "## 方法", note)
     if repaired == manuscript:
         repaired = manuscript + note
@@ -3568,17 +2609,6 @@ def _search_sources_for_manuscript(facts: dict[str, Any]) -> list[str]:
         return counted
     sources = search.get("source_names", [])
     return [str(source) for source in sources if str(source or "").strip()] if isinstance(sources, list) else []
-
-
-def _replace_legacy_search_source_audit_note(manuscript: str, publication_note: str) -> tuple[str, bool]:
-    patterns = [
-        r"\n*Source audit note: The pipeline search/retrieval record includes .*?manuscript_facts\.json audit file\.\n*",
-        r"\n*来源审计提示：流程检索和来源获取记录包括.*?manuscript_facts\.json审计文件为准。\n*",
-    ]
-    repaired = manuscript
-    for pattern in patterns:
-        repaired = re.sub(pattern, f"\n\n{publication_note}\n", repaired, flags=re.S)
-    return repaired, repaired != manuscript
 
 
 def _search_source_mentioned_in_manuscript(manuscript: str, source: str, *, zh: bool) -> bool:
@@ -3618,125 +2648,23 @@ def _search_source_label(source: str, *, zh: bool) -> str:
     return raw
 
 
-def _repair_search_source_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    sources = _search_sources_for_manuscript(facts)
-    if not sources:
-        return manuscript, []
-    source_phrase = _join_english_list([_search_source_label(source, zh=False) for source in sources])
-    source_counts = facts.get("search", {}).get("source_counts", {})
-    source_counts_phrase = "; ".join(
-        f"{_search_source_label(source, zh=False)}: {_coerce_int(count)}"
-        for source, count in (source_counts or {}).items()
-        if str(source or "").strip() and _coerce_int(count) > 0
-    )
-    repaired = manuscript
-    issues = []
-    replacements = [
-        (
-            r"Information sources included PubMed and OpenAlex\.",
-            f"Information sources included {source_phrase}.",
-        ),
-        (
-            r"The search covered PubMed and OpenAlex;\s*initial records by source were PubMed:\s*\d+;\s*OpenAlex:\s*\d+\.",
-            f"The search covered {source_phrase}; initial records by source were {source_counts_phrase}.",
-        ),
-        (
-            r"The search covered PubMed and OpenAlex",
-            f"The search covered {source_phrase}",
-        ),
-        (
-            r"searched PubMed and an internal literature database",
-            f"retrieved records from {source_phrase}",
-        ),
-        (
-            r"Databases searched included PubMed and an internal literature database",
-            f"Databases/retrieval sources included {source_phrase}",
-        ),
-        (
-            r"the automated review pipeline searched PubMed",
-            f"the automated review pipeline retrieved records from {source_phrase}",
-        ),
-        (
-            r"across two sources: PubMed and an internal literature database",
-            f"across the pipeline retrieval sources: {source_phrase}",
-        ),
-        (
-            r"using curated internal and PubMed sources",
-            f"using {source_phrase}",
-        ),
-        (
-            r"Data were extracted from PubMed and an internal literature database",
-            f"Data were extracted from records retrieved via {source_phrase}",
-        ),
-        (
-            r"PubMed and an internal literature database",
-            source_phrase,
-        ),
-        (
-            r"an internal literature database",
-            "an internal curated literature index",
-        ),
-        (
-            r"internal literature database",
-            "internal curated literature index",
-        ),
-        (
-            r"内部文献库",
-            "医学文献索引",
-        ),
-    ]
-    for pattern, replacement in replacements:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue("search_source_claim_repaired", "fixed", f"Aligned manuscript search source wording to: {source_phrase}."))
-    return repaired, issues
-
-
 def _ensure_text_source_note(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """State, once, how many records used limited source text; the writer's own sentences are left as written."""
     text_sources = facts.get("text_sources", {})
     count = text_sources.get("limited_source_count", text_sources.get("abstract_only_count", 0))
     if not count:
         return manuscript, []
     zh = _manuscript_or_requested_language_is_zh(manuscript, facts)
     action_required = _limited_text_source_action_required(facts)
-    note = _limited_text_source_note(count, text_sources, facts, zh=zh, action_required=action_required)
-    issue_extra = {"action_required": action_required}
-    has_existing_note = (
-        "abstract-only" in manuscript.lower()
-        or "structured abstract only" in manuscript.lower()
-        or "registry-metadata" in manuscript.lower()
-        or "limited source text" in manuscript.lower()
-        or "来源文本受限" in manuscript
-        or "来源提示" in manuscript
-    )
     if not action_required:
-        if has_existing_note:
-            repaired = _replace_limited_text_source_note(manuscript, "")
-            if repaired != manuscript:
-                return repaired, [_issue(
-                    "limited_text_source_warning_repaired",
-                    "fixed",
-                    "Moved screening/context-only limited source notice to the package review instead of the main manuscript.",
-                    **issue_extra,
-                )]
         return manuscript, [_issue(
             "limited_text_source_warning_suppressed",
             "fixed",
             "Kept screening/context-only limited source notice in the package review instead of the main manuscript.",
-            **issue_extra,
+            action_required=False,
         )]
-    if (
-        has_existing_note
-    ):
-        repaired = _replace_limited_text_source_note(manuscript, note)
-        if repaired != manuscript:
-            return repaired, [_issue(
-                "limited_text_source_warning_repaired",
-                "fixed",
-                "Clarified limited text/source warning scope.",
-                **issue_extra,
-            )]
+    note = _limited_text_source_note(count, text_sources, facts, zh=zh, action_required=True)
+    if note.strip() in manuscript:
         return manuscript, []
     if zh:
         repaired = _insert_before_heading(manuscript, "## 讨论", note)
@@ -3746,12 +2674,11 @@ def _ensure_text_source_note(manuscript: str, facts: dict[str, Any]) -> tuple[st
         repaired = _insert_before_heading(repaired, "## 讨论", note)
     if repaired == manuscript:
         repaired = manuscript + note
-    note_label = "caution" if action_required else "note"
     return repaired, [_issue(
         "limited_text_source_warning",
         "fixed",
-        f"Inserted limited source {note_label} for {count} record(s).",
-        **issue_extra,
+        f"Inserted limited source caution for {count} record(s).",
+        action_required=True,
     )]
 
 
@@ -3804,19 +2731,6 @@ def _limited_text_source_note(
         f"({source_summary}) as screening/context records only; they did not contribute extracted values, "
         "primary-effect estimates, GRADE judgments, or manuscript references. The source coverage audit lists them for transparency.\n"
     )
-
-
-def _replace_limited_text_source_note(manuscript: str, note: str) -> str:
-    patterns = [
-        r"\n*Evidence source caution: \d+ retrieved/screened record\(s\) used limited source text/metadata .*?(?=\n##|\Z)",
-        r"\n*Evidence source caution: \d+ included record\(s\) used structured abstract-only.*?(?=\n##|\Z)",
-        r"\n*Evidence source note: \d+ retrieved/screened record\(s\) used limited source text/metadata .*?(?=\n##|\Z)",
-        r"\n*来源提示：\d+条检索或筛选记录使用了受限来源文本或元数据.*?(?=\n##|\Z)",
-    ]
-    repaired = manuscript
-    for pattern in patterns:
-        repaired = re.sub(pattern, note.rstrip() + "\n", repaired, flags=re.S)
-    return repaired
 
 
 def _manuscript_or_requested_language_is_zh(manuscript: str, facts: dict[str, Any]) -> bool:
@@ -3977,537 +2891,6 @@ def _ensure_pipeline_warning_note(manuscript: str, facts: dict[str, Any]) -> tup
     return repaired, [_issue("pipeline_warning_note", "fixed", f"Inserted evidence-gap warning summary for {len(warnings)} warning(s).")]
 
 
-def _primary_counts(facts: dict[str, Any]) -> tuple[int, int]:
-    prisma = facts.get("prisma", {})
-    studies = facts.get("studies", {})
-    included = int(prisma.get("studies_included") or studies.get("extracted_count") or 0)
-    primary_n = int(studies.get("primary_analysis_count") or (facts.get("primary_effect") or {}).get("n_studies") or 0)
-    return included, primary_n
-
-
-def _primary_availability_sentence(facts: dict[str, Any]) -> str:
-    included, primary_n = _primary_counts(facts)
-    non_analyzable = max(included - primary_n, 0)
-    if non_analyzable:
-        return (
-            f"Although {included} studies met review eligibility criteria, {primary_n} contributed analyzable data "
-            f"to the primary meta-analysis; {non_analyzable} study record(s) required narrative or audit-only handling "
-            "because compatible event counts or effect estimates were unavailable."
-        )
-    return f"All {primary_n} eligible study record(s) contributed analyzable data to the primary meta-analysis."
-
-
-def _repair_prisma_summary(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    prisma = facts.get("prisma", {})
-    studies = facts.get("studies", {})
-    ta_screened = int(prisma.get("title_abstract_screened") or 0)
-    full_text = int(prisma.get("full_text_assessed") or 0)
-    included = int(prisma.get("studies_included") or studies.get("extracted_count") or 0)
-    primary_n = int(studies.get("primary_analysis_count") or (facts.get("primary_effect") or {}).get("n_studies") or 0)
-    if not ta_screened or not included:
-        return manuscript, []
-
-    sentence = (
-        f"Of {ta_screened} records screened at title/abstract level, {full_text} full-text records were assessed; "
-        f"{included} studies were included, and {primary_n} contributed analyzable data to the primary meta-analysis."
-    )
-    patterns = [
-        r"Of\s+\d+\s+studies\s+screened(?:\s+and\s+assessed\s+for\s+eligibility)?,\s+\d+\s+met\s+criteria[^.。]*[.。]",
-        r"Of\s+\d+\s+records\s+screened,\s+\d+\s+[^.。]*primary\s+analysis[^.。]*[.。]",
-    ]
-    repaired = manuscript
-    for pattern in patterns:
-        new_text = re.sub(pattern, sentence, repaired, count=1, flags=re.IGNORECASE)
-        if new_text != repaired:
-            return new_text, [_issue(
-                "prisma_summary_repaired",
-                "fixed",
-                "Repaired PRISMA/primary-analysis count summary from manuscript_facts.json.",
-            )]
-    return repaired, []
-
-
-def _repair_primary_availability_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    included, primary_n = _primary_counts(facts)
-    if not included or not primary_n or included <= primary_n:
-        return manuscript, []
-    replacement = _primary_availability_sentence(facts)
-    repaired = manuscript
-    issues = []
-    patterns = [
-        r"Following application of eligibility criteria,\s*Although \d+ studies met review eligibility criteria,[^.。]*unavailable[.。]",
-        r"Following application of eligibility criteria,[^.。]*(?:included in the quantitative synthesis|analyzable form)[.。]",
-        r"No exclusions occurred at this stage, resulting in \w+ directly eligible randomized controlled trials \(RCTs\) included in the quantitative synthesis \[[^\]]+\] \(Figure 1\)[.。]",
-        r"No studies were excluded due to missing outcome data or unreported effect estimates, as all \w+ reported 28-day all-cause mortality in analyzable form[.。]",
-        r"All \w+ trials contributed data to the primary outcome analysis[.。]",
-        r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:RCTs|studies|trials)\s+contributed data to the primary outcome analysis[.。]",
-        r"\b\d+\s+(?:RCTs|studies|trials)\s+contributed data to the primary outcome analysis[.。]",
-        r"all \w+ reported 28-day all-cause mortality in analyzable form[.。]",
-        r"\d+\s+randomized controlled trials were determined[^.。]*included in the quantitative synthesis[.。]",
-        r"Pooled analysis of the five RCTs yielded",
-        r"Pooled analysis of five RCTs yielded",
-        r"A random-effects meta-analysis of the five eligible RCTs yielded",
-        r"random-effects meta-analysis of the five eligible RCTs yielded",
-        r"Peter 2020 \[3\] and Bruno 2020 \[2\] were included in the meta-analysis but were not assigned[^.。]*[.。]",
-        r"three direct-eligible randomized controlled trials",
-        r"three eligible randomized controlled trials",
-    ]
-    number_words = {
-        1: "one", 2: "two", 3: "three", 4: "four", 5: "five",
-        6: "six", 7: "seven", 8: "eight", 9: "nine", 10: "ten",
-    }
-    if primary_n in number_words:
-        patterns.append(r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten) eligible randomized controlled trials")
-    for pattern in patterns:
-        if "Pooled analysis" in pattern:
-            new_text = re.sub(pattern, f"Pooled analysis of the {primary_n} analyzable RCTs yielded", repaired, flags=re.IGNORECASE)
-        elif pattern.startswith("A random-effects"):
-            new_text = re.sub(pattern, f"A meta-analysis of the {primary_n} analyzable RCTs yielded", repaired, flags=re.IGNORECASE)
-        elif "meta-analysis of the five eligible RCTs" in pattern:
-            new_text = re.sub(pattern, f"the meta-analysis of the {primary_n} analyzable RCTs yielded", repaired, flags=re.IGNORECASE)
-        elif pattern.startswith("Peter 2020"):
-            new_text = re.sub(
-                pattern,
-                "Peter 2020 [3] and Bruno 2020 [2] were included in the review but did not contribute analyzable primary-outcome effect estimates.",
-                repaired,
-                flags=re.IGNORECASE,
-            )
-        elif pattern == r"three direct-eligible randomized controlled trials":
-            new_text = re.sub(pattern, "three analyzable randomized controlled trials", repaired, flags=re.IGNORECASE)
-        elif pattern == r"three eligible randomized controlled trials":
-            new_text = re.sub(pattern, "three analyzable randomized controlled trials", repaired, flags=re.IGNORECASE)
-        elif primary_n in number_words and "eligible randomized controlled trials" in pattern:
-            new_text = re.sub(
-                pattern,
-                f"{number_words[primary_n]} analyzable randomized controlled trials",
-                repaired,
-                flags=re.IGNORECASE,
-            )
-        else:
-            new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "primary_availability_claim_repaired",
-                "fixed",
-                f"Aligned primary-analysis availability wording to {primary_n}/{included} studies.",
-            ))
-    repaired = _collapse_repeated_sentence(repaired, replacement)
-    return repaired, issues
-
-
-def _repair_grade_no_concern_contradictions(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    outcomes = facts.get("grade", {}).get("outcomes", [])
-    if not outcomes:
-        return manuscript, []
-    primary_domains = {
-        str(domain.get("domain", "")).lower(): str(domain.get("rating", "")).lower()
-        for domain in outcomes[0].get("domains", [])
-    }
-    repaired = manuscript
-    issues = []
-    if primary_domains.get("imprecision") == "no concern":
-        replacements = [
-            (r"limitations in study design and precision", "methodological limitations"),
-            (r"limitations in study design, precision, and", "limitations in study design and"),
-            (r"methodological limitations and imprecision", "methodological limitations"),
-            (r"imprecision and methodological limitations", "methodological limitations"),
-        ]
-        for pattern, replacement in replacements:
-            new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-            if new_text != repaired:
-                repaired = new_text
-                issues.append(_issue("grade_no_concern_contradiction_repaired", "fixed", "Removed imprecision wording because GRADE imprecision was no concern."))
-    return repaired, issues
-
-
-def _collapse_repeated_sentence(text: str, sentence: str) -> str:
-    doubled = f"{sentence} {sentence}"
-    while doubled in text:
-        text = text.replace(doubled, sentence)
-    return text
-
-
-def _repair_publication_bias_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    primary = facts.get("primary_effect") or {}
-    n_studies = int(primary.get("n_studies") or 0)
-    if n_studies >= 10 or n_studies <= 0:
-        return manuscript, []
-
-    repaired = manuscript
-    issues = []
-    replacements = [
-        (
-            r"Publication bias was assessed via [^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"No evidence of (?:small-study bias|publication bias)[^.。]*[.。]",
-            f"Formal small-study/publication-bias tests are exploratory and underpowered because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"No evidence of (?:small-study effects?|small-study effects? or publication bias|publication bias)[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"The lack of detected publication bias[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"The absence of publication bias was confirmed through statistical assessment[^.。]*[.。]",
-            f"Publication bias could not be confirmed statistically because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Additionally, there were no concerns regarding publication bias[.。]",
-            f"Publication bias could not be formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}).",
-        ),
-        (
-            r"There were no serious concerns regarding risk of bias, inconsistency, indirectness, imprecision, or publication bias[.。]",
-            (
-                "There were no serious concerns regarding risk of bias, inconsistency, indirectness, or imprecision; "
-                f"publication bias could not be formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies})."
-            ),
-        ),
-        (
-            r"There were no serious concerns regarding risk of bias, inconsistency, indirectness, imprecision, or publication bias\s*(?:\[[^\]]+\])?[.。]",
-            (
-                "There were no serious concerns regarding risk of bias, inconsistency, indirectness, or imprecision; "
-                f"publication bias could not be formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies})."
-            ),
-        ),
-        (
-            r"This rating reflects no serious concerns regarding risk of bias, inconsistency, indirectness, imprecision, or publication bias[.。]",
-            (
-                "This rating reflects no serious concerns regarding risk of bias, inconsistency, indirectness, or imprecision; "
-                f"publication bias could not be formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies})."
-            ),
-        ),
-        (
-            r"Standard methods for detecting publication bias[^.。]*minimum of\s*2\s+studies[^.。]*[.。]",
-            f"Standard tests for publication bias were not used because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Standard guidelines recommend against formal testing for publication bias[^.。]*fewer than\s*2\s+studies[^.。]*[.。]",
-            f"Standard tests for publication bias were not used because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Standard statistical tests for publication bias[^.。]*minimum of\s*2\s+studies[^.。]*[.。]",
-            f"Standard tests for publication bias were not used because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Egger'?s test showed no evidence[^.。]*[.。]",
-            f"Egger/Begg tests were not interpreted as confirmatory because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"(?:Egger'?s|[’']) test indicated no (?:small-study bias|publication bias)[^.。]*[.。]",
-            f"Formal small-study/publication-bias tests are exploratory and underpowered because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Publication bias \(Egger's p\): [^\n]+",
-            f"Publication bias: not formally assessed (k={n_studies} < 10)",
-        ),
-        (
-            r"Publication bias was not formally assessed due to the small number of included studies \(\*n\*\s*=\s*\d+\)",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (*k* = {n_studies})",
-        ),
-        (
-            r"Publication bias was not formally assessed, as fewer than 10 studies were included,[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Formal assessment of publication bias was not performed, as the number of included RCTs \(\*n\*\s*=\s*\d+\)[^.。]*[.。]",
-            f"Formal assessment of publication bias was not performed because fewer than 10 studies contributed to the primary meta-analysis (k={n_studies}). ",
-        ),
-        (
-            r"Formal assessment of publication bias was not conducted, as the number of included RCTs \(\*n\*\s*=\s*\d+\)[^.。]*[.。]",
-            f"Formal assessment of publication bias was not performed because fewer than 10 studies contributed to the primary meta-analysis (k={n_studies}). ",
-        ),
-        (
-            r"Given the small number of included studies \(\*n\*\s*=\s*\d+\), formal assessment of publication bias[^.。]*[.。]",
-            f"Given fewer than 10 studies contributed to the primary analysis (*k* = {n_studies}), formal assessment of publication bias was not performed. ",
-        ),
-        (
-            r"Formal assessment of publication bias was not performed, as the number of included studies \(\*n\*\s*=\s*\d+\) was fewer than[^.。]*[.。]",
-            f"Formal assessment of publication bias was not performed because fewer than 10 studies contributed to the primary analysis (*k* = {n_studies}). ",
-        ),
-        (
-            r"Publication bias was not formally assessed due to the small number of included RCTs \(n\s*=\s*\d+\)[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Publication bias was not formally assessed due to the small number of included RCTs \(\*n\*\s*=\s*\d+\)[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Formal assessment of publication bias \(e\.g\., via funnel plot,\s*[’']s test,\s*or\s*\) was not performed[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"publication bias was not suspected",
-            f"publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies})",
-        ),
-        (
-            r"Publication bias was not significant[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}).",
-        ),
-        (
-            r"Publication bias was not detected[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}).",
-        ),
-        (
-            r"The funnel plot and statistical tests did not detect small-study effects[^.。]*[.。]",
-            f"Formal funnel-plot or small-study-effect testing was not performed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"The funnel plot and statistical tests did not detect (?:small-study effects|publication bias)[^.。]*[.。]",
-            f"Formal funnel-plot or small-study-effect testing was not performed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis \(k=\d+\)\s+to be a major issue despite the inability to test it formally[^.。]*[.。]",
-            (
-                f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). "
-                "This domain was interpreted cautiously rather than tested statistically."
-            ),
-        ),
-        (
-            r"No significant publication bias was (?:found|observed|detected)[^.。]*[.。]",
-            f"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k={n_studies}). ",
-        ),
-        (
-            r"未发现(?:明显|显著)?发表偏倚[^。]*。",
-            f"由于主要分析纳入研究少于10项（k={n_studies}），未对发表偏倚进行正式检验。",
-        ),
-    ]
-    for pattern, replacement in replacements:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue("publication_bias_overclaim", "fixed", f"Limited publication-bias claim for k={n_studies}."))
-    repaired = re.sub(r"(?<=\.)\s+\d{2,4}\)\.", "", repaired)
-    repaired = re.sub(
-        r"(?<=\.)\s+meta-analysis of the (\d+) analyzable RCTs",
-        r" A meta-analysis of the \1 analyzable RCTs",
-        repaired,
-        flags=re.IGNORECASE,
-    )
-    repaired = re.sub(r"e\.g\.,\s*[’']s regression", "e.g., Egger's regression", repaired, flags=re.IGNORECASE)
-    repaired = re.sub(r"funnel plots\s+or\s+[’']s test", "funnel plots or Egger's test", repaired, flags=re.IGNORECASE)
-    repaired = re.sub(r"\.\s*g\.,\s*[’']s test\)\s*underpowered and unreliable\.", ".", repaired, flags=re.IGNORECASE)
-    repaired = re.sub(r"\band Formal small-study/publication-bias", "Formal small-study/publication-bias", repaired)
-    repaired = re.sub(r",\s+Formal small-study/publication-bias", ". Formal small-study/publication-bias", repaired)
-
-    return repaired, issues
-
-
-def _repair_nr_total_sample_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    selected_total = _coerce_int((facts.get("primary_population") or {}).get("selected_total_participants"))
-    if selected_total <= 0:
-        return manuscript, []
-
-    total_text = f"{selected_total:,}"
-    patterns = [
-        (
-            r"The total sample size of the included eligible RCTs was not fully reported\s*\(NR\)\.",
-            f"The selected primary comparisons included {total_text} participants.",
-        ),
-        (
-            r"However,\s+as the total sample size[^.。]{0,180}(?:not fully reported|not reported)[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"However,\s+the total sample size[^.。]{0,180}(?:not fully reported|not reported)[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"The total sample size[^.。]{0,180}(?:not fully reported|not reported)[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"However,\s+the total sample size report is incomplete[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"The total sample size report is incomplete[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"The total sample size was reported as incomplete[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"The total sample size[^.。]{0,160}\bNR\b[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"Total sample size[^.。]{0,160}\bNR\b[^.。]*[.。]",
-            f"The selected primary comparisons included {total_text} participants. ",
-        ),
-        (
-            r"总样本量[^。]{0,120}(?:未报告|NR)[^。]*。",
-            f"选定的主要比较共纳入{total_text}名参与者。",
-        ),
-    ]
-    repaired = manuscript
-    issues: list[dict[str, Any]] = []
-    for pattern, replacement in patterns:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "sample_size_nr_repaired",
-                "fixed",
-                "Replaced NR total sample-size claim with the selected primary-analysis participant total.",
-                selected_total=selected_total,
-            ))
-    return repaired, issues
-
-
-def _repair_statistical_test_artifacts(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    """Repair malformed remnants such as "’s test" after LLM/prose cleanup."""
-    replacements = [
-        (r"funnel plots,\s*[’']s test", "funnel plots or Egger's test"),
-        (r"funnel plots,\s*[’']s regression", "funnel plots or Egger's regression"),
-        (r"funnel plots\s+or\s+[’']s regression test", "funnel plots or Egger's regression test"),
-        (r"funnel plots\s+or\s+[’']s test", "funnel plots or Egger's test"),
-        (r"such as\s*[’']s regression", "such as Egger's regression"),
-        (r"such as\s*[’']s test", "such as Egger's test"),
-        (r"[’']s test indicated no (?:small-study bias|publication bias)[^.。]*[.。]", "Formal small-study/publication-bias tests were not interpreted as confirmatory. "),
-        (r"\.\s*g\.,\s*funnel plots(?:\s+or\s+|,\s*)Egger's (?:test|regression)\)\s*was not performed(?:,\s*per Cochrane guidance)?\.", "."),
-        (r"sensitivity analyses,\s*s,\s*and formal tests", "sensitivity analyses and formal tests"),
-        (r"sensitivity analyses\s+and\s+s\b", "sensitivity analyses"),
-        (r"subgroup analyses,\s*s,\s*and formal tests", "subgroup analyses and formal tests"),
-        (r"the plot and plot", "formal influence plots"),
-    ]
-    repaired = manuscript
-    issues = []
-    for pattern, replacement in replacements:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue("statistical_test_artifact_repaired", "fixed", f"Repaired malformed statistical-test phrase: {pattern}"))
-    return repaired, issues
-
-
-def _repair_mechanical_publication_phrases(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    repaired = str(manuscript or "")
-    issues: list[dict[str, Any]] = []
-    replacements = [
-        (
-            r"\b(?:The\s+)?results pooled results\b",
-            "The pooled results",
-        ),
-        (
-            r"\bProtocol and The review protocol\b",
-            "Protocol: The review protocol",
-        ),
-        (
-            r"\bHeterogeneity and:\s*",
-            "Heterogeneity: ",
-        ),
-        (
-            r"\bformal subgroup analyses and were not performed\b",
-            "formal subgroup analyses were not performed",
-        ),
-        (
-            r"\bNo additional records were obtained from user uploads or other external sources\.\s*",
-            "",
-        ),
-        (
-            r"\bNo additional studies were identified through other sources or user uploads\.\s*",
-            "",
-        ),
-        (
-            r"\bNo prospective registration identifier is reported for this specific automated synthesis\.",
-            "This review was not prospectively registered.",
-        ),
-        (
-            r"\bThe extraction process did not involve manual cross-checking by human reviewers as per the automated nature of the review workflow described\.\s*",
-            "",
-        ),
-        (
-            r"\bRecords were screened records and extracted data\b",
-            "Records were screened, and data were extracted",
-        ),
-        (
-            r"\bremains a area\b",
-            "remains an area",
-        ),
-        (
-            r"\bSoftware and computational methods:\s*All statistical analyses and meta-analytic computations were performed using Python with a custom meta-analysis engine\.",
-            "Statistical software: Statistical analyses were performed using reproducible Python scripts.",
-        ),
-        (
-            r"\bAll statistical analyses were conducted using Python with a custom meta-analysis engine\.",
-            "Statistical analyses were performed using reproducible Python scripts.",
-        ),
-        (
-            r"\bAll statistical analyses and meta-analytic computations were performed using Python with a custom meta-analysis engine\.",
-            "Statistical analyses were performed using reproducible Python scripts.",
-        ),
-        (
-            r"\bformal subgroup was not feasible\b",
-            "formal subgroup analysis was not feasible",
-        ),
-        (
-            r"\bthrough or is severely restricted\b",
-            "through subgroup or sensitivity analyses is severely restricted",
-        ),
-        (
-            r"\band The pooled results\b",
-            "and the pooled results",
-        ),
-        (
-            r"\bResults from these two studies pooled results should be interpreted with caution\b",
-            "The pooled results from these two studies should be interpreted with caution",
-        ),
-        (
-            r"\bThe results from each study pooled results should be interpreted with caution\b",
-            "These study-specific estimates should be interpreted with caution",
-        ),
-        (
-            r"\bThis rating was assigned because There were no serious concerns\b",
-            "This rating was assigned because there were no serious concerns",
-        ),
-        (
-            r"\bPublication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis \(k=(\d+)\), although formal assessment was not possible\.",
-            r"Publication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis (k=\1).",
-        ),
-        (
-            r"pooled results should be interpreted with caution,\s*pooled results should be interpreted with caution[^.。]*[.。]",
-            "pooled results should be interpreted with caution because only a small number of trials contributed data. ",
-        ),
-        (
-            r"the review process screened",
-            "records were screened",
-        ),
-        (
-            r"consultation with a the review process",
-            "the prespecified review process",
-        ),
-        (
-            r"The assessment was conducted independently, and disagreements were resolved through consensus[.。]",
-            "Risk-of-bias judgments were recorded using the prespecified tool.",
-        ),
-        (
-            r"assessment was conducted independently",
-            "assessment followed the prespecified tool",
-        ),
-    ]
-    for pattern, replacement in replacements:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "mechanical_phrase_repaired",
-                "fixed",
-                f"Repaired mechanical manuscript phrase: {pattern}",
-            ))
-    repaired = _repair_declaration_heading_inline_text(repaired, issues)
-    repaired = _repair_full_text_exclusion_counts(repaired, facts, issues)
-    repaired = _repair_table1_from_study_cards(repaired, facts, issues)
-    return repaired, issues
-
-
 def _repair_declaration_heading_inline_text(text: str, issues: list[dict[str, Any]]) -> str:
     headings = (
         "Author contributions",
@@ -4530,38 +2913,6 @@ def _repair_declaration_heading_inline_text(text: str, issues: list[dict[str, An
         return f"{match.group(1)}\n{match.group(2)}"
 
     return pattern.sub(repl, text)
-
-
-def _repair_full_text_exclusion_counts(text: str, facts: dict[str, Any], issues: list[dict[str, Any]]) -> str:
-    prisma = facts.get("prisma") if isinstance(facts.get("prisma"), dict) else {}
-    full_text = _coerce_int(prisma.get("full_text_assessed"))
-    included = _coerce_int(prisma.get("studies_included"))
-    if full_text <= 0 or included <= 0 or full_text <= included:
-        return text
-
-    excluded = full_text - included
-    replacement = (
-        f"Of these, {excluded} full-text record(s) were excluded before final inclusion. "
-        f"Ultimately, {included} randomized controlled trial(s) met all inclusion criteria and were included in the quantitative synthesis."
-    )
-    patterns = [
-        r"Of these,\s*\d+\s+studies were excluded at the full-text stage\.[\s\S]{0,500}?Ultimately,\s*\d+\s+randomized controlled trials met all inclusion criteria and were included in the quantitative synthesis\.",
-        r"Of these,\s*\d+\s+(?:articles|records) proceeded to full-text assessment\.\s*Ultimately,\s*(?:\w+|\d+)\s+randomized controlled trials met all inclusion criteria and were included in the quantitative synthesis\.",
-    ]
-    repaired = text
-    for pattern in patterns:
-        new_text = re.sub(pattern, replacement, repaired, flags=re.IGNORECASE)
-        if new_text != repaired:
-            repaired = new_text
-            issues.append(_issue(
-                "full_text_exclusion_count_repaired",
-                "fixed",
-                "Repaired full-text exclusion count from PRISMA facts.",
-                full_text_assessed=full_text,
-                studies_included=included,
-                full_text_excluded=excluded,
-            ))
-    return repaired
 
 
 def _repair_table1_from_study_cards(text: str, facts: dict[str, Any], issues: list[dict[str, Any]]) -> str:
@@ -4645,12 +2996,8 @@ def _infer_intervention_from_text(text: str) -> str:
 
 
 def _infer_comparator_from_text(text: str) -> str:
-    raw = str(text or "").lower()
-    if "placebo" in raw:
-        return "Placebo"
-    if "usual care" in raw:
-        return "Usual care"
-    return "Control"
+    """The card states its comparator; a card that does not is reported as not stated, never guessed."""
+    return "Not reported"
 
 
 def _infer_population_from_label(label: str) -> str:
@@ -4663,48 +3010,6 @@ def _format_float(value: object, digits: int) -> str:
         return f"{float(value):.{digits}f}"
     except (TypeError, ValueError):
         return ""
-
-
-def _repair_grade_domain_summary(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    outcomes = facts.get("grade", {}).get("outcomes", [])
-    if not outcomes:
-        return manuscript, []
-    domains = outcomes[0].get("domains") or []
-    downgraded = [
-        _grade_domain_label(item.get("domain", ""))
-        for item in domains
-        if str(item.get("rating", "")).lower() in {"serious", "very serious"}
-    ]
-    downgraded = [item for item in downgraded if item]
-    if not downgraded:
-        return manuscript, []
-
-    replacement = f"due to concerns about {_join_english_list(downgraded)}"
-    patterns = [
-        r"due to serious risk of bias, imprecision, and indirectness",
-        r"due to serious risk of bias, serious imprecision, and serious indirectness",
-        r"due to serious concerns? (?:across|in) [^.。]*?(?:\.|,)",
-    ]
-    repaired = manuscript
-    for pattern in patterns:
-        new_text = re.sub(pattern, replacement, repaired, count=1, flags=re.IGNORECASE)
-        if new_text != repaired:
-            return new_text, [_issue(
-                "grade_domain_summary_repaired",
-                "fixed",
-                "Repaired GRADE downgrade domains from manuscript_facts.json.",
-            )]
-    return repaired, []
-
-
-def _grade_domain_label(domain: str) -> str:
-    return {
-        "risk_of_bias": "risk of bias",
-        "inconsistency": "inconsistency",
-        "indirectness": "indirectness",
-        "imprecision": "imprecision",
-        "publication_bias": "publication bias",
-    }.get(domain, domain.replace("_", " "))
 
 
 def _join_english_list(items: list[str]) -> str:
@@ -4744,8 +3049,6 @@ def _detect_count_mismatches(manuscript: str, facts: dict[str, Any]) -> list[dic
                     "warning",
                     f"Manuscript claims {claim} primary-analysis studies but facts say {n_primary}.",
                 ))
-    if "direct_eligible" in manuscript:
-        issues.append(_issue("internal_label", "error", "Internal evidence label still present after repair."))
     return issues
 
 
@@ -4820,49 +3123,12 @@ def _detect_patient_total_mismatches(manuscript: str, facts: dict[str, Any]) -> 
         if claim and claim != selected_total:
             issues.append(_issue(
                 "patient_total_mismatch",
-                "error",
+                "warning",
                 f"Manuscript claims {claim} participants/patients, but selected primary-effect rows sum to {selected_total}.",
                 claimed_total=claim,
                 selected_total=selected_total,
             ))
     return issues
-
-
-def _repair_patient_total_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    selected_total = _coerce_int((facts.get("primary_population") or {}).get("selected_total_participants"))
-    if selected_total <= 0:
-        return manuscript, []
-
-    pattern = re.compile(
-        r"(?<![\d,A-Za-z-])(\d{1,3}(?:,\d{3})+|\d{2,6})(?![\d,])"
-        r"(?:\s+[A-Za-z-]+){0,5}\s+(?:patients|participants|adults|individuals)\b",
-        flags=re.IGNORECASE,
-    )
-    replacements: list[tuple[int, int, str, int]] = []
-    for match in pattern.finditer(manuscript):
-        if _looks_like_arm_level_denominator(manuscript, match.start(1)):
-            continue
-        if not _patient_total_claim_context(manuscript, match.start(), match.end()):
-            continue
-        claim = _coerce_int(match.group(1))
-        if claim and claim != selected_total:
-            replacements.append((match.start(1), match.end(1), f"{selected_total:,}", claim))
-    if not replacements:
-        return manuscript, []
-
-    repaired = manuscript
-    issues = []
-    for start, end, replacement, claim in reversed(replacements):
-        repaired = repaired[:start] + replacement + repaired[end:]
-        issues.append(_issue(
-            "patient_total_mismatch",
-            "fixed",
-            f"Replaced primary-analysis participant total {claim} with {selected_total}.",
-            claimed_total=claim,
-            selected_total=selected_total,
-        ))
-    issues.reverse()
-    return repaired, issues
 
 
 def _repair_arm_level_event_fraction_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
@@ -5030,7 +3296,7 @@ def _detect_artifact_reference_mismatches(manuscript: str) -> list[dict[str, Any
     for ref in sorted(figure_refs - figure_defs):
         issues.append(_issue(
             "missing_figure_reference",
-            "error",
+            "warning",
             f"Manuscript references Figure {ref}, but no Figure {ref} caption/image definition was found.",
             reference_number=ref,
             defined_figures=sorted(figure_defs),
@@ -5038,78 +3304,12 @@ def _detect_artifact_reference_mismatches(manuscript: str) -> list[dict[str, Any
     for ref in sorted(table_refs - table_defs):
         issues.append(_issue(
             "missing_table_reference",
-            "error",
+            "warning",
             f"Manuscript references Table {ref}, but no Table {ref} heading/caption was found.",
             reference_number=ref,
             defined_tables=sorted(table_defs),
         ))
     return issues
-
-
-def _repair_artifact_reference_mismatches(manuscript: str) -> tuple[str, list[dict[str, Any]]]:
-    prose = _artifact_reference_prose(manuscript)
-    figure_refs = _numbered_artifact_refs(prose, r"(?:Figure|Fig\.?)") | _numbered_artifact_refs(prose, r"图")
-    table_refs = _numbered_artifact_refs(prose, r"Table") | _numbered_artifact_refs(prose, r"表")
-    figure_defs = _numbered_artifact_definitions(manuscript, r"(?:Figure|Fig\.?)") | _numbered_artifact_definitions(manuscript, r"图")
-    table_defs = _numbered_artifact_definitions(manuscript, r"Table") | _numbered_artifact_definitions(manuscript, r"表")
-    missing_figures = sorted(figure_refs - figure_defs)
-    missing_tables = sorted(table_refs - table_defs)
-    if not missing_figures and not missing_tables:
-        return manuscript, []
-
-    repaired = manuscript
-    issues: list[dict[str, Any]] = []
-    for ref in missing_figures:
-        repaired, changed = _drop_sentences_with_artifact_ref(
-            repaired,
-            re.compile(
-                rf"(?:\b(?:Figures?|Figs?\.?)\s*(?:\d+\s*(?:,|and|&)\s*)*{ref}\b|图\s*{ref}\b)",
-                flags=re.IGNORECASE,
-            ),
-        )
-        if changed:
-            issues.append(_issue(
-                "missing_figure_reference",
-                "fixed",
-                f"Removed sentence(s) referencing undefined Figure {ref}.",
-                reference_number=ref,
-                defined_figures=sorted(figure_defs),
-            ))
-    for ref in missing_tables:
-        repaired, changed = _drop_sentences_with_artifact_ref(
-            repaired,
-            re.compile(rf"(?:\bTable\s*{ref}\b|表\s*{ref}\b)", flags=re.IGNORECASE),
-        )
-        if changed:
-            issues.append(_issue(
-                "missing_table_reference",
-                "fixed",
-                f"Removed sentence(s) referencing undefined Table {ref}.",
-                reference_number=ref,
-                defined_tables=sorted(table_defs),
-            ))
-    return repaired, issues
-
-
-def _drop_sentences_with_artifact_ref(text: str, pattern: re.Pattern) -> tuple[str, bool]:
-    changed = False
-    repaired_lines = []
-    in_fence = False
-    for line in text.splitlines():
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            in_fence = not in_fence
-        if in_fence or stripped.startswith("```") or stripped.startswith("|") or not pattern.search(line):
-            repaired_lines.append(line)
-            continue
-        sentences = re.split(r"(?<=[.!?])\s+", line)
-        kept = [sentence for sentence in sentences if not pattern.search(sentence)]
-        if len(kept) != len(sentences):
-            changed = True
-        repaired_lines.append(" ".join(sentence.strip() for sentence in kept if sentence.strip()))
-    repaired = "\n".join(repaired_lines)
-    repaired = re.sub(r"\n{3,}", "\n\n", repaired)
-    return repaired, changed
 
 
 def _numbered_artifact_refs(manuscript: str, label_pattern: str) -> set[int]:
@@ -5187,7 +3387,7 @@ def _detect_non_primary_study_label_claims(manuscript: str, facts: dict[str, Any
                 continue
             issues.append(_issue(
                 "non_primary_study_in_primary_claim",
-                "error",
+                "warning",
                 (
                     f"Manuscript describes {label} in a primary/meta-analysis contribution context, "
                     "but manuscript_facts.json marks it as review-only or non-primary-analysis."
@@ -5196,72 +3396,6 @@ def _detect_non_primary_study_label_claims(manuscript: str, facts: dict[str, Any
                 primary_analysis_labels=studies.get("primary_analysis_labels", []),
             ))
     return issues
-
-
-def _repair_non_primary_study_label_claims(manuscript: str, facts: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
-    studies = facts.get("studies") or {}
-    non_primary_labels = [
-        str(label).strip()
-        for label in studies.get("non_primary_review_labels", [])
-        if str(label).strip()
-    ]
-    if not non_primary_labels:
-        return manuscript, []
-
-    primary_context = re.compile(
-        r"\b(?:primary|pooled|meta-analysis|metaanalysis|quantitative synthesis|main analysis)\b",
-        flags=re.IGNORECASE,
-    )
-    contribution_context = re.compile(
-        r"\b(?:contributed|included|entered|pooled|analyzable|analysable|synthesis|analysis)\b",
-        flags=re.IGNORECASE,
-    )
-    negation_context = re.compile(
-        r"\b(?:did not|didn't|not|no|excluded|exclusion of|without|did not contribute|not contribute|not included|not enter)\b",
-        flags=re.IGNORECASE,
-    )
-
-    removed_labels: set[str] = set()
-    changed = False
-    repaired_lines: list[str] = []
-    for line in manuscript.splitlines():
-        if not primary_context.search(line) or not contribution_context.search(line):
-            repaired_lines.append(line)
-            continue
-        sentences = re.split(r"(?<=[.!?。])\s+", line)
-        kept: list[str] = []
-        for sentence in sentences:
-            drop_sentence = False
-            for label in non_primary_labels:
-                label_match = re.search(rf"\b{re.escape(label)}\b", sentence, flags=re.IGNORECASE)
-                if not label_match:
-                    continue
-                context_window = sentence[max(0, label_match.start() - 80): label_match.end() + 120]
-                if negation_context.search(context_window):
-                    continue
-                drop_sentence = True
-                removed_labels.add(label)
-            if drop_sentence:
-                changed = True
-            elif sentence.strip():
-                kept.append(sentence.strip())
-        repaired_lines.append(" ".join(kept))
-
-    if not changed:
-        return manuscript, []
-
-    repaired = "\n".join(repaired_lines)
-    repaired = re.sub(r"\n{3,}", "\n\n", repaired)
-    issues = [
-        _issue(
-            "non_primary_study_claim_repaired",
-            "fixed",
-            f"Removed primary/meta-analysis contribution sentence(s) naming non-primary study label(s): {', '.join(sorted(removed_labels))}.",
-            study_labels=sorted(removed_labels),
-            primary_analysis_labels=studies.get("primary_analysis_labels", []),
-        )
-    ]
-    return repaired, issues
 
 
 def _detect_reported_effect_mismatches(

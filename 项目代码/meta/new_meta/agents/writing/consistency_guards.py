@@ -14,27 +14,6 @@ from new_meta.tools.utils import first_author_lastname as _first_author
 class ConsistencyGuardsMixin:
     """Post-write consistency, plausibility and language guards."""
 
-    # The prompt already forbids describing software in Methods, and the writer
-    # still claimed "所有分析在R中完成" on a run whose statistics ran in this
-    # package's numpy and scipy engines. A named tool the pipeline never used is
-    # a fabricated method, so remove the sentence rather than hedge it.
-    _SOFTWARE_CLAIM_PATTERNS = [
-        re.compile(r"[^。；\n]*(?:所有)?(?:统计)?(?:分析|计算)[^。；\n]{0,20}(?:在|使用|采用|通过)\s*"
-                   r"(?:R|SAS|SPSS|Stata|RevMan|Comprehensive\s*Meta-?Analysis|CMA)(?![A-Za-z])[^。；\n]*[。；]?"),
-        re.compile(r"[^.;\n]*\b(?:analyses|analysis|calculations?)\b[^.;\n]{0,40}"
-                   r"\b(?:performed|conducted|carried out|done)\b[^.;\n]{0,20}\b(?:in|using|with)\s+"
-                   r"(?:R|SAS|SPSS|Stata|RevMan|CMA)\b[^.;\n]*[.;]?", re.IGNORECASE),
-    ]
-
-    def _remove_fabricated_software_claims(self, manuscript: str) -> str:
-        """Drop Methods sentences naming statistical software the run never used."""
-        for pattern in self._SOFTWARE_CLAIM_PATTERNS:
-            updated = pattern.sub("", manuscript)
-            if updated != manuscript:
-                self.log("移除未使用的统计软件声明", level="warning")
-                manuscript = updated
-        return re.sub(r"\n{3,}", "\n\n", manuscript)
-
     def _auto_consistency_check(
         self,
         manuscript: str,
@@ -128,102 +107,56 @@ class ConsistencyGuardsMixin:
 
         return manuscript
 
-    def _detect_statistical_placeholders(self, manuscript: str) -> list[str]:
-        """Detect placeholder and impossible statistical values in any mode."""
-        issues = []
-        patterns = [
-            # p-value placeholders
-            (r'(?:p|P)\s*[=＝]\s*[01]\.0{3,}(?!\d)', "placeholder p-value (p=1.0000 or p=0.0000)"),
-            # Zero effect with zero CI
-            (r'(?:OR|RR|HR|MD|SMD|WMD|Hedges?\'?\s*g?)\s*[=＝]\s*0\.00\b', "impossible zero effect size"),
-            # Zero CI range
-            (r'95%\s*CI\s*[:：]?\s*0\.00\s*[-–—to至]\s*0\.00', "zero-width CI (0.00-0.00)"),
-            # Placeholder heterogeneity bundle
-            (r'I²\s*[=＝]\s*0\.0?%.*?Q\s*[=＝]\s*0\.00.*?p\s*[=＝]\s*1\.0000', "placeholder heterogeneity bundle (I²=0%, Q=0, p=1.0000)"),
-            # Narrative mode specific: meta-analysis model names
-            (r'(?:fixed-effect|random-effects)\s+model', "meta-analysis model name in narrative report"),
-            (r'DerSimonian-Laird', "DerSimonian-Laird method in narrative report"),
-            # Sensitivity/subgroup claimed without data
-            (r'(?:敏感性|sensitivity)\s*(?:分析|analysis).*(?:排除|excluded)', "sensitivity analysis claim without data"),
-        ]
-        for pattern, label in patterns:
-            if re.search(pattern, manuscript, re.IGNORECASE):
-                issues.append(label)
-        return issues
+    # Numeric placeholders the engine itself leaves behind when a value was never computed. They are
+    # number shapes (a p-value of exactly 0.0000, an effect of exactly 0.00, a zero-width interval), not
+    # wording, and they are labelled and never edited out: a Fisher exact p = 1.000 is a real value.
+    _STATISTICAL_PLACEHOLDER_SHAPES = (
+        (r'(?:p|P)\s*[=＝]\s*[01]\.0{4,}(?!\d)', "p_value_placeholder"),
+        (r'(?:OR|RR|HR|MD|SMD|WMD|Hedges?\'?\s*g?)\s*[=＝]\s*0\.00\b', "zero_effect_size"),
+        (r'95%\s*CI\s*[:：]?\s*0\.00\s*[-–—to至]\s*0\.00', "zero_width_interval"),
+        (r'I²\s*[=＝]\s*0\.0?%[^\n]*?Q\s*[=＝]\s*0\.00[^\n]*?p\s*[=＝]\s*1\.0000', "placeholder_heterogeneity_bundle"),
+    )
 
-    def _clean_placeholder_statistics(self, manuscript: str) -> str:
-        """Remove placeholder and impossible statistical values from manuscript."""
-        # Fix placeholder p-values: p=0.0000 → p<0.001, p=1.0000 → note
-        def _fix_p(m):
-            val = m.group(0)
-            if re.match(r'(?:p|P)\s*[=＝]\s*0', val):
-                return 'p<0.001'
-            return '(p-value not reported)' if not self._zh else '（p值未报告）'
-
-        manuscript = re.sub(
-            r'(?:p|P)\s*[=＝]\s*[01]\.0{3,}(?!\d)',
-            _fix_p,
-            manuscript,
-        )
-        # Remove impossible zero effect sizes (OR=0.00, RR=0.00, etc.) in non-table contexts
-        manuscript = re.sub(
-            r'(?:OR|RR|HR|MD|SMD|WMD|Hedges?\'?\s*g?)\s*[=＝]\s*0\.00\b(?!\s*[%\|])',
-            lambda m: self._zh and '（效应量未报告）' or '(effect not reported)',
-            manuscript,
-        )
-        # Remove zero-width CIs
-        manuscript = re.sub(
-            r'95%\s*CI\s*[:：]?\s*0\.00\s*[-–—to至]\s*0\.00',
-            lambda m: self._zh and '95%CI：未报告' or '95% CI: not reported',
-            manuscript,
-        )
-        # Remove placeholder heterogeneity bundles
-        manuscript = re.sub(
-            r'I²\s*[=＝]\s*0\.0?%.*?Q\s*[=＝]\s*0\.00.*?p\s*[=＝]\s*1\.0000',
-            '',
-            manuscript,
-        )
+    def _label_statistical_placeholders(self, manuscript: str) -> str:
+        """Label placeholder-shaped statistics, with their sentence; the text is not edited."""
+        for pattern, kind in self._STATISTICAL_PLACEHOLDER_SHAPES:
+            for match in re.finditer(pattern, manuscript, flags=re.IGNORECASE):
+                self._record_manuscript_label(
+                    "statistical_placeholder",
+                    shape=kind,
+                    value=match.group(0)[:80],
+                    sentence=self._sentence_around(manuscript, match.start(), match.end()),
+                )
         return manuscript
 
-    def _enforce_narrative_title(self, manuscript: str) -> str:
-        """Ensure narrative mode title does not contain Meta分析."""
-        lines = manuscript.split('\n')
-        for i, line in enumerate(lines):
-            if line.startswith('# ') and not line.startswith('## '):
-                if any(kw in line for kw in ('Meta分析', 'Meta-Analysis', 'meta-analysis', '荟萃分析', '系统评价与Meta')):
-                    lines[i] = re.sub(
-                        r'(?:Meta[- ]?[Aa]nalysis|Meta分析|荟萃分析|系统评价与Meta分析)',
-                        '系统评价', line
-                    )
-                    self.log(f"修正标题: 移除Meta分析 → {lines[i][:60]}", level="warning")
-                break
-        return '\n'.join(lines)
+    _CITED_SECTION_HEADINGS = frozenset({
+        "introduction", "discussion", "引言", "讨论",
+    })
+
+    def _label_sections_without_citations(self, manuscript: str) -> str:
+        """Label template sections of the main text that carry no citation marker; nothing is added.
+
+        A citation is attached to a sentence by the claim map the writer produced (claim -> source
+        ids), never by words in the sentence; a section whose sentences could not be tied to a
+        source stays as written and is listed here.
+        """
+        sections: list[str] = []
+        for heading, body in re.findall(r'^##\s+(.+?)\s*\n([\s\S]*?)(?=^##\s|\Z)', manuscript, flags=re.M):
+            if heading.strip().lower() not in self._CITED_SECTION_HEADINGS or not body.strip():
+                continue
+            if not re.search(r'[\[［]\s*\d+', body):
+                sections.append(heading.strip())
+        if sections:
+            self._record_manuscript_label("sections_without_citations", sections=sections)
+        return manuscript
 
     def _fix_statistical_expressions(self, manuscript: str) -> str:
-        """Fix p=0.0 → p<0.001 and mark missing units."""
+        """Write the placeholder p = 0.0 as p < 0.001 (a number format; no wording is touched)."""
         # p=0.0 → p<0.001 (catch all variants)
         new = re.sub(r'(?:p|P)\s*[=＝]\s*0\.0+(?!\d)', 'p<0.001', manuscript)
         if new != manuscript:
             self.log("统计修复: p=0.0 → p<0.001", level="warning")
             manuscript = new
-
-        # Mark numeric values without units after decrease/increase verbs
-        zh = self._zh
-        unit_note = "（原研究未报告单位）" if zh else " (unit not reported in original study)"
-
-        if zh:
-            manuscript = re.sub(
-                r'(?:减少了?|降低了?|增加了?|升高了?|下降了?|改善[了为]?)\s*(\d+(?:\.\d+)?)\s*(?=，|。|；|\)|$)',
-                lambda m: m.group(0).rstrip() + unit_note if not re.search(r'%|mg|kg|mmol|mmHg|cm|ml|周|月|年|分|岁', m.group(0)) else m.group(0),
-                manuscript,
-            )
-        else:
-            manuscript = re.sub(
-                r'(?:decreased|reduced|increased|elevated|declined|improved)\s+by\s+(\d+(?:\.\d+)?)\s*(?=[,;.):\)]|$)',
-                lambda m: m.group(0) + unit_note if not re.search(r'%|mg|kg|mmol|mmHg|cm|ml|week|month|year|day|score|point', m.group(0)) else m.group(0),
-                manuscript,
-                flags=re.IGNORECASE,
-            )
 
         return manuscript
 
@@ -379,56 +312,24 @@ class ConsistencyGuardsMixin:
 
         return manuscript
 
-    def _repair_narrative_placeholder_effects(self, manuscript: str) -> str:
-        """Replace leaked pooled-effect placeholders with a narrative statement.
+    _POOLED_EFFECT_PLACEHOLDER = re.compile(
+        r"\b(?:OR|RR|HR|IRR|RD|MD|SMD)?\s*NR\s*\(\s*95%\s*CI\s*[:=]?\s*NR\s*(?:to|[-–])\s*NR\s*\)",
+        flags=re.IGNORECASE,
+    )
 
-        A model can correctly say that pooling was not performed while still
-        appending a template fragment such as ``RR NR (95% CI NR to NR)``.
-        That fragment is neither publishable prose nor a real result. Replace
-        only the affected sentence/cell and retain the rest of the paragraph.
+    def _label_narrative_placeholder_effects(self, manuscript: str) -> str:
+        """Label a leaked pooled-effect template token ("RR NR (95% CI NR to NR)"); the text is not edited.
+
+        The token is a closed placeholder the pipeline's own template leaves when no pooled estimate
+        was computed; the sentence around it is recorded so a reader can see where it stands.
         """
-        violation = re.compile(
-            r"(?:\b(?:OR|RR|HR|IRR|RD|MD|SMD)?\s*NR\s*\(\s*95%\s*CI\s*[:=]?\s*NR\s*(?:to|[-–])\s*NR\s*\)"
-            r"|\bpooled\s+(?:effect|estimate|OR|RR|HR|IRR|RD|MD|SMD)[^.\n]{0,160}\bNR\b)",
-            flags=re.IGNORECASE,
-        )
-        replacement = (
-            "未进行定量合成，因为符合条件的研究少于两项。"
-            if self._zh
-            else "Quantitative synthesis was not performed because fewer than two eligible studies were available."
-        )
-        repaired_lines: list[str] = []
-        repaired_count = 0
-        for line in manuscript.splitlines():
-            if not violation.search(line):
-                repaired_lines.append(line)
-                continue
-            if line.count("|") >= 2:
-                cells = line.split("|")
-                for index, cell in enumerate(cells):
-                    if violation.search(cell):
-                        cells[index] = " Not quantitatively synthesized " if not self._zh else " 未进行定量合成 "
-                        repaired_count += 1
-                repaired_lines.append("|".join(cells))
-                continue
-
-            segments = re.split(r"(?<=[.!?。！？])\s+", line)
-            repaired_segments: list[str] = []
-            for segment in segments:
-                if not violation.search(segment):
-                    repaired_segments.append(segment)
-                    continue
-                prefix_match = re.match(r"^(\s*(?:[-*]\s+|\*\*[^*]+\*\*:\s*))", segment)
-                prefix = prefix_match.group(1) if prefix_match else ""
-                repaired_segments.append(prefix + replacement)
-                repaired_count += 1
-            repaired_lines.append(" ".join(repaired_segments))
-        if repaired_count:
-            self.log(
-                f"Narrative placeholder repair replaced {repaired_count} unsupported pooled-effect fragment(s).",
-                level="warning",
+        for match in self._POOLED_EFFECT_PLACEHOLDER.finditer(manuscript):
+            self._record_manuscript_label(
+                "pooled_effect_placeholder_in_narrative_report",
+                token=match.group(0)[:80],
+                sentence=self._sentence_around(manuscript, match.start(), match.end()),
             )
-        return "\n".join(repaired_lines)
+        return manuscript
 
     def _clean_duplicate_headings(self, manuscript: str) -> str:
         """Remove duplicate section headings (e.g., '## Results' appearing twice)."""
@@ -666,11 +567,8 @@ class ConsistencyGuardsMixin:
 
     def _validate_consistency(self, manuscript: str) -> str:
         """Post-write checks that run in every mode: numeric placeholders, token labels, duplicate headings."""
-        # Phase 1: placeholder statistics (a number the engine never produced)
-        placeholder_issues = self._detect_statistical_placeholders(manuscript)
-        if placeholder_issues:
-            self.log(f"检测到统计占位符，执行清理: {'; '.join(placeholder_issues)}", level="warning")
-            manuscript = self._clean_placeholder_statistics(manuscript)
+        # Phase 1: placeholder statistics (a number the engine never produced) are labelled
+        manuscript = self._label_statistical_placeholders(manuscript)
 
         # Phase 2: unfilled template tokens are labelled, never cut out
         manuscript = self._label_unresolved_placeholders(manuscript)

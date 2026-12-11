@@ -40,7 +40,14 @@ METHODS ACCURACY RULES (strict):
 - Use only the database names supplied in the prompt; do not add Embase, CENTRAL, Web of Science, CNKI, Wanfang, or other databases unless they are listed.
 
 READERS:
-- Write for clinical readers: report what was searched, extracted, assessed and found, and what it means for patients. The files, rows, fact tables and software steps that produced the manuscript belong to Methods and the supplementary material."""
+- Write for clinical readers: report what was searched, extracted, assessed and found, and what it means for patients. The files, rows, fact tables and software steps that produced the manuscript belong to Methods and the supplementary material.
+
+STATED FACTS (the fact table is the source for each):
+- Information sources, search dates, study counts, participant totals and the PRISMA flow numbers are the ones in the fact table; say "not reported" where it has none.
+- The review's own methods are the ones the fact table records: the statistical model, the heterogeneity statistics, the GRADE domains and the certainty rating as given. The analyses ran in the pipeline's own engines, so no statistics package is named.
+- With fewer than three studies in the primary analysis, give I² and tau² as the numbers they are and do not read them as evidence that the studies agree; with fewer than ten, publication bias was not formally tested, and the text says so instead of reporting a test result.
+- Call the evidence limited only where the certainty rating or the number of studies says so; where the rating is high or moderate, say what limits the conclusion (the number of studies, the endpoint definition, the population).
+- Quote a study or a prior review at its own count and its own effect; this review's pooled estimate carries no citation, because it is this review's own result."""
 
 TITLE_PROMPT = """Generate a concise, descriptive title for this meta-analysis.
 
@@ -136,7 +143,7 @@ METHODS_PROMPT = """Write the Methods section for this meta-analysis based on th
 
 ## Data Extraction Method
 Study characteristics, intervention details, comparators, and outcome data were extracted into structured evidence tables and checked against available source records.
-Do not describe software, automation, audit file names, internal validation, or manuscript-generation steps in the Methods section.
+Methods describe the review's own procedures: databases, eligibility, screening, extraction fields, risk-of-bias tool, statistical model and certainty framework.
 
 ## Risk of Bias Tool
 Cochrane Risk of Bias 2 (RoB 2) for randomized controlled trials.

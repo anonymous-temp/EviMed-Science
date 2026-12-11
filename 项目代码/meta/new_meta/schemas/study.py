@@ -220,6 +220,41 @@ class StudyCharacteristics(BaseModel):
     source_type: str = ""        # e.g. pubmed, user_upload, internal_db
     pdf_path: str = ""
     metadata_source: str = ""    # e.g. pubmed, llm_extracted_from_pdf
+    # Whether the trial's participants / its intervention are the protocol's, as the extraction model
+    # judged it with the protocol and the paper in front of it (core/pico_judgement.py). Left out of
+    # dumps while empty, so a study extracted before these fields existed keeps its digest.
+    population_match: Literal["match", "mismatch", "uncertain", ""] = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "Judged against the protocol's Population: match when the trial enrolled the review's "
+            "population (any wording, language or abbreviation), mismatch when it enrolled a different "
+            "population, uncertain when the paper does not allow a judgement. mismatch needs "
+            "population_match_quote."
+        ),
+    )
+    population_match_quote: str = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description="Verbatim passage of the paper that supports population_match; required for mismatch.",
+    )
+    population_match_verified: SkipJsonSchema[bool | None] = Field(None, exclude_if=lambda value: value is None)
+    intervention_match: Literal["match", "mismatch", "uncertain", ""] = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "Judged against the protocol's Intervention: match when the trial's experimental arm "
+            "receives the review's intervention (a drug of the same class, a combination that contains "
+            "it, any wording or language), mismatch when it tests something else, uncertain when the "
+            "paper does not allow a judgement. mismatch needs intervention_match_quote."
+        ),
+    )
+    intervention_match_quote: str = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description="Verbatim passage of the paper that supports intervention_match; required for mismatch.",
+    )
+    intervention_match_verified: SkipJsonSchema[bool | None] = Field(None, exclude_if=lambda value: value is None)
 
     @model_validator(mode="before")
     @classmethod
@@ -237,10 +272,16 @@ class StudyCharacteristics(BaseModel):
             "study_design", "country", "population_description",
             "intervention_description", "control_description", "follow_up_duration",
             "source_type", "pdf_path", "metadata_source",
+            "population_match_quote", "intervention_match_quote",
         }
         for key in str_fields:
             if key in data:
                 data[key] = _coerce_llm_text(data[key])
+        # A judgement outside the three ids is no judgement ("" = not stated); it never fails the extraction.
+        for key in ("population_match", "intervention_match"):
+            if key in data:
+                value = str(data[key] or "").strip().lower()
+                data[key] = value if value in {"match", "mismatch", "uncertain"} else ""
         # year: None or non-numeric string → 0
         if "year" in data:
             v = data["year"]

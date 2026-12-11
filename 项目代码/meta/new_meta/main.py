@@ -42,7 +42,7 @@ from new_meta.core.evidence_gate import (
     build_report_state,
 )
 from new_meta.core.llm import LLMClient, write_llm_usage_manifest
-from new_meta.core.outcome_mapping import reports_primary, reports_secondary, study_outcome_mapping
+from new_meta.core.outcome_mapping import mapping_warnings, reports_primary, reports_secondary, study_outcome_mapping
 from new_meta.core.grade_inputs import (
     build_grade_input_snapshot,
     cached_grade_snapshot_matches,
@@ -51,6 +51,7 @@ from new_meta.core.grade_inputs import (
 )
 from new_meta.core.manuscript_polish import audit_manuscript_style, polish_manuscript_text, preservation_guard_issues
 from new_meta.core.manuscript_facts import validate_and_repair_manuscript
+from new_meta.core.pico_judgement import judgement_warnings
 from new_meta.core.manuscript_text_metrics import remove_near_duplicate_sentences
 from new_meta.core.pdf_intake import PDF_PARSE_CACHE_VERSION, parse_file_with_cache
 from new_meta.core.model_selection import build_model_decision_and_sensitivity, primary_pooler
@@ -1038,11 +1039,6 @@ def _polish_project_manuscript(
         normalized = WritingAgent._normalize_citation_marker_style(finalized, lang=lang)
         normalized = WritingAgent._normalize_citation_marker_style(normalized, lang=lang)
         normalized = WritingAgent._normalize_figure_heading_spacing(normalized)
-        normalized = re.sub(
-            r"(These rows did not affect the selected primary mortality comparisons or the pooled estimate)\s*\[[^\]\n]+\]",
-            r"\1",
-            normalized,
-        )
         # Final cross-section dedup AFTER citation backfill, which can re-insert a
         # sentence that in-generation dedup already removed. No-polish drafts had no
         # such sweep, so verbatim doublings survived into the published draft.
@@ -1056,7 +1052,7 @@ def _polish_project_manuscript(
             project.save_text("draft.md", finalized, subdir="manuscript")
         report["post_polish_citation_backfill"] = {
             "applied": False,
-            "mode": "skipped_general_reference_backfill_without_polish",
+            "mode": "claim_map_citations_only",
         }
         report["publication_body_cleanup"] = {
             "applied": False,
@@ -1098,14 +1094,7 @@ def _polish_project_manuscript(
     if publication_body_cleanup_applied:
         polished = publication_body_cleaned
         report["after"] = audit_manuscript_style(polished)
-    citation_repaired = WritingAgent._backfill_publication_inline_citations(polished)
-    citation_backfill_applied = citation_repaired != polished
-    if citation_backfill_applied:
-        polished = citation_repaired
-        report["after"] = audit_manuscript_style(polished)
     polished, audit_backfill_summary = _apply_post_polish_citation_audit_backfill(project, polished, lang=lang)
-    if audit_backfill_summary.get("applied"):
-        report["after"] = audit_manuscript_style(polished)
     normalized_polished = WritingAgent._normalize_citation_marker_style(polished, lang=lang)
     normalized_polished = WritingAgent._normalize_citation_marker_style(normalized_polished, lang=lang)
     if normalized_polished != polished:
@@ -1146,8 +1135,8 @@ def _polish_project_manuscript(
         ),
     }
     report["post_polish_citation_backfill"] = {
-        "applied": citation_backfill_applied,
-        "mode": "reference_role_aware_inline_citation_backfill",
+        "applied": False,
+        "mode": "claim_map_citations_only",
     }
     report["publication_body_cleanup"] = {
         "applied": publication_body_cleanup_applied,
@@ -1197,101 +1186,33 @@ def _apply_post_polish_citation_audit_backfill(
     polished: str,
     *,
     lang: str = "en",
-    max_iterations: int = 2,
+    max_iterations: int = 0,
 ) -> tuple[str, dict]:
-    """Use citation-audit recommended citations as a final conservative post-polish pass."""
+    """Label what the citation audit finds after polish; the manuscript is returned as written.
+
+    A citation is attached to a sentence by the claim map the writer produced (claim -> source
+    ids, ``_apply_claim_map_citations``), never by words in the sentence. The audit's
+    recommendations are therefore reported (``citation_audit_review``) and not written into
+    the text: a sentence whose citation cannot be established stays as it is and is listed.
+    """
     draft_path = project.base_dir / "manuscript" / "draft.md"
     draft_path.parent.mkdir(parents=True, exist_ok=True)
-    abstract_formatter = WritingAgent(lang=lang)
-
-    def _normalize_for_draft_write(value: str) -> str:
-        return abstract_formatter._normalize_structured_abstract_spacing(str(value or ""))
-
-    current = _normalize_for_draft_write(str(polished or ""))
+    current = WritingAgent(lang=lang)._normalize_structured_abstract_spacing(str(polished or ""))
     draft_path.write_text(current, encoding="utf-8")
     summary = {
         "schema_version": 1,
         "applied": False,
-        "mode": "citation_audit_recommended_sentence_backfill",
-        "iterations": 0,
-        "applied_citation_recommendations": 0,
-        "applied_citation_cleanup": False,
-        "post_cleanup_repair_recommendations": 0,
-        "post_repair_density_cleanup": False,
-        "dominant_primary_trial_citation_cleanup": False,
-        "warning_issues_before": 0,
-        "warning_issues_after": 0,
+        "mode": "citation_audit_label_only",
+        "warning_issues": 0,
     }
     try:
         from new_meta.core.artifact_package import _build_citation_audit_review
     except Exception as exc:  # pragma: no cover - defensive packaging guard
         summary["error"] = str(exc)
         return current, summary
-
-    initial_audit = _build_citation_audit_review(project)
-    if isinstance(initial_audit, dict):
-        summary["warning_issues_before"] = int((initial_audit.get("summary") or {}).get("warning_issues") or 0)
-
-    for iteration in range(max(0, int(max_iterations or 0))):
-        audit = _build_citation_audit_review(project)
-        if not isinstance(audit, dict):
-            break
-        updated, applied = WritingAgent._backfill_citation_audit_recommendations(current, audit)
-        if not applied or updated == current:
-            break
-        current = _normalize_for_draft_write(updated)
-        summary["iterations"] = iteration + 1
-        summary["applied_citation_recommendations"] += applied
-        summary["applied"] = True
-        draft_path.write_text(current, encoding="utf-8")
-
-    # Final post-polish cleanup should narrow repeated broad citation bundles rather
-    # than rotate them into other broad bundles that may already appear elsewhere.
-    cleaned = WritingAgent._limit_repeated_large_citation_clusters(
-        current,
-    )
-    cleaned = WritingAgent._merge_adjacent_citation_clusters(
-        cleaned,
-        max_cluster_size=5,
-        trim_overloaded=True,
-    )
-    cleaned = WritingAgent._limit_repeated_large_citation_clusters(
-        cleaned,
-    )
-    cleaned = WritingAgent._smooth_mechanical_citation_density(cleaned)
-    if cleaned != current:
-        current = _normalize_for_draft_write(cleaned)
-        summary["applied"] = True
-        summary["applied_citation_cleanup"] = True
-        draft_path.write_text(current, encoding="utf-8")
-
-    post_cleanup_audit = _build_citation_audit_review(project)
-    if isinstance(post_cleanup_audit, dict):
-        repaired, repaired_count = WritingAgent._backfill_citation_audit_recommendations(current, post_cleanup_audit)
-        if repaired_count and repaired != current:
-            current = _normalize_for_draft_write(repaired)
-            summary["applied"] = True
-            summary["post_cleanup_repair_recommendations"] = repaired_count
-            draft_path.write_text(current, encoding="utf-8")
-            capped = WritingAgent._cap_excessive_global_citation_density(current)
-            if capped != current:
-                current = _normalize_for_draft_write(capped)
-                summary["applied"] = True
-                summary["applied_citation_cleanup"] = True
-                summary["post_repair_density_cleanup"] = True
-                draft_path.write_text(current, encoding="utf-8")
-
-    dominant_capped = WritingAgent._cap_dominant_primary_trial_citations_from_references(current)
-    if dominant_capped != current:
-        current = _normalize_for_draft_write(dominant_capped)
-        summary["applied"] = True
-        summary["applied_citation_cleanup"] = True
-        summary["dominant_primary_trial_citation_cleanup"] = True
-        draft_path.write_text(current, encoding="utf-8")
-
-    final_audit = _build_citation_audit_review(project)
-    if isinstance(final_audit, dict):
-        summary["warning_issues_after"] = int((final_audit.get("summary") or {}).get("warning_issues") or 0)
+    audit = _build_citation_audit_review(project)
+    if isinstance(audit, dict):
+        summary["warning_issues"] = int((audit.get("summary") or {}).get("warning_issues") or 0)
     return current, summary
 
 
@@ -1781,7 +1702,18 @@ def _evaluate_evidence_gate_for_report(
     )
     project.save_json("evidence_gate_result.json", gate_result.model_dump(mode="json"), subdir="analysis")
     project.save_json("report_state.json", report_state.model_dump(mode="json"), subdir="analysis")
+    _report_pico_judgement_states(project, gate_result)
     return gate_result, report_state
+
+
+def _report_pico_judgement_states(project: Project, gate_result: GateResult) -> None:
+    """Say, once each, which studies were moved, not moved or never judged on population / intervention."""
+    existing = project.load_json("pipeline_warnings.json") or []
+    seen = {item.get("message") for item in existing if isinstance(item, dict) and item.get("code") == "pico_judgement"}
+    sentences = judgement_warnings(gate_result.pico_judgement or {}) + mapping_warnings(gate_result.outcome_mapping or {})
+    for sentence in sentences:
+        if sentence not in seen:
+            project.add_warning("evidence_gate", sentence, code="pico_judgement")
 
 
 def _final_effect_size_study_ids(project: Project) -> list[str]:

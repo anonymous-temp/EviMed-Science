@@ -681,8 +681,7 @@ class FallbackContentMixin:
             if self._zh:
                 return f"{counts}；报告效应量 {self._fmt(effect, 2)}。"
             return f"{counts}; reported effect {self._fmt(effect, 2)}."
-        text = str(row.get("source_quote") or "")
-        return re.sub(r"\bpatients\b", "participants", text, flags=re.IGNORECASE)
+        return str(row.get("source_quote") or "")
 
     @staticmethod
     def _fallback_search_date(search: dict | None) -> str:

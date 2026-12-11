@@ -52,13 +52,14 @@ def _gate(decision: GateDecision) -> GateResult:
     return GateResult(decision=decision, summary="", reasons=[], prisma_counts={"full_text_assessed": 2})
 
 
-def test_incompatible_interventions_stay_narrative_with_two_rows() -> None:
+def test_two_interventions_with_different_names_are_pooled_unless_the_extractor_moved_a_study() -> None:
+    """No intervention text is compared by code: the extraction model's judgement decides (core/pico_judgement.py)."""
     studies = [_study("1", "Lactobacillus rhamnosus GG"), _study("2", "Enterococcus faecium")]
     result = _reconcile_gate_result_with_final_effect_sizes(
         _Project([{"study_id": "1"}, {"study_id": "2"}]), _gate(GateDecision.NARRATIVE), _protocol(), studies
     )
-    assert result.decision == GateDecision.NARRATIVE
-    assert any("不兼容" in reason for reason in result.reasons)
+    assert result.decision == GateDecision.META
+    assert not any("不兼容" in reason for reason in result.reasons)
 
 
 def test_a_compatible_pair_is_still_promoted() -> None:

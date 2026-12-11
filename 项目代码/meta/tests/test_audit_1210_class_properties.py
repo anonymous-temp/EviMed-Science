@@ -69,7 +69,7 @@ def _after_the_post_write_checks(writer: WritingAgent, text: str) -> str:
     text = writer._check_report_state_consistency(text)
     text = writer._check_language_uniformity(text)
     if writer._narrative_mode:
-        text = writer._repair_narrative_placeholder_effects(text)
+        text = writer._label_narrative_placeholder_effects(text)
     text = writer._check_outliers(text, [])
     text = writer._check_dose_groups(text, [])
     manuscript, _issues = writer._final_consistency_check(text, writer._report_state, {})
@@ -352,9 +352,9 @@ def test_CL_48_the_protocols_language_field_is_the_planners_to_state(language):
 # ---------------------------------------------------------------------------------------------
 
 TOPIC = re.compile(r"covid|corticosteroid|dexamethasone|sglt|empagliflozin|dapagliflozin|hfpef|hfmref|who react", re.I)
-# Closed terminology tables, named as such in their modules: the MeSH abbreviation vocabulary and the
-# disease / drug-class synonym groups of the PICO comparison (one entry among many).
-TERMINOLOGY_FILES = {"tools/mesh.py", "core/evidence_gate.py"}
+# The MeSH abbreviation vocabulary is the one closed terminology table left (it names no benchmark topic today;
+# the disease / drug-class synonym groups of the PICO comparison were deleted with the word comparison).
+TERMINOLOGY_FILES = {"tools/mesh.py"}
 
 
 def test_CL_46_no_production_module_names_a_benchmark_topic():

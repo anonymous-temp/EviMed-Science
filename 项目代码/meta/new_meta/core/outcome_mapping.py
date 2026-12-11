@@ -17,6 +17,7 @@ else is reported as unmapped, with the verbatim name, and never guessed.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 PRIMARY = "primary"
@@ -84,6 +85,45 @@ def study_outcome_mapping(outcomes: list[Any], protocol: Any) -> dict:
         })
     return {"rows": rows, "has_primary": any(row["protocol_outcome_ref"] == PRIMARY for row in rows),
             "unmapped": [row["outcome_name"] for row in rows if row["protocol_outcome_ref"] == "unmapped"]}
+
+
+def mapping_summary(studies: list[Any], protocol: Any, *, label: Callable[[Any], str]) -> dict:
+    """How many studies have outcome rows with no mapping, which, and which have no row mapped to the primary.
+
+    ``unmapped`` is a counted state, not a silent exclusion: a study whose rows were extracted
+    before the mapping existed (or whose answer was left empty) is named here, and the run says
+    so in its warnings. ``studies`` are ExtractedStudy objects; ``label`` names one for a reader.
+    """
+    with_unmapped: list[str] = []
+    unmapped_rows = 0
+    no_primary: list[str] = []
+    for study in studies:
+        mapping = study_outcome_mapping(study.outcomes, protocol)
+        if mapping["unmapped"]:
+            with_unmapped.append(label(study))
+            unmapped_rows += len(mapping["unmapped"])
+        if study.outcomes and not mapping["has_primary"]:
+            no_primary.append(label(study))
+    return {
+        "studies": len(studies),
+        "studies_with_unmapped_rows": with_unmapped,
+        "unmapped_row_count": unmapped_rows,
+        "studies_with_no_row_mapped_to_primary": no_primary,
+    }
+
+
+def mapping_warnings(summary: dict) -> list[str]:
+    """One plain sentence for the unmapped state, when there is one."""
+    names = (summary or {}).get("studies_with_unmapped_rows") or []
+    if not names:
+        return []
+    return [
+        f"{len(names)} of {summary.get('studies', len(names))} studies ({', '.join(names)}) have "
+        f"{summary.get('unmapped_row_count', 0)} outcome row(s) with no protocol-outcome mapping "
+        "(extracted before the mapping existed, or left empty); such a row counts as the primary or a "
+        "secondary outcome only when its name is identical to the protocol's, otherwise it is left out "
+        "of that pool and named here."
+    ]
 
 
 def benefit_direction(protocol: Any, *, primary: bool) -> str:

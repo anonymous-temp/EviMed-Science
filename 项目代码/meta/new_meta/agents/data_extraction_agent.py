@@ -23,6 +23,7 @@ from new_meta.core.denominator_recovery import (
 )
 from new_meta.core.extraction_ledger import migrate_extractions_to_ledger
 from new_meta.core.rct_design_reconciliation import reconcile_extracted_rct_designs
+from new_meta.core.pico_judgement import verify_judgements as verify_pico_judgements
 from new_meta.schemas.study import ConflictNote, ExtractedStudy, ExtractionDataIssue, StudyCharacteristics, OutcomeData, PrimaryAlignmentAssessment, PrimaryAlignmentAssessmentV3, ExtractionReferenceEnvelope
 from new_meta.schemas.extracted_outcome import ExtractedOutcomeData
 from new_meta.schemas.outcome_types import CANONICAL_EXTRACTION_OUTCOME_TYPES
@@ -421,6 +422,8 @@ class DataExtractionAgent(BaseAgent):
         )
         characteristics = self._extract_with_retry(char_prompt, StudyCharacteristics, paper_id)
         self._apply_paper_metadata(characteristics, paper, paper_id)
+        # The population / intervention judgement is the model's; only its quoted passage is checked here.
+        verify_pico_judgements(characteristics, paper_content, self._find_quote)
 
         # Step 2: Extract outcomes (with retry)
         secondary_str = json.dumps(

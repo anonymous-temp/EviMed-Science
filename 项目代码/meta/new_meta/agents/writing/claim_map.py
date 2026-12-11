@@ -537,9 +537,6 @@ class ClaimMapMixin:
             initial_prompt_summary=claim_map.summary,
         )
         claims = [item.model_dump() for item in claim_map.claims if item.can_write_main_text and item.manuscript_use != "exclude"]
-        claims, low_k_claim_rewrites = self._normalize_low_k_heterogeneity_claims(claims, facts_block)
-        claims, claim_strength_rewrites = self._normalize_claim_strength_claims(claims, facts_block)
-        claims, grade_public_language_rewrites = self._normalize_grade_public_claim_language(claims, facts_block)
         claims, absolute_effect_claim_rewrites = self._normalize_absolute_effect_claims(claims, facts_block)
         claims, safety_scope_inserted = self._ensure_safety_scope_claim(claims, facts_block)
         claims, primary_conclusion_inserted = self._ensure_primary_conclusion_claim(claims, facts_block)
@@ -554,9 +551,6 @@ class ClaimMapMixin:
             "background_evidence_count": len(background_evidence.get("references") or []),
             "domain_controversy_candidate_count": len(controversy_candidates),
             "excluded_or_deferred_count": len(claim_map.excluded_or_deferred_claims or []),
-            "low_k_heterogeneity_claim_rewrites": low_k_claim_rewrites,
-            "claim_strength_rewrites": claim_strength_rewrites,
-            "grade_public_language_rewrites": grade_public_language_rewrites,
             "absolute_effect_claim_rewrites": absolute_effect_claim_rewrites,
             "safety_scope_claim_inserted": safety_scope_inserted,
             "primary_conclusion_claim_inserted": primary_conclusion_inserted,
@@ -938,68 +932,6 @@ class ClaimMapMixin:
             merge_count += 1
         return merged, merge_count
 
-    def _normalize_low_k_heterogeneity_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Apply the low-k heterogeneity invariant at the claim-map level."""
-        primary = facts.get("primary_effect") if isinstance(facts, dict) else {}
-        primary = primary if isinstance(primary, dict) else {}
-        n_studies = self._int(primary.get("n_studies"))
-        if n_studies <= 0 or n_studies >= 3:
-            return claims, 0
-        i2 = primary.get("i_squared")
-        tau2 = primary.get("tau_squared")
-        q_value = primary.get("q_statistic")
-        q_p = primary.get("q_p_value")
-        stat_parts: list[str] = []
-        if i2 is not None:
-            stat_parts.append(f"I²={self._fmt(i2, 1)}%")
-        if q_value is not None:
-            stat_parts.append(f"Cochran Q={self._fmt(q_value, 2)}")
-        if q_p is not None:
-            stat_parts.append(self._p_text(q_p))
-        if tau2 is not None:
-            stat_parts.append(f"tau²={self._fmt(tau2, 3)}")
-        stat_text = ", ".join(part for part in stat_parts if part) or "heterogeneity statistics"
-        replacement_claim = (
-            f"With only {n_studies} contributing studies, heterogeneity statistics ({stat_text}) are descriptive and "
-            "cannot reliably exclude clinically important between-study differences."
-        )
-        replacement_quote = (
-            f"Heterogeneity statistics were reported as {stat_text}; because only {n_studies} studies contributed, "
-            "formal heterogeneity assessment was limited."
-        )
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            if str(claim.get("argument_step") or "").strip().lower() == "future_research":
-                updated.append(claim)
-                continue
-            joined = " ".join(
-                str(claim.get(key) or "")
-                for key in ("id", "claim", "support_source", "source_location", "source_quote", "caveat")
-            ).lower()
-            has_heterogeneity_subject = any(
-                token in joined
-                for token in ("heterogeneity", "i²", "i2", "tau", "τ", "cochran")
-            )
-            has_overinterpretation = any(
-                token in joined
-                for token in ("low", "no significant", "no statistical", "absence", "consistent", "compatible", "coherent")
-            )
-            if has_heterogeneity_subject and has_overinterpretation:
-                claim = dict(claim)
-                claim["claim"] = replacement_claim
-                claim["source_quote"] = replacement_quote
-                claim["caveat"] = (
-                    "Low study count: do not describe I²/tau² as proof of low, absent, or reassuring heterogeneity."
-                )
-                if not claim.get("argument_step"):
-                    claim["argument_step"] = "evidence_limit"
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _claim_strength_guidance(self, facts: dict) -> dict:
         """Return evidence-strength guidance for clinical interpretation verbs."""
@@ -1021,55 +953,6 @@ class ClaimMapMixin:
             ),
         }
 
-    def _normalize_claim_strength_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Calibrate main-effect claim wording to certainty and sparse-study constraints."""
-        guidance = self._claim_strength_guidance(facts)
-        if not guidance.get("cautious_main_effect_language"):
-            return claims, 0
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            claim_type = str(claim.get("claim_type") or "").strip().lower()
-            argument_step = str(claim.get("argument_step") or "").strip().lower()
-            target_claim = claim_type in {"result", "conclusion", "applicability"} or argument_step in {
-                "primary_finding",
-                "clinical_significance",
-                "practice_implication",
-            }
-            if not target_claim:
-                updated.append(claim)
-                continue
-            original = str(claim.get("claim") or "")
-            revised = re.sub(r"\breduced the risk of\b", "may reduce the risk of", original, flags=re.IGNORECASE)
-            revised = re.sub(r"\breduces the risk of\b", "may reduce the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\blowered the risk of\b", "may lower the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\blowers the risk of\b", "may lower the risk of", revised, flags=re.IGNORECASE)
-            revised = re.sub(r"\bpoints toward a lower risk of\b", "suggests a reduction in", revised, flags=re.IGNORECASE)
-            revised = re.sub(
-                r"\bsupporting their consideration in this population\b",
-                "suggesting potential benefit in this population",
-                revised,
-                flags=re.IGNORECASE,
-            )
-            revised = re.sub(
-                r"\bsupporting its consideration in this population\b",
-                "suggesting potential benefit in this population",
-                revised,
-                flags=re.IGNORECASE,
-            )
-            revised = revised.replace("支持在该人群中使用", "提示该人群可能获益")
-            if revised != original:
-                claim = dict(claim)
-                claim["claim"] = revised
-                caveat = str(claim.get("caveat") or "").strip()
-                strength_note = "Claim strength calibrated to certainty and sparse-study constraints."
-                claim["caveat"] = f"{caveat} {strength_note}".strip()
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _normalize_absolute_effect_claims(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
         """Bind absolute-effect claims to the deterministic scenario representation."""
@@ -1136,73 +1019,6 @@ class ClaimMapMixin:
             updated.append(claim)
         return updated, rewritten
 
-    def _normalize_grade_public_claim_language(self, claims: list[dict], facts: dict) -> tuple[list[dict], int]:
-        """Render GRADE-domain claims in reader-facing language before authoring."""
-        primary = facts.get("primary_effect") if isinstance(facts, dict) else {}
-        primary = primary if isinstance(primary, dict) else {}
-        population = facts.get("primary_population") if isinstance(facts, dict) else {}
-        population = population if isinstance(population, dict) else {}
-        total_n = self._int(population.get("selected_total_participants"))
-        effect_measure = str(primary.get("effect_measure") or "").upper()
-        ci_lower = primary.get("ci_lower")
-        ci_upper = primary.get("ci_upper")
-        null_value = 0 if effect_measure in {"MD", "SMD", "WMD", "RD"} else 1
-        crosses_null = False
-        try:
-            crosses_null = float(ci_lower) <= float(null_value) <= float(ci_upper)
-        except (TypeError, ValueError):
-            crosses_null = False
-        rewritten = 0
-        updated: list[dict] = []
-        for claim in claims:
-            if not isinstance(claim, dict):
-                updated.append(claim)
-                continue
-            joined = " ".join(
-                str(claim.get(key) or "")
-                for key in ("id", "claim", "support_source", "source_location", "source_quote", "caveat")
-            ).lower()
-            grade_related = "grade" in joined or "证据确定性" in joined
-            internal_terms = bool(GradeTablesMixin._grade_rationale_has_internal_terms(joined))
-            if not grade_related and not internal_terms:
-                updated.append(claim)
-                continue
-            claim = dict(claim)
-            changed = False
-            if "imprecision" in joined or "不精确" in joined or "ois" in joined or "ci crosses null" in joined:
-                if self._zh:
-                    claim["claim"] = (
-                        f"入池比较共{total_n}名参与者；样本量达到预设信息量要求，"
-                        f"置信区间{'跨越' if crosses_null else '未跨越'}无效值，因此未因不精确性降级。"
-                        if total_n else
-                        f"样本量和置信区间支持不因不精确性降级，置信区间{'跨越' if crosses_null else '未跨越'}无效值。"
-                    )
-                    claim["source_quote"] = "不精确性判断基于入池样本量、置信区间宽度以及置信区间是否跨越无效值。"
-                else:
-                    claim["claim"] = (
-                        f"The analysis included {total_n} participants; the information size was sufficient and the confidence interval "
-                        f"{'crossed' if crosses_null else 'did not cross'} the null, so no downgrade was applied for imprecision."
-                        if total_n else
-                        f"The information size and confidence interval supported no downgrade for imprecision; the confidence interval "
-                        f"{'crossed' if crosses_null else 'did not cross'} the null."
-                    )
-                    claim["source_quote"] = "Imprecision was judged from contributing sample size, confidence interval width, and whether the confidence interval crossed the null."
-                changed = True
-            for key in ("claim", "source_quote", "caveat"):
-                if key in claim:
-                    value = str(claim.get(key) or "")
-                    cleaned = re.sub(r"\bOIS\s*=\s*[0-9,]+\b", "the prespecified information-size requirement", value, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"\bCI crosses null\s*=\s*(?:True|False)\b", "whether the confidence interval crossed the null", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"\bTotal N\s*=\s*[0-9,]+\b", "the contributing sample size", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"Rule-based\s+P/I/C/O\s+directness\s+check", "directness assessment", cleaned, flags=re.IGNORECASE)
-                    cleaned = re.sub(r"P/I/C/design fields", "population, intervention, comparator, outcome, and design fields", cleaned, flags=re.IGNORECASE)
-                    if cleaned != value:
-                        claim[key] = cleaned
-                        changed = True
-            if changed:
-                rewritten += 1
-            updated.append(claim)
-        return updated, rewritten
 
     def _llm_develop_claim_map_if_thin(
         self,
@@ -1663,7 +1479,6 @@ class ClaimMapMixin:
         # Open-section authoring and claim-map passes may rebalance citations.
         # Reapply the conservative publication anchors before the terminal fact
         # check so a clean draft cannot end with an uncited Introduction.
-        manuscript = self._backfill_publication_inline_citations(manuscript)
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
         manuscript = remove_near_duplicate_sentences(manuscript, cross_section=True)
         manuscript, fact_validation = validate_and_repair_manuscript(manuscript, facts)
