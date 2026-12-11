@@ -2345,6 +2345,71 @@ test("a queued sibling cannot hold a prompt admission after its raw acceptance a
   assert.equal(f.received.filter(frame => frame.streamId === 'prompt').length, 1);
 });
 
+test('normal mux closure reports bounded stage timings and the same first live text through the socket write', { timeout: 5000 }, async t => {
+  const marker = 'private-fixture-marker';
+  const reports = [];
+  const stderr = process.stderr.write;
+  t.mock.method(process.stderr, 'write', function (value, ...args) {
+    if (typeof value === 'string' && value.startsWith('{"event":"ui_mux_closed"')) {
+      reports.push(JSON.parse(value)); return true;
+    }
+    return stderr.call(this, value, ...args);
+  });
+  const hold = Promise.withResolvers(), entered = Promise.withResolvers();
+  let hideFirst = false;
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.hold) { entered.resolve(); await hold.promise; }
+    if (hideFirst && _endpoint === 'session/follow' && value?.frame?.chunk?.type === 'text-delta'
+      && value.frame.chunk.text === marker) return { forward: false };
+    return { forward: true, value };
+  } });
+  const delta = (type, text) => ({ type: 'assistant-stream', frame: { type: 'chunk', attemptId: marker, chunk: { type, text } } });
+  for (const code of [1000, 1001]) {
+    const c = f.connect(); assert.equal(await c.opened, 101);
+    c.send(open(marker, 'session/follow')); c.send(open('control', 'session/control')); await c.next(); await c.next();
+    const kernel = [...f.peers].find(peer => peer.readyState === WebSocket.OPEN);
+    const emit = (streamId, value) => kernel.send(JSON.stringify({ type: 'item', streamId, value }));
+    emit(marker, { type: 'snapshot', assistantStream: delta('text-delta', marker) }); await c.next();
+    emit('control', delta('text-delta', marker)); await c.next();
+    emit(marker, delta('reasoning-delta', marker)); await c.next();
+    emit(marker, delta('text-delta', '  ')); await c.next();
+    if (!hideFirst) { emit('control', { hold: true }); await entered.promise; }
+    const before = Date.now();
+    emit(marker, delta('text-delta', marker));
+    emit(marker, delta('text-delta', 'next'));
+    const pong = once(kernel, 'pong'); kernel.ping('after-text'); await pong;
+    if (!hideFirst) {
+      await delay(65); hold.resolve();
+      await c.next(); await c.next();
+    }
+    await c.next();
+    const closing = once(c.ws, 'close'); c.ws.close(code, marker); await closing;
+    await eventually(() => reports.length === (hideFirst ? 2 : 1));
+    const { delivery } = reports.at(-1);
+    assert.doesNotMatch(JSON.stringify(reports.at(-1)), /private-fixture-marker/);
+    assert.deepEqual(Object.keys(delivery.stages).sort(), ['followReasoning', 'followText', 'other']);
+    const { firstUpstreamText: first } = delivery;
+    assert.ok(Date.parse(first.receivedAt) >= before && Date.parse(first.receivedAt) <= Date.now());
+    assert.equal(delivery.textForwarded, hideFirst ? 1 : 2);
+    assert.equal(delivery.received, hideFirst ? 8 : 9);
+    assert.equal(delivery.forwarded, hideFirst ? 7 : 9);
+    assert.equal(delivery.stages.followText.project.count, 3);
+    assert.equal(delivery.stages.followReasoning.send.count, 1);
+    assert.ok(delivery.peakFrames > 0 && delivery.peakBytes > 0);
+    for (const stage of Object.values(delivery.stages)) for (const meter of Object.values(stage)) {
+      for (const n of Object.values(meter)) assert.ok(Number.isInteger(n) && n >= 0);
+      assert.ok(meter.maxMs <= meter.totalMs);
+    }
+    if (hideFirst) assert.equal(first.socketWrittenAfterMs, null, 'a later allowed item must not stand in for a withheld first text');
+    else {
+      assert.ok(delivery.peakFrames >= 3);
+      assert.ok(delivery.stages.other.project.maxMs >= 50);
+      assert.ok(first.projectStartedAfterMs >= 50 && first.socketWrittenAfterMs >= first.projectStartedAfterMs);
+    }
+    hideFirst = true;
+  }
+});
+
 test("a reading browser receives a long answer replay in order on the same connection", { timeout: 12000 }, async t => {
   const f = await fixture(t);
   const c = f.connect();

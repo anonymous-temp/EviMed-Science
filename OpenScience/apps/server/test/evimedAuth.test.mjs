@@ -33,6 +33,35 @@ const platformKey = "evimed-platform-key-for-tests";
 const shellCredential = "evimed-shell-credential-0e1f2a3b4c5d6e7f";
 const introspectPath = "/system/v2/profile/info";
 
+test("existing-account optimization only follows an accepted EviMed identity; changed accounts use the original path", async () => {
+  const settings = { evimedAuthEnabled: true, evimedUserIntrospectUrl: "https://issuer.example/profile",
+    evimedIntrospectCacheTtlMs: 0, evimedIntrospectTimeoutMs: 3000 };
+  let admitted = 0, upserts = 0, outcome = "valid";
+  const store = {
+    async createExistingEvimedSession(_id, _name, _subject, _req, _res, _credential, onCreate) {
+      admitted++;
+      if (outcome === "changed") return null;
+      onCreate();
+      return { user: { id: "verified" }, session: { csrfToken: "csrf" } };
+    },
+    async upsertEvimedUser() { upserts++; return { id: "changed" }; },
+    async createSession() { return { csrfToken: "legacy" }; },
+    publicUser: user => user,
+  };
+  const service = new EvimedAuthService(settings, store, { fetchImpl: async () => outcome === "rejected"
+    ? Response.json({ code: 401 }, { status: 401 })
+    : Response.json({ code: 200, data: { userId: "12345", nickName: "Doctor" } }) });
+  const signin = () => service.createSession({ headers: {} }, {}, { token: shellCredential });
+  assert.equal((await signin()).user.id, "verified");
+  assert.equal(admitted, 1);
+  outcome = "changed";
+  assert.equal((await signin()).user.id, "changed");
+  assert.equal(upserts, 1);
+  outcome = "rejected";
+  await assert.rejects(signin, { code: "evimed_credential_rejected" });
+  assert.equal(admitted, 2, "a rejected upstream credential reaches neither session path");
+});
+
 test("the session audit adds only monotonic phase durations to slow successes and failures", async () => {
   const settings = { evimedAuthEnabled: true, evimedUserIntrospectUrl: "https://issuer.example/profile",
     evimedIntrospectCacheTtlMs: 0, evimedIntrospectTimeoutMs: 3000 };

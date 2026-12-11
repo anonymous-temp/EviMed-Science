@@ -1142,6 +1142,32 @@ function databaseSession(row) {
   };
 }
 
+function prepareDatabaseSession(config, user, evimedCredential) {
+  const newSession = randomId("sess_");
+  const ttlMs = sessionTtlMs(config);
+  const session = { userId: user.id, csrfToken: randomId("csrf_"), createdAt: Date.now(), expiresAt: Date.now() + ttlMs };
+  const binding = sessionKey(newSession);
+  const encrypted = sealEvimedSessionCredential(config, binding, user.id, session.expiresAt, evimedCredential);
+  return { newSession, ttlMs, session, binding, encrypted };
+}
+
+async function insertDatabaseSession(client, prepared) {
+  const { session, binding, encrypted } = prepared;
+  await client.query(
+    `INSERT INTO ${CONTROL_PLANE_SCHEMA}.auth_sessions
+       (id_hash, user_id, csrf_token, created_at, expires_at, evimed_search_credential)
+     VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0), $6)`,
+    [binding, session.userId, session.csrfToken, session.createdAt, session.expiresAt, encrypted],
+  );
+}
+
+function publishDatabaseSession(store, user, req, res, prepared) {
+  setSessionCookie(res, store.config.sessionCookieName, prepared.newSession,
+    shouldUseSecureCookies(req, store.config), Math.max(1, Math.floor(prepared.ttlMs / 1000)));
+  signedIn(store, user);
+  return prepared.session;
+}
+
 function databaseResearchSession(row) {
   if (!row) return null;
   return Object.freeze({
@@ -1341,31 +1367,41 @@ export class PostgresStore extends InMemoryStore {
 
   async createSession(user, req, res, { evimedCredential = /** @type {any} */ (undefined) } = {}) {
     if (isPlatformAccount(user)) throw platformAccountProtected();
-    const newSession = randomId("sess_");
-    const ttlMs = sessionTtlMs(this.config);
-    const session = {
-      userId: user.id,
-      csrfToken: randomId("csrf_"),
-      createdAt: Date.now(),
-      expiresAt: Date.now() + ttlMs,
-    };
-    const binding = sessionKey(newSession);
-    const encrypted = sealEvimedSessionCredential(this.config, binding, user.id, session.expiresAt, evimedCredential);
-    await this.database.query(
-      `INSERT INTO ${CONTROL_PLANE_SCHEMA}.auth_sessions
-         (id_hash, user_id, csrf_token, created_at, expires_at, evimed_search_credential)
-       VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), to_timestamp($5 / 1000.0), $6)`,
-      [binding, user.id, session.csrfToken, session.createdAt, session.expiresAt, encrypted],
-    );
-    setSessionCookie(
-      res,
-      this.config.sessionCookieName,
-      newSession,
-      shouldUseSecureCookies(req, this.config),
-      Math.max(1, Math.floor(ttlMs / 1000)),
-    );
-    signedIn(this, user);
-    return session;
+    const prepared = prepareDatabaseSession(this.config, user, evimedCredential);
+    await insertDatabaseSession(this.database, prepared);
+    return publishDatabaseSession(this, user, req, res, prepared);
+  }
+
+  /** Existing, unchanged EviMed accounts need no user-row write on sign-in.
+   * A read-only generation check and a SHARE lock keep deletion and profile changes out until session insertion commits.
+   * @param {string} userId @param {string} name @param {string} evimedUserId @param {any} req @param {any} res
+   * @param {unknown} evimedCredential @param {(() => void) | undefined} onCreate */
+  async createExistingEvimedSession(userId, name, evimedUserId, req, res, evimedCredential, onCreate) {
+    const id = safeId(userId, "evimed user id");
+    if (isReservedAccountIdentity(id, null)) throw platformAccountReserved();
+    const subject = evimedSubject(evimedUserId);
+    if (!subject) return null;
+    const displayName = externalDisplayName(name);
+    const values = [id, displayName, subject];
+    const matched = await this.database.query(`SELECT created_at::text AS generation FROM ${CONTROL_PLANE_SCHEMA}.users u
+      WHERE u.id=$1 AND u.name=$2 AND u.auth_type='evimed' AND u.evimed_user_id=$3
+        AND NOT EXISTS (SELECT 1 FROM ${CONTROL_PLANE_SCHEMA}.deleted_users d WHERE d.id=u.id)`, values);
+    if (!matched.rows[0]) return null;
+    const outcome = await this.database.transaction(async client => {
+      const { rows } = await client.query(`SELECT u.id,u.name,u.password_hash,u.auth_type,u.created_at::text AS account_created_at
+        FROM ${CONTROL_PLANE_SCHEMA}.users u WHERE u.id=$1 AND u.name=$2 AND u.auth_type='evimed' AND u.evimed_user_id=$3
+          AND u.created_at=$4::timestamptz AND NOT EXISTS (SELECT 1 FROM ${CONTROL_PLANE_SCHEMA}.deleted_users d WHERE d.id=u.id)
+        FOR SHARE OF u`, [...values, matched.rows[0].generation]);
+      if (!rows[0]) throw new HttpError(409, "evimed_identity_changed", "The account changed during sign-in. Please retry.");
+      const user = databaseUser(this.config, rows[0]);
+      if (!user || isPlatformAccount(user)) throw platformAccountProtected();
+      await ensureUserRoot(this.config, user.rootDir);
+      onCreate?.();
+      const prepared = prepareDatabaseSession(this.config, user, evimedCredential);
+      await insertDatabaseSession(client, prepared);
+      return { user, prepared };
+    });
+    return { user: outcome.user, session: publishDatabaseSession(this, outcome.user, req, res, outcome.prepared) };
   }
 
   async evimedSearchSession(req, res) {
