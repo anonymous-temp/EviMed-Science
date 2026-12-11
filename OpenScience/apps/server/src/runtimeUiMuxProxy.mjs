@@ -10,6 +10,21 @@ const MAX_STREAMS = 256;
 const RESPONSE_RECORD_BYTES = 512;
 const RESPONSE_STALL_MS = 60_000;
 const DIAGNOSTIC_METHODS = new Set(['$events', 'session/follow', 'session/control', 'session/prompt', 'session/page']);
+const stageMeter = () => ({ count: 0, totalMs: 0, maxMs: 0 });
+function observeStage(meter, elapsed) {
+  meter.count++;
+  meter.totalMs += elapsed;
+  meter.maxMs = Math.max(meter.maxMs, elapsed);
+}
+function roundedMeter({ count, totalMs, maxMs }) {
+  return { count, totalMs: Math.round(totalMs), maxMs: Math.round(maxMs) };
+}
+function isFollowText(endpoint, value) {
+  const frame = value?.frame, chunk = frame?.chunk;
+  if (endpoint !== 'session/follow' || value?.type !== 'assistant-stream' || frame?.type !== 'chunk' || chunk?.type !== 'text-delta') return false;
+  const text = chunk.text ?? chunk.delta;
+  return typeof text === 'string' && /\S/.test(text);
+}
 const RESPONSE_HIGH_WATER_FRAMES = 128;
 const RESPONSE_LOW_WATER_FRAMES = 64;
 // The kernel pings every two seconds on the same socket as data. A reader
@@ -56,13 +71,18 @@ function send(peer, data) {
   });
 }
 
+/** @typedef {{receivedAt:string,projectStartedAfterMs:number|null,socketWrittenAfterMs:number|null}} FirstUpstreamText */
+/** @typedef {{received:number,forwarded:number,textForwarded:number,peakFrames:number,peakBytes:number,
+ * firstUpstreamText:FirstUpstreamText|null,stages:Record<string,{project:ReturnType<typeof roundedMeter>,send:ReturnType<typeof roundedMeter>}>,
+ * stage?:string,method?:string,item?:string,stageMs?:number,pendingAcks?:number}} DeliverySummary */
+
 /**
  * The caller reserves capacity and authenticates before dialing. No browser
  * headers are copied: the kernel receives only its own authority and cookie.
  *
  * @param {{ req: any, socket: any, head: Buffer, runtime: any, maxPayload: number,
  * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number,
- * queue?:{direction:string,limit:string,bytes:number,frames:number}})=>void,
+ * queue?:{direction:string,limit:string,bytes:number,frames:number},delivery:DeliverySummary})=>void,
  * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number, responseStallMs?: number,
  * admit?: (endpoint:string,operation:()=>Promise<void>,payload?:any) => Promise<void>,
  * submit?: (endpoint:string,operation:(signal?:AbortSignal)=>Promise<void>,payload?:any) => Promise<void>,
@@ -144,6 +164,12 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   const responseRecords = [];
   let responseHead = 0;
   let activeStage = '', activeMethod = '', activeItem = '', activeSince = 0, forwarded = 0, textForwarded = 0;
+  // Connection-wide, bounded transport observations. A socket write callback
+  // is not a browser paint. Never retain payloads or native identifiers here.
+  let receivedCount = 0, startedCount = 0, peakFrames = 0, peakBytes = 0, firstTextIndex = 0, firstTextClock = 0;
+  /** @type {FirstUpstreamText|null} */
+  let firstUpstreamText = null;
+  const timings = new Map();
   /** @type {NodeJS.Timeout | undefined} */
   let closeTimer;
   const terminate = () => { browser?.terminate(); upstream.terminate(); };
@@ -153,10 +179,13 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     if (closed) return;
     closed = true;
     // Report only this proxy's fixed reasons and numeric close codes. Peer-supplied text may contain private data.
-    const delivery = activeStage ? { stage: activeStage, method: activeMethod, item: activeItem,
-      stageMs: Math.round(performance.now() - activeSince), forwarded, textForwarded, pendingAcks: acknowledgements.size } : null;
+    const delivery = { forwarded, textForwarded, received: receivedCount, peakFrames, peakBytes, firstUpstreamText,
+      stages: Object.fromEntries(Array.from(timings, ([kind, timing]) => [kind,
+        { project: roundedMeter(timing.project), send: roundedMeter(timing.send) }])),
+      ...(activeStage ? { stage: activeStage, method: activeMethod, item: activeItem,
+        stageMs: Math.round(performance.now() - activeSince), pendingAcks: acknowledgements.size } : {}) };
     try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt,
-      ...(overflow ? { queue: overflow } : {}), ...(delivery ? { delivery } : {}) }); } catch { /* Diagnostics cannot hold a connection open. */ }
+      ...(overflow ? { queue: overflow } : {}), delivery }); } catch { /* Diagnostics cannot hold a connection open. */ }
     responseRecords.length = 0;
     responseHead = 0;
     clearTimeout(responseStallTimer);
@@ -447,15 +476,24 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       const chunk = frame.value?.type === 'assistant-stream' && frame.value.frame?.type === 'chunk' ? frame.value.frame.chunk?.type : null;
       activeItem = chunk === 'text-delta' || chunk === 'reasoning-delta' ? chunk
         : frame.type !== 'item' ? 'terminal' : frame.value?.type === 'snapshot' ? 'snapshot' : 'other';
+      const kind = activeMethod === 'session/follow' && activeItem === 'text-delta' ? 'followText'
+        : activeMethod === 'session/follow' && activeItem === 'reasoning-delta' ? 'followReasoning'
+        : activeMethod === '$events' ? 'events' : 'other';
+      let timing = timings.get(kind);
+      if (!timing) { timing = { project: stageMeter(), send: stageMeter() }; timings.set(kind, timing); }
+      const isFirstText = ++startedCount === firstTextIndex;
+      let outputIsText = kind === 'followText' && isFollowText(activeMethod, frame.value);
       let output = data;
       if (operation?.cancelled && frame.type === 'item') output = null;
       else if (projectItem && frame.type === 'item') {
         activeStage = 'project'; activeSince = performance.now();
+        if (isFirstText && firstUpstreamText) firstUpstreamText.projectStartedAfterMs = Math.round(activeSince - firstTextClock);
         let projected;
         try {
           projected = await projectItem(operation.endpoint, operation.payload, frame.value,
             { streamId: frame.streamId, signal: operation.controller.signal });
         } finally {
+          observeStage(timing.project, performance.now() - activeSince);
           if (closed || operation.cancelled) {
             try { (onProjectionDiscarded ?? onStreamClosed)?.(operation.endpoint, operation.streamId); } catch { /* Cleanup only. */ }
           }
@@ -463,18 +501,25 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
         if (closed) return;
         output = null;
         if (!operation.cancelled && projected?.forward) {
+          if (outputIsText && projected.value !== frame.value) outputIsText = isFollowText(activeMethod, projected.value);
           output = Buffer.from(JSON.stringify({ type: 'item', streamId: frame.streamId, ...('value' in projected ? { value: projected.value } : {}) }));
           const bytes = responseQueuedBytes - charge + output.length;
           if (!fitsResponseBudget(bytes, responseQueuedFrames, true)) return;
           responseQueuedBytes = bytes;
+          peakBytes = Math.max(peakBytes, bytes);
           charge = output.length;
         }
       } else if (frame.type !== 'item') finishStream(operation);
       if (output) {
         activeStage = 'send'; activeSince = performance.now();
         await send(client, output);
+        const written = performance.now();
+        observeStage(timing.send, written - activeSince);
         forwarded++;
-        if (activeMethod === 'session/follow' && activeItem === 'text-delta') textForwarded++;
+        if (outputIsText) {
+          textForwarded++;
+          if (isFirstText && firstUpstreamText) firstUpstreamText.socketWrittenAfterMs = Math.round(written - firstTextClock);
+        }
       }
       activeStage = '';
       lastResponseProgress = performance.now();
@@ -529,9 +574,17 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       }
     } catch { shutdown(1008, "runtime_ui_frame_invalid"); return; }
     const data = Buffer.isBuffer(raw) ? raw : Buffer.from(/** @type {ArrayBuffer} */ (raw));
+    receivedCount++;
+    if (!firstUpstreamText && frame.type === 'item' && isFollowText(operation?.endpoint, frame.value)) {
+      firstTextIndex = receivedCount;
+      firstTextClock = performance.now();
+      firstUpstreamText = { receivedAt: new Date().toISOString(), projectStartedAfterMs: null, socketWrittenAfterMs: null };
+    }
     if (!fitsResponseBudget(responseQueuedBytes + data.length, responseQueuedFrames + 1)) return;
     responseQueuedBytes += data.length;
     responseQueuedFrames++;
+    peakFrames = Math.max(peakFrames, responseQueuedFrames);
+    peakBytes = Math.max(peakBytes, responseQueuedBytes);
     if (responseQueuedFrames === 1) {
       lastResponseProgress = performance.now();
       // Keep a single timer through live token gaps. Its next tick becomes

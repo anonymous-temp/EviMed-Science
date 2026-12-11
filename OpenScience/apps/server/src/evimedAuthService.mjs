@@ -417,7 +417,10 @@ export class EvimedAuthService {
     onPhase?.("introspect");
     const identity = await this.introspect(credential, isObject(body) && body.reauthenticate === true);
     onPhase?.("upsert");
-    const user = await this.store.upsertEvimedUser(evimedUserId(settings, identity.userId), identity.name, identity.userId);
+    const userId = evimedUserId(settings, identity.userId);
+    const existing = await this.store.createExistingEvimedSession?.(userId, identity.name, identity.userId, req, res, credential, () => onPhase?.("create"));
+    if (existing) return { user: this.store.publicUser(existing.user), csrfToken: existing.session.csrfToken };
+    const user = await this.store.upsertEvimedUser(userId, identity.name, identity.userId);
     onPhase?.("create");
     const session = await this.store.createSession(user, req, res, { evimedCredential: credential });
     return { user: this.store.publicUser(user), csrfToken: session.csrfToken };
