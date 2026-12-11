@@ -28,7 +28,7 @@ describe("the shell's head start", () => {
     expect(mocks.warm).toHaveBeenCalledWith(undefined, { speculative: true });
   });
 
-  it.each(["/app/chat?project=default", "/app/chat/s1", "/app/geo/g1/chat/s1"])("leaves %s to start its own runtime", path => {
+  it.each(["/app", "/app/", "/app/home", "/app/home/", "/app/chat?project=default", "/app/chat/s1", "/app/geo/g1/chat/s1"])("leaves %s to start its own runtime", path => {
     window.history.pushState({}, "", path);
     startShellHeadStart();
     expect(mocks.warm).not.toHaveBeenCalled();

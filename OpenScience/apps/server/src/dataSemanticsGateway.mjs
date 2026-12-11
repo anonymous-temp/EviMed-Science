@@ -62,7 +62,7 @@ export function createDataSemanticsGateway({ config, runtimeManager, store, serv
       const key = `${identity.userId}\u0000${identity.projectId}`;
       const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
       windows.set(key, window);
-      if (++window.count > WINDOW_LIMIT) throw new HttpError(429, "semantics_rate_limited", "Too many data-semantics calls in a minute.");
+      if (config.businessRateLimitsEnabled !== false && ++window.count > WINDOW_LIMIT) throw new HttpError(429, "semantics_rate_limited", "Too many data-semantics calls in a minute.");
       const user = await store.userById(identity.userId);
       if (!user) throw new HttpError(401, "semantics_gateway_token_invalid", "Data-semantics authentication failed.");
       const project = await store.requireProject(user, identity.projectId);

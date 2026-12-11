@@ -1110,6 +1110,20 @@ test("mux connection quotas are held until close and then released", { timeout: 
   assert.equal(await f.connect().opened, 101);
 });
 
+test("disabling business limits admits multiple authenticated muxes and still enforces frame policy", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t, { businessRateLimitsEnabled: false, maxRuntimeProxyConnections: 1, maxRuntimeProxyConnectionsPerProject: 1 });
+  const first = f.connect();
+  assert.equal(await first.opened, 101);
+  const second = f.connect();
+  assert.equal(await second.opened, 101);
+  assert.equal(f.manager.activeProxyCountForProject(f.project), 2);
+  assert.deepEqual(f.manager.statsAll().proxy.limits, { maxGlobal: null, maxPerProject: null });
+  assert.equal(await f.connect({ Cookie: "" }).opened, 401);
+  second.send(open("denied", "workspace/initializeDefault"));
+  assert.equal((await second.next()).error?.code, "runtime_ui_method_denied");
+  assert.deepEqual(f.received, []);
+});
+
 test("every deployment method uses the same denial policy on HTTP and mux", { timeout: 5000 }, async (t) => {
   const f = await fixture(t);
   const c = f.connect({ Origin: SHELL_ORIGIN });
@@ -2141,6 +2155,29 @@ test("a stalled response projection still enforces the queued frame limit", { ti
     assert.equal(code, 1009);
     assert.equal(String(reason), "runtime_ui_queue_limit");
   } finally { projection.resolve(); }
+});
+
+test("a reading browser receives a long answer replay in order on the same connection", { timeout: 12000 }, async t => {
+  const f = await fixture(t);
+  const c = f.connect();
+  assert.equal(await c.opened, 101);
+  c.send(open("follow", "session/follow"));
+  await c.next();
+  const kernel = [...f.peers][0];
+  const observed = [];
+  const complete = Promise.withResolvers();
+  c.ws.on("message", raw => {
+    const item = JSON.parse(raw.toString());
+    if (item.streamId !== "follow") return;
+    if (item.type === "end") complete.resolve();
+    else observed.push(item.value);
+  });
+  c.ws.once("close", () => complete.reject(new Error("Answer replay disconnected before completion")));
+  const chunks = Array.from({ length: 640 }, (_, i) => `word ${i} `);
+  for (const value of chunks) kernel.send(JSON.stringify({ type: "item", streamId: "follow", value }));
+  kernel.send(JSON.stringify({ type: "end", streamId: "follow" }));
+  await complete.promise;
+  assert.deepEqual(observed, chunks);
 });
 
 test("slow browser delivery resumes without losing or reordering native frames", { timeout: 5000 }, async (t) => {

@@ -1531,7 +1531,7 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
   // What one project's runtime may ask of this gateway: a minute's ceiling over every request, and a cap on the buffered ones in
   // flight (a web read has its runtime gate in webRead.mjs, and the gene-expression note is an acknowledgement).
   const projectLimit = createProjectGatewayLimit({
-    gateway: "sources", ratePerMinute: Number(config.publicSourceProjectRatePerMinute ?? 600),
+    gateway: "sources", ratePerMinute: config.businessRateLimitsEnabled === false ? 0 : Number(config.publicSourceProjectRatePerMinute ?? 600),
     concurrency: Number(config.publicSourceProjectConcurrency ?? 16), queue: 2 * Number(config.publicSourceProjectConcurrency ?? 16),
   });
   return async function publicSourceGatewayHandler(req, res, onFailure) {

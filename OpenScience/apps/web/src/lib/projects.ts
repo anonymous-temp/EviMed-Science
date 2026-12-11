@@ -47,7 +47,7 @@ interface ProjectState {
    * moving when a later switch overtook this one. Rejects with the reason when
    * the project cannot be opened; the shell then stays where it was.
    */
-  select: (projectId: string, land?: () => void, signal?: AbortSignal) => Promise<void>;
+  select: (projectId: string, land?: () => void, signal?: AbortSignal, options?: { warmRuntime?: boolean }) => Promise<void>;
   /** Creates a project from its name; the server chooses the id. */
   create: (name: string) => Promise<WebProject>;
   rename: (projectId: string, name: string) => Promise<WebProject>;
@@ -128,7 +128,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
   },
 
-  select: async (projectId, land, signal) => {
+  select: async (projectId, land, signal, { warmRuntime = true } = {}) => {
     if (signal?.aborted) return;
     const generation = ++switchGeneration;
     if (projectId === get().currentId) {
@@ -191,7 +191,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       }));
       land?.();
     });
-    warmWebRuntime(projectId);
+    if (warmRuntime) warmWebRuntime(projectId);
   },
 
   create: async (name) => {

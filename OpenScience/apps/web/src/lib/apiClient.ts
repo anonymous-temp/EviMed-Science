@@ -2027,11 +2027,12 @@ export async function listWebResearchSessions(): Promise<WebResearchSession[]> {
 export async function putWebResearchSession(
   sessionId: string,
   selection: WebResearchSessionSelection,
+  projectId = getWebProjectId(),
 ): Promise<WebResearchSession> {
   if (!hasWebApi) throw new BackendUnavailableError("researchSessions.put");
   const res = await fetchWithWebAuth(apiUrl(`/research-sessions/${encodeURIComponent(sessionId)}`), {
     method: "PUT",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId },
     body: JSON.stringify(selection),
   });
   return parseApiResponse<WebResearchSession>(res);
@@ -2176,11 +2177,12 @@ export async function dispatchWebAgentRun(
   text: string,
   dispatchId: string,
   line?: string,
+  projectId = getWebProjectId(),
 ): Promise<WebAgentRun> {
   if (!hasWebApi) throw new BackendUnavailableError("agentRuns.dispatch");
   const res = await fetchWithWebAuth(apiUrl("/agent-runs/dispatch"), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Open-Science-Project": projectId },
     body: JSON.stringify({ sessionId, dispatchId, text, ...(line ? { line } : {}) }),
   });
   return parseApiResponse<WebAgentRun>(res);
@@ -2749,9 +2751,9 @@ export interface WebRuntimeStartStatus {
  * refused into a frame is a page whose status the shell cannot read — so the
  * shell asks the control plane instead of inferring from a clock.
  */
-export async function fetchWebRuntimeStatus(): Promise<WebRuntimeStartStatus> {
+export async function fetchWebRuntimeStatus(projectId = getWebProjectId()): Promise<WebRuntimeStartStatus> {
   if (!hasWebApi) throw new BackendUnavailableError("runtime.status");
-  const value = await invokeWebCommand<Partial<WebRuntimeStartStatus> | null>("runtime_status");
+  const value = await invokeWebCommand<Partial<WebRuntimeStartStatus> | null>("runtime_status", undefined, projectId);
   return {
     running: value?.running === true,
     provider: typeof value?.provider === "string" ? value.provider : null,

@@ -2565,6 +2565,8 @@ export function loadConfig(overrides = {}) {
     ),
     maxLogReadBytes: Number(overrides.maxLogReadBytes ?? process.env.OPEN_SCIENCE_MAX_LOG_READ_BYTES ?? 1024 * 1024),
     maxLogFileBytes: Number(overrides.maxLogFileBytes ?? process.env.OPEN_SCIENCE_MAX_LOG_FILE_BYTES ?? 10 * 1024 * 1024),
+    // An operator may relax authenticated business request frequencies without changing auth, upstream, budget or capacity guards.
+    businessRateLimitsEnabled: overrides.businessRateLimitsEnabled ?? boolEnv("OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED", true),
     rateLimitWindowMs: Number(overrides.rateLimitWindowMs ?? process.env.OPEN_SCIENCE_RATE_LIMIT_WINDOW_MS ?? 60_000),
     rateLimitMaxRequests: Number(overrides.rateLimitMaxRequests ?? process.env.OPEN_SCIENCE_RATE_LIMIT_MAX_REQUESTS ?? 600),
     authRateLimitWindowMs: Number(

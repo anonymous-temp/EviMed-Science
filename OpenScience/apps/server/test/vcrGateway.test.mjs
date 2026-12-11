@@ -1389,6 +1389,22 @@ test("digitize without a digitizer composed is a named 503, and its rate limit i
   assert.equal(limited, "vcr_gateway_rate_limited");
 });
 
+test("the business switch relaxes ordinary VCR writes but retains digitization limits", async () => {
+  const { vcr } = fixture();
+  const handler = createVcrGatewayHandler({ ...config, businessRateLimitsEnabled: false }, runtimeManager, { vcr });
+  for (let i = 0; i <= VCR_GATEWAY_WINDOW_LIMITS.write; i++) {
+    const result = response();
+    await handler(request("/internal/vcr/v1/write", { what: "definition", data: { title: "Study" } }), result);
+    assert.equal(result.status, 200, result.body);
+  }
+  let last;
+  for (let i = 0; i <= VCR_GATEWAY_WINDOW_LIMITS.digitize; i++) {
+    last = response();
+    await handler(request("/internal/vcr/v1/digitize", { imageArtifactId: "a.png" }), last);
+  }
+  assert.equal(last.status, 429);
+});
+
 test("a study whose account the module is not open to answers vcr_disabled", async () => {
   const { vcr } = fixture();
   const handler = createVcrGatewayHandler(config, runtimeManager, { vcr: { ...vcr, service: { ...vcr.service, allows: () => false } } });

@@ -184,13 +184,20 @@ async def test_manifest(client):
 
 
 async def test_sources_pages_and_filters(client):
-    first = (await client.get("/v1/sources")).json()
-    assert_schema(first, "SourcePage")
-    assert len(first["sources"]) == 500 and first["next_cursor"]
-    second = (await client.get("/v1/sources", params={"cursor": first["next_cursor"]})).json()
-    assert_schema(second, "SourcePage")
-    assert len(second["sources"]) == SOURCE_COUNT - 500 and second["next_cursor"] is None
-    assert len({s["id"] for s in first["sources"] + second["sources"]}) == SOURCE_COUNT
+    everyone = []
+    cursor = None
+    for offset in range(0, SOURCE_COUNT, 500):
+        if offset:
+            assert cursor
+        response = await client.get("/v1/sources", params={"cursor": cursor} if cursor else {})
+        assert response.status_code == 200
+        page = response.json()
+        assert_schema(page, "SourcePage")
+        assert len(page["sources"]) == min(500, SOURCE_COUNT - offset)
+        everyone.extend(page["sources"])
+        cursor = page["next_cursor"]
+    assert cursor is None
+    assert len({s["id"] for s in everyone}) == SOURCE_COUNT
     tier = (await client.get("/v1/sources", params={"tier": "P0", "egress": "direct", "limit": 1000})).json()
     assert tier["sources"] and all(s["launch_tier"] == "P0" and s["egress"] == "direct" for s in tier["sources"])
     one = await client.get("/v1/sources/j-0028-4793")
@@ -201,7 +208,6 @@ async def test_sources_pages_and_filters(client):
     platform = await client.get("/v1/sources/evimed-evidence")
     assert_schema(platform.json(), "Source")
     assert platform.json()["platform_produced"] is True and platform.json()["owner_entity"] == "EviMed 证据中心"
-    everyone = first["sources"] + second["sources"]
     assert [s["id"] for s in everyone if s["platform_produced"]] == ["evimed-evidence"]
     assert_error(await client.get("/v1/sources/nope"), 404, "not_found")
     assert_error(await client.get("/v1/sources", params={"lane": "news"}), 400, "invalid_params")

@@ -50,6 +50,17 @@ for (const [key, property] of [
   } finally { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; }
 });
 
+test("business request limits default on and can be explicitly disabled", () => {
+  const key = "OPEN_SCIENCE_BUSINESS_RATE_LIMITS_ENABLED", saved = process.env[key];
+  try {
+    delete process.env[key];
+    assert.equal(loadConfig({ rootDir: repoRoot }).businessRateLimitsEnabled, true);
+    process.env[key] = "false";
+    assert.equal(loadConfig({ rootDir: repoRoot }).businessRateLimitsEnabled, false);
+    assert.equal(loadConfig({ rootDir: repoRoot, businessRateLimitsEnabled: true }).businessRateLimitsEnabled, true);
+  } finally { if (saved === undefined) delete process.env[key]; else process.env[key] = saved; }
+});
+
 for (const [name, property, value, fallback] of [
   ['OPEN_SCIENCE_MEMORY_PREFERENCE_JUDGE_DAILY_CALLS', 'memoryPreferenceJudgeDailyCalls', 0, 20],
   ['OPEN_SCIENCE_METHOD_FAILURE_STREAK', 'methodFailureStreak', 2, 3],

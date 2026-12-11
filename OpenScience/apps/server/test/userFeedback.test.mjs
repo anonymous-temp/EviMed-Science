@@ -21,7 +21,7 @@ const TINY_PNG = Buffer.from(
 );
 const TINY_PNG_DATA_URL = `data:image/png;base64,${TINY_PNG.toString("base64")}`;
 
-async function startFixture(t, { mailer = null } = {}) {
+async function startFixture(t, { mailer = null, businessRateLimitsEnabled = true } = {}) {
   const dataDir = await mkdtemp(path.join(tmpdir(), "evimed-user-feedback-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const service = new UserFeedbackService({ dataDir, mailer });
@@ -32,6 +32,7 @@ async function startFixture(t, { mailer = null } = {}) {
   ]);
   const routes = createUserFeedbackRoutes({
     service,
+    businessRateLimitsEnabled,
     context: async (req) => {
       const id = String(req.headers["x-test-user"] ?? "");
       const user = users.get(id);
@@ -61,6 +62,14 @@ async function startFixture(t, { mailer = null } = {}) {
 test("detectImageFormat verifies magic bytes and rejects plain text", () => {
   assert.deepEqual(detectImageFormat(TINY_PNG), { mime: "image/png", ext: "png" });
   assert.equal(detectImageFormat(Buffer.from("not actually an image file")), null);
+});
+
+test("the business switch relaxes feedback frequency without bypassing authentication or validation", async (t) => {
+  const { baseUrl } = await startFixture(t, { businessRateLimitsEnabled: false });
+  const submit = (user, content) => fetch(`${baseUrl}/api/user-feedback`, { method: "POST", headers: { "content-type": "application/json", "x-test-user": user }, body: JSON.stringify({ category: "bug", content }) });
+  for (let i = 0; i < 11; i++) assert.equal((await submit("alice", `Problem ${i}`)).status, 201);
+  assert.equal((await submit("unknown", "Problem")).status, 401);
+  assert.equal((await submit("alice", "")).status, 400);
 });
 
 test("userFeedbackRoutePattern normalizes all feedback endpoints", () => {

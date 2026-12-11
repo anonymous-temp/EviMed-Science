@@ -50,3 +50,13 @@ test("a reader's minute: past the limit the whole batch is refused with when to 
   assert.deepEqual(family.series.find((series) => series.labels.outcome === "accepted").value, 6);
   assert.ok(family.series.every((series) => !/reader/.test(JSON.stringify(series.labels))), "no account in any label");
 });
+
+test("the business switch relaxes reader frequency but still validates each batch", async () => {
+  const now = Date.parse("2026-10-24T08:00:00Z");
+  const database = { query: async (sql) => (sql.includes("INSERT INTO evimed_frontier.interactions") ? { rowCount: 3, rows: [] } : { rows: [] }) };
+  const interactions = new FrontierInteractions({ database, config: { frontierEventsPerMinute: 5, businessRateLimitsEnabled: false }, now: () => new Date(now) });
+  const batch = { events: Array.from({ length: 3 }, (_, index) => ({ id: `evt_${now}_${index}`, type: "filter-change", surface: "feed", detail: "view", session: "ses_00000001", at: now })) };
+  assert.equal((await interactions.record({ id: "reader" }, batch)).accepted, 3);
+  assert.equal((await interactions.record({ id: "reader" }, batch)).accepted, 3);
+  await assert.rejects(interactions.record({ id: "reader" }, { events: [] }), { code: "frontier_events_invalid" });
+});

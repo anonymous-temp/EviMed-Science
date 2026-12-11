@@ -320,6 +320,8 @@ export class InMemoryStore {
     this.onSignedIn = null;
     this.config = config;
     this.sessions = new Map();
+    /** One verified identity for the HTTP handler that follows rate admission. Never shared between requests. */
+    this.admittedHttpSessions = new WeakMap();
     this.users = new Map();
     this.projects = new Map();
     this.deletedUsers = new Set();
@@ -337,21 +339,41 @@ export class InMemoryStore {
     return user;
   }
 
-  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
-    const device = deviceSessionOf(req);
-    if (device) return device;
+  async readCookieSession(key, purgeInvalid = true) {
     await this.loadSessions();
-    const cookies = parseCookies(req.headers.cookie ?? "");
-    const sessionId = cookies.get(this.config.sessionCookieName);
-    const key = sessionId ? sessionKey(sessionId) : null;
-    if (key && this.sessions.has(key)) {
+    if (this.sessions.has(key)) {
       const session = this.sessions.get(key);
       if (session.expiresAt > Date.now()) {
         const user = await this.userById(session.userId);
         if (user && !isPlatformAccount(user)) return { user, session };
       }
-      this.sessions.delete(key);
-      await this.saveSessions();
+      if (purgeInvalid) {
+        this.sessions.delete(key);
+        await this.saveSessions();
+      }
+    }
+    return null;
+  }
+
+  async hasAuthenticatedHttpSession(req) {
+    if (deviceSessionOf(req)) return true;
+    const key = requestSessionReference(this.config, req);
+    if (!key) return false;
+    const verified = await this.readCookieSession(key, false);
+    if (verified) this.admittedHttpSessions.set(req, { key, identity: verified });
+    return Boolean(verified);
+  }
+
+  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
+    const device = deviceSessionOf(req);
+    if (device) return device;
+    const key = requestSessionReference(this.config, req);
+    if (key) {
+      // Consume the precheck once. Any later session revalidation reads the store again.
+      const admission = this.admittedHttpSessions.get(req);
+      this.admittedHttpSessions.delete(req);
+      const identity = admission?.key === key ? admission.identity : await this.readCookieSession(key);
+      if (identity && identity.session.expiresAt > Date.now()) return identity;
     }
     if (!allowDevAuth || !this.config.devAuth) {
       throw new HttpError(401, "unauthorized", "Authentication required.");
@@ -1256,36 +1278,22 @@ export class PostgresStore extends InMemoryStore {
     return deleted;
   }
 
-  async ensureSessionUser(req, res, { allowDevAuth = true } = {}) {
-    const device = deviceSessionOf(req);
-    if (device) return device;
-    const cookies = parseCookies(req.headers.cookie ?? "");
-    const sessionId = cookies.get(this.config.sessionCookieName);
-    const key = sessionId ? sessionKey(sessionId) : null;
-    if (key) {
-      const result = await this.database.query(
-        `SELECT s.user_id, s.csrf_token, s.created_at, s.expires_at,
-                u.id, u.name, u.password_hash, u.auth_type, u.created_at::text AS account_created_at
-           FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions s
-           JOIN ${CONTROL_PLANE_SCHEMA}.users u ON u.id = s.user_id
-          WHERE s.id_hash = $1 AND s.expires_at > now()`,
-        [key],
-      );
-      // A session row naming the platform account is no session: nothing signs in as it, and a row that says
-      // otherwise is deleted like an expired one (`isPlatformAccount`).
-      if (result.rowCount === 1 && !isPlatformAccount({ id: result.rows[0].id, authType: result.rows[0].auth_type })) {
-        const row = result.rows[0];
-        return { user: databaseUser(this.config, row), session: databaseSession(row) };
-      }
-      await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1`, [key]);
+  async readCookieSession(key, purgeInvalid = true) {
+    const result = await this.database.query(
+      `SELECT s.user_id, s.csrf_token, s.created_at, s.expires_at,
+              u.id, u.name, u.password_hash, u.auth_type, u.created_at::text AS account_created_at
+         FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions s
+         JOIN ${CONTROL_PLANE_SCHEMA}.users u ON u.id = s.user_id
+        WHERE s.id_hash = $1 AND s.expires_at > now()`,
+      [key],
+    );
+    // Nothing signs in as the platform account. A session naming it is treated like an expired one.
+    if (result.rowCount === 1 && !isPlatformAccount({ id: result.rows[0].id, authType: result.rows[0].auth_type })) {
+      const row = result.rows[0];
+      return { user: databaseUser(this.config, row), session: databaseSession(row) };
     }
-    if (!allowDevAuth || !this.config.devAuth) throw new HttpError(401, "unauthorized", "Authentication required.");
-    if (this.config.production) {
-      throw new HttpError(503, "dev_auth_enabled", "Development authentication is disabled in production mode.");
-    }
-    const user = await this.devUser();
-    const session = await this.createSession(user, req, res);
-    return { user, session };
+    if (purgeInvalid) await this.database.query(`DELETE FROM ${CONTROL_PLANE_SCHEMA}.auth_sessions WHERE id_hash = $1`, [key]);
+    return null;
   }
 
   async login(username, password, req, res) {
