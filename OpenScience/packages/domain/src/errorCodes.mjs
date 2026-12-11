@@ -2218,6 +2218,8 @@ export const CAPSULE_SHARE_ERROR_CODES = Object.freeze([
   'capsule_share_request_pending',
   // 2026-12-11: project instructions longer than the kernel's instruction budget (`projectInstructions.mjs`).
   'project_instructions_too_large',
+  // 2026-12-11: the EviMed main-site account changed while a sign-in was being completed (`PostgresStore`, the other line's sign-in fix).
+  'evimed_identity_changed',
   'capsule_share_operator_required',
   'capsule_pack_taken_down',
   'evidence_zone_subscription_not_enabled',
@@ -3242,6 +3244,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   capsule_share_rate_limited: '今天发出的分享已经够多了，明天再试。',
   capsule_share_request_pending: '上一次发送还在处理，稍后刷新就能看到结果。',
   project_instructions_too_large: '项目说明超过了长度上限，请删减后再保存。',
+  evimed_identity_changed: '登录过程中账号发生了变化，请重新登录。',
   capsule_share_operator_required: '只有平台管理员可以下架一位作者的全部分享。',
   capsule_pack_taken_down: '这个胶囊已被下架，不能再启用或试用。',
   evidence_zone_subscription_not_enabled: '证据专区订阅这个部署没有开放。',
