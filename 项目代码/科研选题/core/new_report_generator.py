@@ -8,6 +8,7 @@
 - Vancouver格式参考文献列表
 - 证据链完整、逻辑严密
 """
+import asyncio
 import json
 import logging
 from typing import Dict, Any, List, Optional, AsyncGenerator
@@ -67,9 +68,15 @@ class ReportGenerator:
         evidence_stats: EvidenceStats,
         evidence_records: List[LiteratureRecord] = None,
         search_diagnostics: Optional[SearchDiagnostics] = None,
+        narrative: bool = True,
     ) -> AnalysisReport:
         """
         生成专家级循证选题分析报告
+
+        ``narrative=False`` 生成结构化摘要版：封面、检索背景、摘要、方法、各模块关键发现、结论、
+        参考文献、图表索引全部由代码按模块输出拼成，不请求大纲和各章正文（托管路径：能力的
+        SKILL 要求运行自己撰写报告，引擎的章节正文无人读取）。``narrative=True`` 的报告与原来一致，
+        只是各章并行请求、按章节顺序拼接。
 
         Args:
             task_id: 任务ID
@@ -92,10 +99,12 @@ class ReportGenerator:
         materials = self._collect_materials(module_outputs, evidence_stats, evidence_records)
         logger.info(f"[报告生成] 素材汇总完成 - 模块数: {len(materials.get('module_summaries', []))}")
 
-        # Step 2: 生成报告大纲
-        logger.info(f"[报告生成] Step 3: 生成报告大纲（调用LLM）")
-        outline = await self._generate_outline(query_context, materials)
-        logger.info(f"[报告生成] 大纲生成完成 - 章节数: {len(outline.get('sections', []))}")
+        # Step 2: 生成报告大纲（结构化摘要版不需要）
+        outline: Dict[str, Dict] = {}
+        if narrative:
+            logger.info(f"[报告生成] Step 3: 生成报告大纲（调用LLM）")
+            outline = await self._generate_outline(query_context, materials)
+            logger.info(f"[报告生成] 大纲生成完成 - 章节数: {len(outline.get('sections', []))}")
 
         # Step 3: 构建引用库（从evidence_records和supporting_evidence中）
         logger.info(f"[报告生成] Step 4: 构建引用库")
@@ -114,7 +123,7 @@ class ReportGenerator:
             sections.append(render_research_context(json.loads(standardized_input.research_context)))
 
         # 4b: 执行摘要（基于所有模块的key_insights）
-        logger.info(f"[报告生成] 生成执行摘要（调用LLM）")
+        logger.info(f"[报告生成] 生成执行摘要")
         executive_summary = await self._generate_executive_summary(
             query_context, materials, evidence_stats
         )
@@ -125,8 +134,8 @@ class ReportGenerator:
         logger.info(f"[报告生成] 生成研究方法章节")
         sections.append(self._render_methodology(evidence_stats, query_context, standardized_input.pico_elements, module_outputs))
 
-        # 4c: 各章节（基于大纲，融合模块素材，引用具体文献）
-        logger.info(f"[报告生成] 开始生成各章节内容")
+        # 4c: 各章节。章节之间互不依赖（只读大纲和各自模块的输出），并行请求，结果按章节顺序拼接。
+        chapters = []
         chapter_num = 2  # 第1章为研究方法，分析章节从第2章开始
         for module_id in self.MODULE_ORDER:
             if module_id not in module_outputs:
@@ -134,34 +143,39 @@ class ReportGenerator:
             output = module_outputs[module_id]
             if output.status != "success":
                 continue
-
-            module_name = self._module_name(module_id)
-            chapter_outline = outline.get(module_id, {})
-
-            logger.info(f"[报告生成] 生成第 {chapter_num} 章: {module_name}（调用LLM）")
-            m5_opps = []
-            if module_id == "M6_RESEARCH_AGENDA" and "M5_BREAKTHROUGH_OPPORTUNITY" in module_outputs:
-                m5_opps = module_outputs["M5_BREAKTHROUGH_OPPORTUNITY"].data.get("opportunities", [])
-            section = await self._generate_chapter(
-                chapter_num=chapter_num,
-                module_id=module_id,
-                module_name=module_name,
-                module_data=output.data,
-                key_insights=output.key_insights,
-                supporting_evidence=output.supporting_evidence,
-                charts=output.charts,
-                chapter_outline=chapter_outline,
-                query_context=query_context,
-                evidence_stats=evidence_stats,
-                citation_pool=citation_pool,
-                m5_opportunities=m5_opps
-            )
-            logger.info(f"[报告生成] 第 {chapter_num} 章生成完成")
-            sections.append(section)
+            chapters.append((chapter_num, module_id, output))
             chapter_num += 1
 
+        if narrative:
+            sections.extend(await asyncio.gather(*(
+                self._generate_chapter(
+                    chapter_num=number,
+                    module_id=module_id,
+                    module_name=self._module_name(module_id),
+                    module_data=output.data,
+                    key_insights=output.key_insights,
+                    supporting_evidence=output.supporting_evidence,
+                    charts=output.charts,
+                    chapter_outline=outline.get(module_id, {}),
+                    query_context=query_context,
+                    evidence_stats=evidence_stats,
+                    citation_pool=citation_pool,
+                    m5_opportunities=(
+                        module_outputs["M5_BREAKTHROUGH_OPPORTUNITY"].data.get("opportunities", [])
+                        if module_id == "M6_RESEARCH_AGENDA" and "M5_BREAKTHROUGH_OPPORTUNITY" in module_outputs
+                        else []
+                    ),
+                )
+                for number, module_id, output in chapters
+            )))
+        else:
+            sections.extend(
+                self._fallback_chapter(number, self._module_name(module_id), {}, output.key_insights)
+                for number, module_id, output in chapters
+            )
+
         # 4d: 综合结论与建议
-        logger.info(f"[报告生成] 生成综合结论（调用LLM）")
+        logger.info(f"[报告生成] 生成综合结论")
         conclusion = await self._generate_conclusion(
             query_context, materials, evidence_stats, chapter_num=chapter_num
         )
@@ -221,7 +235,6 @@ class ReportGenerator:
         流式生成报告 - 逐token yield (section_name, cumulative_content)，实现打字机效果
         对每个 LLM chunk 做二次分块 + sleep，确保无论 API 是否真流式都有打字机效果
         """
-        import asyncio as _asyncio
         # 打字机参数：每次发送 CHUNK 个字符，间隔 DELAY 秒
         CHUNK = 40    # chars per display frame
         DELAY = 0.05   # 50ms，确保每个rAF帧(16ms)只到1条消息，Windows timer分辨率~15ms须>16ms
@@ -256,14 +269,14 @@ class ReportGenerator:
                     for start in range(0, len(raw), CHUNK):
                         sections[idx] += raw[start:start + CHUNK]
                         yield sec_name, "\n\n".join(sections)
-                        await _asyncio.sleep(DELAY)
+                        await asyncio.sleep(DELAY)
             except Exception as e:
                 logger.warning(f"[流式打字机] {sec_name} 流式失败，降级批量: {e}")
                 text = await llm_service.complete(prompt, max_tokens=max_tok, temperature=temp)
                 for start in range(0, len(text), CHUNK):
                     sections[idx] += text[start:start + CHUNK]
                     yield sec_name, "\n\n".join(sections)
-                    await _asyncio.sleep(DELAY)
+                    await asyncio.sleep(DELAY)
 
         # 执行摘要
         logger.info(f"[流式报告] 流式生成执行摘要")

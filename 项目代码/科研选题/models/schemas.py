@@ -1,7 +1,7 @@
 """
 数据模型定义 - V5.0（支持分阶段动态分析架构）
 """
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, PrivateAttr, computed_field
 from typing import List, Dict, Optional, Any, Union, Tuple
 from datetime import datetime
 from enum import Enum
@@ -154,6 +154,8 @@ class LiteratureRecord(BaseModel):
     status_checked_at: Optional[str] = None
     status_source: Optional[str] = None
     status_note: Optional[str] = None
+    # Set by a parser that left the design to the judge (``services.study_design``); never serialised.
+    _design_request: Any = PrivateAttr(default=None)
 
 
 class EvidenceStats(BaseModel):
@@ -229,6 +231,9 @@ class SearchDiagnostics(BaseModel):
     # id, title and reason, and how many were kept without being judged.
     excluded_records: List[Dict[str, str]] = []
     relevance_unjudged: int = 0
+    # Kept records whose study design was settled without a judge verdict (id and reason): their
+    # design is the fallback, "Other" or "Animal Study", not a judgement.
+    design_unjudged: List[Dict[str, str]] = []
 
     @property
     def retrieval_incomplete(self) -> bool:

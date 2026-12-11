@@ -13,13 +13,21 @@ import traceback
 from pathlib import Path
 from types import SimpleNamespace
 from config.language import set_output_language, titles
+from config.settings import settings
+from core.input_processor import InputValidator
 from core.research_context import CONTEXT_FIELDS, render_research_context, validate_research_context
 from core.research_portfolio import build_research_portfolio
 from services import llm_usage as provider_usage
 
 ROOT = Path(__file__).resolve().parent
 #: Failures a later run of the same request can clear.
-RETRYABLE_ERROR_CODES = frozenset({"pubmed_throttled", "pubmed_unavailable"})
+RETRYABLE_ERROR_CODES = frozenset({"pubmed_throttled", "pubmed_unavailable", "job_deadline_exceeded"})
+#: What the report file of this path holds, said in the result: the capability writes the narrative itself.
+REPORT_NOTE = (
+    "research-topic-report.md is a structured digest built by code from the module outputs "
+    "(summary, methods, each module's key findings, conclusion, references). The engine wrote "
+    "no narrative chapters on this path."
+)
 # Marks the managed path so services/llm_service.py refuses its development stub.
 os.environ["EVIMED_MANAGED_RUN"] = "1"
 
@@ -172,6 +180,8 @@ NOTE_MARKER = "<!-- evimed:release-labels -->"
 NOTE_LIST_LIMIT = 40
 #: Artifact keys that hold source excerpts and metadata: never inspected, never touched.
 SOURCE_KEYS = frozenset({"supporting_evidence", "evidence_records"})
+#: How many records without a design verdict the result lists by id (the count is always given).
+DESIGN_UNJUDGED_LISTED = 100
 
 _NUMBER = r"\d+(?:[.,]\d+)?"
 _RANGE = rf"{_NUMBER}(?:\s*[-\u2013\u2014\u2212~]\s*{_NUMBER})?"
@@ -429,6 +439,47 @@ class NoInput(Exception):
         self.missing, self.how = missing, how
 
 
+def _deadline_failure(task, output_dir: Path) -> RuntimeError:
+    """The job passed ``JOB_DEADLINE_SECONDS``: write what it had produced and name the end.
+
+    Retrieval's records and statistics and every module that finished are kept as the
+    files they would have been; no report or portfolio is written, because both stand
+    on a complete set of modules.
+    """
+    partial = []
+    records = list(getattr(task, "evidence_records", None) or [])
+    if records:
+        (output_dir / "evidence-records.json").write_text(
+            json.dumps([_dump_evidence_record(record) for record in records], ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        partial.append("evidence-records.json")
+    if getattr(task, "evidence_stats", None) is not None:
+        (output_dir / "evidence-stats.json").write_text(
+            json.dumps(_dump_model(task.evidence_stats), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        partial.append("evidence-stats.json")
+    outputs = dict(getattr(task, "module_outputs", None) or {})
+    if outputs:
+        (output_dir / "module-outputs.json").write_text(
+            json.dumps({module_id: _dump_model(value) for module_id, value in outputs.items()}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        partial.append("module-outputs.json")
+    phase = " ".join(str(getattr(task, "current_phase", "") or "").split())
+    failure = RuntimeError(
+        f"research-topic job passed its {settings.JOB_DEADLINE_SECONDS}-second limit"
+        + (f" during {phase!r}" if phase else "")
+        + ("; partial files: " + ", ".join(partial) if partial else "; nothing had been produced yet")
+        + ". The files hold only what finished; the module outputs listed in `modules` are complete, the rest never ran."
+    )
+    failure.code = "job_deadline_exceeded"
+    ledger = _module_ledger(SimpleNamespace(module_outputs=outputs, blueprint=getattr(task, "blueprint", None)), records)
+    ledger["pipeline"] = _module("failed", "job_deadline_exceeded", fatal=True)
+    failure.modules = ledger
+    return failure
+
+
 async def _analyze_with_service(request: dict, output_dir: Path, service) -> dict:
     direction = request.get("researchDirection")
     if direction is None or (isinstance(direction, str) and not direction.strip()):
@@ -439,6 +490,12 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
     if not isinstance(direction, str) or len(direction) > 4000:
         raise ValueError("researchDirection must be a string of at most 4000 characters")
     direction = direction.strip()
+    # Every check that can refuse the job runs here, before the first model call.
+    if InputValidator().validate(direction) is not None:
+        raise NoInput(
+            "researchDirection", "the research direction holds no words to analyse (too short, or only digits and symbols).",
+            "Pass `researchDirection` as one or two sentences naming the field or question to analyse.",
+        )
     # The report is written in the requested language (outputLanguage), default Chinese.
     set_output_language(request.get("outputLanguage"))
     context = validate_research_context({key: request[key] for key in CONTEXT_FIELDS if key in request})
@@ -447,7 +504,10 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
     task = await service.create_task(direction, context)
     reporter = asyncio.create_task(_report_progress(task))
     try:
-        completed = await service.process_task(task.task_id)
+        # The whole job has a deadline: what was produced up to it is kept and the end is named.
+        completed = await asyncio.wait_for(service.process_task(task.task_id), timeout=settings.JOB_DEADLINE_SECONDS)
+    except asyncio.TimeoutError:
+        raise _deadline_failure(task, output_dir) from None
     finally:
         reporter.cancel()
         await asyncio.gather(reporter, return_exceptions=True)
@@ -558,6 +618,7 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
     )
     modules = _module_ledger(completed, completed.evidence_records, review)
     diagnostics = getattr(getattr(completed, "blueprint", None), "search_diagnostics", None)
+    design_unjudged = list(getattr(diagnostics, "design_unjudged", None) or [])
     return {
         "status": "succeeded",
         "taskId": task.task_id,
@@ -565,6 +626,11 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
         "evidenceCount": len(completed.evidence_records),
         "excludedRecords": getattr(diagnostics, "excluded_records", []) or [],
         "relevanceUnjudged": getattr(diagnostics, "relevance_unjudged", 0) or 0,
+        # Kept records whose study design came from the fallback, not from a judge verdict.
+        "designUnjudgedCount": len(design_unjudged),
+        "designUnjudged": design_unjudged[:DESIGN_UNJUDGED_LISTED],
+        "narrativeReport": bool(getattr(service, "narrative_report", True)),
+        **({} if getattr(service, "narrative_report", True) else {"reportNote": REPORT_NOTE}),
         "modules": modules,
         "degraded": _degraded(modules),
         **_release_fields(review),
@@ -634,7 +700,8 @@ def revalidate_existing(output_dir: Path, direction: str) -> dict:
 async def _analyze(request: dict, output_dir: Path) -> dict:
     from services.task_service import TaskService
 
-    service = TaskService()
+    # The capability writes the narrative report itself (its SKILL), so the engine does not.
+    service = TaskService(narrative_report=False)
     try:
         return await _analyze_with_service(request, output_dir, service)
     finally:

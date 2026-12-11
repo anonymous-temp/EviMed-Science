@@ -19,8 +19,8 @@ from config import language, report_text
 from core import input_processor
 from core.input_processor import InputPreprocessor, InputValidator
 from models.schemas import EvidenceStats, LiteratureRecord, ModuleOutput, TaskStatus
-from services import internal_db_service, task_service
-from services.pubmed_service import PubMedSearchService
+from design_helpers import internal_record, pubmed_record, settled_design
+from services import task_service
 from services.task_service import TaskService
 
 CJK = re.compile(r"[一-鿿]")
@@ -167,11 +167,8 @@ def test_CL_15_without_a_model_a_message_is_a_new_topic_whatever_its_wording(tex
 @example(title="A randomized controlled trial of dosing", abstract="A previous meta-analysis suggested a benefit.")
 @example(title="A prospective case-control study", abstract="Cases and controls were compared.")
 def test_CL_16_a_design_is_never_read_off_the_words_of_the_text(title, abstract):
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: None)
-        patch.setattr(internal_db_service, "judge_ask", lambda *args, **kwargs: None)
-        assert PubMedSearchService()._identify_study_design([], mesh_terms=["Humans"], abstract=abstract, title=title) == "Other"
-        assert internal_db_service._normalize_study_design("", abstract=abstract, title=title, keywords=["cohort"]) == "Other"
+    assert settled_design(pubmed_record(title=title, abstract=abstract), None) == "Other"
+    assert settled_design(internal_record("", title=title, abstract=abstract, keywords=["cohort"]), None) == "Other"
 
 
 @settings(max_examples=100, deadline=None)
@@ -179,11 +176,9 @@ def test_CL_16_a_design_is_never_read_off_the_words_of_the_text(title, abstract)
 def test_CL_16_the_judges_label_decides_when_it_gives_one(label, title):
     expected = {"RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review", "case-report": "Case Report",
                 "observational": "Cohort", "other": "Other"}[label]
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: {"studyType": label})
-        patch.setattr(internal_db_service, "judge_ask", lambda *args, **kwargs: {"studyType": label})
-        assert PubMedSearchService()._identify_study_design([], mesh_terms=["Humans"], abstract="x", title=title) == expected
-        assert internal_db_service._normalize_study_design("", abstract="x", title=title) == expected
+    verdict = {"studyType": label}
+    assert settled_design(pubmed_record(title=title, abstract="x"), verdict) == expected
+    assert settled_design(internal_record("", title=title, abstract="x"), verdict) == expected
 
 
 # ----------------------------------------------------------------------------- CL-17

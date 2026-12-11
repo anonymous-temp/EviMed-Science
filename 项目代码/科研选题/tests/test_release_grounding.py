@@ -8,7 +8,8 @@ from modules.new_analysis_modules import (
     M5_BreakthroughOpportunityModule,
     M6_ResearchAgendaModule,
 )
-from services.internal_db_service import _map_record, _normalize_study_design
+from design_helpers import internal_record, settled_design
+from services.internal_db_service import _map_record
 from services.pubmed_service import PubMedSearchService
 from evimed_runner import _build_run_details
 
@@ -41,22 +42,20 @@ def test_internal_compound_identifier_is_not_labeled_as_pmid():
     assert record.id == "internal_1_162_69aaa886c72273a2c4f23318"
 
 
-def test_CL_16_a_review_discussing_animal_evidence_takes_the_judges_label_not_a_word_rule(monkeypatch):
-    monkeypatch.setattr("services.internal_db_service.judge_ask", lambda *args, **kwargs: {"studyType": "review"})
-    design = _normalize_study_design(
-        "",
+def test_CL_16_a_review_discussing_animal_evidence_takes_the_judges_label_not_a_word_rule():
+    record = internal_record(
         title="Current knowledge on precision dosing: a narrative review",
         abstract="This review discusses animal models and critically ill patients.",
     )
 
-    assert design == "Review"
+    assert settled_design(record, {"studyType": "review"}) == "Review"
 
 
-def test_CL_16_without_a_judge_label_the_design_stays_unknown_not_read_from_words(monkeypatch):
-    monkeypatch.setattr("services.internal_db_service.judge_ask", lambda *args, **kwargs: None)
-    assert _normalize_study_design(
-        "", title="Precision dosing", abstract="A previous meta-analysis suggested a benefit; mice were used.",
-    ) == "Other"
+def test_CL_16_without_a_judge_label_the_design_stays_unknown_not_read_from_words():
+    record = internal_record(
+        title="Precision dosing", abstract="A previous meta-analysis suggested a benefit; mice were used.",
+    )
+    assert settled_design(record, None) == "Other"
 
 
 def test_deduplication_keeps_doi_only_evidence_and_prefers_pubmed_metadata():

@@ -33,6 +33,16 @@
   重试 `PUBMED_RETRY_ROUNDS`（2）轮；仍未取回的写进诊断（「PubMed 限流 N/M 个子查询」）、报告封面
   （检索不完整）和台账。一篇也没取回时以 `pubmed_throttled` / `pubmed_unavailable` 失败，runner 退出码 75，
   适配器据此标记可重试。部署时由 compose 传入 `NCBI_API_KEY`（3 → 10 次/秒）
+- **托管路径的报告**：`evimed_runner.py` 以 `TaskService(narrative_report=False)` 运行，`research-topic-report.md`
+  是代码按模块输出拼成的结构化摘要（封面、检索背景、摘要、方法、各模块关键发现、结论、参考文献、图表索引），
+  不请求大纲和各章正文——能力的 SKILL 要求运行自己撰写报告，这些章节无人读取；结果的 `narrativeReport: false`
+  与 `reportNote` 如实说明。独立服务（`start.py`、`app/`）仍生成完整章节化报告，各章并行请求、按章节顺序拼接
+- **判定调用**：研究设计（J19）在去重和相关性筛选之后，对留在证据集里且封闭词表没有定论的记录一次并行询问
+  （并发上限 `LLM_MAX_CONCURRENT`，每条各自有结果、失败只记在该条；`designUnjudged` 列出没有取得判定的记录）；
+  调用本身抛错时按 `JUDGE_CALL_ATTEMPTS` 次有界重试，间隔 `JUDGE_RETRY_BACKOFF_SECONDS` 起逐次翻倍
+- **整单期限**：`JOB_DEADLINE_SECONDS`（默认 4800 s）。超时以 `job_deadline_exceeded`（退出码 75，可重试）结束，
+  已产出的 `evidence-records.json`、`evidence-stats.json`、`module-outputs.json`（已完成的模块）保留，不写报告与组合
+- **输入校验先于任何模型调用**：研究方向只有数字/符号或过短时，作为 `no_input` 结束，不进入检索
 - **分阶段架构**：检索与规划 → 六模块逐步分析 → 章节化报告生成
 - **安全JSON解析**：5层容错策略处理LLM输出
 - **中文报告输出**：生成结构化、学术级中文分析报告

@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     # A module may consume both bounded Pro attempts plus parsing/chart time.
     # This outer deadline must not race the inner model deadline.
     MODULE_TIMEOUT_SECONDS: int = Field(default=700, env="MODULE_TIMEOUT_SECONDS")
+    # Whole managed job: when it passes, the job ends as ``job_deadline_exceeded`` with what was
+    # produced so far. Below the managed adapter's own wall clock (3 h) and below the 90 minutes
+    # the capability's skill waits for a job.
+    JOB_DEADLINE_SECONDS: int = Field(default=4800, env="JOB_DEADLINE_SECONDS")
+    # One judge call (study design, relevance): a failure of the call itself is retried this many
+    # times in all, waiting BACKOFF, then 2x, ... between tries. A judge that answers "no verdict"
+    # has answered and is not asked again.
+    JUDGE_CALL_ATTEMPTS: int = Field(default=2, env="JUDGE_CALL_ATTEMPTS")
+    JUDGE_RETRY_BACKOFF_SECONDS: float = Field(default=0.5, env="JUDGE_RETRY_BACKOFF_SECONDS")
 
     # Legacy upstream-platform WebSocket gateway (Python connects out as a client).
     # Both values come from the environment only; empty means "not configured"

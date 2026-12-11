@@ -5,20 +5,17 @@
 """
 
 try:
-    from evimed_judge import ask as judge_ask, ask_async as judge_ask_async
+    from evimed_judge import ask as judge_ask
 except ImportError:
     def judge_ask(*args, **kwargs):
-        return None
-
-    async def judge_ask_async(*args, **kwargs):
         return None
 
 import asyncio
 import json
 import re
+import threading
 import uuid
 import logging
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Any, List
 from datetime import datetime
@@ -32,7 +29,9 @@ from core.research_context import validate_research_context
 from core.new_planner import AnalysisPlanner
 from core.new_analysis_engine import AnalysisEngine
 from core.new_report_generator import ReportGenerator
+from services.judge_pool import off_loop, run_judge_calls
 from services.llm_service import llm_service
+from services.study_design import resolve_designs
 from services.pubmed_service import PubMedSearchResult, PubMedSearchService
 from services.internal_db_service import search_internal_db_with_status
 from config.settings import settings
@@ -68,7 +67,10 @@ class TaskService:
 
     TASK_TTL_SECONDS = 3600  # 任务最长保留 1 小时
 
-    def __init__(self):
+    def __init__(self, narrative_report: bool = True):
+        # False: the report holds the structured parts only (see ``ReportGenerator.generate``);
+        # the managed runner sets it, because the capability writes the narrative itself.
+        self.narrative_report = narrative_report
         self.preprocessor = InputPreprocessor()
         self.pubmed_service = PubMedSearchService()
         self.planner = AnalysisPlanner()
@@ -196,7 +198,8 @@ class TaskService:
             # Step 5: 去重
             evidence_records = await self.pubmed_service.deduplicate_records(evidence_records)
             retrieved_count = len(evidence_records)
-            screen = self._screen_records(
+            screen = await off_loop(
+                self._screen_records,
                 evidence_records,
                 query_structure,
                 raw_query=task.input_text,
@@ -235,8 +238,10 @@ class TaskService:
                 task.blueprint = blueprint
                 return blueprint
 
-            # Step 7: 证据评估与统计
+            # Step 7: 证据评估与统计。研究设计由封闭词表定，词表没有给出的由判定模型读取；
+            # 只问留在证据集里的记录，并行、每条各自有结果。
             task.current_phase = "证据评估与统计"
+            search_diagnostics.design_unjudged = await off_loop(resolve_designs, evidence_records)
             evidence_stats = await self.pubmed_service.calculate_evidence_stats(
                 evidence_records, search_window=self.SEARCH_WINDOW
             )
@@ -393,12 +398,21 @@ class TaskService:
     RELEVANCE_JUDGE_MAX_RECORDS = 240
     RELEVANCE_JUDGE_WORKERS = 8
 
+    @staticmethod
+    def _record_text(record: Any) -> Dict[str, str]:
+        """The title and abstract the relevance judge reads (the Chinese ones when a record has no other)."""
+        return {
+            "title": getattr(record, "title", "") or getattr(record, "title_zh", "") or "",
+            "abstract": getattr(record, "abstract", "") or getattr(record, "abstract_zh", "") or "",
+        }
+
     @classmethod
     def _screen_records(
         cls,
         records: List,
         query_structure: Dict,
         raw_query: str = "",
+        cancel: Optional[threading.Event] = None,
     ) -> RelevanceScreen:
         """Decide which retrieved records are unrelated to the question.
 
@@ -429,18 +443,14 @@ class TaskService:
         priority = sorted(keep_order, key=lambda index: (-covered(records[index]), index))
         to_judge = priority[: cls.RELEVANCE_JUDGE_MAX_RECORDS]
 
-        def ask(index: int) -> Any:
-            record = records[index]
-            title = getattr(record, "title", "") or getattr(record, "title_zh", "") or ""
-            abstract = getattr(record, "abstract", "") or getattr(record, "abstract_zh", "") or ""
-            try:
-                return judge_ask("J15", {"topic": raw_query, "title": title, "abstract": abstract})
-            except Exception:
-                logger.warning("[检索] 相关性判断失败，记录保留: %s", title[:80], exc_info=True)
-                return None
-
-        with ThreadPoolExecutor(max_workers=cls.RELEVANCE_JUDGE_WORKERS) as pool:
-            verdicts = dict(zip(to_judge, pool.map(ask, to_judge)))
+        # A call that failed leaves its record in (the verdict stays None): never dropped on a failure.
+        outcomes = run_judge_calls(
+            judge_ask,
+            [(index, "J15", {"topic": raw_query, **cls._record_text(records[index])}) for index in to_judge],
+            workers=cls.RELEVANCE_JUDGE_WORKERS,
+            cancel=cancel,
+        )
+        verdicts = {index: outcome.verdict for index, outcome in outcomes.items()}
 
         kept: List = []
         excluded: List[Dict[str, str]] = []
@@ -972,6 +982,7 @@ class TaskService:
                 evidence_stats=task.evidence_stats,
                 evidence_records=task.evidence_records,
                 search_diagnostics=getattr(getattr(task, "blueprint", None), "search_diagnostics", None),
+                narrative=self.narrative_report,
             )
 
             task.status = TaskStatus.COMPLETED

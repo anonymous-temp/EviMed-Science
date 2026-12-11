@@ -654,41 +654,53 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             charts=charts
         )
 
+    async def _label_hotspot_batch(self, batch: List[LiteratureRecord], allowed: set) -> Dict[int, List[str]]:
+        """The closed labels the model gives each record of one batch, by position in the batch."""
+        labels_by_index: Dict[int, List[str]] = {}
+        if not llm_service.client:
+            return labels_by_index
+        lines = [
+            f"{i}. {(r.title or '')[:200]} | {'; '.join((r.keywords or [])[:6])} | {'; '.join((r.mesh_terms or [])[:6])}"
+            for i, r in enumerate(batch)
+        ]
+        prompt = (
+            "按研究方向给下列文献分类。可用标签（可多选）：" + "、".join(self._HOTSPOT_CATEGORIES) + "。\n"
+            "每行格式：序号. 标题 | 关键词 | MeSH。只输出 JSON："
+            '{"items": [{"i": 序号, "categories": ["标签", ...]}]}；没有合适标签的文献给空列表。\n\n'
+            + "\n".join(lines)
+        )
+        try:
+            response = await llm_service.complete(
+                prompt, json_mode=True, max_tokens=2500, temperature=0, model_tier="flash"
+            )
+            for item in (safe_parse_json(response) or {}).get("items", []):
+                if isinstance(item, dict) and isinstance(item.get("i"), int):
+                    labels_by_index[item["i"]] = [
+                        c for c in item.get("categories") or [] if isinstance(c, str) and c in allowed
+                    ]
+        except Exception as e:
+            logger.warning(f"[M2] 研究方向分类失败，本批 {len(batch)} 篇记为未分类: {e}")
+        return labels_by_index
+
     async def _classify_research_hotspots(self, records: List[LiteratureRecord]) -> Counter:
         """Count records by research direction, the direction read by the model.
 
         Each batch of records goes to the model with the closed label set; the labels it
         returns are checked against that set, and a record it gave no valid label (or whose
         batch failed, or when no model is configured) is counted under "未分类", so the
-        counts always add up to the records and nothing is classified by a word.
+        counts always add up to the records and nothing is classified by a word. The batches
+        are independent and are asked together (the model client bounds how many are in
+        flight); a batch that fails fails alone, and the counts add up the same for any
+        order the batches finish in.
         """
         counts: Counter = Counter()
         allowed = set(self._HOTSPOT_CATEGORIES)
-        for start in range(0, len(records), self._HOTSPOT_BATCH):
-            batch = records[start:start + self._HOTSPOT_BATCH]
-            labels_by_index: Dict[int, List[str]] = {}
-            if llm_service.client:
-                lines = [
-                    f"{i}. {(r.title or '')[:200]} | {'; '.join((r.keywords or [])[:6])} | {'; '.join((r.mesh_terms or [])[:6])}"
-                    for i, r in enumerate(batch)
-                ]
-                prompt = (
-                    "按研究方向给下列文献分类。可用标签（可多选）：" + "、".join(self._HOTSPOT_CATEGORIES) + "。\n"
-                    "每行格式：序号. 标题 | 关键词 | MeSH。只输出 JSON："
-                    '{"items": [{"i": 序号, "categories": ["标签", ...]}]}；没有合适标签的文献给空列表。\n\n'
-                    + "\n".join(lines)
-                )
-                try:
-                    response = await llm_service.complete(
-                        prompt, json_mode=True, max_tokens=2500, temperature=0, model_tier="flash"
-                    )
-                    for item in (safe_parse_json(response) or {}).get("items", []):
-                        if isinstance(item, dict) and isinstance(item.get("i"), int):
-                            labels_by_index[item["i"]] = [
-                                c for c in item.get("categories") or [] if isinstance(c, str) and c in allowed
-                            ]
-                except Exception as e:
-                    logger.warning(f"[M2] 研究方向分类失败，本批 {len(batch)} 篇记为未分类: {e}")
+        batches = [
+            records[start:start + self._HOTSPOT_BATCH]
+            for start in range(0, len(records), self._HOTSPOT_BATCH)
+        ]
+        labelled = await asyncio.gather(*(self._label_hotspot_batch(batch, allowed) for batch in batches))
+        for batch, labels_by_index in zip(batches, labelled):
             for i, _record in enumerate(batch):
                 labels = labels_by_index.get(i)
                 if labels:

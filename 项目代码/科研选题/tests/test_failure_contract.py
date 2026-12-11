@@ -7,7 +7,7 @@ import pytest
 from models.schemas import LiteratureRecord, ModuleOutput, TaskStatus
 from services.llm_service import LLMService
 from services.task_service import TaskService
-from services.pubmed_service import PubMedSearchService
+from design_helpers import pubmed_record, settled_design
 from core.new_report_generator import ReportGenerator
 
 
@@ -119,16 +119,12 @@ def test_CL_10_CL_11_the_relevance_judge_not_a_word_decides(monkeypatch):
         ("A prospective case-control study of exposure", "Cases and controls were compared."),
     ],
 )
-def test_CL_16_the_design_is_never_read_off_words_of_the_text(title, abstract, monkeypatch):
-    monkeypatch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: None)
-    assert PubMedSearchService()._identify_study_design(
-        [], mesh_terms=["Humans"], abstract=abstract, title=title
-    ) == "Other"
+def test_CL_16_the_design_is_never_read_off_words_of_the_text(title, abstract):
+    assert settled_design(pubmed_record(title=title, abstract=abstract), None) == "Other"
 
 
-def test_CL_16_the_judge_names_the_design_when_the_publication_type_does_not(monkeypatch):
-    monkeypatch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: {"studyType": "observational"})
-    assert PubMedSearchService()._identify_study_design([], mesh_terms=["Humans"], abstract="x", title="y") == "Cohort"
+def test_CL_16_the_judge_names_the_design_when_the_publication_type_does_not():
+    assert settled_design(pubmed_record(title="y", abstract="x"), {"studyType": "observational"}) == "Cohort"
 
 
 def test_report_outline_retries_truncated_json_and_filters_unknown_modules(monkeypatch):
