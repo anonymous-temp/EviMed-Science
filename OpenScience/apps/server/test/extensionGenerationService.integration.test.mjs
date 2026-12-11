@@ -51,6 +51,26 @@ after(async()=>{if(db){await db.query('DELETE FROM evimed_product.jobs WHERE use
 async function legacy(projectId,timeout){return plugins.documents.put(a.id,'plugin',`project:${projectId}:dsh-cite`,{schemaVersion:1,pluginId:'dsh-cite',binaryVersion:plugins.entry().version,enabled:true,settings:{timeoutMs:timeout}},{expectedRevision:0,projectId});}
 async function add(projectId,key){const installed=await extensions.install(a,{coordinate:entry.coordinate,scope:'project',projectId,idempotencyKey:key});await db.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp()-interval '1 second' WHERE id=$1",[installed.job.id]);const job=await extensions.jobs.claim(['extension-prepare'],'fixture-preparer');await extensions.jobs.finish(a.id,job.id,job.leaseToken,{installationId:installed.installation.id,installationRevision:1,integrity:entry.integrity,artifactDigest:artifact.artifactDigest,qualified:false});return installed;}
 
+test('an extension projection releases global storage while its project transaction is open', options, async () => {
+  const project = { id: 'cold-composite-lock', userId: a.id };
+  await db.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES($1,$2,'Cold composite',1048576)", [a.id, project.id]);
+  const other = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 1000 });
+  try {
+    await other.migrate();
+    await plugins.withAdmission(project, async () => {
+      const selection = await extensions.project(a, project.id);
+      const state = await service.reconcile(a, project.id, { expectedRevision: selection.revision });
+      assert.ok(state.payload.desired.reference);
+      const locks = await other.query('SELECT pg_try_advisory_xact_lock(hashtext($1)) AS storage, pg_try_advisory_xact_lock(hashtextextended($2,0)) AS project',
+        ['evimed-personal-skill-storage', `plugin-project:${a.id}:${project.id}`]);
+      assert.deepEqual(locks.rows[0], { storage: true, project: false });
+    });
+  } finally {
+    await other.close();
+    await db.query('DELETE FROM evimed_control.projects WHERE user_id=$1 AND id=$2', [a.id, project.id]);
+  }
+});
+
 test('installed isolated-tool composition survives optional skill off/on and personal revision changes in the same immutable composite',options,async()=>{
   const project={id:'skill-composite',userId:a.id};
   await db.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES($1,$2,'Skill composite',1048576)",[a.id,project.id]);

@@ -15,6 +15,7 @@ import { SkillLibraryArtifacts } from '../src/skillLibraryArtifacts.mjs'
 import { PluginService } from '../src/pluginService.mjs'
 import { PersonalSkillGenerationService, verifyPersonalSkillGeneration } from '../src/personalSkillGenerationService.mjs'
 import { PersonalSkillGenerationWorker } from '../src/personalSkillGenerationWorker.mjs'
+import { directorySize } from '../src/security.mjs'
 
 const configured = process.env.OPEN_SCIENCE_TEST_POSTGRES_URL
 const options = { skip: !configured && 'A local PostgreSQL fixture is required.' }
@@ -49,6 +50,47 @@ before(async () => {
   await skills.saveProjectSelections(user, project, { expectedRevision: 0, skills: [{ skillId: created.id, revision: 1 }] })
 })
 after(async () => { await database?.close(); await isolated?.drop(); if (root) await fs.rm(root, { recursive: true, force: true }) })
+
+test('a cold default generation releases global storage before project admission ends', options, async () => {
+  const cold = { userId: user.id, id: 'cold-default' }
+  await database.query("INSERT INTO evimed_control.projects(user_id,id,name,quota_bytes) VALUES($1,$2,'Cold',1048576)", [user.id, cold.id])
+  const other = new ControlPlaneDatabase({ databaseUrl: isolated.url, databasePoolMax: 1, databaseConnectionTimeoutMs: 1000 })
+  const globalKey = 'evimed-personal-skill-storage', projectKey = `plugin-project:${user.id}:${cold.id}`
+  const readJobs = async () => (await other.query("SELECT id FROM evimed_product.jobs WHERE user_id=$1 AND project_id=$2 AND kind='personal-skill-apply'", [user.id, cold.id])).rowCount
+  try {
+    await other.migrate()
+    await plugins.withAdmission(cold, async () => {
+      const candidate = await generations.prepareForRuntime(cold)
+      assert.ok(candidate.reference)
+      assert.deepEqual(candidate.pins, [])
+      assert.equal(await readJobs(), 0, 'the apply job still belongs to the open project transaction')
+      const locks = await other.query('SELECT pg_try_advisory_xact_lock(hashtext($1)) AS storage, pg_try_advisory_xact_lock(hashtextextended($2,0)) AS project', [globalKey, projectKey])
+      assert.deepEqual(locks.rows[0], { storage: true, project: false })
+
+      const sharedRoot = path.join(root, '.openscience', 'personal-skill-generations')
+      const occupied = await directorySize(skills.artifacts.root) + await directorySize(sharedRoot)
+      const competing = new SkillLibraryArtifacts({
+        root: skills.artifacts.root, sharedStorageRoots: [sharedRoot], minFreeBytes: 0, maxGlobalBytes: occupied,
+        withStorageAdmission: work => other.transaction(async client => {
+          await client.query("SET LOCAL lock_timeout = '1s'")
+          await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [globalKey])
+          return work()
+        }),
+      })
+      const file = 'test-quota-probe', bytes = Buffer.from('held in quota')
+      await assert.rejects(competing.publish(user, file, bytes), { code: 'extension_storage_capacity' })
+      competing.maxGlobalBytes += bytes.length
+      const published = await competing.publish(user, file, bytes)
+      assert.deepEqual(await fs.readFile(published), bytes)
+      await assert.rejects(competing.publish(user, file, Buffer.from('different')), { code: 'extension_contract_invalid' })
+      assert.equal(await competing.publish(user, file, bytes), published, 'identical immutable bytes can be retried at capacity')
+    })
+    assert.equal(await readJobs(), 1)
+  } finally {
+    await other.close()
+    await database.query('DELETE FROM evimed_control.projects WHERE user_id=$1 AND id=$2', [user.id, cold.id])
+  }
+})
 
 test('real pool1 shared admission materializes native bytes and atomically records desired generation/job', options, async () => {
   const candidate = await plugins.withAdmission(project, () => database.transaction(async () => generations.reconcile(user, project)))
