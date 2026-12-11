@@ -143,6 +143,29 @@ async def test_code_20002_is_a_failure_that_passes_not_a_wrong_request(social_se
     assert [(row["outcome"], row["error"]) for row in rows] == [("failed", "code_20002"), ("failed", "code_20003")]
 
 
+@pytest.mark.parametrize("initial_failure", [False, True])
+async def test_duplicate_history_posts_buy_once_and_a_failed_body_can_be_retried(social_settings, pool, initial_failure):
+    clock = Clock()
+    await sync(pool, [wx_row()])
+    post = wx_post(7, 1)
+    duplicate = {**post, "url": post["url"].replace("chksm=x", "chksm=other")}
+    answers = {link(7): [failing(20002), ok_detail("<p>Recovered.</p>")]} if initial_failure else {}
+    invalid_first = {**post, "title": "  "}
+    dajiala = Dajiala([invalid_first, post, duplicate], answers=answers)
+    await collect(social_settings, pool, dajiala, clock)
+    assert dajiala.bodies_asked() == [link(7)], "one paid detail per article in one history response"
+    rows = await entries(pool, "wx-dxy-heart")
+    assert len(rows) == 1
+    assert rows[0]["body_text"] == (None if initial_failure else "第一段。\n\n第二段。")
+    if initial_failure:
+        crawler = text_worker(social_settings, pool, dajiala.fetcher(), clock)
+        await ask_text(pool, clock, rows)
+        clock.advance(minutes=1)
+        await crawler._text_tick()
+        assert len(dajiala.bodies_asked()) == 2
+        assert (await texts(pool))["MzA5:7:1"]["body_text"] == "Recovered."
+
+
 async def test_a_body_lost_at_collection_is_bought_when_the_platform_asks_and_the_page_is_never_read(social_settings, pool):
     clock = Clock()
     await sync(pool, [wx_row()])

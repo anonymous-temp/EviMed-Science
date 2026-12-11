@@ -24,6 +24,11 @@ export function isChatPath(pathname: string): boolean {
   return pathname === "/app/chat" || /^\/app\/chat\/[^/]+$/.test(pathname);
 }
 
+/** The workbench index and Home both redirect to the default chat before rendering a tool. */
+export function isChatHomeRedirect(pathname: string): boolean {
+  return /^\/app(?:\/home)?\/?$/.test(pathname);
+}
+
 /** The conversation an address names, or null for the bare surface. */
 export function chatSessionId(pathname: string): string | null {
   if (!pathname.startsWith("/app/chat/")) return null;

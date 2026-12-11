@@ -301,6 +301,16 @@ test("each project has a per-minute ceiling per operation", async (t) => {
   assert.equal((await post("read", { what: "claims" })).status, 200, "reads have their own ceiling");
 });
 
+test("the business switch relaxes GEO reads but retains paid-operation limits", async (t) => {
+  const config = { ...on, businessRateLimitsEnabled: false };
+  const { geo } = geoDouble(config);
+  const { post } = await serve(t, createGeoGatewayHandler(config, runtimeManager, { geo }));
+  for (let i = 0; i <= GEO_GATEWAY_WINDOW_LIMITS.read; i++) assert.equal((await post("read", { what: "claims" })).status, 200);
+  for (let i = 0; i <= GEO_GATEWAY_WINDOW_LIMITS.write; i++) assert.equal((await post("write", { what: "step", data: { step: "journey", status: "running" } })).status, 200);
+  for (let i = 0; i < GEO_GATEWAY_WINDOW_LIMITS.write; i++) assert.equal((await post("write", { what: "research", data: { capabilityId: "adr-analysis", question: "fits" } })).status, 200);
+  assert.equal((await post("write", { what: "research", data: { capabilityId: "adr-analysis", question: "fits" } })).status, 429);
+});
+
 test("the social search needs a channel, validates its words, and answers within the channel's own time", async (t) => {
   const { geo: withoutChannel } = geoDouble(on);
   const { post: unconfigured } = await serve(t, createGeoGatewayHandler(on, runtimeManager, { geo: withoutChannel }));

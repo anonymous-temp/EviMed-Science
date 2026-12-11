@@ -6887,10 +6887,7 @@ export class RuntimeManager {
   statsAll() {
     const proxy = {
       active: this.activeProxyCount(),
-      limits: {
-        maxGlobal: positiveLimit(this.config.maxRuntimeProxyConnections),
-        maxPerProject: positiveLimit(this.config.maxRuntimeProxyConnectionsPerProject),
-      },
+      limits: this.proxyConnectionLimits(),
     };
     return {
       running: this.runtimes.size,
@@ -9233,14 +9230,20 @@ export class RuntimeManager {
     return control;
   }
 
+  proxyConnectionLimits() {
+    return {
+      maxGlobal: this.config.businessRateLimitsEnabled === false ? null : positiveLimit(this.config.maxRuntimeProxyConnections),
+      maxPerProject: this.config.businessRateLimitsEnabled === false ? null : positiveLimit(this.config.maxRuntimeProxyConnectionsPerProject),
+    };
+  }
+
   enforceProxyCapacity(project) {
-    const maxGlobal = positiveLimit(this.config.maxRuntimeProxyConnections);
+    const { maxGlobal, maxPerProject } = this.proxyConnectionLimits();
     if (maxGlobal != null && this.activeProxyCount() >= maxGlobal) {
       throw proxyLimitExceeded("the server", maxGlobal);
     }
-    const maxProject = positiveLimit(this.config.maxRuntimeProxyConnectionsPerProject);
-    if (maxProject != null && this.activeProxyCountForProject(project) >= maxProject) {
-      throw proxyLimitExceeded("this project", maxProject);
+    if (maxPerProject != null && this.activeProxyCountForProject(project) >= maxPerProject) {
+      throw proxyLimitExceeded("this project", maxPerProject);
     }
   }
 

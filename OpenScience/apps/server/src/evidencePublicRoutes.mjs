@@ -321,7 +321,7 @@ export function createEvidencePublicRoutes({ config, database, simulations = nul
       }
       const head = method === "HEAD";
       try {
-        limiter?.(req);
+        if (config.businessRateLimitsEnabled !== false) limiter?.(req);
       } catch (error) {
         if (!(error instanceof HttpError) || error.status !== 429) throw error;
         counters.rateLimited += 1;

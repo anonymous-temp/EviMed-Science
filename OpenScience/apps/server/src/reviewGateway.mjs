@@ -131,7 +131,8 @@ export function createReviewGatewayHandler({ runtimeManager, service, config, re
   const windows = new Map();
 
   /** @param {string} key */
-  function admit(key) {
+  function admit(key, paidStart = false) {
+    if (config.businessRateLimitsEnabled === false && !paidStart) return;
     const now = Date.now();
     const current = windows.get(key);
     const window = !current || current.resetAt <= now ? { count: 0, resetAt: now + 60_000 } : current;
@@ -151,7 +152,7 @@ export function createReviewGatewayHandler({ runtimeManager, service, config, re
       let identity;
       try { identity = await runtimeManager.assertActiveEviMedWorkloadToken(token); }
       catch { throw new ReviewGatewayError(401, "evimed_workload_token_invalid", "The workload is unavailable."); }
-      admit(`${identity.userId}\u0000${identity.projectId}`);
+      admit(`${identity.userId}\u0000${identity.projectId}`, req.method === "POST" && url.pathname === START_PATH);
       const owner = { userId: identity.userId, projectId: identity.projectId };
       if (req.method === "POST" && url.pathname === START_PATH) {
         const request = startRequest(await readJsonBody(req));

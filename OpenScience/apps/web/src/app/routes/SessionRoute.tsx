@@ -86,7 +86,7 @@ export function GlobalHomeRoute({ projectId = "default", restore = false }: { pr
         navigate(restoring ? `${location.pathname}${location.search}${location.hash}` : scopedConversationPath("/app/chat", "default"), { replace: true, flushSync: true, state: restoring ? location.state : {
           ...conversationNavigationState(null, "default"), globalAssistant: true, runtimeUiIntent: prepareRuntimeUiIntent(newRuntimeUiIntent()),
         } });
-      }, controller.signal);
+      }, controller.signal, { warmRuntime: false });
     }).catch(() => { if (live) setError(true); });
     return () => { live = false; controller.abort(); };
   }, [location.key, location.pathname, location.search, location.hash, location.state, navigate, attempt, projectId, restore]);

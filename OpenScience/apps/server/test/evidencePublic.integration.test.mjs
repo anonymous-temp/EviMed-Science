@@ -683,6 +683,18 @@ test("the router limits an address per minute: a page gets 429 with Retry-After 
   assert.deepEqual(evidencePublicMetricFamilies(null), []);
 });
 
+test("relaxed public read frequency never publishes a private or draft zone", options, async (t) => {
+  const open = await userZone(alice);
+  const privateZone = await userZone(alice, { internet: false, title: "Platform-only" });
+  const draft = await userZone(alice, { published: false, title: "Draft" });
+  const { HttpError } = await import("../src/security.mjs");
+  const { get } = await serve(t, { config: { businessRateLimitsEnabled: false }, limiter: () => { throw new HttpError(429, "rate_limited", "limited"); } });
+  assert.equal((await get(`/evidence/z/${open.id}`)).status, 200);
+  assert.equal((await get(`/evidence/z/${privateZone.id}`)).status, 404);
+  assert.equal((await get(`/evidence/z/${draft.id}`)).status, 404);
+  assert.equal((await get(`/evidence/z/${open.id}`, { method: "POST" })).status, 405);
+});
+
 test("the migration is idempotent on a database that already holds earlier evidence data, and retires the public topic-request tables", options, async () => {
   const zone = await userZone(alice, { title: "Alice's zone" });
   await userCard(alice, zone, cardInput("Card"));

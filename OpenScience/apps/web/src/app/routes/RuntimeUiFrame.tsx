@@ -4,7 +4,7 @@ import { putConversationReference, recordWebVital, stageVcrConversationReference
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { BLANK_EXAMPLES, errorCodeMessage, runtimeLockMessage, runtimeStartRecovery, SIMULATED_WALLET_PAGES } from "@evimed/domain";
-import { AlertCircle, FileText, Layers, LoaderCircle, Presentation, Table2 } from "lucide-react";
+import { AlertCircle, ArrowUp, FileText, Layers, LoaderCircle, Presentation, Table2 } from "lucide-react";
 import "./generalHomeCover.css";
 import { createWebRuntimeUiFrame, fetchWebRuntimeStatus, listWebAgentRuns, listWebResearchAgents, renewWebRuntimeUiFrame, releaseWebRuntimeUiFrame, startWebRuntime, webErrorMessage, WebApiError, type WebAgentRun, type WebRuntimeStartStatus, type WebRuntimeUiFrame } from "@/lib/apiClient";
 import { sessionOwner, subscribeSessionBoundary } from "@/lib/sessionLifecycle";
@@ -31,7 +31,8 @@ import { useFrameVcrOptions } from "@/components/vcr/useFrameVcrOptions";
 import { isVcrTab, vcrTabPath } from "@/components/vcr/vcrTabs";
 import { locateSourceQuote } from "@/lib/sourceClient";
 import { PreservedConversation } from "@/components/chat/PreservedConversation";
-import { cancelWebAgentRun } from "@/lib/apiClient";
+import { cancelWebAgentRun, dispatchWebAgentRun, putWebResearchSession } from "@/lib/apiClient";
+import { announceRunsChanged } from "@/lib/runPresentation";
 
 /** What a refused start asks of the reader (`runtimeStartRecovery`). */
 type StartRecovery = ReturnType<typeof runtimeStartRecovery>;
@@ -373,20 +374,28 @@ function coverTakesText(intent: RuntimeUiIntent | null, scope: unknown): boolean
   return intent?.kind === "create" && intent.draft === undefined && intent.panel !== "schedules" && !scope;
 }
 
+interface HomeSubmission {
+  owner: string; projectId: string; openingId: string; dispatchId: string; text: string;
+  sessionId: string | null;
+  phase: "opening" | "ready" | "sending" | "failed";
+  error?: string;
+}
+
 /**
  * The cover of a new conversation: the same quiet line, under a box that takes what the reader has come to say.
  *
  * A new conversation has nothing to show but its composer, and that composer is the kernel's, so it cannot exist until the runtime and
  * the kernel's application have (up to a minute over a poor line, 2026-10-31). What is typed here goes to the composer as its draft when
- * the conversation opens, by the path a capability card's brief takes, and this box goes away: there is still one composer, and nothing
- * here sends. The box stays editable until the opening is acknowledged: whatever it holds then that the composer was not handed (text
+ * the conversation opens, by the path a capability card's brief takes. Sending explicitly on the home cover commits that text to
+ * the acknowledged session. Unsubmitted text stays editable until the opening is acknowledged: whatever the composer was not handed (text
  * typed before the hand-over's acknowledgement, or after it) goes to the opened conversation as one more draft (`coverFollowUp`).
  * It takes focus only from nobody and never on a touch screen, where focus would raise a keyboard over the page.
  */
 const draftIcons = [FileText, Table2, Presentation] as const;
 
-function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
+function ConversationCover({ line, draft, onDraft, generalHome, displayName, submission, onSend, onWithdraw }: {
   line?: string; draft: string; onDraft: (value: string) => void; generalHome: boolean; displayName?: string;
+  submission: HomeSubmission | null; onSend?: () => void; onWithdraw?: () => void;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -400,7 +409,13 @@ function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
           <div className="home-draft-pill">
             <textarea ref={box} rows={2} maxLength={COVER_DRAFT_MAX_CHARS} value={draft}
               aria-label="输入你想做的事" placeholder="询问 EviMed"
-              onChange={event => onDraft(event.target.value)} />
+              readOnly={Boolean(submission)} onChange={event => onDraft(event.target.value)}
+              onKeyDown={event => {
+                if (!onSend || event.key !== "Enter" || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey
+                  || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                event.preventDefault();
+                if (!event.repeat) onSend();
+              }} />
             <div className="home-draft-toolbar">
               <div className="home-draft-toolbar-left">
                 <button type="button" data-home-workflow-pending="" disabled aria-label="科研工具正在准备">
@@ -408,9 +423,10 @@ function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
                   <span>科研工具</span>
                 </button>
               </div>
-              <span className="home-draft-opening" aria-hidden="true">
-                <LoaderCircle size={16} className="motion-safe:animate-spin" />
-              </span>
+              {onSend ? <button type="button" className="home-draft-opening" aria-label={submission?.phase === "failed" ? "重试发送" : "发送"}
+                disabled={!draft.trim() || Boolean(submission && submission.phase !== "failed")} onClick={onSend}>
+                <ArrowUp size={20} aria-hidden="true" />
+              </button> : <span className="home-draft-opening" aria-hidden="true"><LoaderCircle size={16} className="motion-safe:animate-spin" /></span>}
             </div>
           </div>
           <div className="home-draft-below">
@@ -424,7 +440,10 @@ function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
                 </li>;
               })}
             </ul>}
-            <p role="status" aria-live="polite" className={line ? "home-draft-status" : "sr-only"}>{line ?? "正在打开"}</p>
+            <p role="status" aria-live="polite" className={line || submission ? "home-draft-status" : "sr-only"}>{
+              submission?.error ?? line ?? (submission ? submission.phase === "opening" ? "对话就绪后将发送" : "正在发送" : "正在打开")
+            }</p>
+            {onWithdraw && <Button variant="ghost" onClick={onWithdraw}>撤回待发送</Button>}
           </div>
         </div>
       </div>
@@ -597,8 +616,18 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   const [nativeError, setNativeError] = useState<string | null>(null);
   const [renewing, setRenewing] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const owner = sessionOwner();
+  const documentAttempt = useMemo(() => ({ owner, projectId, origin, attempt, scope }), [owner, projectId, origin, attempt, scope]);
+  const [startedAttempt, setStartedAttempt] = useState<typeof documentAttempt | null>(null);
+  const boundAttempt = useRef<typeof documentAttempt | null>(null);
   // What was typed on a new conversation's cover, until the frame has been handed it (`ConversationCover`).
   const [coverDraft, setCoverDraft] = useState<{ requestId: string; text: string } | null>(null);
+  const [homeSend, setHomeSend] = useState<HomeSubmission | null>(null);
+  const committedSend = useRef<HomeSubmission | null>(null);
+  const updateHomeSend = useCallback((value: HomeSubmission | null) => {
+    committedSend.current = value;
+    setHomeSend(value);
+  }, []);
   const coverDraftRef = useRef("");
   // What the frame was handed of it for this opening (`frameId:requestId`), and the follow-up draft sent at the acknowledgement.
   const coverHanded = useRef<{ key: string; text: string } | null>(null);
@@ -641,6 +670,8 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   currentBinding.current = binding;
   const frameId = binding?.frameId;
   useEffect(() => subscribeSessionBoundary(() => {
+    boundAttempt.current = null;
+    setStartedAttempt(null);
     bindingOwner.current = null;
     deliveredRequests.current.clear();
     currentRequest.current = null;
@@ -652,7 +683,8 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     knownBoundCapability.current = null;
     capabilityBindingQueue.current = Promise.resolve();
     setCoverDraft(null);
-  }), []);
+    updateHomeSend(null);
+  }), [updateHomeSend]);
   // A maintenance retry remounts the frame for the same opening.
   const opening = useMemo<{ intent: RuntimeUiIntent; implicit: boolean; mirroredAttempt?: number } | null>(() => {
     // A frame the reader is not looking at holds its document and its lease
@@ -681,9 +713,51 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     ? null : opening?.intent ?? null;
   const coverRequestId = intent?.requestId;
   const coverText = coverDraft && coverDraft.requestId === coverRequestId ? coverDraft.text : "";
-  coverDraftRef.current = coverText;
+  const homeSubmission = homeSend && active && homeSend.owner === sessionOwner() && homeSend.projectId === projectId
+    && (homeSend.openingId === coverRequestId || (sessionId && homeSend.sessionId === sessionId)) ? homeSend : null;
+  coverDraftRef.current = homeSubmission ? "" : coverText;
   const generalHome = mirrorAddress && !scope;
   const openingNewHome = generalHome && !sessionId && intent?.kind === "create" && intent?.panel !== "schedules";
+
+  // A draft belongs to this person and opening. A hidden cached frame must not release it into a later conversation.
+  useEffect(() => {
+    if (homeSend && !homeSubmission && committedSend.current === homeSend) updateHomeSend(null);
+  }, [homeSend, homeSubmission, updateHomeSend]);
+  useEffect(() => () => { committedSend.current = null; }, []);
+
+  useEffect(() => {
+    if (!homeSubmission?.sessionId || homeSubmission.phase !== "opening" || !navigated || !ready || suspended || error) return;
+    return foregroundDeadline(20_000, () => setError(frameFailure("暂时无法准备输入框，请重试。")));
+  }, [homeSubmission, navigated, ready, suspended, error]);
+
+  useEffect(() => {
+    if (!homeSubmission || homeSubmission.phase !== "ready" || !ready || !navigated || error || suspended
+      || !homeSubmission.sessionId || frameTask !== homeSubmission.sessionId || committedSend.current !== homeSubmission) return;
+    const target = homeSubmission.sessionId;
+    const sending: HomeSubmission = { ...homeSubmission, phase: "sending", error: undefined };
+    updateHomeSend(sending);
+    const current = () => committedSend.current === sending && sending.owner === sessionOwner();
+    void (async () => {
+      // A blank native session has no research binding until its first turn. The same binding and dispatch id are safe to retry.
+      await putWebResearchSession(target, { mode: "open-domain" }, sending.projectId);
+      if (!current()) return;
+      const run = await dispatchWebAgentRun(target, sending.text, sending.dispatchId, undefined, sending.projectId);
+      if (!current()) return;
+      announceRunsChanged();
+      // Replaying a dispatch can return its ledger row as HTTP 202 even if admission definitively rejected it.
+      if (run.dispatchStatus === "rejected" && run.sessionId === target && run.dispatchId === sending.dispatchId) {
+        updateHomeSend({ ...sending, dispatchId: crypto.randomUUID(), phase: "failed", error: "请求未被受理，可以重试发送。" });
+        return;
+      }
+      if (run.dispatchStatus === "unknown" && run.status === "running") {
+        updateHomeSend({ ...sending, phase: "failed", error: "正在确认发送结果。可重试查询同一请求。" });
+        return;
+      }
+      updateHomeSend(null);
+    })().catch((cause: unknown) => {
+      if (current()) updateHomeSend({ ...sending, phase: "failed", error: webErrorMessage(cause, { fallback: "暂时无法确认发送结果，请重试。" }) });
+    });
+  }, [homeSubmission, ready, navigated, error, suspended, frameTask, updateHomeSend]);
 
   useEffect(() => {
     const explicit = runtimeUiIntentFromState(location.state, projectId);
@@ -854,6 +928,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
         || !Number.isFinite(value.expiresAt) || value.expiresAt <= Date.now()
         || typeof value.renewalToken !== "string" || !value.renewalToken) throw new Error("Invalid frame binding");
       bindingOwner.current = owner;
+      boundAttempt.current = documentAttempt;
       setBinding(value);
     }).catch((cause: unknown) => {
       if (!live || owner !== sessionOwner()) return;
@@ -864,7 +939,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
       else setError(refusedFrame(cause));
     });
     return () => { live = false; if (frameId) release(frameId); };
-  }, [projectId, origin, attempt, waitToStart, retryPreparation, scope]);
+  }, [projectId, origin, attempt, waitToStart, retryPreparation, scope, documentAttempt]);
 
   useEffect(() => {
     if (!frameId) return;
@@ -956,7 +1031,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   // request in flight) is timed by its own deadline further down.
   const runtimeMoment = startStatus?.startStage ?? "environment";
   const deadlineMoment: OpenMoment | null = navigated || pending || ready || waiting !== null || preparing ? null
-    : runtimeUp && binding ? "interface" : runtimeMoment;
+    : (runtimeUp || startedAttempt === documentAttempt) && binding ? "interface" : runtimeMoment;
   useEffect(() => {
     if (!active || suspended || error || deadlineMoment === null) return;
     // A slow start is not a failure while it is moving: each moment the
@@ -977,20 +1052,18 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     return () => clearTimeout(timer);
   }, [active, suspended, navigated, ready, error, waiting, frameId]);
 
-  // This opening's own start. The frame document starts the runtime too, and
-  // the two join one start on the server; this call is made because its answer
-  // can be read — a start refused into a frame is a page this shell cannot see
-  // the status of — and because it belongs to this attempt, a refusal from an
-  // earlier one cannot fail the retry. It is the opening (`startWebRuntime`):
-  // the shell has already let go of the surface it chose to let go of, and an
-  // idle runtime of this researcher that a tab still holds yields to it.
+  // Hold the first personal frame GET until the explicit start completes or its project reports running.
+  // Otherwise the GET can spend a whole proxy timeout waiting for the kernel. The opening may make room
+  // for this project, and only its own refusal may fail this attempt. Module frames use their scoped routes.
   useEffect(() => {
     let live = true;
-    void startCurrentRuntime().catch((cause: unknown) => {
-      if (live) meetStartRefusal(cause);
+    void startCurrentRuntime().then(() => {
+      if (live && !scope && documentAttempt.owner === sessionOwner()) setStartedAttempt(documentAttempt);
+    }).catch((cause: unknown) => {
+      if (live && documentAttempt.owner === sessionOwner()) meetStartRefusal(cause);
     });
     return () => { live = false; };
-  }, [projectId, attempt, meetStartRefusal, startCurrentRuntime]);
+  }, [documentAttempt, meetStartRefusal, scope, startCurrentRuntime]);
 
   // A capacity/cleanup wait has its own timer. Poll only for progress on a foreground start.
   useEffect(() => {
@@ -1001,8 +1074,9 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
       let delay = 1_500;
       try {
         if (document.visibilityState !== "hidden") {
-          const status = await (scope ? geoConversationStatus(scope) : fetchWebRuntimeStatus());
-          if (!live) return;
+          const status = await (scope ? geoConversationStatus(scope) : fetchWebRuntimeStatus(projectId));
+          if (!live || documentAttempt.owner !== sessionOwner()) return;
+          if (!scope && status.running) setStartedAttempt(documentAttempt);
           setStartStatus(status);
           if (status.startWait === "memory_source_cleanup_busy" && preparingRetries.current !== Infinity) {
             preparingSince.current ??= Date.now();
@@ -1019,7 +1093,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     };
     void poll();
     return () => { live = false; clearTimeout(timer); };
-  }, [active, suspended, error, runtimeUp, waiting, attempt, projectId, scope]);
+  }, [active, suspended, error, runtimeUp, waiting, documentAttempt, projectId, scope]);
 
   // 重新连接: the reader asking for this conversation back. Its runtime may
   // have yielded to a project opened in another tab, and the frame's own
@@ -1367,8 +1441,14 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
           incoming.current = message.seq;
           coverFollowUp.current = null;
           if (followUp.opening !== lastSent.current || !roomHold.current.active || roomHold.current.suspended) return;
+          const submission = committedSend.current;
+          if (submission?.phase === "opening" && submission.owner === followUp.owner && submission.projectId === projectId
+            && submission.sessionId === followUp.sessionId) {
+            if (message.ok) updateHomeSend({ ...submission, phase: "ready" });
+            else setError(frameFailure("暂时无法准备输入框，请重试。"));
+          }
           if (message.ok === true) setCoverDraft(null);
-          else toast.error("刚输入的内容没能带进输入框，请重新输入。");
+          else if (!submission) toast.error("刚输入的内容没能带进输入框，请重新输入。");
           return;
         }
         const delivery = typeof message.requestId === "string" ? deliveredRequests.current.get(message.requestId) : undefined;
@@ -1396,7 +1476,21 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
         // What the cover holds now differs from what the composer was handed (nothing yet, or an earlier state of the box): the
         // opened conversation gets the box as its draft, so nothing typed while it opened is lost with the cover.
         const handed = coverHanded.current;
-        if (handed?.key === `${binding.frameId}:${request.requestId}` && coverTakesText(request, scope)) {
+        const submission = committedSend.current;
+        const sendingHere = submission?.phase === "opening" && submission.owner === request.owner && submission.projectId === projectId
+          && roomHold.current.active && !roomHold.current.suspended
+          && (submission.openingId === request.requestId || submission.sessionId === message.sessionId);
+        if (sendingHere) {
+          // A click can land after the draft crossed the bridge. Clear that draft before exposing the native Send button.
+          const clearDraft = Boolean(handed?.text) || Boolean(submission.sessionId);
+          updateHomeSend({ ...submission, sessionId: message.sessionId, phase: clearDraft ? "opening" : "ready" });
+          if (clearDraft) {
+            const requestId = crypto.randomUUID();
+            coverFollowUp.current = { requestId, owner: request.owner, sessionId: message.sessionId, opening: lastSent.current };
+            postToFrame("navigate", { requestId, intent: { kind: "open", sessionId: message.sessionId, draft: "" } });
+          }
+          setCoverDraft(null);
+        } else if (handed?.key === `${binding.frameId}:${request.requestId}` && coverTakesText(request, scope)) {
           const text = coverDraftRef.current.trim() ? coverDraftRef.current : "";
           if (text !== handed.text) {
             const followUp = crypto.randomUUID();
@@ -1451,7 +1545,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [binding, origin, projectId, sessionId, frameTask, intent, location, navigate, navigated, openingNewHome, attempt, postToFrame, waitToStart, endWait, retryPreparation, endPreparation, mirrorAddress, scope, scopeOwner, readCurrentRuns, readCapabilityAgents]);
+  }, [binding, origin, projectId, sessionId, frameTask, intent, location, navigate, navigated, openingNewHome, attempt, postToFrame, waitToStart, endWait, retryPreparation, endPreparation, mirrorAddress, scope, scopeOwner, readCurrentRuns, readCapabilityAgents, updateHomeSend]);
 
   useEffect(() => {
     if (!ready || error || !binding || !intent || !iframe.current?.contentWindow) return;
@@ -1687,16 +1781,38 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   const scheduleOpeningIntent = intent ?? committedIntent;
   const openingSchedules = scheduleOpeningIntent?.panel === "schedules"
     && (pending || !navigated || suspended || Boolean(intent));
-  const frameHiddenByCover = openingNewHome || openingSchedules;
+  const frameHiddenByCover = openingNewHome || openingSchedules || Boolean(homeSubmission);
   const draftCover = coverTakesText(intent, scope) && !sessionId;
-  const covered = !navigated || openingNewHome || openingSchedules;
-  const showHome = active && generalHome && !error && (covered ? draftCover : nativeHome);
+  // Prepared references and revisions are delivered by the native composer's transport hook.
+  const plainHome = generalHome && draftCover && !intent?.originReference && !intent?.references?.length
+    && !intent?.resultRevision && !intent?.vcrReference && !intent?.geoPlanContext && !intent?.restoreDraft;
+  const covered = !navigated || openingNewHome || openingSchedules || Boolean(homeSubmission);
+  const showHome = active && generalHome && !error && (covered ? draftCover || Boolean(homeSubmission) : nativeHome);
   useLayoutEffect(() => {
     onHomeChange?.(showHome);
     return () => onHomeChange?.(false);
   }, [onHomeChange, showHome]);
-  const cover = !covered ? null : draftCover
-    ? <ConversationCover line={coverLine} draft={coverText} onDraft={text => {
+  const cover = !covered ? null : draftCover || homeSubmission
+    ? <ConversationCover line={error && homeSubmission?.phase === "opening" ? "问题已保留，尚未发送" : coverLine}
+        submission={homeSubmission} draft={homeSubmission?.text ?? coverText}
+        onWithdraw={homeSubmission?.phase === "opening" && !homeSubmission.sessionId ? () => {
+          if (committedSend.current !== homeSubmission) return;
+          coverDraftRef.current = homeSubmission.text;
+          setCoverDraft({ requestId: homeSubmission.openingId, text: homeSubmission.text });
+          updateHomeSend(null);
+        } : undefined}
+        onSend={!plainHome && !homeSubmission ? undefined : () => {
+        const pendingSend = committedSend.current;
+        if (pendingSend) {
+          if (pendingSend === homeSubmission && pendingSend.phase === "failed") updateHomeSend({ ...pendingSend, phase: "ready", error: undefined });
+          return;
+        }
+        if (!intent || !generalHome || !draftCover || !coverText.trim() || intent.owner !== sessionOwner()) return;
+        coverDraftRef.current = "";
+        updateHomeSend({ openingId: intent.requestId, dispatchId: crypto.randomUUID(), owner: intent.owner, projectId,
+          text: coverText, sessionId: null, phase: "opening" });
+        if (error?.retryable) retry();
+      }} onDraft={text => {
         if (coverRequestId) setCoverDraft({ requestId: coverRequestId, text });
       }}
         generalHome={generalHome} displayName={displayName} />
@@ -1766,7 +1882,9 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
                 </div>
               </div>
             </div>
-            <PreservedConversation scope={scope} projectId={projectId} sessionId={sessionId ?? frameTask} />
+            {generalHome && (draftCover || homeSubmission) && cover
+              ? <div className="relative min-h-0 flex-1">{cover}</div>
+              : <PreservedConversation scope={scope} projectId={projectId} sessionId={sessionId ?? frameTask} />}
             </div>
           ) : (
             <>
@@ -1785,7 +1903,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
                 </div>
               )}
               {cover}
-              {binding && <iframe
+              {binding && boundAttempt.current === documentAttempt && (scope || startedAttempt === documentAttempt) && <iframe
                 key={binding.frameId} ref={iframe} src={binding.frameUrl} title="对话"
                 className={cn("absolute inset-0 h-full w-full border-0", frameHiddenByCover && "invisible")}
                 inert={frameHiddenByCover || (navigated && blockDisconnectedFrame) || undefined}

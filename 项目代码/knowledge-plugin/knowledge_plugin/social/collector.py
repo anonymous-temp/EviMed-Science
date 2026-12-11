@@ -18,9 +18,11 @@ Both paths share one bound: five body calls failing in a row pause every body pu
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
@@ -45,6 +47,10 @@ UPKEEP_EVERY = timedelta(hours=1)
 WECHAT_PER_TICK = 6
 REFUSED_PAUSE = timedelta(hours=1)
 RATE_LIMITED_WAIT = timedelta(minutes=5)
+
+
+class WechatLeaseLost(Exception):
+    """This read no longer owns the source; its state must not be committed."""
 
 
 def _utcnow() -> datetime:
@@ -125,7 +131,23 @@ class SocialCollector:
         if not prepared:
             return StoreResult()
         async with self._pool.connection() as conn:
-            return await store_entries(conn, source.id, prepared, now=now, first_contact=row["first_contact_at"] is None)
+            if row.get("access") != "dajiala":
+                return await store_entries(conn, source.id, prepared, now=now, first_contact=row["first_contact_at"] is None)
+            async with conn.transaction():
+                await self._assert_wechat_lease(conn, row)
+                return await store_entries(conn, source.id, prepared, now=now, first_contact=row["first_contact_at"] is None)
+
+    async def _assert_wechat_lease(self, conn, row: dict) -> None:
+        if row.get("access") != "dajiala":
+            return
+        owner = row.get("lease_owner")
+        if not owner:
+            raise WechatLeaseLost()
+        held = await (await conn.execute(
+            """SELECT id FROM evimed_knowledge.sources WHERE id = %s AND lease_owner = %s
+                 AND lease_until > %s FOR NO KEY UPDATE""", (row["id"], owner, self._clock()))).fetchone()
+        if held is None:
+            raise WechatLeaseLost()
 
     async def _finish(self, row: dict, now: datetime, *, outcome: str, next_at: datetime, host: str | None,
                       result: StoreResult | None = None, detail: str | None = None, cursor: dict | None = None,
@@ -136,6 +158,7 @@ class SocialCollector:
         neutral = outcome == "host-budget"
         async with self._pool.connection() as conn:
             async with conn.transaction():
+                await self._assert_wechat_lease(conn, row)
                 await insert_fetch(conn, source_id=row["id"], fetched_at=now, egress=row["egress"], host=host, http_status=None,
                                    outcome=outcome, bytes_=0, duration_ms=max(0, int((self._clock() - now).total_seconds() * 1000)),
                                    content_sha256=None, entries_seen=result.seen, entries_new=result.new + result.backfilled,
@@ -263,32 +286,81 @@ class SocialCollector:
         due.sort(key=lambda row: (wechat_mod.priority(row), row["next_poll_at"], row["id"]))
         done: Counter = Counter()
         for row in due[:WECHAT_PER_TICK]:
-            if not await self._lease(row, now):
+            leased = await self._lease(row, now)
+            if leased is None:
                 continue
-            outcome = await self._wechat_account(row, now)
+            outcome = await self._run_leased_wechat(leased, now)
             done[outcome] += 1
             if outcome in ("capped", "balance", "refused", "rate-limited"):
                 break
         return dict(done)
 
-    async def _lease(self, row: dict, now: datetime) -> bool:
+    async def _lease(self, row: dict, now: datetime) -> dict | None:
         """Take an account for one read, as the scheduler takes a source it polls. Every way a read ends clears the lease
         (``_finish``); a read the process did not come back from — it was killed inside it — leaves the lease, which the
         next start turns into a failed read with its backoff (``Crawler._recover_dead_leases``) instead of reading the same
         account again at once, after every restart, for ever (2026-10-27)."""
+        claim_now = self._clock()
+        owner = f"{self._settings.worker_id}:{uuid4().hex}"
         async with self._pool.connection() as conn:
             taken = await (await conn.execute(
                 """UPDATE evimed_knowledge.sources SET lease_owner = %s, lease_until = %s
-                    WHERE id = %s AND (lease_until IS NULL OR lease_until < %s) RETURNING id""",
-                (self._settings.worker_id, now + timedelta(seconds=self._settings.lease_s), row["id"], now))).fetchone()
-        return taken is not None
+                    WHERE id = %s AND access = 'dajiala' AND enabled
+                      AND operator_enabled IS DISTINCT FROM false AND retired_at IS NULL
+                      AND next_poll_at <= %s AND (lease_until IS NULL OR lease_until < %s)
+                    RETURNING *""",
+                (owner, claim_now + timedelta(seconds=self._settings.lease_s), row["id"], now,
+                 claim_now))).fetchone()
+        return taken
+
+    async def _renew_wechat_lease(self, row: dict) -> bool:
+        now = self._clock()
+        async with self._pool.connection() as conn:
+            updated = await (await conn.execute(
+                """UPDATE evimed_knowledge.sources SET lease_until = %s
+                    WHERE id = %s AND lease_owner = %s AND lease_until > %s RETURNING id""",
+                (now + timedelta(seconds=self._settings.lease_s), row["id"], row["lease_owner"], now))).fetchone()
+        return updated is not None
+
+    async def _run_leased_wechat(self, row: dict, now: datetime) -> str:
+        work = asyncio.create_task(self._wechat_account(row, now))
+        lost = False
+
+        async def renew() -> None:
+            nonlocal lost
+            while True:
+                await asyncio.sleep(max(1.0, min(30.0, self._settings.lease_s / 3)))
+                if work.done():
+                    return
+                try:
+                    held = await self._renew_wechat_lease(row)
+                except Exception:
+                    held = False
+                if not held and not work.done():
+                    lost = True
+                    work.cancel()
+                    return
+
+        heartbeat = asyncio.create_task(renew())
+        try:
+            return await work
+        except asyncio.CancelledError:
+            if lost:
+                return "lease-lost"
+            raise
+        except WechatLeaseLost:
+            return "lease-lost"
+        finally:
+            heartbeat.cancel()
+            await asyncio.gather(heartbeat, return_exceptions=True)
 
     async def _wechat_account(self, row: dict, now: datetime) -> str:
         cursor = dict(row["cursor"] or {})
         resolved = cursor.get("resolved") if isinstance(cursor.get("resolved"), dict) else None
         history = None
+        resolved_article = None
         if not resolved:
-            outcome, resolved, history = await self.wechat_resolve(row, now)
+            outcome, resolved, history, resolved_article = await self.wechat_resolve(row, now)
             if resolved is None:
                 return outcome
             cursor = {**cursor, "resolved": resolved}
@@ -311,8 +383,10 @@ class SocialCollector:
         first_contact = row["first_contact_at"] is None
         bodies, buying, entries = 0, True, []
         known_covers = []
+        seen_in_history = set()
         for post in posts:
             key = wechat_mod.external_key(post)
+            link, _ = wechat_mod.article_link(post.get("url"))
             if not key:
                 continue
             if key in known:
@@ -320,13 +394,27 @@ class SocialCollector:
                 if self.media.configured and pictures:
                     known_covers.append((entry_id_for(row["id"], key), pictures))
                 continue
+            title = post.get("title")
+            if key in seen_in_history or not link or not isinstance(title, str) or not title.strip():
+                continue
+            seen_in_history.add(key)
             detail = None
-            if buying and self.bodies_wait(now) is not None:
+            if resolved_article:
+                resolved_link, resolved_detail = resolved_article
+                normalized_link, resolved_keys = wechat_mod.article_link(resolved_link)
+                _, post_keys = wechat_mod.article_link(link)
+                identity = ("__biz", "mid", "idx")
+                same_article = (link == normalized_link or
+                                (all(resolved_keys.get(k) and post_keys.get(k) for k in identity) and
+                                 all(resolved_keys[k] == post_keys[k] for k in identity)))
+                if same_article:
+                    detail = resolved_detail
+            if detail is None and buying and self.bodies_wait(now) is not None:
                 buying = False
-            if buying and bodies < self.wechat_bodies_per_read and (not first_contact or wechat_mod.is_recent(post, now)):
-                link, _ = wechat_mod.article_link(post.get("url"))
+            if (detail is None and buying and bodies < self.wechat_bodies_per_read
+                    and (not first_contact or wechat_mod.is_recent(post, now))):
                 try:
-                    detail = await self.dajiala.article_detail(link) if link else None
+                    detail = await self.dajiala.article_detail(link)
                     bodies += 1 if detail else 0
                     self.body_failures = 0
                 except SpendCapReached:
@@ -348,19 +436,22 @@ class SocialCollector:
             from ..media_backfill import enqueue_record_media
 
             async with self._pool.connection() as conn:
-                for entry_id, pictures in known_covers:
-                    await enqueue_record_media(conn, entry_id, pictures, now)
+                async with conn.transaction():
+                    await self._assert_wechat_lease(conn, row)
+                    for entry_id, pictures in known_covers:
+                        await enqueue_record_media(conn, entry_id, pictures, now)
         via = " resolved=nickname" if resolved.get("via") == "nickname" and resolved.get("at") == now.isoformat() else ""
         await self._finish(row, now, outcome="ok" if posts else "empty", result=result, cursor=cursor, host=DAJIALA_HOST,
                            detail=f"bodies={bodies}{via}", requests=1 + bodies,
                            next_at=now + wechat_mod.read_interval(row))
         return "ok"
 
-    async def wechat_resolve(self, row: dict, now: datetime) -> tuple[str, dict | None, History | None]:
+    async def wechat_resolve(self, row: dict, now: datetime) -> tuple[str, dict | None, History | None, tuple[str, dict] | None]:
         """Re-resolve an account (``wechat`` module docstring): from its verified article link when it has one that can
         name the account, else — or when that link answers a code that passes, or a deleted article — by its name.
-        ``("ok", resolution, history)`` (``history``: the posts a resolution by name already read, else ``None``), or the
-        outcome, ``None`` and ``None`` (the read is then finished here: parked, capped, failed)."""
+        ``("ok", resolution, history, article)``: ``history`` is the posts a name resolution already read, and ``article``
+        is the verified link and its paid answer for reuse if that same article appears in the first read. Either is
+        ``None`` when not applicable. On a parked, capped or failed read, return the outcome and three ``None`` values."""
         link = wechat_mod.resolvable_link(row)
         if link:
             try:
@@ -368,10 +459,10 @@ class SocialCollector:
             except SpendCapReached as capped:
                 await self._finish(row, now, outcome="host-budget", detail="daily_cap", next_at=capped.retry_at,
                                    host=DAJIALA_HOST)
-                return "capped", None, None
+                return "capped", None, None, None
             except ProviderError as error:
                 if error.kind in ("balance", "refused", "rate-limited"):
-                    return await self._wechat_failed(row, now, error), None, None
+                    return await self._wechat_failed(row, now, error), None, None, None
                 # The link cannot name the account any more (code 20002 and friends, a deleted article): ask by name.
                 self.counters[f"wechat_link_unresolved:{error.kind}"] += 1
             else:
@@ -382,9 +473,10 @@ class SocialCollector:
                     await self._finish(row, now, outcome="blocked", detail="wechat_nickname_mismatch", cursor=cursor,
                                        next_at=now + wechat_mod.MISMATCH_PARK, host=DAJIALA_HOST)
                     log.warning("wechat %s: the verified link names another account; parked", row["id"])
-                    return "mismatch", None, None
-                return "ok", resolved, None
-        return await self._resolve_by_name(row, now)
+                    return "mismatch", None, None, None
+                return "ok", resolved, None, (link, detail)
+        outcome, resolved, history = await self._resolve_by_name(row, now)
+        return outcome, resolved, history, None
 
     async def _resolve_by_name(self, row: dict, now: datetime) -> tuple[str, dict | None, History | None]:
         """``post_history`` by the account's nickname (¥0.16): kept only when the nickname is expected and the posts carry

@@ -21,9 +21,10 @@ from replay import FIXTURES, load_case
 NEGATIVE_CASES = {"crossref-issn/select-refused", "eutils-query/datetype-misspelled", "json-api/openfda-no-matches",
                   "europepmc/hitcount-probe", "evimed-api/no-key", "browser-list/cde-guidance-principles-refused"}
 ADAPTER_CASES = sorted(
-    str(path.parent.relative_to(FIXTURES)) for path in FIXTURES.rglob("provenance.json")
-    if not str(path.parent.relative_to(FIXTURES)).startswith("enrich/")
-    and str(path.parent.relative_to(FIXTURES)) not in NEGATIVE_CASES
+    name for path in FIXTURES.rglob("provenance.json")
+    for name in (path.parent.relative_to(FIXTURES).as_posix(),)
+    if not name.startswith("enrich/")
+    and name not in NEGATIVE_CASES
 )
 
 

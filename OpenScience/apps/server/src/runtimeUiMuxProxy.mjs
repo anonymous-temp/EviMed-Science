@@ -53,7 +53,8 @@ function send(peer, data) {
  * headers are copied: the kernel receives only its own authority and cookie.
  *
  * @param {{ req: any, socket: any, head: Buffer, runtime: any, maxPayload: number,
- * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number})=>void,
+ * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number,
+ * queue?:{direction:string,limit:string,bytes:number,frames:number}})=>void,
  * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number,
  * admit?: (endpoint:string,operation:()=>Promise<void>,payload?:any) => Promise<void>,
  * submit?: (endpoint:string,operation:(signal?:AbortSignal)=>Promise<void>,payload?:any) => Promise<void>,
@@ -90,6 +91,9 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   const upstream = new WebSocket(target, {
     headers,
     createConnection: runtime.socketPath ? () => connect({ path: runtime.socketPath }) : undefined,
+    // A session replay can fit hundreds of small text chunks in one socket read.
+    // Let completed browser writes release their queue slots between messages.
+    allowSynchronousEvents: false,
     maxPayload: RUNTIME_UI_MUX_RESPONSE_MAX_BYTES, perMessageDeflate: false, handshakeTimeout: 10_000,
   });
   /** @type {WebSocket | undefined} */
@@ -128,11 +132,13 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   /** @type {NodeJS.Timeout | undefined} */
   let closeTimer;
   const terminate = () => { browser?.terminate(); upstream.terminate(); };
+  /** @type {{direction:string,limit:string,bytes:number,frames:number}|undefined} */
+  let overflow;
   const shutdown = (code = 1001, reason = "runtime_ui_closed", source = "proxy", peerCode = /** @type {number|null} */ (null)) => {
     if (closed) return;
     closed = true;
     // Report only this proxy's fixed reasons and numeric close codes. Peer-supplied text may contain private data.
-    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt }); } catch { /* Diagnostics cannot hold a connection open. */ }
+    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt, ...(overflow ? { queue: overflow } : {}) }); } catch { /* Diagnostics cannot hold a connection open. */ }
     for (const operation of streams.values()) finishStream(operation);
     for (const operation of retiring) finishStream(operation);
     for (const operation of authorizing) finishStream(operation);
@@ -378,6 +384,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     queuedBytes += data.length;
     queuedFrames++;
     if (queuedBytes > maxPayload * 2 || queuedFrames > MAX_STREAMS) {
+      overflow = { direction: "to-kernel", limit: queuedBytes > maxPayload * 2 ? "bytes" : "frames", bytes: queuedBytes, frames: queuedFrames };
       shutdown(1009, "runtime_ui_queue_limit");
       return;
     }
@@ -424,6 +431,8 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     // socket's last bufferedAmount. Messages can already have been parsed from
     // the current TCP chunk when the carrier pauses.
     if (responseQueuedBytes + data.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES || responseQueuedFrames >= MAX_STREAMS) {
+      const bytes = responseQueuedBytes + data.length;
+      overflow = { direction: "to-browser", limit: bytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES ? "bytes" : "frames", bytes, frames: responseQueuedFrames + 1 };
       shutdown(1009, "runtime_ui_queue_limit"); return;
     }
     responseQueuedBytes += data.length;
@@ -447,7 +456,11 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
         if (closed || operation.cancelled) return;
         if (!projected?.forward) return;
         const projectedFrame = Buffer.from(JSON.stringify({ type: 'item', streamId: frame.streamId, ...('value' in projected ? { value: projected.value } : {}) }));
-        if (responseQueuedBytes - charge + projectedFrame.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) { shutdown(1009, 'runtime_ui_queue_limit'); return; }
+        const projectedBytes = responseQueuedBytes - charge + projectedFrame.length;
+        if (projectedBytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) {
+          overflow = { direction: "to-browser", limit: "projected-bytes", bytes: projectedBytes, frames: responseQueuedFrames };
+          shutdown(1009, 'runtime_ui_queue_limit'); return;
+        }
         responseQueuedBytes += projectedFrame.length - charge;
         charge = projectedFrame.length;
         await send(client, projectedFrame);
