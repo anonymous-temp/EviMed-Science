@@ -520,9 +520,12 @@ export const VCR_STEP_NEEDS = Object.freeze({
 
 /** The seven tabs of a study page, in order (§9.4). The design spec caps this at seven. */
 export const VCR_TABS = frozen(['overview', 'population', 'patients', 'comparator', 'trial', 'matching', 'data'])
+// One label per tab (2026-12-11, information scent): the cohort and the individual patients are one page tab (「人群与患者」, its own
+// select picks the level), so a result read on the patients' level is named for what it is; the data tab holds the definition and the
+// evidence, and is not called 「依据」, which is 循证 GEO's evidence tab.
 export const VCR_TAB_LABELS_ZH = Object.freeze({
-  overview: '总览', population: '人群与患者', patients: '人群与患者', comparator: '对照', trial: '试验',
-  matching: '匹配', data: '依据',
+  overview: '总览', population: '人群与患者', patients: '个体患者', comparator: '对照', trial: '试验',
+  matching: '匹配', data: '定义与证据',
 })
 
 /**

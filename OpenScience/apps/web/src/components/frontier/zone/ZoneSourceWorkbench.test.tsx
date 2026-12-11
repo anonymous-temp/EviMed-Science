@@ -6,6 +6,8 @@ import { invalidateEvidenceZoneData } from "@/components/evidence-zone/useEviden
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
 import { ZoneSourceWorkbench } from "./ZoneSourceWorkbench";
 import { WEB_SESSION_STARTED_EVENT } from "@/lib/sessionLifecycle";
+import { WebApiError } from "@/lib/apiClient";
+import { useToastStore } from "@/lib/toast";
 const api = vi.hoisted(() => ({ fetchZoneItems: vi.fn(), starFrontierItem: vi.fn(), unstarFrontierItem: vi.fn() }));
 vi.mock("@/lib/evidenceTopicClient", async original => ({ ...(await original<typeof import("@/lib/evidenceTopicClient")>()), fetchZoneItems: api.fetchZoneItems }));
 vi.mock("@/lib/frontierClient", async original => ({ ...(await original<typeof import("@/lib/frontierClient")>()), starFrontierItem: api.starFrontierItem, unstarFrontierItem: api.unstarFrontierItem }));
@@ -28,11 +30,12 @@ it("submits bounded keyword queries and resets pagination when filters change", 
   await userEvent.click(screen.getByRole("button", { name: "近 30 天收录" }));
   await waitFor(() => expect(api.fetchZoneItems).toHaveBeenLastCalledWith("zone-1", expect.objectContaining({ window: "30d", role: "policy", q: "payment" })));
 });
-it("saves the actual source and does not claim success after a failed mutation", async () => {
+// UX-frontier-star-one-behaviour: the star fills at once, as on the feed, and empties again with the reason when refused.
+it("saves the actual source and does not claim success after a refused mutation", async () => {
   mount(); await screen.findByText("Actual policy source");
-  api.starFrontierItem.mockRejectedValueOnce(new Error("offline"));
+  api.starFrontierItem.mockRejectedValueOnce(new WebApiError("refused", { status: 403, code: "frontier_not_enabled" }));
   await userEvent.click(screen.getByRole("button", { name: "收藏" }));
-  await screen.findByText("收藏未成功，请重试。");
+  await waitFor(() => expect(useToastStore.getState().toasts.some(toast => toast.tone === "error")).toBe(true));
   expect(screen.getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "false");
   await userEvent.click(screen.getByRole("button", { name: "收藏" }));
   expect(await screen.findByRole("button", { name: "已收藏" })).toHaveAttribute("aria-pressed", "true");
@@ -65,10 +68,9 @@ it("ignores a late previous-account save without releasing the new account's pen
   act(() => window.dispatchEvent(new Event(WEB_SESSION_STARTED_EVENT)));
   const current = await screen.findByRole("button", { name: "收藏" });
   await userEvent.click(current);
-  expect(current).toBeDisabled();
+  expect(screen.getByRole("button", { name: "已收藏" })).toBeDisabled();
   await act(async () => { resolveOld({}); });
-  expect(screen.getByRole("button", { name: "收藏" })).toBeDisabled();
-  expect(screen.queryByRole("button", { name: "已收藏" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "已收藏" })).toBeDisabled();
   await act(async () => { resolveNew({}); });
   expect(await screen.findByRole("button", { name: "已收藏" })).toBeEnabled();
 });

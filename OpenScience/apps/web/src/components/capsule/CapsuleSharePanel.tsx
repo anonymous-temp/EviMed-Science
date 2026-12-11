@@ -1,5 +1,5 @@
 import type { PrivateMemorySelection } from "@/lib/productClient";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Disclosure } from "@/components/ui/Disclosure";
@@ -12,6 +12,9 @@ import {
 import { recipientsOf } from "@/lib/capsuleText";
 import { formatDateTime } from "@/lib/format";
 import { productErrorMessage, type CapsuleCard } from "@/lib/productClient";
+import { useRead } from "@/lib/useRead";
+import { createRequestKey, performWrite } from "@/lib/writeOutcome";
+import { ReadView } from "@/components/ui/ReadView";
 
 export const DELIVERY_STATE_LABELS: Record<DeliveryState, string> = {
   delivered: "已送达", opened: "已打开", imported: "已收下", declined: "已拒收", withdrawn: "已撤回", taken_down: "已下架",
@@ -44,8 +47,6 @@ export { recipientsOf };
  */
 export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, includePrivateEntries, onShared }: { capsuleId: string | null; card?: CapsuleCard; scopes?: string[]; excludeEntryIds?: string[]; includePrivateEntries?: PrivateMemorySelection[]; onShared?: () => void }) {
   const [names, setNames] = useState("");
-  const [sent, setSent] = useState<SentDelivery[]>([]);
-  const [links, setLinks] = useState<ShareLink[]>([]);
   /** The address of the link just made: shown once, because only its hash is kept. */
   const [created, setCreated] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<ShareLink | null>(null);
@@ -56,15 +57,16 @@ export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, in
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  useEffect(() => {
-    let active = true;
-    setSent([]); setLinks([]);
-    if (!capsuleId) return;
-    void Promise.all([listSentDeliveries(capsuleId), listShareLinks(capsuleId)])
-      .then(([deliveries, found]) => { if (active) { setSent(Array.isArray(deliveries) ? deliveries : []); setLinks(Array.isArray(found) ? found : []); } })
-      .catch(() => { /* the lists are a convenience; sharing itself still says why it cannot run */ });
-    return () => { active = false; };
-  }, [capsuleId, refresh]);
+  // The two lists are read on their own, in three states: a failed read says so with its retry — never "you shared nothing" or "no
+  // live links", which for a list of links someone could still use is the worst place to draw nothing (UX-share-lists-read-state).
+  const sent = useRead<SentDelivery[]>(() => listSentDeliveries(capsuleId!).then((rows) => (Array.isArray(rows) ? rows : [])), [capsuleId, refresh], { enabled: Boolean(capsuleId) });
+  const links = useRead<ShareLink[]>(() => listShareLinks(capsuleId!).then((rows) => (Array.isArray(rows) ? rows : [])), [capsuleId, refresh], { enabled: Boolean(capsuleId) });
+  // One request id per intent of sending (`WRITE_GRADES["capsule.share.send"]`): the same id until the server answered, so pressing
+  // 发送 again after an answer that never came is recognised by the server as the same send — one snapshot, one delivery, one notice
+  // (UX-capsule-send-request-id). A different recipient list, card or selection is a new intent.
+  const sendKey = useMemo(() => createRequestKey(), []);
+  const intent = JSON.stringify([capsuleId, names, card ?? null, scopes ?? null, excludeEntryIds ?? null, includePrivateEntries ?? null]);
+  useEffect(() => { sendKey.reset(); }, [sendKey, intent]);
 
   const perform = useCallback(async (action: () => Promise<void>) => {
     if (busy) return;
@@ -96,8 +98,15 @@ export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, in
         onChange={(event) => setNames(event.target.value)} maxLength={2000} />
       <Button disabled={busy || !capsuleId || recipients.length === 0} onClick={() => void perform(async () => {
         if (!capsuleId) return;
-        const result = await deliverCapsule(capsuleId, { recipients, ...(card ? { card } : {}), ...(excludeEntryIds?.length ? { excludeEntryIds } : {}), ...(scopes ? { scopes } : {}), ...(includePrivateEntries?.length ? { includePrivateEntries } : {}) });
+        const requestId = sendKey.current();
+        const outcome = await performWrite("capsule.share.send", {
+          write: () => deliverCapsule(capsuleId, { recipients, requestId, ...(card ? { card } : {}), ...(excludeEntryIds?.length ? { excludeEntryIds } : {}), ...(scopes ? { scopes } : {}), ...(includePrivateEntries?.length ? { includePrivateEntries } : {}) }),
+        });
+        sendKey.settle(outcome);
         if (!mounted.current) return;
+        if (outcome.kind === "unknown") { setNotice("没有收到发送的结果；再按「发送」只会发出一次。"); setRefresh((value) => value + 1); return; }
+        if (outcome.kind === "refused") throw outcome.error;
+        const result = outcome.value;
         if (result.delivered > 0) onShared?.();
         setNames(""); setRefresh((value) => value + 1);
         setNotice(result.delivered === 0 ? "没有送达任何人：名字没有对上，或对方现在不能接收。"
@@ -105,11 +114,13 @@ export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, in
       })}>发送</Button>
     </div>
 
-    {sent.length > 0 && <Disclosure summary={`发出的分享 ${sent.length} 条`}>
-      <List label="发出的分享" divided>
-        {sent.map((row) => <ListRow key={row.id} title={row.recipient.name} trailing={`${DELIVERY_STATE_LABELS[row.state] ?? row.state} · ${when(row.createdAt)}`} />)}
-      </List>
-    </Disclosure>}
+    {capsuleId && <ReadView state={sent.state} what="发出的分享" onRetry={sent.reload}>
+      {(rows) => <Disclosure summary={`发出的分享 ${rows.length} 条`}>
+        <List label="发出的分享" divided>
+          {rows.map((row) => <ListRow key={row.id} title={row.recipient.name} trailing={`${DELIVERY_STATE_LABELS[row.state] ?? row.state} · ${when(row.createdAt)}`} />)}
+        </List>
+      </Disclosure>}
+    </ReadView>}
 
     <div className="space-y-2">
       <Button variant="secondary" disabled={busy || !capsuleId} onClick={() => void perform(async () => {
@@ -125,13 +136,15 @@ export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, in
           <Button size="sm" variant="secondary" onClick={() => { void navigator.clipboard?.writeText(created).then(() => setNotice("已复制链接")).catch(() => setNotice("没有复制成功，请手动选中复制。")); }}>复制</Button>
         </div>
       </div>}
-      {links.length > 0 && <Disclosure summary={`分享链接 ${links.length} 个`}>
-        <List label="分享链接" divided>
-          {links.map((link) => <ListRow key={link.id}
-            title={`${LINK_STATE_LABELS[link.state]} · 已用 ${link.uses} / ${link.maxUses} 次 · 已收下 ${link.importedCount} 人 · ${when(link.expiresAt)} 到期`}
-            actions={link.state === "active" ? <Button size="sm" variant="secondary" destructive disabled={busy} onClick={() => setRevoking(link)}>撤回</Button> : undefined} />)}
-        </List>
-      </Disclosure>}
+      {capsuleId && <ReadView state={links.state} what="分享链接" onRetry={links.reload}>
+        {(rows) => <Disclosure summary={`分享链接 ${rows.length} 个`}>
+          <List label="分享链接" divided>
+            {rows.map((link) => <ListRow key={link.id}
+              title={`${LINK_STATE_LABELS[link.state]} · 已用 ${link.uses} / ${link.maxUses} 次 · 已收下 ${link.importedCount} 人 · ${when(link.expiresAt)} 到期`}
+              actions={link.state === "active" ? <Button size="sm" variant="secondary" destructive disabled={busy} onClick={() => setRevoking(link)}>撤回</Button> : undefined} />)}
+          </List>
+        </Disclosure>}
+      </ReadView>}
     </div>
   </section>;
 }

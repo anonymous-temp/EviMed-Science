@@ -308,7 +308,12 @@ function Extensions({ tab, itemId, projectId, projectSwitched }: { tab: string; 
     {type !== "plugins" && ordinaryImport.ready?.intent && <Note action={<Button variant="text" onClick={() => setOpen({ kind: "import", ordinaryRecovery: ordinaryImport.ready!.intent! })}>继续核查普通导入</Button>}>待核查的普通导入：{ordinaryImport.ready.intent.title}。确认结果可能已保存；继续时核查同一次导入。</Note>}
     {type !== "plugins" && <PendingSkillTransfers onResume={entry => setOpen({ kind: "import", recovery: entry })} />}
     {loading ? <FilesSkeleton /> : filtered.length ? <CatalogueView entries={filtered} />
-      : <EmptyState title={query || group !== "all" || origin !== "all" || type !== "all" ? "没有找到匹配项" : "还没有添加技能或插件"} />}
+      // Empty is said only when every list was read (a failed one says so above, with its retry), and each empty state offers its first
+      // action: clearing the filters, or importing a skill (UX-empty-first-action, UX-read-three-states).
+      : failures.some(({ load }) => load.state.status === "error") ? null
+      : query || group !== "all" || origin !== "all" || type !== "all"
+        ? <EmptyState title="没有找到匹配项" action={<Button variant="secondary" onClick={clearFilters}>清除筛选</Button>} />
+        : <EmptyState title="还没有添加技能或插件" action={<Button variant="secondary" onClick={() => setOpen({ kind: "import", ordinaryRecovery: ordinaryImport.ready?.intent ?? undefined })}>导入技能</Button>} />}
     {cursor && type !== "plugins" && <div className="mt-4"><Button variant="text" loading={loadingMore} onClick={() => void loadMore()}>更多我的技能</Button></div>}
     </>}
     {tab === "skills" && itemId && <PersonalSkillDrawer onEditingChange={setPersonalEditing} key={`${projectId}:${itemId}`} skillId={itemId} projectId={projectId} onClose={close} onChanged={reloadPersonal} onRemoved={() => { reloadPersonal(); close(); }} />}

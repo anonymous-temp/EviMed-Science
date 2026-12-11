@@ -444,7 +444,7 @@ describe("知识库", () => {
   it("keeps individual personal upload successes when another file is refused, and the account's own storage is the default place", async () => {
     mocks.uploadPersonalFile.mockResolvedValueOnce({ source: { ...guideline, personal: true } }).mockRejectedValueOnce(new Error("too large"));
     renderPage("/app/files");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     expect(screen.getByRole("combobox", { name: "保存位置" })).toHaveValue("我的资料（所有项目可用）");
     expect(screen.getByRole("combobox", { name: "保存位置" })).toHaveAttribute("aria-expanded", "false");
@@ -463,7 +463,7 @@ describe("知识库", () => {
     const added = { ...guideline, id: "src_added", personal: true, projectId: "evimed-library", display: { ...guideline.display, title: "刚上传的指南.pdf" } } as SourceRecord;
     mocks.uploadPersonalFile.mockResolvedValue({ source: added });
     renderPage("/app/files?kind=table&q=%E7%96%B3");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     await userEvent.upload(screen.getByLabelText(/选择资料文件/, { selector: "input" }), new File(["x"], "added.pdf"));
     await waitFor(() => expect(addressOf()).toBe("/app/files/src_added"));
@@ -474,7 +474,7 @@ describe("知识库", () => {
   ])("opens the upload form from an unavailable drive with the account's own storage as the place: %s", async (address, destination) => {
     mocks.getOpenListStatus.mockResolvedValue({ state: "unavailable" });
     renderPage(address);
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "从网盘导入" }));
     const drive = await screen.findByRole("dialog", { name: "从网盘导入" });
     await userEvent.click(await within(drive).findByRole("button", { name: "上传文件" }));
@@ -488,7 +488,7 @@ describe("知识库", () => {
 
   it("keeps the upload picker focused and handles its first click without moving the destination field", async () => {
     renderPage("/app/files");
-    await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "上传文件" }));
     const picker = screen.getByLabelText(/选择资料文件/, { selector: "input" });
     const destination = screen.getByRole("combobox", { name: "保存位置" });
@@ -506,7 +506,7 @@ describe("知识库", () => {
       const heading = await screen.findByRole("heading", { level: 1, name: "知识库" });
       expect(heading.closest("header")?.querySelectorAll("p")).toHaveLength(0);
       expect(await screen.findByRole("searchbox", { name: "搜索资料和内容" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "添加资料" })).toBeInTheDocument();
       // The views are links, not a tab list: which of them it is, is the address.
       const views = screen.getByRole("navigation", { name: "知识库的内容" });
       expect(within(views).getAllByRole("link").map((link) => link.textContent)).toEqual(["资料", "对话产出"]);
@@ -553,10 +553,10 @@ describe("知识库", () => {
       const empty = await screen.findByText("把文献、指南、方案、数据表、网页或笔记放进来，对话里会读它们并标出处。");
       const state = empty.parentElement!;
       expect(within(state).getAllByRole("button")).toHaveLength(1);
-      expect(within(state).getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(within(state).getByRole("button", { name: "添加资料" })).toBeInTheDocument();
       // Review L-5: two solid 「添加」, one in the header and one in the empty state, with the same menu behind both.
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).queryByRole("button", { name: "添加" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
+      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).queryByRole("button", { name: "添加资料" })).not.toBeInTheDocument();
       expect(screen.queryByRole("group", { name: "资料类型" })).not.toBeInTheDocument();
       expect(screen.queryByText(/支持 PDF/)).not.toBeInTheDocument();
     });
@@ -564,15 +564,15 @@ describe("知识库", () => {
     it("keeps the header's 「添加」 while the list is read, and where the empty state offers none: a search with no hit", async () => {
       mocks.listSources.mockReturnValue(new Promise(() => undefined));
       renderPage();
-      expect(await screen.findByRole("button", { name: "添加" })).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
+      expect(await screen.findByRole("button", { name: "添加资料" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
       cleanup();
       mocks.listSources.mockReset();
       mocks.listSources.mockResolvedValue(listing([]));
       renderPage("/app/files?q=没有这个");
       expect(await screen.findByText("没有找到相关资料")).toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "添加" })).toHaveLength(1);
-      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).getByRole("button", { name: "添加" })).toBeInTheDocument();
+      expect(screen.getAllByRole("button", { name: "添加资料" })).toHaveLength(1);
+      expect(within(screen.getByRole("heading", { level: 1, name: "知识库" }).closest("header")!).getByRole("button", { name: "添加资料" })).toBeInTheDocument();
     });
 
     it("says it could not load, with a way to try again, and keeps a notice for a failed read or delete off the list", async () => {
@@ -1047,7 +1047,7 @@ describe("知识库", () => {
   describe("「添加」", () => {
     it("has four ways in: a file, a web link, a note and — where a drive is mounted — the drive", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await waitFor(() => expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记", "从网盘导入"]));
     });
 
@@ -1057,7 +1057,7 @@ describe("知识库", () => {
       mocks.getOpenListStatus.mockResolvedValue({ state });
       renderPage();
       await waitFor(() => expect(mocks.getOpenListStatus).toHaveBeenCalled());
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记"]);
     });
 
@@ -1065,18 +1065,18 @@ describe("知识库", () => {
       let answer!: (value: { state: string }) => void;
       mocks.getOpenListStatus.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记"]);
       await userEvent.keyboard("{Escape}");
       await act(async () => { answer({ state: "unavailable" }); });
-      await userEvent.click(screen.getByRole("button", { name: "添加" }));
+      await userEvent.click(screen.getByRole("button", { name: "添加资料" }));
       expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["上传文件", "添加网页链接", "新建笔记", "从网盘导入"]);
     });
 
     it("does not read the drive from the deployment's feature list: the account's own status decides", async () => {
       context.features = { openList: false };
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await waitFor(() => expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toContain("从网盘导入"));
     });
 
@@ -1086,7 +1086,7 @@ describe("知识库", () => {
       mocks.pickFiles.mockResolvedValue(files);
       mocks.uploadFilesToWorkspace.mockImplementation(async (files: File[]) => files.map(file => `knowledge-base/${file.name}`));
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
       await userEvent.click(screen.getByRole("combobox", { name: "保存位置" }));
       await userEvent.click(screen.getByRole("button", { name: "疳证 Meta 文献检索" }));
@@ -1106,7 +1106,7 @@ describe("知识库", () => {
       const file = new File(["x"], "guideline.pdf");
       renderPage();
       const openUpload = async () => {
-        await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+        await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
         await userEvent.click(await screen.findByRole("menuitem", { name: "上传文件" }));
         return screen.findByRole("dialog", { name: "上传资料" });
       };
@@ -1126,18 +1126,18 @@ describe("知识库", () => {
     it("adds a web page to the account's own materials by its address, says in the dialog, in a sentence, why a page cannot be added, and opens what was added", async () => {
       stubLayout(1200);
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "添加网页链接" }));
       const dialog = await screen.findByRole("dialog", { name: "添加网页链接" });
-      expect(within(dialog).getByRole("button", { name: "添加" })).toBeDisabled();
+      expect(within(dialog).getByRole("button", { name: "添加网址" })).toBeDisabled();
       expect(within(dialog).getByRole("combobox", { name: "保存位置" })).toHaveValue("我的资料（所有项目可用）");
       mocks.addSourceLink.mockRejectedValueOnce(new WebApiError("blocked", { status: 403, code: "source_link_blocked" }));
       await userEvent.type(within(dialog).getByLabelText("网址"), "https://www.nmpa.gov.cn/notice");
-      await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "添加网址" }));
       expect(await within(dialog).findByText(knownErrorCodeMessage("source_link_blocked")!)).toBeInTheDocument();
       expect(mocks.addSourceLink).toHaveBeenCalledWith(null, "https://www.nmpa.gov.cn/notice");
       mocks.listSources.mockResolvedValue(listing([page, guideline]));
-      await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+      await userEvent.click(within(dialog).getByRole("button", { name: "添加网址" }));
       await waitFor(() => expect(screen.queryByRole("dialog", { name: "添加网页链接" })).not.toBeInTheDocument());
       expect(mocks.toastSuccess).toHaveBeenCalledWith("已添加，正在读取");
       await waitFor(() => expect(addressOf()).toBe("/app/files/src_page"));
@@ -1145,7 +1145,7 @@ describe("知识库", () => {
 
     it("writes a note into the account's own materials, and opens it on its own page", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "新建笔记" }));
       const dialog = await screen.findByRole("dialog", { name: "新建笔记" });
       expect(within(dialog).getByRole("button", { name: "保存" })).toBeDisabled();
@@ -1159,7 +1159,7 @@ describe("知识库", () => {
 
     it("opens the drive from the menu, and browses it for the project the person picks", async () => {
       renderPage();
-      await userEvent.click(await screen.findByRole("button", { name: "添加" }));
+      await userEvent.click(await screen.findByRole("button", { name: "添加资料" }));
       await userEvent.click(await screen.findByRole("menuitem", { name: "从网盘导入" }));
       const drawer = await screen.findByRole("dialog", { name: "从网盘导入" });
       await userEvent.click(within(drawer).getByRole("combobox", { name: "保存位置" }));

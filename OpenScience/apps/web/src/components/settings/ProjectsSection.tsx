@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArchiveRestore, Download, Pencil, Plus } from "lucide-react";
+import { ArchiveRestore, Download, FileText, Pencil, Plus } from "lucide-react";
 import {
   setWebConversationState,
   deleteWebProject,
@@ -24,6 +24,8 @@ import { getProjectLibraryLoss, type ProjectLibraryLoss } from "@/lib/sourceClie
 import { projectDeletionNote } from "@/components/sources/deletionNotes";
 import { groupConversations, type Conversation } from "@/lib/conversations";
 import { toast } from "@/lib/toast";
+import { isAmbiguousMutationError } from "@/lib/mutationOutcome";
+import { unknownOutcomeMessage } from "@/lib/writeOutcome";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
@@ -32,6 +34,7 @@ import { List, ListRow } from "@/components/ui/ListRow";
 import { Menu } from "@/components/ui/Menu";
 import { Panel, PanelRow } from "@/components/ui/Panel";
 import { Tag } from "@/components/ui/Tag";
+import { ProjectInstructionsDialog } from "./ProjectInstructionsDialog";
 
 /** The project every account has and cannot delete. A new account names it 「我的项目」; an older one may still call it 「我的研究」. */
 const DEFAULT_PROJECT_ID = "default";
@@ -92,6 +95,7 @@ export function ProjectsSection() {
     return () => { live = false; };
   }, [pendingDelete]);
   const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [instructionsFor, setInstructionsFor] = useState<{ id: string; label: string } | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
@@ -158,14 +162,25 @@ export function ProjectsSection() {
     const problem = projectNameProblem(renameDraft);
     if (problem) { setRenameError(problem); return; }
     if (renameDraft.trim() === project.name) { setRenamingId(null); return; }
+    // The new name shows at once (`WRITE_GRADES["project.rename"]`); a refusal reopens the field with the old name back and the reason,
+    // an answer that never came keeps the new name and says the result is not yet known.
+    const draft = renameDraft.trim();
+    const previous = project.name;
+    setProjects((items) => items.map((item) => (item.id === project.id ? { ...item, name: draft } : item)));
+    setRenamingId(null);
+    setRenameError(null);
     setBusyProjectId(project.id);
     try {
-      const renamed = await useProjectStore.getState().rename(project.id, renameDraft);
+      const renamed = await useProjectStore.getState().rename(project.id, draft);
       setProjects((items) => items.map((item) => (item.id === project.id ? { ...item, ...renamed } : item)));
-      setRenamingId(null);
-      setRenameError(null);
     } catch (error) {
-      setRenameError(projectErrorMessage(error, projects.length, "项目名没有改成功，请稍后重试。"));
+      if (isAmbiguousMutationError(error)) toast.error(unknownOutcomeMessage("改名"));
+      else {
+        setProjects((items) => items.map((item) => (item.id === project.id ? { ...item, name: previous } : item)));
+        setRenameDraft(draft);
+        setRenamingId(project.id);
+        setRenameError(projectErrorMessage(error, projects.length, "项目名没有改成功，请稍后重试。"));
+      }
     } finally {
       setBusyProjectId(null);
     }
@@ -248,6 +263,8 @@ export function ProjectsSection() {
             {/* A rename starts from the stored name, never from the label that told it from its namesake. */}
             <IconButton icon={Pencil} label={`重命名“${label}”`} size="sm" disabled={disabled}
               onClick={() => { setRenamingId(project.id); setRenameDraft(project.name); setRenameError(null); }} />
+            <IconButton icon={FileText} label={`“${label}”的项目说明`} size="sm" disabled={disabled}
+              onClick={() => setInstructionsFor({ id: project.id, label })} />
             <IconButton icon={Download} label={`导出“${label}”`} size="sm" disabled={disabled}
               onClick={() => void exportProject(project)} />
           </>
@@ -270,6 +287,9 @@ export function ProjectsSection() {
 
   return (
     <div className="space-y-8">
+      {instructionsFor && (
+        <ProjectInstructionsDialog projectId={instructionsFor.id} projectLabel={instructionsFor.label} onClose={() => setInstructionsFor(null)} />
+      )}
       <Panel
         title="项目"
         action={!createOpen && (

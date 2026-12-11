@@ -1252,7 +1252,8 @@ export const RUNTIME_ROOM_REFUSAL_CODES = Object.freeze([...RUNTIME_ROOM_WAIT_CO
  *  - `autopilot`  the project's own scheduled research holds the runtime: a retry, and the page of scheduled tasks
  *  - `slots`      the researcher's own ceiling of simultaneous conversations: end one, then retry
  *  - `room`       every slot of the deployment is taken: a place in line (`RUNTIME_ROOM_WAIT_CODES`)
- *  - `preparing`  the project's runtime settings are being applied: opened again by itself a few times
+ *  - `preparing`  the project's runtime settings are being applied, or one of its short admission holds (memory upkeep, another
+ *                 input being admitted) is on: opened again by itself a few times
  *  - `spend`      a spending ceiling or an empty allowance: no retry can lift it, the page that states it can
  *  - `retry`      anything else, including a rate limit and a code this table has never heard of
  *
@@ -1271,6 +1272,11 @@ export const RUNTIME_START_RECOVERY = Object.freeze({
   runtime_limit_exceeded: 'slots',
   runtime_capacity_full: 'room',
   plugin_apply_in_progress: 'preparing',
+  // 2026-12-11: every admission-busy code waits like an apply (E6 #12, P05). Each is a short hold on one project or conversation that
+  // the control plane names a definitive refusal (`RuntimeManager.dispatchPrompt`), and the frame reads its wait set from this table.
+  memory_source_cleanup_busy: 'preparing',
+  memory_context_publication_busy: 'preparing',
+  runtime_prompt_admission_busy: 'preparing',
   usage_budget_exceeded: 'spend',
   runtime_spend_limit_reached: 'spend',
   credits_exhausted: 'spend',
@@ -2208,6 +2214,8 @@ export const CAPSULE_SHARE_ERROR_CODES = Object.freeze([
   'capsule_share_delivery_closed',
   'capsule_share_links_limit',
   'capsule_share_rate_limited',
+  // 2026-12-11: a delivery whose request id another attempt is still carrying out (`CapsuleSharing.deliver`, UX-capsule-send-request-id).
+  'capsule_share_request_pending',
   'capsule_share_operator_required',
   'capsule_pack_taken_down',
   'evidence_zone_subscription_not_enabled',
@@ -3230,6 +3238,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   capsule_share_delivery_closed: '这份分享已经处理过，或已被撤回。',
   capsule_share_links_limit: '有效的分享链接太多了，先撤回不用的再新建。',
   capsule_share_rate_limited: '今天发出的分享已经够多了，明天再试。',
+  capsule_share_request_pending: '上一次发送还在处理，稍后刷新就能看到结果。',
   capsule_share_operator_required: '只有平台管理员可以下架一位作者的全部分享。',
   capsule_pack_taken_down: '这个胶囊已被下架，不能再启用或试用。',
   evidence_zone_subscription_not_enabled: '证据专区订阅这个部署没有开放。',

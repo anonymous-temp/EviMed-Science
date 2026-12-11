@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { SelectionCheckbox } from "@/components/ui/SelectionCheckbox";
+import { Highlighted } from "@/components/ui/Highlighted";
 import { normalizedSearchFact } from "@/components/search/evimedReaderContent";
 import { evimedSourceUrl, type EvimedSearchItem } from "@/lib/evimedSearchClient";
 
@@ -20,8 +21,8 @@ function SkeletonInk({ width = "w-full" }: { width?: string }) {
   return <span className={`inline-block h-3 rounded bg-surface-2 align-middle ${width}`} />;
 }
 
-function FactText({ label, value, quiet = false }: { label: string; value: string; quiet?: boolean }) {
-  return <><span className={quiet ? "sr-only" : "text-text-3"}>{label}：</span><span>{value}</span></>;
+function FactText({ label, value, quiet = false, query }: { label: string; value: string; quiet?: boolean; query?: string }) {
+  return <><span className={quiet ? "sr-only" : "text-text-3"}>{label}：</span><span>{query ? <Highlighted text={value} query={query} /> : value}</span></>;
 }
 
 function authorText(item?: EvimedSearchItem) {
@@ -29,7 +30,7 @@ function authorText(item?: EvimedSearchItem) {
   return names.slice(0, 3).join("、") + (names.length > 3 ? " 等" : "");
 }
 
-function ResultMetadata({ item }: { item?: EvimedSearchItem }) {
+function ResultMetadata({ item, query }: { item?: EvimedSearchItem; query?: string }) {
   const loading = !item;
   const authors = authorText(item);
   const subtitle = normalizedSearchFact(item?.subtitle ?? "");
@@ -42,7 +43,7 @@ function ResultMetadata({ item }: { item?: EvimedSearchItem }) {
         && <div className="line-clamp-1 text-caption text-text-2"><FactText label={item.fieldLabels?.subtitle || "补充信息"} value={subtitle} /></div>}
       {(loading || summary) && <p className="line-clamp-2 text-ui text-text-2">{loading ? <>
         <span className="block"><SkeletonInk /></span><span className="block"><SkeletonInk width="w-4/5" /></span>
-      </> : <FactText label={item?.fieldLabels?.summary || "内容简介"} value={summary}
+      </> : <FactText label={item?.fieldLabels?.summary || "内容简介"} value={summary} query={query}
         quiet={["摘要", "概要", "内容简介", "简介"].includes(item?.fieldLabels?.summary || "内容简介")} />}</p>}
       {tags.length > 0 && <div className="flex flex-wrap gap-1.5 pt-0.5 text-caption text-text-2">
         {tags.slice(0, 4).map(tag => <span key={tag} data-search-tag="" className="inline-flex items-center rounded-full bg-surface-2 px-2 py-0.5">{tag}</span>)}
@@ -91,7 +92,7 @@ function ResultRowFrame({ title, leading, provenance, actions, metadata, link, h
  * Responsive: Compact actions share the source line; mobile bylines use the full row below it, and previews stay within the reading measure.
  * Verification: EvimedSearchResults.test.tsx and route regressions; Chrome checks density/reflow.
  */
-export function EvimedSearchResultList({ items, selection, getDetailLink, renderActions, loading, label = "检索结果", loadingLabel = "正在检索", currentId, density = "preview" }: {
+export function EvimedSearchResultList({ items, selection, getDetailLink, renderActions, loading, label = "检索结果", loadingLabel = "正在检索", currentId, density = "preview", query }: {
   items: readonly EvimedSearchItem[];
   selection?: SearchResultSelection;
   getDetailLink?(item: EvimedSearchItem): SearchResultLink | undefined;
@@ -104,6 +105,8 @@ export function EvimedSearchResultList({ items, selection, getDetailLink, render
   currentId?: string;
   /** An adjacent reader owns abstracts/authors; its list is a title/source index. */
   density?: "preview" | "index";
+  /** What was searched for: its words are marked in each title and preview, as the knowledge base marks its passages. */
+  query?: string;
 }) {
   const selectedIds = new Set(selection?.items.map(item => item.id));
   return <div aria-busy={Boolean(loading) || undefined} data-search-result-list="">
@@ -120,14 +123,14 @@ export function EvimedSearchResultList({ items, selection, getDetailLink, render
       const link = getDetailLink?.(item);
       const href = link ? undefined : evimedSourceUrl(item.url) ?? undefined;
       const title = normalizedSearchFact(item.title) || "未提供标题";
-      return <ResultRowFrame key={`${item.id}-${index}`} title={title} current={item.id === currentId} index={density === "index"}
+      return <ResultRowFrame key={`${item.id}-${index}`} title={query ? <Highlighted text={title} query={query} /> : title} current={item.id === currentId} index={density === "index"}
         leading={selection && item.actionRef ? <div className="self-start">
           <SelectionCheckbox label={`选择《${title}》`} checked={selectedIds.has(item.id)}
             disabled={selection.items.length >= selection.limit && !selectedIds.has(item.id)}
             onChange={value => selection.onChange([item], value)} />
         </div> : undefined}
         link={link} href={href} provenance={<ResultProvenance item={item} preview={density === "preview"} />}
-        actions={renderActions?.(item)} metadata={density === "preview" ? <ResultMetadata item={item} /> : undefined} />;
+        actions={renderActions?.(item)} metadata={density === "preview" ? <ResultMetadata item={item} query={query} /> : undefined} />;
     })}
     </List>
     </div>

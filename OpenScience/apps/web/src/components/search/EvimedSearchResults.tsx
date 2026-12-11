@@ -69,7 +69,7 @@ export function EvimedSearchResults({ category, result, pending, page, error, em
         onChange={value => activeSelection.onChange(selectableItems, value)} />
     </div>}>
     {showRows ? <>
-        <EvimedSearchResultList items={result?.items ?? []} selection={activeSelection} getDetailLink={getDetailLink}
+        <EvimedSearchResultList items={result?.items ?? []} query={result?.query} selection={activeSelection} getDetailLink={getDetailLink}
           label={collections ? "收藏列表" : undefined} loadingLabel={labels?.pending}
           loading={pending ? { count: lastPageSize.current, selectable: Boolean(activeSelection),
             actionCount: category === "literature" ? 3 : category === "trials" ? 0 : 2 } : undefined}

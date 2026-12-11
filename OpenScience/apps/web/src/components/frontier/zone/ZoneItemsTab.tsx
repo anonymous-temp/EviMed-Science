@@ -12,12 +12,11 @@ import {
 import {
   frontierErrorMessage,
   hideFrontierItem,
-  starFrontierItem,
   unhideFrontierItem,
-  unstarFrontierItem,
   type FrontierItem,
 } from "@/lib/frontierClient";
 import { toast } from "@/lib/toast";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import { Button } from "@/components/ui/Button";
@@ -189,10 +188,8 @@ export function useZoneItems(zone: Pick<ZoneDetail, "id" | "canEdit">, view: Zon
 
   const replace = (item: FrontierItem) => setLoaded((current) => ({ ...current, items: current.items.map((entry) => (entry.id === item.id ? item : entry)) }));
   const star = (item: FrontierItem) => {
-    void (item.state.starred ? unstarFrontierItem(item.id) : starFrontierItem(item.id)).then(
-      (state) => replace({ ...item, state }),
-      (caught: unknown) => toast.error(frontierErrorMessage(caught)),
-    );
+    let shown = item.state;
+    void toggleFrontierStar(item, (state) => { shown = { ...shown, ...state }; replace({ ...item, state: shown }); });
   };
   const hide = (item: FrontierItem) => {
     void hideFrontierItem(item.id).then(

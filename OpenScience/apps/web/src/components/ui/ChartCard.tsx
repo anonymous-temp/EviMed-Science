@@ -4,6 +4,7 @@ import { FilterSelect, type FilterOption } from "@/components/ui/FilterChips";
 import { Button } from "@/components/ui/Button";
 import { HeadingLevelScope, useBlockHeadingLevel } from "@/components/ui/Section";
 import { cn } from "@/lib/cn";
+import { SectionBoundary } from "./SectionBoundary";
 
 /**
  * A chart and the sentence it proves (fusion plan §5.9: every chart's heading
@@ -108,7 +109,7 @@ export function ChartCard({
           </div>
         ) : state === "empty" ? (
           <p data-chart-empty="" className="py-6 text-ui text-text-3">{emptyText ?? "还没有可以画出来的测量。"}</p>
-        ) : <HeadingLevelScope level={own}>{children}</HeadingLevelScope>}
+        ) : <HeadingLevelScope level={own}><SectionBoundary what="这张图">{children}</SectionBoundary></HeadingLevelScope>}
       </div>
       {showsFootnote && <p id={footnoteId} data-note="" className="mt-3 text-caption text-text-3">{footnote}</p>}
     </section>

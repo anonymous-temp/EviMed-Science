@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { addFrontierFollow, frontierErrorMessage, type FrontierFollowRequestKind, type FrontierItem, type FrontierTagRef } from "@/lib/frontierClient";
 import { trackFrontierItemAction } from "@/lib/frontierTracking";
 import { toast } from "@/lib/toast";
+import { performWrite, unknownOutcomeMessage } from "@/lib/writeOutcome";
 import { IconButton } from "@/components/ui/IconButton";
 import { Menu, type MenuEntry } from "@/components/ui/Menu";
 import { ScorePill } from "@/components/ui/Score";
@@ -102,9 +103,14 @@ export function useItemActions(item: FrontierItem, { reader = false, onHide, onS
       toast.error("没有复制成功");
     }
   };
+  // Said done at once (`WRITE_GRADES["frontier.follow"]`); a refusal says it was not, an answer that never came that it is not yet known.
   const follow = async (kind: FrontierFollowRequestKind, key: string, label: string, muted = false) => {
-    try { await addFrontierFollow({ kind, key, label, muted }); toast.success(muted ? "已屏蔽" : "已关注"); }
-    catch (error) { toast.error(frontierErrorMessage(error)); }
+    const outcome = await performWrite("frontier.follow", {
+      write: () => addFrontierFollow({ kind, key, label, muted }),
+      apply: () => toast.success(muted ? "已屏蔽" : "已关注"),
+    });
+    if (outcome.kind === "refused") toast.error(`${muted ? "没能屏蔽" : "没能关注"}：${frontierErrorMessage(outcome.error)}`);
+    else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage(muted ? "屏蔽" : "关注"));
   };
   // One way into the assistant: 深入研究 is the question that fits the item, 继续追问 one of its own questions or the reader's (`openItemConversation`).
   const research = () => { trackFrontierItemAction("research", item.id); openItemConversation(navigate, item, researchQuestion(item)); };

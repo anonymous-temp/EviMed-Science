@@ -7,6 +7,7 @@ import {
   Newspaper,
   Orbit,
   PanelLeft,
+  Puzzle,
   Radar,
   Search,
   Settings,
@@ -17,6 +18,9 @@ import {
   Wrench,
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { DESTINATIONS, NAV_GROUPS, destinationLabel, type DestinationId, type NavGroupId } from "@/lib/navigationVocabulary";
+import { rereadFeatures, useMeFeature } from "@/lib/meFeature";
+import { Button } from "@/components/ui/Button";
 import { fetchWebMe } from "@/lib/apiClient";
 import { SIDEBAR_MAX, SIDEBAR_MIN, useUiStore } from "@/lib/store";
 import { SIDEBAR_SEARCH_REQUESTED } from "@/lib/sidebarLayout";
@@ -77,45 +81,37 @@ interface NavItem {
  * nothing in the hosted composition — two navigations for one workbench is what
  * made the conversation page read as three shells.
  */
-const NAV: NavItem[] = [
-  { to: "/app/home", label: "新对话", icon: <SquarePen size={16} aria-hidden="true" /> },
-  { to: "/app/active-research", label: "主动科研", icon: <Telescope size={16} aria-hidden="true" /> },
-  { to: "/app/files", label: "知识库", icon: <FolderTree size={16} aria-hidden="true" /> },
-  { to: "/app/memory", label: "记忆胶囊", icon: <Brain size={16} aria-hidden="true" /> },
-  { to: "/app/autopilot", label: "定时任务", icon: <Orbit size={16} aria-hidden="true" /> },
-  { to: "/app/evidence-cards", label: "证据卡片", icon: <Layers size={16} aria-hidden="true" /> },
-];
+const ICONS: Partial<Record<DestinationId, React.ReactNode>> = {
+  home: <SquarePen size={16} aria-hidden="true" />,
+  frontier: <Newspaper size={16} aria-hidden="true" />,
+  search: <Search size={16} aria-hidden="true" />,
+  evidenceCards: <Layers size={16} aria-hidden="true" />,
+  extensions: <Puzzle size={16} aria-hidden="true" />,
+  activeResearch: <Telescope size={16} aria-hidden="true" />,
+  vcr: <UsersRound size={16} aria-hidden="true" />,
+  geo: <Radar size={16} aria-hidden="true" />,
+  files: <FolderTree size={16} aria-hidden="true" />,
+  memory: <Brain size={16} aria-hidden="true" />,
+  autopilot: <Orbit size={16} aria-hidden="true" />,
+};
+
+/** A row of the column, as the vocabulary names it (`DESTINATIONS`). */
+interface SidebarRow extends NavItem { id: DestinationId; group: NavGroupId; match: string }
 
 /**
- * 「前沿动态」, right after 「新对话」 — and only where `/api/me` offers the
- * module to this account (`features.frontier`; a server that says nothing
- * about it has not got it). A row that led to 「还没有开放」 would be a
- * destination that is not one.
+ * The rows, one per grouped destination of the vocabulary and in its order. 「前沿动态」, 「医学检索」, 「虚拟临床研究」 and 「循证 GEO」 are
+ * there only where `/api/me` offers the module to this account: a row that led to 「还没有开放」 would be a destination that is not one.
  */
-const FRONTIER_NAV: NavItem = { to: "/app/frontier", label: "前沿动态", icon: <Newspaper size={16} aria-hidden="true" /> };
-const SEARCH_NAV: NavItem = { to: "/app/search", label: "医学检索", icon: <Search size={16} aria-hidden="true" /> };
+const ROWS: readonly SidebarRow[] = DESTINATIONS.flatMap((entry) => (entry.group
+  ? [{ id: entry.id, to: entry.to, label: entry.label, icon: ICONS[entry.id], group: entry.group, match: entry.match ?? entry.to }] : []));
+const FRONTIER_NAV = ROWS.find((row) => row.id === "frontier")!;
+const VCR_NAV = ROWS.find((row) => row.id === "vcr")!;
+const GEO_NAV = ROWS.find((row) => row.id === "geo")!;
 
-/**
- * 「虚拟临床研究」 and 「循证 GEO」, in that order below 「主动科研」 — and,
- * like the frontier feed, only where `/api/me` offers the module to this
- * account (`features.vcr`, `features.geo`). A row that led to 「还没有开放」
- * would be a destination that is not one.
- */
-const VCR_NAV: NavItem = { to: "/app/virtual-research", label: "虚拟临床研究", icon: <UsersRound size={16} aria-hidden="true" /> };
-const GEO_NAV: NavItem = { to: "/app/geo", label: "循证 GEO", icon: <Radar size={16} aria-hidden="true" /> };
-
-/**
- * The rows in order: the frontier feed after 「新对话」, then 「虚拟临床研究」 and
- * 「循证 GEO」 after 「主动科研」, in that order — the two boards sit together,
- * and the one this account may not have simply is not there.
- */
-function navRows({ frontier, vcr, geo, search }: { frontier: boolean; vcr: boolean; geo: boolean; search: boolean }): NavItem[] {
-  return NAV.flatMap((item) => [
-    item,
-    ...(frontier && item.to === "/app/home" ? [FRONTIER_NAV] : []),
-    ...(search && item.to === "/app/home" ? [SEARCH_NAV] : []),
-    ...(item.to === "/app/active-research" ? [...(vcr ? [VCR_NAV] : []), ...(geo ? [GEO_NAV] : [])] : []),
-  ]);
+/** The rows this account is offered, in the vocabulary's order. */
+function navRows({ frontier, vcr, geo, search }: { frontier: boolean; vcr: boolean; geo: boolean; search: boolean }): SidebarRow[] {
+  const offered: Partial<Record<DestinationId, boolean>> = { frontier, vcr, geo, search };
+  return ROWS.filter((row) => offered[row.id] !== false);
 }
 
 /**
@@ -130,7 +126,7 @@ export function isCurrent(to: string, pathname: string, projectModule: "geo" | "
   if (to === "/app/home") return chatting && projectModule === null;
   if (to === VCR_NAV.to) return pathname.startsWith(to) || (chatting && projectModule === "vcr");
   if (to === GEO_NAV.to) return pathname.startsWith(to) || (chatting && projectModule === "geo");
-  return pathname.startsWith(to);
+  return pathname.startsWith(ROWS.find((row) => row.to === to)?.match ?? to);
 }
 
 /**
@@ -169,11 +165,19 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
   // are only written on pointer-up.
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const dragging = dragWidth !== null;
-  const frontier = useFrontierFeature() === "on";
-  const vcr = useVcrFeature() === "on";
+  // Each module's offer in four states: `error` is "could not be read", which is said below with a way to read again — never drawn
+  // as the module not being offered (UX-sidebar-off-vs-unread, E8 §23). The hooks read again by themselves after a failure.
+  const frontierOffer = useFrontierFeature();
+  const vcrOffer = useVcrFeature();
+  const geoOffer = useGeoFeature();
+  const searchOffer = useMeFeature("evimedSearch");
+  const frontier = frontierOffer === "on";
+  const vcr = vcrOffer === "on";
   // A computation the researcher asked for ends while they are elsewhere in the same study: a toast says so, with the way to the result.
   useVcrFinishedToasts(vcr);
-  const geo = useGeoFeature() === "on";
+  const geo = geoOffer === "on";
+  const search = searchOffer === "on";
+  const unreadOffers = [frontierOffer, vcrOffer, geoOffer, searchOffer].includes("error");
   const geoProjectId = geo ? geoWorkspaceId(location.pathname) : null;
   // The module the tab's project belongs to, told by the project list below (a study or a GEO project, a draft included).
   const [projectModule, setProjectModule] = useState<"geo" | "vcr" | null>(null);
@@ -181,12 +185,11 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
   // 运维 is the operators' console, on a page of its own since it left 设置 (R19): its entry is the one thing this footer holds
   // for an operator beside the gear.
   const [operator, setOperator] = useState(false);
-  const [search, setSearch] = useState(false);
   // The offers the nested directory of 记忆胶囊 follows, read from the same `/api/me` as the rest of this column.
   const [overviewOffered, setOverviewOffered] = useState(false);
   useEffect(() => {
     let live = true;
-    void fetchWebMe().then((me) => { if (live && me) { setAccountName(me.user.name); setOperator(me.operator === true); setSearch(me.features?.evimedSearch === true); setOverviewOffered(memoryMapOffered(me)); } }).catch(() => {});
+    void fetchWebMe().then((me) => { if (live && me) { setAccountName(me.user.name); setOperator(me.operator === true); setOverviewOffered(memoryMapOffered(me)); } }).catch(() => {});
     return () => { live = false; };
   }, []);
   const rows = navRows({ frontier, vcr, geo, search });
@@ -267,12 +270,11 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
         <div data-sidebar-body="" className={cn("flex min-h-0 flex-col overflow-y-auto overscroll-contain", !accountFlyout && "flex-1")}>
         <div className="shrink-0 pb-3" hidden={category === "account" || category === "recent"}>
         <nav aria-label={category ? SIDEBAR_CATEGORIES.find(item => item.id === category)?.label : "工作台"} className="flex shrink-0 flex-col gap-0.5 px-2">
-          {rows.map((item) => (
+          {rows.map((item, index) => (
             <div key={item.to} hidden={Boolean(category && (item.to === "/app/home" || sidebarCategoryForPath(item.to) !== category))}>
-            {!category && (item.to === "/app/home" || item.to === "/app/active-research" || item.to === "/app/files" || item.to === "/app/autopilot") && (
-              <h2 className={cn("px-2 pb-1.5 text-caption text-text-3", item.to === "/app/home" ? "pt-1" : "pt-4")}>
-                {item.to === "/app/home" ? "工作台" : item.to === "/app/active-research" ? "研究" : item.to === "/app/files" ? "资料与记忆" : "自动化"}
-              </h2>
+            {/* A heading where the vocabulary's group changes: the same groups the rail's categories hold. */}
+            {!category && rows[index - 1]?.group !== item.group && (
+              <h2 className={cn("px-2 pb-1.5 text-caption text-text-3", index === 0 ? "pt-1" : "pt-4")}>{NAV_GROUPS[item.group]}</h2>
             )}
             <NavRow
               to={item.to}
@@ -286,6 +288,10 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
             {item.to === GEO_NAV.to && geoProjectId && <GeoWorkspaceNav geoId={geoProjectId} />}
             </div>
           ))}
+          {unreadOffers && <div role="status" data-sidebar-offers-unread="" className="flex flex-wrap items-center gap-x-2 px-2 pt-2 text-caption text-text-3">
+            <span>部分入口暂时读不到</span>
+            <Button variant="text" size="sm" onClick={rereadFeatures}>重新读取入口</Button>
+          </div>}
         </nav>
         </div>
 
@@ -294,7 +300,7 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
           * away and opened in place. It replaced a project dropdown here and a
           * list of the current project's recent work below the rows above. */}
         <div className={cn("shrink-0 pb-3 pt-1", !category && "border-t border-border")} hidden={Boolean(category && category !== "recent")}>
-          {category === "recent" && <div className="px-2 pb-4"><NavRow to="/app/home" label="新聊天" icon={<SquarePen size={16} aria-hidden="true" />}
+          {category === "recent" && <div className="px-2 pb-4"><NavRow to="/app/home" label={destinationLabel("home")} icon={ICONS.home}
             active={false} freshState={() => ({ globalEntry: crypto.randomUUID() })} /></div>}
           <SidebarConversations geoId={geoProjectId} geo={geo} vcr={vcr} onCurrentModule={setProjectModule} hideTitle={category === "recent"} recentOnly={category === "recent"}
             searchOpen={conversationSearchOpen} onSearchClose={closeConversationSearch} searchReturnFocusRef={searchOpener} />
@@ -321,8 +327,8 @@ export function Sidebar({ presentation = "docked", previewOpen = false, pinnedAc
           </Link>
           <div className={cn("mt-1 flex flex-col gap-0.5", compactAccount && "border-t border-border pt-1")}>
             <InboxBell />
-            {operator && <NavRow to="/app/ops" icon={<Wrench size={16} aria-hidden="true" />} label="运维" active={location.pathname.startsWith("/app/ops")} />}
-            <NavRow to="/app/account" icon={<Settings size={16} aria-hidden="true" />} label="设置" active={settingsCurrent} />
+            {operator && <NavRow to="/app/ops" icon={<Wrench size={16} aria-hidden="true" />} label={destinationLabel("ops")} active={location.pathname.startsWith("/app/ops")} />}
+            <NavRow to="/app/account" icon={<Settings size={16} aria-hidden="true" />} label={destinationLabel("settings")} active={settingsCurrent} />
           </div>
         </div>
         </div>

@@ -40,7 +40,7 @@ export function VcrChangeLogDrawer({ study, onClose }: { study: Pick<VcrStudy, "
 }
 
 /**
- * 「AI 运行」: what the programme did for the steps the researcher did not ask for in their own words (the evidence, the analysis, the
+ * 「后台步骤记录」: what the programme did for the steps the researcher did not ask for in their own words (the evidence, the analysis, the
  * matching) — the platform's one drawer for a module's programme runs (`ProgrammeRunsDrawer`), told how this module reads them. It
  * follows the study frame's version, so a run that begins or ends is on the list without a reload.
  */

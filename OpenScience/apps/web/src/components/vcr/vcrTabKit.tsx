@@ -1,10 +1,11 @@
-import { Component, createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ErrorInfo, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { webErrorMessage } from "@/lib/apiClient";
 import { isVcrMissing, isVcrOff } from "@/lib/vcrClient";
 import { cn } from "@/lib/cn";
 import { LoadError } from "@/components/cards/LoadError";
 import { Button } from "@/components/ui/Button";
 import { Note } from "@/components/ui/Note";
+import { SectionBoundary } from "@/components/ui/SectionBoundary";
 import type { ChartGridCell } from "@/components/ui/ChartGrid";
 import { StudyFrameContext } from "./studyFrameContext";
 
@@ -134,26 +135,8 @@ export function VcrTabError({ message, onRetry }: { message: string; onRetry: ()
  * malformed payload unlikely; this is what makes it survivable when one
  * happens anyway.
  */
-export class VcrTabBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-
-  override componentDidCatch(error: unknown, info: ErrorInfo) {
-    // Traceable, never swallowed (principle 19): the console keeps the cause.
-    console.error("VcrTabBoundary", error, info.componentStack);
-  }
-
-  override render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <div data-vcr-tab-error="">
-        <LoadError message="这一页的内容暂时读不出来，其余页签不受影响。" onRetry={() => this.setState({ failed: false })} />
-      </div>
-    );
-  }
+export function VcrTabBoundary({ children }: { children: ReactNode }) {
+  return <SectionBoundary what="这一页的内容" marker="vcr-tab-error">{children}</SectionBoundary>;
 }
 
 /**

@@ -43,6 +43,9 @@ export interface FollowingState {
    * is offered where its answer could not be kept).
    */
   answered: boolean;
+  /** The parts that could not be read (UX-following-read-state): said with the retry, never drawn as nothing followed. */
+  zonesFailed: boolean;
+  cardsFailed: boolean;
   retry: () => void;
 }
 
@@ -52,22 +55,25 @@ export interface FollowingState {
  * where they cannot be read the zones still stand. While the view is away its last answer is kept, and shown while the new one is read.
  */
 export function useFollowing(enabled: boolean): FollowingState {
-  const [read, setRead] = useState<Pick<FollowingState, "topics" | "zones" | "canCreateZone" | "cards" | "answered"> | null>(null);
+  const [read, setRead] = useState<Pick<FollowingState, "topics" | "zones" | "canCreateZone" | "cards" | "answered" | "zonesFailed" | "cardsFailed"> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     const load = () => {
+      // The follows decide the view; the zones and their recent cards are read beside them, each on its own, so a zone directory
+      // that cannot be read does not hide the person's follows, and neither failure is drawn as "nothing followed".
       Promise.all([
         listFrontierFollows(),
-        fetchZoneDirectory("mine"),
-        listFollowedEvidence().then((page) => page.items, () => [] as EvidenceCard[]),
+        fetchZoneDirectory("mine").then((zones) => zones, () => null),
+        listFollowedEvidence().then((page) => page.items, () => null),
         fetchFrontierPrefs().then((prefs) => Boolean(prefs.onboardedAt || prefs.skippedAt), () => true),
       ]).then(
         ([follows, zones, cards, answered]) => {
           if (!active) return;
-          setRead({ topics: follows.filter((follow) => !follow.muted), zones: zones.zones, canCreateZone: zones.canCreate, cards, answered });
+          setRead({ topics: follows.filter((follow) => !follow.muted), zones: zones?.zones ?? [], canCreateZone: zones?.canCreate ?? false, cards: cards ?? [], answered,
+            zonesFailed: zones === null, cardsFailed: cards === null });
           setError(null);
         },
         (caught: unknown) => { if (active) setError(frontierErrorMessage(caught)); },
@@ -83,7 +89,7 @@ export function useFollowing(enabled: boolean): FollowingState {
   const retry = useCallback(() => { setError(null); setAttempt((value) => value + 1); }, []);
   return {
     loading: read === null && error === null, error, topics: read?.topics ?? [], zones: read?.zones ?? [], canCreateZone: read?.canCreateZone ?? false, cards: read?.cards ?? [],
-    answered: read?.answered ?? true, retry,
+    answered: read?.answered ?? true, zonesFailed: read?.zonesFailed ?? false, cardsFailed: read?.cardsFailed ?? false, retry,
   };
 }
 
@@ -267,14 +273,18 @@ export function FollowingView({ state, choice, forYou, feed, onAdd, onAnswered }
 }) {
   if (state.error) return <LoadError message={state.error} onRetry={state.retry} />;
   if (state.loading) return <FrontierSkeleton layout="discovery" />;
-  const nothing = state.topics.length === 0 && state.zones.length === 0;
+  // Nothing is followed only when the zones were read too: a directory that failed is no proof of none.
+  const nothing = state.topics.length === 0 && state.zones.length === 0 && !state.zonesFailed;
+  const zonesFailure = state.zonesFailed ? <LoadError message="暂时读不到你的专区。" onRetry={state.retry} /> : null;
+  const cardsFailure = state.cardsFailed && state.zones.length > 0 ? <LoadError message="暂时读不到专区的新卡片。" onRetry={state.retry} /> : null;
   switch (choice.kind) {
     case "foryou":
       return forYou;
     case "zone": {
       const zone = state.zones.find((candidate) => candidate.id === choice.id);
+      if (!zone && state.zonesFailed) return zonesFailure;
       if (!zone) return <EmptyState icon={SearchX} title="这个专区已不在关注里" action={<Link to="/app/frontier?view=zones&scope=mine" className={buttonClasses({ variant: "secondary" })}>查看关注的专区</Link>} />;
-      return <FollowedEvidenceZones zones={[zone]} cards={state.cards.filter((card) => card.zoneId === zone.id)} />;
+      return <div className="space-y-3">{cardsFailure}<FollowedEvidenceZones zones={[zone]} cards={state.cards.filter((card) => card.zoneId === zone.id)} /></div>;
     }
     case "follow":
       return feed;
@@ -298,6 +308,8 @@ export function FollowingView({ state, choice, forYou, feed, onAdd, onAnswered }
       }
       return (
         <div className="space-y-6">
+          {zonesFailure}
+          {cardsFailure}
           {state.zones.length > 0 && <FollowedEvidenceZones zones={state.zones} cards={state.cards} />}
           {state.topics.length > 0 && feed}
         </div>

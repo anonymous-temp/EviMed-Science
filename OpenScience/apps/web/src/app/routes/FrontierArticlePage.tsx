@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { useLocation, useParams, useSearchParams } from "react-router";
 import { cn } from "@/lib/cn";
 import { withParam } from "@/lib/addressState";
-import { fetchFrontierItem, frontierAbsence, frontierErrorMessage, frontierItemGone, hideFrontierItem, markFrontierItemRead, starFrontierItem, unhideFrontierItem, unstarFrontierItem, useFrontierFeature, type FrontierHideReason, type FrontierItemDetail } from "@/lib/frontierClient";
+import { fetchFrontierItem, frontierAbsence, frontierErrorMessage, frontierItemGone, hideFrontierItem, markFrontierItemRead, unhideFrontierItem, useFrontierFeature, type FrontierHideReason, type FrontierItemDetail } from "@/lib/frontierClient";
 import { useWide } from "@/lib/useMediaQuery";
 import { PageShell } from "@/components/layout/PageShell";
 import { EmptyState } from "@/components/cards/EmptyState";
@@ -42,7 +42,9 @@ import { FrontierSkeleton } from "@/components/frontier/FrontierSkeleton";
 import { FrontierDetailCover } from "@/components/frontier/FrontierDetailCover";
 import { isSocialItem } from "@/components/frontier/frontierText";
 import { toast } from "@/lib/toast";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { frontierArrival, trackFrontierItemAction, useFrontierReadTracking } from "@/lib/frontierTracking";
+import { SectionBoundary } from "@/components/ui/SectionBoundary";
 
 type ArticleState = { kind: "loading" } | { kind: "ready"; item: FrontierItemDetail } | { kind: "gone" } | { kind: "off" } | { kind: "error"; message: string };
 
@@ -120,7 +122,7 @@ function Article({ itemId, ready }: { itemId: string; ready: boolean }) {
       </PageShell>
     );
   }
-  return <ArticleBody item={state.item} back={back} backIcon={backIcon} onItem={(item) => setState({ kind: "ready", item })} />;
+  return <SectionBoundary what="这篇正文" resetKey={state.item.id}><ArticleBody item={state.item} back={back} backIcon={backIcon} onItem={(item) => setState({ kind: "ready", item })} /></SectionBoundary>;
 }
 
 function ArticleBody({ item, back, backIcon, onItem }: { item: FrontierItemDetail; back: ReactNode; backIcon: ReactNode; onItem: (item: FrontierItemDetail) => void }) {
@@ -159,9 +161,8 @@ function ArticleBody({ item, back, backIcon, onItem }: { item: FrontierItemDetai
     if (params.get("view") === "text") setParams((current) => withParam(current, "view", null), { replace: true, state: sanitizeRuntimeUiHistoryState(location.state) });
   }, [params, setParams, location.state]);
   const toggleStar = async () => {
-    try {
-      onItem({ ...item, state: await (item.state.starred ? unstarFrontierItem(item.id) : starFrontierItem(item.id)) });
-    } catch (error) { toast.error(frontierErrorMessage(error)); }
+    let shown = item.state;
+    await toggleFrontierStar(item, (state) => { shown = { ...shown, ...state }; onItem({ ...item, state: shown }); });
   };
   // 「不感兴趣」 asks why first (owner, 2026-10-25): the reasons open beside the actions, and the choice — or 「不说原因，直接隐藏」 —
   // hides with it. The toast keeps 撤销, which unhides and, where the reason muted the source, unmutes it. The key opens the menu anew.

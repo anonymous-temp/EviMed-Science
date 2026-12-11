@@ -126,7 +126,7 @@ it("offers result navigation and conversation without queued next-step actions",
   draw();
   expect(screen.queryByRole("button", { name: /下一步|接着做|选择方法/ })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "查看：总览" }));
-  for (const label of ["匹配", "人群与患者", "对照", "试验", "依据"]) expect(screen.getByRole("menuitemradio", { name: label })).toBeInTheDocument();
+  for (const label of ["匹配", "人群与患者", "对照", "试验", "定义与证据"]) expect(screen.getByRole("menuitemradio", { name: label })).toBeInTheDocument();
 });
 
 describe("a tab's own primary action is the header's", () => {

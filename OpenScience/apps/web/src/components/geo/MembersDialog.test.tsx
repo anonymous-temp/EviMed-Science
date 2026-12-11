@@ -36,7 +36,7 @@ describe("成员", () => {
     expect(within(roles).getByRole("radio", { name: "医学审核" })).toBeChecked();
     await userEvent.type(screen.getByLabelText("医院"), "某某医院");
     await userEvent.type(screen.getByLabelText("科室"), "内分泌科");
-    await userEvent.click(screen.getByRole("button", { name: "添加" }));
+    await userEvent.click(screen.getByRole("button", { name: "添加成员" }));
     await waitFor(() => expect(client.addGeoMember).toHaveBeenCalledWith("geo_1", { userId: "u_new", role: "medical_reviewer", detail: { hospital: "某某医院", department: "内分泌科" } }));
     await userEvent.click(screen.getByRole("button", { name: "移除" }));
     await waitFor(() => expect(client.removeGeoMember).toHaveBeenCalledWith("geo_1", "u_rev"));
@@ -55,7 +55,7 @@ describe("成员", () => {
     render(<MembersDialog geoId="geo_1" onClose={() => {}} />);
     await screen.findByRole("list", { name: "成员列表" });
     await userEvent.type(screen.getByLabelText("成员的账号"), "u_new");
-    await userEvent.click(screen.getByRole("button", { name: "添加" }));
+    await userEvent.click(screen.getByRole("button", { name: "添加成员" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 });

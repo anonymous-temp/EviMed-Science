@@ -4,6 +4,7 @@ import { webErrorMessage, createWebProject, fetchWebMe, getWebProjectId, hasWebA
 import { dirtyExitSnapshot, dirtyRouteState, discardDirtyRoutes, requestProjectExit } from "@/lib/useUnsavedGuard";
 import { clearScrollMemory } from "@/lib/scrollMemory";
 import { warmWebRuntime } from "@/lib/runtimeWarm";
+import { performWrite } from "@/lib/writeOutcome";
 
 /**
  * The projects this account owns, and which one the shell is looking at.
@@ -202,8 +203,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     return project;
   },
 
+  // Reversible and almost always accepted (`WRITE_GRADES["project.rename"]`): every list shows the new name at once, a refusal puts the
+  // old one back, and an answer that never came keeps the new one (it may well have been applied). The failure is still thrown, for
+  // the caller to say (UX-project-rename-optimistic).
   rename: async (projectId, name) => {
-    const renamed = await renameWebProject(projectId, name.trim());
+    const previous = get().projects.find((p) => p.id === projectId)?.name;
+    const rename = (to: string) => set((state) => ({
+      projects: sortProjects(state.projects.map((p) => (p.id === projectId ? { ...p, name: to } : p)), state.currentId),
+    }));
+    const outcome = await performWrite("project.rename", {
+      write: () => renameWebProject(projectId, name.trim()),
+      apply: () => rename(name.trim()),
+      rollback: () => { if (previous !== undefined) rename(previous); },
+    });
+    if (outcome.kind !== "succeeded") throw outcome.error;
+    const renamed = outcome.value;
     set((state) => ({
       projects: sortProjects(state.projects.map((p) => (p.id === projectId ? { ...p, ...renamed } : p)), state.currentId),
     }));

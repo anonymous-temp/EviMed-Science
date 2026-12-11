@@ -34,7 +34,7 @@ export type ProgrammeRecordReader = (run: ProgrammeRun) => Promise<{ history: Pr
 const metaOf = (run: ProgrammeRun) => [PROGRAMME_RUN_STATE_LABELS[run.state], run.at].filter(Boolean).join(" · ");
 
 /**
- * 「AI 运行」: what a module's programme did for the person in the background (the evidence, the analysis, a batch of articles, a weekly
+ * 「后台步骤记录」: what a module's programme did for the person in the background (the evidence, the analysis, a batch of articles, a weekly
  * report). It is **a record** — each row opens what that run said and wrote, read where the reader is, and there is no session to be sent
  * to and no composer in it: the module's own conversation is the one that is the person's (R19, audit B §2.1 for 虚拟临床研究, the same
  * shape in 循证 GEO: a step used to carry the reader into the run's conversation, which they could neither leave nor take part in).
@@ -116,7 +116,7 @@ export function ProgrammeRunsDrawer({ projectId, load, loadMore, version = null,
                 : (
                   <div className="space-y-3">
                     <div className="rounded-card border border-border bg-surface px-2 py-1">
-                      <List label="AI 运行" divided>
+                      <List label="后台步骤记录" divided>
                         {state.runs.map((run) => (
                           <ListRow
                             key={run.runId ?? run.sessionId}
@@ -139,7 +139,7 @@ export function ProgrammeRunsDrawer({ projectId, load, loadMore, version = null,
     <h2 className="text-section font-semibold text-text">{record ? record.label : "任务与成果"}</h2>
     {content}
   </section>;
-  return <Drawer title={record ? record.label : "AI 运行"} onClose={onClose} widthClassName="max-w-md">{content}</Drawer>;
+  return <Drawer title={record ? record.label : "后台步骤记录"} onClose={onClose} widthClassName="max-w-md">{content}</Drawer>;
 }
 
 function RunsSkeleton() {

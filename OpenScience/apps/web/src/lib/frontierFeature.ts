@@ -6,8 +6,8 @@
  * and the domain's frontier vocabulary: imported from there, the sidebar put
  * all of it into the bundle every page loads before its first paint.
  */
-import { useEffect, useState } from "react";
-import { fetchWebMe, type WebMe } from "./apiClient";
+import { useMeFeature } from "./meFeature";
+import type { WebMe } from "./apiClient";
 
 /** Whether `/api/me` offers this account the module. A missing `features` is off. */
 export function frontierOffered(me: WebMe | null): boolean {
@@ -26,17 +26,5 @@ export type FrontierFeature = "loading" | "on" | "off" | "error";
  * browser that flips this gains a navigation row, never the data behind it.
  */
 export function useFrontierFeature(): FrontierFeature {
-  const [feature, setFeature] = useState<FrontierFeature>("loading");
-  useEffect(() => {
-    let active = true;
-    // Through a promise even for a synchronous throw, so one failure path.
-    Promise.resolve()
-      .then(() => fetchWebMe())
-      .then(
-        (me) => { if (active) setFeature(frontierOffered(me) ? "on" : "off"); },
-        () => { if (active) setFeature("error"); },
-      );
-    return () => { active = false; };
-  }, []);
-  return feature;
+  return useMeFeature(frontierOffered);
 }

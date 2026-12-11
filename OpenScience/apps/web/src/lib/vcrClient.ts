@@ -36,8 +36,8 @@ import { completeMethodCatalogue } from "./vcrMethodDisplay";
  *    allow-lists. The shared fixtures under `apps/server/test/fixtures/
  *    vcr-views/` are the same bytes the server tests compare against.
  */
-import { useEffect, useState } from "react";
-import { fetchWebMe, fetchWithWebAuth, WebApiError, webApiBase, type WebMe } from "./apiClient";
+import { useMeFeature } from "./meFeature";
+import { fetchWithWebAuth, WebApiError, webApiBase, type WebMe } from "./apiClient";
 import { productRequest } from "./productClient";
 import { programmeRunState, type ProgrammeRun } from "./programmeRuns";
 import {
@@ -4338,18 +4338,7 @@ export type VcrFeature = "loading" | "on" | "off" | "error";
  * a browser that flips this gains a navigation row, never the data behind it.
  */
 export function useVcrFeature(): VcrFeature {
-  const [feature, setFeature] = useState<VcrFeature>("loading");
-  useEffect(() => {
-    let active = true;
-    Promise.resolve()
-      .then(() => fetchWebMe())
-      .then(
-        (me) => { if (active) setFeature(vcrOffered(me) ? "on" : "off"); },
-        () => { if (active) setFeature("error"); },
-      );
-    return () => { active = false; };
-  }, []);
-  return feature;
+  return useMeFeature(vcrOffered);
 }
 
 // ---- data intake ----------------------------------------------------------------

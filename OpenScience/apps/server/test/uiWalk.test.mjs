@@ -827,10 +827,10 @@ function context() {
         },
       }],
       getByRole: (role, { name } = {}) => /^\/app\/geo\/geo_1(?:\/|$)/u.test(target().pathname) ? geoLocator(name) : role === "menuitemradio" ? {
-        allTextContents: async () => ["总览", "匹配", "人群与患者", "对照", "试验", "依据"],
+        allTextContents: async () => ["总览", "匹配", "人群与患者", "对照", "试验", "定义与证据"],
         click: async () => {
           const base = target().pathname.match(/^\/app\/virtual-research\/[^/]+/)[0];
-          const keys = { "对话": "chat", "总览": "", "匹配": "matching", "人群与患者": "population", "对照": "comparator", "试验": "trial", "依据": "data" };
+          const keys = { "对话": "chat", "总览": "", "匹配": "matching", "人群与患者": "population", "对照": "comparator", "试验": "trial", "定义与证据": "data" };
           url = new URL(base + (keys[name] ? "/" + keys[name] : ""), url).href;
         },
       } : ({ ...locator(role, name), waitFor: async () => {} }),

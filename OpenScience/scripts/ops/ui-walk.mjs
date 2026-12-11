@@ -1705,7 +1705,7 @@ export async function readModuleResult(page, target) {
 export function moduleViewLabels(module, programme = true, canonical = false) {
   if (module === "geo") return ["对话", "总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"];
   // The conversation is not a destination since DS23.5: it is the bar under every result, pressed by itself below.
-  return [...(programme ? ["总览", "匹配", "人群与患者", "对照", "试验", "依据"] : ["总览", "匹配", "人群与患者", "依据"])];
+  return [...(programme ? ["总览", "匹配", "人群与患者", "对照", "试验", "定义与证据"] : ["总览", "匹配", "人群与患者", "定义与证据"])];
 }
 
 /** Standalone walk mirror of vcrTabs.vcrTabPath, studyLocation.vcrChatPath, geoLocation.geoChatPath and
@@ -1719,7 +1719,7 @@ export function moduleViewAddressHolds(module, label, initial, before, after, { 
   const match = start.pathname.match(module === "geo" ? /^\/app\/geo\/([^/]+)/u : programme ? /^\/app\/virtual-research\/([^/]+)/u : /^\/app\/capabilities\/calculations\/([^/]+)/u);
   if (!match) return false;
   const id = match[1];
-  const labels = module === "geo" ? ["总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"] : ["总览", "匹配", "人群与患者", "对照", "试验", "依据"];
+  const labels = module === "geo" ? ["总览", "可见度", "准确与安全", "问题与回答", "信源", "行动", "方案", "依据"] : ["总览", "匹配", "人群与患者", "对照", "试验", "定义与证据"];
   const keys = module === "geo" ? ["overview", "visibility", "accuracy", "questions", "sources", "actions", "plan", "evidence"] : ["overview", "matching", "population", "comparator", "trial", "data"];
   const key = keys[labels.indexOf(label)];
   const base = module === "geo" ? `/app/geo/${id}` : programme ? `/app/virtual-research/${id}` : `/app/capabilities/calculations/${id}`;
@@ -1923,7 +1923,7 @@ export async function verifyGeoAreas(page) {
   }
   await summary.click({ timeout: 5_000 });
   await details.getByRole("button", { name: "执行详情", exact: true }).click({ timeout: 5_000 });
-  const runs = page.getByRole("dialog", { name: "AI 运行", exact: true });
+  const runs = page.getByRole("dialog", { name: "后台步骤记录", exact: true });
   await runs.waitFor({ state: "visible", timeout: 5_000 });
   await page.keyboard.press("Escape");
   await runs.waitFor({ state: "hidden", timeout: 5_000 });

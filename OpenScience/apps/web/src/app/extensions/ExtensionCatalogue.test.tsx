@@ -83,7 +83,11 @@ it.each(["全部类型", "清除筛选"])("clears a legacy plugin route's implic
   if (label === "全部类型") {
     await userEvent.click(screen.getByRole("button", { name: "类型：插件" }));
     await userEvent.click(screen.getByRole("menuitemradio", { name: label }));
-  } else await userEvent.click(screen.getByRole("button", { name: label }));
+  } else {
+    // UX-empty-first-action: the empty state itself offers 清除筛选, beside the toolbar's own.
+    const empty = document.querySelector<HTMLElement>("[data-empty]")!;
+    await userEvent.click(within(empty).getByRole("button", { name: label }));
+  }
   expect(await screen.findByRole("button", { name: "科学绘图" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "类型" })).toBeInTheDocument();
 });

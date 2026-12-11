@@ -322,7 +322,7 @@ describe("the studies a conversation made (VCR remediation F1)", () => {
     const rows = await screen.findByRole("list", { name: "对话里的研究" });
     const first = within(rows).getByRole("link", { name: "帮我匹配患者和临床试验" });
     expect(first).toHaveAttribute("href", "/app/virtual-research/std_conv/matching");
-    expect(first.closest("li")!.textContent).toContain("匹配 · 依据");
+    expect(first.closest("li")!.textContent).toContain("匹配 · 定义与证据");
     expect(first.closest("li")!.textContent).toContain("今天 10:12");
     expect(within(rows).getByRole("link", { name: "生成一个虚拟人群" })).toHaveAttribute("href", "/app/virtual-research/std_pop/population");
     // The module's own studies are still their own list, and a press on one of them still previews it.

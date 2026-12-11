@@ -275,9 +275,12 @@ describe("Sidebar navigation", () => {
     await userEvent.click(screen.getByRole("link", { name: "设置" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/app/account");
   });
-  it("does not duplicate the skills and plugins rail entry in the workbench", () => {
+  // UX-nav-vocabulary: 「技能与插件」 is a workbench destination in the docked column as in the rail (it was the rail's only).
+  it("offers 技能与插件 in the workbench, current on its pages", () => {
     renderSidebar("/app/extensions/installed");
-    expect(within(screen.getByRole("navigation", { name: "工作台" })).queryByRole("link", { name: "技能与插件" })).not.toBeInTheDocument();
+    const link = within(screen.getByRole("navigation", { name: "工作台" })).getByRole("link", { name: "技能与插件" });
+    expect(link).toHaveAttribute("href", "/app/extensions/installed");
+    expect(link).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps Frontier views and search categories on their pages", async () => {
@@ -367,7 +370,7 @@ describe("Sidebar navigation", () => {
     expect(row).toHaveAttribute("href", "/app/geo");
     await screen.findByRole("link", { name: "前沿动态" });
     const rows = screen.getAllByRole("link").filter(link => link.getAttribute("aria-label") !== "EviMed Science 首页").map((link) => link.textContent);
-    expect(rows.slice(0, 7)).toEqual(["新对话", "前沿动态", "主动科研", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
+    expect(rows.slice(0, 9)).toEqual(["新对话", "前沿动态", "证据卡片", "技能与插件", "主动科研", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
     await userEvent.click(row);
     expect(screen.getByTestId("location")).toHaveTextContent("/app/geo");
     expect(row).toHaveAttribute("aria-current", "page");
@@ -388,7 +391,7 @@ describe("Sidebar navigation", () => {
     const row = await screen.findByRole("link", { name: "虚拟临床研究" });
     expect(row).toHaveAttribute("href", "/app/virtual-research");
     const rows = screen.getAllByRole("link").filter(link => link.getAttribute("aria-label") !== "EviMed Science 首页").map((link) => link.textContent);
-    expect(rows.slice(0, 8)).toEqual(["新对话", "前沿动态", "主动科研", "虚拟临床研究", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
+    expect(rows.slice(0, 10)).toEqual(["新对话", "前沿动态", "证据卡片", "技能与插件", "主动科研", "虚拟临床研究", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
     await userEvent.click(row);
     expect(screen.getByTestId("location")).toHaveTextContent("/app/virtual-research");
     expect(row).toHaveAttribute("aria-current", "page");
@@ -455,7 +458,7 @@ describe("Sidebar navigation", () => {
     renderSidebar();
     await screen.findByRole("link", { name: "虚拟临床研究" });
     const rows = screen.getAllByRole("link").filter(link => link.getAttribute("aria-label") !== "EviMed Science 首页").map((link) => link.textContent);
-    expect(rows.slice(0, 6)).toEqual(["新对话", "主动科研", "虚拟临床研究", "知识库", "记忆胶囊", "定时任务"]);
+    expect(rows.slice(0, 8)).toEqual(["新对话", "证据卡片", "技能与插件", "主动科研", "虚拟临床研究", "知识库", "记忆胶囊", "定时任务"]);
     expect(screen.queryByRole("link", { name: "循证 GEO" })).not.toBeInTheDocument();
   });
 
@@ -464,7 +467,7 @@ describe("Sidebar navigation", () => {
     renderSidebar();
     await screen.findByRole("link", { name: "循证 GEO" });
     const rows = screen.getAllByRole("link").filter(link => link.getAttribute("aria-label") !== "EviMed Science 首页").map((link) => link.textContent);
-    expect(rows.slice(0, 6)).toEqual(["新对话", "主动科研", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
+    expect(rows.slice(0, 8)).toEqual(["新对话", "证据卡片", "技能与插件", "主动科研", "循证 GEO", "知识库", "记忆胶囊", "定时任务"]);
   });
 
   // The people icon on a study in 「最近」: the project list is told which
@@ -630,7 +633,48 @@ it("groups destinations without changing their order or dropping the tools that 
   expect(destinations.indexOf("/app/active-research")).toBeLessThan(destinations.indexOf("/app/files"));
   expect(destinations.indexOf("/app/files")).toBeLessThan(destinations.indexOf("/app/autopilot"));
   expect(destinations.some((href) => href?.startsWith("/app/capabilities"))).toBe(false);
-  expect(destinations).not.toContain("/app/extensions/installed");
+  expect(destinations).toContain("/app/extensions/installed");
+});
+
+// UX-nav-vocabulary: every row of the column is the vocabulary's destination under the vocabulary's name, and its group heading is the
+// vocabulary's group.
+it("names every row as the vocabulary does, groups it as the vocabulary does, and finds the rows it scans", async () => {
+  const { DESTINATIONS, NAV_GROUPS } = await import("@/lib/navigationVocabulary");
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, projects: [], features: { frontier: true, evimedSearch: true, vcr: true, geo: true } });
+  renderSidebar();
+  const nav = screen.getByRole("navigation", { name: "工作台" });
+  await within(nav).findByRole("link", { name: "循证 GEO" });
+  const links = within(nav).getAllByRole("link").filter((link) => !link.closest("[aria-label$='工作区']"));
+  const grouped = DESTINATIONS.filter((entry) => entry.group);
+  expect(links.length).toBe(grouped.length);
+  for (const link of links) {
+    const entry = DESTINATIONS.find((candidate) => candidate.to === link.getAttribute("href"));
+    expect(entry, link.getAttribute("href") ?? "").toBeDefined();
+    expect(link).toHaveAccessibleName(entry!.label);
+  }
+  expect(within(nav).getAllByRole("heading").map((heading) => heading.textContent)).toEqual(Object.values(NAV_GROUPS));
+});
+
+// UX-sidebar-off-vs-unread (E8 §23): an account whose features could not be read is told so, with a way to read again, and the rows come
+// back once the read succeeds — never the silence of a module not offered.
+it("says the entries could not be read, reads again on 重新读取入口, and shows the offered rows after", async () => {
+  mocks.fetchWebMe.mockRejectedValue(new Error("offline"));
+  renderSidebar();
+  expect(await screen.findByText("部分入口暂时读不到")).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "前沿动态" })).not.toBeInTheDocument();
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, projects: [], features: { frontier: true } });
+  await userEvent.click(screen.getByRole("button", { name: "重新读取入口" }));
+  expect(await screen.findByRole("link", { name: "前沿动态" })).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText("部分入口暂时读不到")).not.toBeInTheDocument());
+});
+
+it("says nothing when the account was read and the modules are simply not offered", async () => {
+  mocks.fetchWebMe.mockResolvedValue({ user: { id: "u", name: "u" }, project: { id: "default" }, projects: [], features: {} });
+  renderSidebar();
+  await screen.findByRole("link", { name: "主动科研" });
+  await waitFor(() => expect(mocks.fetchWebMe).toHaveBeenCalled());
+  expect(screen.queryByText("部分入口暂时读不到")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "前沿动态" })).not.toBeInTheDocument();
 });
 
 it("nests VCR directories in the existing sidebar only within the offered module", async () => {

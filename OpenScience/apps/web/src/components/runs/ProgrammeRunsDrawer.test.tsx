@@ -38,7 +38,7 @@ function draw(props: Partial<React.ComponentProps<typeof ProgrammeRunsDrawer>> =
 it("reads a long record a page at a time: the first page, then 显示更多 for the next", async () => {
   const loadMore = vi.fn().mockResolvedValue({ runs: [RUNS[2]], nextCursor: null });
   draw({ load: vi.fn().mockResolvedValue({ runs: RUNS.slice(0, 2), nextCursor: "c_2" }), loadMore });
-  const drawer = await screen.findByRole("dialog", { name: "AI 运行" });
+  const drawer = await screen.findByRole("dialog", { name: "后台步骤记录" });
   expect(await within(drawer).findAllByRole("listitem")).toHaveLength(2);
   await userEvent.click(within(drawer).getByRole("button", { name: "显示更多" }));
   await waitFor(() => expect(within(drawer).getAllByRole("listitem")).toHaveLength(3));
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("AI 运行 — the record of what a module's programme did in the background", () => {
+describe("后台步骤记录 — the record of what a module's programme did in the background", () => {
   it('uses the supplied exact module reader without reaching owner-only generic history or file APIs', async () => {
     const run = { ...RUNS[0], runId: 'exact' };
     const readRecord = vi.fn().mockResolvedValue({ history: { sessionId: run.sessionId, capturedAt: null, partial: false, messages: [{ seq: 1, role: 'assistant', text: 'Shared run answer' }] },
@@ -67,7 +67,7 @@ describe("AI 运行 — the record of what a module's programme did in the backg
   });
   it("lists the runs by what they were, with a state word and a time, and never an id", async () => {
     draw();
-    const drawer = await screen.findByRole("dialog", { name: "AI 运行" });
+    const drawer = await screen.findByRole("dialog", { name: "后台步骤记录" });
     const rows = await within(drawer).findAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual(["写第 2 批稿件进行中 · 3 分钟前", "生成周报已完成 · 昨天 08:12", "整理产品证据未完成"]);
     expect(drawer.textContent).not.toMatch(/run_|ses_|geo:|vcr:/);
@@ -94,7 +94,7 @@ describe("AI 运行 — the record of what a module's programme did in the backg
     expect(screen.getByTestId("where")).toHaveTextContent("/app/geo/geo_masi");
     // And back to the list.
     await userEvent.click(within(record).getByRole("button", { name: /全部运行/ }));
-    expect(await screen.findByRole("dialog", { name: "AI 运行" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "后台步骤记录" })).toBeInTheDocument();
   });
 
   it("opens real recorded outputs, including partial files, from the exact session and authorized project", async () => {

@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { frontierItem } from "@/components/frontier/__fixtures__/frontierItems";
 import { WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT, WEB_SESSION_SYNC_STORAGE_KEY } from "@/lib/sessionLifecycle";
+import { WebApiError } from "@/lib/apiClient";
 import { FrontierCollections } from "./FrontierCollections";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), unstar: vi.fn() }));
@@ -41,14 +42,15 @@ describe("Frontier collections", () => {
     expect(within(screen.getByRole("list", { name: "前沿收藏列表" })).getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("keeps the row on a failed removal and removes it only after retry succeeds", async () => {
+  // UX-frontier-star-one-behaviour: unstarring takes the row off at once, and a refusal puts it back where it was.
+  it("removes the row at once and puts it back when the removal is refused", async () => {
     api.list.mockResolvedValue(page([item("a", "研究论文")]));
-    api.unstar.mockRejectedValueOnce(new Error("private diagnostics")).mockResolvedValueOnce({ starred: false });
+    api.unstar.mockRejectedValueOnce(new WebApiError("private diagnostics", { status: 409, code: null })).mockResolvedValueOnce({ starred: false });
     show();
     await userEvent.click(await screen.findByRole("button", { name: "取消收藏：研究论文" }));
-    expect(screen.getByRole("link", { name: "研究论文" })).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "研究论文" })).toBeInTheDocument();
     expect(screen.queryByText("private diagnostics")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    await userEvent.click(screen.getByRole("button", { name: "取消收藏：研究论文" }));
     expect(await screen.findByText("还没有收藏前沿动态")).toBeInTheDocument();
     expect(api.unstar).toHaveBeenCalledTimes(2);
   });

@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { ExternalLink, Files, Star } from "lucide-react";
 import { frontierIdentifierLeads } from "@evimed/domain";
 import { fetchZoneItems, ZONE_ROLES, ZONE_ROLE_LABELS, type ZoneItemsPage, type ZoneRole, type ZoneItemsWindow } from "@/lib/evidenceTopicClient";
-import { safeLink, starFrontierItem, unstarFrontierItem, type FrontierItem } from "@/lib/frontierClient";
+import { safeLink, type FrontierItem } from "@/lib/frontierClient";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { webErrorMessage } from "@/lib/apiClient";
 import { useEvidenceZoneData } from "@/components/evidence-zone/useEvidenceZoneData";
 import { EmptyState } from "@/components/cards/EmptyState";
@@ -80,23 +81,21 @@ function SourceWorkspace({ zoneId, role: initialRole, from, generation, active =
   const requestedPage = useEvidenceZoneData(`workspace-sources:${zoneId}:${role ?? "all"}:${window}:${q}:${cursor ?? "first"}`,
     signal => fetchZoneItems(zoneId, { role, window, q, cursor, signal }), { sharedScope: "native-zones", enabled: !providedPage });
   const read = providedPage ?? requestedPage;
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
   const capture = useEvidenceScope(`${generation}:${zoneId}:${initialRole ?? "all"}`);
   if (!active) return null;
+  // The star fills at once and empties again on a refusal, as on every other surface (`toggleFrontierStar`); the toast says why.
   async function toggle(item: FrontierItem) {
     if (saving !== null || generation !== sessionGeneration()) return;
     const current = capture();
     const activeScope = () => current() && generation === sessionGeneration();
     const starred = saved[item.id] ?? item.state.starred;
-    setSaving(item.id); setSaveError(null);
-    try {
-      await (starred ? unstarFrontierItem(item.id) : starFrontierItem(item.id));
-      if (activeScope()) setSaved(previous => ({ ...previous, [item.id]: !starred }));
-    } catch (error) {
-      if (activeScope()) setSaveError(webErrorMessage(error, { fallback: "收藏未成功，请重试。" }));
-    } finally { if (activeScope()) setSaving(null); }
+    setSaving(item.id);
+    await toggleFrontierStar({ id: item.id, state: { ...item.state, starred } }, (state) => {
+      if (activeScope() && typeof state.starred === "boolean") setSaved(previous => ({ ...previous, [item.id]: state.starred as boolean }));
+    });
+    if (activeScope()) setSaving(null);
   }
   const error = webErrorMessage(read.error, { fallback: "资料暂时无法读取，请重试。" });
   const content = <div className="space-y-4">
@@ -114,7 +113,6 @@ function SourceWorkspace({ zoneId, role: initialRole, from, generation, active =
         ] },
       ]} /></div>
     </Card>
-    {saveError && <Note tone="warn" action={<Button variant="text" size="sm" onClick={() => setSaveError(null)}>关闭提示</Button>}>{saveError}</Note>}
     {!read.data ? read.error ? <LoadError message={error} onRetry={read.reload} /> : <PendingFeedback stage="正在读取专题资料"><div aria-hidden="true" className="h-40 rounded-card bg-surface-2" /></PendingFeedback> : <>
       {Boolean(read.error) && <Note tone="warn" action={<Button variant="text" size="sm" onClick={read.reload}>重试</Button>}>{error}</Note>}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -48,8 +48,10 @@ vi.mock("@/lib/apiClient", async importOriginal => ({
   // The strip for a data source a run went without reads the account's connectors, saves one, and posts the follow-up.
   fetchWebConnectors: mocks.connectors, saveWebConnectorCredential: mocks.saveConnector, dispatchWebAgentRun: mocks.dispatch,
   cancelWebAgentRun: mocks.cancel,
+  putConversationReference: (...args: unknown[]) => references.put(...args),
 }));
 // 循证 GEO's two calls: which GEO project this is, and writing an option to it.
+const references = vi.hoisted(() => ({ put: vi.fn(async (..._args: unknown[]) => undefined) }));
 const geo = vi.hoisted(() => ({ listGeoProjects: vi.fn(), patchGeoProject: vi.fn(), getGeoProject: vi.fn() }));
 vi.mock("@/lib/geoClient", async importOriginal => ({
   ...(await importOriginal<typeof import("@/lib/geoClient")>()),
@@ -3589,4 +3591,22 @@ it("replaces a visited legacy history entry with only its locator and keeps the 
   expect(screen.getByTestId("search")).toHaveTextContent("result=current");
   await userEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(JSON.parse(screen.getByTestId("state").textContent ?? "{}")).toMatchObject({ runtimeUiIntent: marker, extra: "keep" });
+});
+
+// UX-reference-never-blocks (E8 §24): saving the optional reference must not stop the conversation from opening.
+describe("UX-reference-never-blocks", () => {
+  it("opens the conversation when the reference cannot be saved, and says the reference was not attached", async () => {
+    references.put.mockReset().mockRejectedValue(new WebApiError("down", { status: 503, code: null }));
+    const state = { runtimeUiIntent: { kind: "create", sessionId: "session-ref", requestId: "request-ref", projectId: "default", originReference: { kind: "frontier-event", id: "evt0123456789ab", title: "一条事件" } } };
+    const { container } = mount(state, "/app/chat");
+    await waitFor(() => expect(container.querySelector("iframe")).not.toBeNull());
+    const frame = container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.ready" });
+    await waitFor(() => expect(navigations(post)).toHaveLength(1));
+    expect(references.put).toHaveBeenCalled();
+    expect(navigations(post)[0].intent).toMatchObject({ kind: "create", sessionId: "session-ref" });
+    expect(mocks.toastError).toHaveBeenCalledWith("引用没有附上，对话已打开。");
+    expect(screen.queryByText("无法保存引用，请重试")).toBeNull();
+  });
 });

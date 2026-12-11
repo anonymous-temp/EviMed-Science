@@ -172,7 +172,7 @@ export function trackControls({ segment, onSegment, agency, onAgency, approvals,
   guidelines: TrackListState<FrontierGuidelines>;
 }): ToolbarFilter[] {
   const filters: ToolbarFilter[] = [
-    { kind: "chips", label: "追踪类别", pinned: true, options: SEGMENT_OPTIONS, value: segment, onChange: (next) => onSegment(readTrackSegment(next)) },
+    { kind: "chips", label: "大事记类别", pinned: true, options: SEGMENT_OPTIONS, value: segment, onChange: (next) => onSegment(readTrackSegment(next)) },
   ];
   if (segment === "approvals" && approvals.kind === "ready" && approvals.page.agencies.length > 0) {
     filters.push({

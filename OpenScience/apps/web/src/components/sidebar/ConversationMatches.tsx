@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink } from "react-router";
 import { MessageSquareText } from "lucide-react";
 import { useRuntimeSessionSearch, type FrameSessionSearchItem } from "@/lib/runtimeUiBridge";
+import { Highlighted } from "@/components/ui/Highlighted";
 
 /** How long typing must pause before the kernel is asked. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -80,8 +81,8 @@ export function ConversationMatches({ query, shownSessionIds, hiddenSessionIds }
         >
           <MessageSquareText size={16} className="mt-1 shrink-0 text-muted" aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-ui text-text">{item.title || "未命名对话"}</span>
-            {item.snippet && <span className="block truncate text-caption text-muted">{item.snippet}</span>}
+            <span className="block truncate text-ui text-text">{item.title ? <Highlighted text={item.title} query={needle} /> : "未命名对话"}</span>
+            {item.snippet && <span className="block truncate text-caption text-muted"><Highlighted text={item.snippet} query={needle} /></span>}
           </span>
         </NavLink>
       ))}

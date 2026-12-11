@@ -703,7 +703,7 @@ bordered pill or bordered `<button>` outside it:
 | `navItemClasses` | shared 36px navigation rows; default rails keep `accent-soft` when current. The workbench links to Frontier in a single row. The Frontier page rail uses an accent-soft current destination. Other `nested` consumers retain their existing marker recipe |
 | `List` / `ListRow` | like things as rows, no box; the title is the row's target (600 when unread), at most two quiet actions and “⋯”, always visible. A row that can be pressed says so: hover `surface-2`, `selected` `accent-soft`, and a trailing mark the row draws itself (› opens a drawer or page, ⌄ expands in place, ↗ leaves); `trailing` text lets the press through. Numbers of one measure are `columns` under a `ListHeader` |
 | `Panel` / `PanelRow` | a settings group: name outside, one box, label left and control right |
-| `EmptyState` | an icon and one sentence; no button the header already has — or, in place of a button, the `reason` there is none. Carries `data-empty` |
+| `EmptyState` | an icon, one sentence and the first action as one verb + object button (「清除筛选」, 「导入技能」) — it may repeat a header action that sits behind a menu — or, in place of a button, the `reason` there is none; said only for a list that was read (a failed read is a `LoadError`, never an empty state). Carries `data-empty` |
 | `Toolbar` | the one row of controls above the content they control: `views`, declared `filters` (select, chips, toggle, and `panel` — a chip that opens labelled groups of those, a group of chips one value or `multi` several, 「专科 ▾」), `search` (with `suggestions`: a list under the box), `summary`, `actions`. Below 640 px, and where a band's row runs out of room, everything but the `pinned` filters folds into one outlined 「筛选」 button with a leading sliders icon that opens a **filter panel** — every dimension a labelled group of chips, toggles as switches — as a sheet from the bottom on a phone (「重置」, 「查看结果」) and a card under the chip on a wide screen; never a menu that stacks dimensions (owner, 2026-10-23). A `scroll` chip group gives way to its row by scrolling. `oneRow` (前沿动态, owner 2026-10-25) is one row at every width: the views at the left, the open view's controls at the right, then what is applied as tokens (each a press that lets go of it; at most two, then 「+N」 that opens the panel; none once the row is short), 「筛选 · N」 with the accent mark, and the search last; a filter declared `folded` is inside 「筛选」 at every width. On a phone that row is the scrolling views with the labelled 「筛选」 button and a search icon — the search opens over the row — and one more line only while something narrows the list or a `pinned` control must stay in sight; `sheetLead` is the sheet's first section; 「/」 puts the cursor in the search (`searchShortcut`). There is no second row of controls under the views on any page. `PageShell`'s `toolbar` slot is where it stands; inside a `Section` it is that block's own |
 | `Score` | AI importance as a labelled exact number with decorative Sparkles: every tier uses violet ink, high on `ai-soft` and medium/low on neutral ground; score-part bars use `ai`. Keep existing tiers, model, explanation and hover/focus/tap behavior; without parts a label. Never clinical confidence |
 | `StepRail` | a module's program as one 40 px row at the top of **every** tab: a dot and a name per step, state as glyph, tooltip word and screen-reader word, `activeSteps` underlined (in the accent, by the rule and the colour only: a step is drawn like a tab of the row below it — 14 / 400, square — whatever its state), a 「现在」 sentence at the end; below 640 px 「已完成 7/8 步 ▾」. Extends `ProgressRail`'s marks |
@@ -2128,7 +2128,9 @@ The owner's ruling of 2026-11-08 aligns every module to the nested sidebar direc
 ### External agent access in account settings (2026-11-15)
 
 “外部智能体访问（API 密钥）” is a Panel within 设置 → 账户 (`/app/account`),
-drawn only when `/api/me` offers `features.agentMemoryApi: true`. An off or missing
+drawn only when `/api/me` offers `features.agentMemoryApi: true`, and folded at the page's end under the disclosure
+「高级：外部 Agent 接入」 (2026-12-11, progressive disclosure: a developer's setting is not an everyday one); its keys are read only
+once the fold is opened. An off or missing
 feature omits the entire group and its requests; the browser never probes `openapi.json`.
 List the key's name, Chinese permission labels, created date and last-use date;
 keep raw key/account/project ids out of the surface. Use secondary Buttons for
@@ -2164,3 +2166,50 @@ Each confirmed source conversation in the forgotten drawer has a separate deleti
 **Medical search category navigation** (owner H; DS21.6, DS22.2; T/W/M). The sidebar has one 医学检索 entry. The home and results pages own the four category choices; switching a result category carries the keyword and keeps filters and pagination category-scoped. The detail reader retains its return path. On wide medical-search results, show the existing filters beside the results; on narrower screens use the retained filter drawer. Keep unfinished filter drafts when the viewport changes, the applied filters and category state, and the same keyboard and reset behavior.
 
 **Evidence-card preview sources** (owner H; DS21.6; T/W). Match source links to session-bound medical-search detail references generated from provider-returned references or recognized first-party links in the card prose; trial registration numbers open the in-app trial search. Preserve unmatched and ambiguous links. Return from a source restores the task, open card, selected style and reading position from a single-use session-scoped snapshot; refresh the card in the background.
+
+## Interaction principles (owner, 2026-12-11)
+
+Four principles and one rule, each built as one shared primitive rather than a patch per page.
+
+**Writes are graded by reversibility, and end in one of three ways.** `lib/writeOutcome.ts`: `submitWrite` classifies a write as
+`succeeded`, `refused` (the server positively refused it: a 4xx other than 408, a missing backend) or `unknown` (a timeout, a dropped
+connection, a 5xx — it may have been applied). `performWrite(operation, { write, apply, rollback })` orders the page's own change by the
+operation's row in `WRITE_GRADES`, which is data and which every graded write names:
+
+- `optimistic` — reversible and usually accepted (rename and archive a conversation, rename a project, star a frontier item on every
+  surface through `toggleFrontierStar`, follow / mute / remove a follow, forget a memory, a note to a research team): the page changes
+  first; a refusal takes the change back and says why; an unknown outcome keeps the change.
+- `confirmFirst` — irreversible (delete a conversation, delete a project, 不再记这条): after its confirmation the page waits for the
+  server, the dialog busy, and changes the list only on success.
+- `keyed` — money or outward-facing (send a capsule share, a membership order): waits, and carries one request id per intent
+  (`createRequestKey`), reused when the same act is pressed again after an unknown outcome; the server does a repeated id's work once
+  (the capsule delivery: `CapsuleSharing.deliver`, no second snapshot, delivery row or inbox notice).
+
+An unknown outcome is said in one sentence, 「没有收到{动作}的结果，刷新后可以看到是否已完成。」, never as 「没能…」 and never with a retry
+that could write twice. A sent note appears in its list at once marked 「正在送达」.
+
+**Reads are three states: data, truly empty, not read.** `useRead` + `ReadView`: a failed read says 「暂时读不到{what}。」 with 重试 (and
+keeps what was read before under it); empty is drawn only for a read that came back empty. A part read beside others fails alone (the
+followed zones and their cards beside the follows; a capsule's sent shares and live links). A module's offer is four states
+(`useMeFeature`: loading / on / off / error); `error` is never drawn as "not offered": the sidebar says 「部分入口暂时读不到」 with
+「重新读取入口」, and the hook reads again by itself (5 s, 15 s, 45 s, on online and on focus).
+
+**The core path first.** An enhancement never stands between the person and the conversation: a reference that cannot be saved leaves the
+conversation to open without it and says 「引用没有附上，对话已打开。」. One failing part affects only itself: `SectionBoundary` holds every
+module tab panel (虚拟临床研究, 循证 GEO), every `ChartCard`, the frontier reader and the plugin drawer — its failure is one inline
+「{这部分}暂时显示不出来，其余部分不受影响。」 with 重试, and a new tab or item is a new attempt. The conversation frame waits by itself for every
+code the domain's recovery table names a short hold (`RUNTIME_START_RECOVERY` `preparing`), read from that table.
+
+**Progressive disclosure.** A developer's setting folds behind 「高级：…」 at its page's end and is read only when opened. An empty state
+offers its first action as one verb + object button.
+
+**Information scent.** One vocabulary of destinations (`lib/navigationVocabulary.ts`): where it goes, its one label and its group, read
+by the docked column, its category flyouts and the rail. The groups are 工作台 (新对话, 前沿动态, 医学检索, 证据卡片, 技能与插件), 研究
+(主动科研, 虚拟临床研究, 循证 GEO), 资料与记忆 (知识库, 记忆胶囊) and 自动化 (定时任务). Within a tablist each tab has its own label, and the
+two module tablists share none but 总览: 虚拟临床研究's tabs are 总览 · 匹配 · 人群与患者 · 对照 · 试验 · 定义与证据 (a result on the
+patients' level is 「个体患者」), 前沿动态's track view is 「大事记」 beside 「关注」, a module's background record is 「后台步骤记录」. A button is
+a verb and an object (「加载更早的导出」, 「添加资料」, 「添加成员」, 「添加网址」); `VAGUE_LABELS` (更多, 服务, 解决方案, 管理, 操作, 查看, 打开,
+添加, 详情, 其他) are never a whole name — a menu's accessible name 「更多操作」 and a select read with its value (「查看：总览」) say their
+object. `navigationVocabulary.test.ts` holds it. Search results mark the words searched for (`Highlighted`, the knowledge base's own
+`highlightParts`): medical search titles and previews, and the sidebar's conversation matches.
+

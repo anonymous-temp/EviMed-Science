@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { frontierArrival } from "@/lib/frontierTracking";
-import { fetchFrontierItem, frontierErrorMessage, frontierItemGone, hideFrontierItem, starFrontierItem, unstarFrontierItem, type FrontierItem } from "@/lib/frontierClient";
+import { fetchFrontierItem, frontierErrorMessage, frontierItemGone, hideFrontierItem, type FrontierItem } from "@/lib/frontierClient";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { EmptyState } from "@/components/cards/EmptyState";
 import { LoadError } from "@/components/cards/LoadError";
 import { Button } from "@/components/ui/Button";
@@ -44,8 +45,13 @@ export function FrontierLinkedItem({ id, onClose }: { id: string; onClose: () =>
   }
   const update = async (current: FrontierItem, action: "star" | "hide") => {
     const at = generation.current;
+    if (action === "star") {
+      let shown = current.state;
+      await toggleFrontierStar(current, (state) => { shown = { ...shown, ...state }; if (at === generation.current) setItem({ ...current, state: shown }); });
+      return;
+    }
     try {
-      const state = await (action === "hide" ? hideFrontierItem(current.id) : current.state.starred ? unstarFrontierItem(current.id) : starFrontierItem(current.id));
+      const state = await hideFrontierItem(current.id);
       if (at === generation.current) setItem({ ...current, state });
     } catch (caught) { if (at === generation.current) toast.error(frontierErrorMessage(caught)); }
   };

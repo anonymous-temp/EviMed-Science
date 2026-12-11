@@ -89,6 +89,7 @@ import { PlanTab } from "@/components/geo/tabs/PlanTab";
 import { QuestionsTab } from "@/components/geo/tabs/QuestionsTab";
 import { SourcesTab } from "@/components/geo/tabs/SourcesTab";
 import { VisibilityTab } from "@/components/geo/tabs/VisibilityTab";
+import { SectionBoundary } from "@/components/ui/SectionBoundary";
 
 type TabComponent = ComponentType<{ geoId: string; project: GeoProject }>;
 
@@ -428,7 +429,7 @@ function GeoBand({
     setBusy(key);
     void work()
       .then((answer) => {
-        toast.success(answer.runId ? said.started : said.queued, { action: { label: "查看", onClick: () => onPanel("runs") } });
+        toast.success(answer.runId ? said.started : said.queued, { action: { label: "查看后台步骤记录", onClick: () => onPanel("runs") } });
         reload();
       })
       .catch((error: unknown) => toast.error(webErrorMessage(error, { fallback: failure })))
@@ -496,7 +497,7 @@ function GeoBand({
     { label: "项目设置", onSelect: () => onPanel("settings") },
     ...(can("run") && !paused && started ? [{ label: "生成提案资料包", onSelect: startProposal }] : []),
     // What the programme did in the background, read-only — the steps are in no conversation list.
-    { label: "AI 运行", onSelect: () => onPanel("runs") },
+    { label: "后台步骤记录", onSelect: () => onPanel("runs") },
     // A paused project's 「继续」 is in the header, beside the word that says it is paused.
     ...(can("edit") && !paused ? [{ label: "暂停", onSelect: () => setPaused(true) }] : []),
     ...(can("delete") ? ["separator" as const, { label: "删除", destructive: true, onSelect: () => setConfirmDelete(true) }] : []),
@@ -701,7 +702,7 @@ function GeoBand({
     <ProgrammeRunsDrawer inline projectId={project.projectId} load={() => getGeoProgrammeRuns(geoId)} loadMore={cursor => getGeoProgrammeRuns(geoId, cursor)} readRecord={project.signalsSupported ? readRunRecord : undefined} version={runsVersion} onClose={() => undefined} />
   ) : snapshotId ? (
     // One answer, read inside the band: the route's own element, which may still be on its way.
-    <Suspense fallback={<TabSkeleton rows={4} />}><Outlet context={api} /></Suspense>
+    <SectionBoundary what="这个页签的内容" marker="geo-tab-error" resetKey={tab}><Suspense fallback={<TabSkeleton rows={4} />}><Outlet context={api} /></Suspense></SectionBoundary>
   ) : (
     <div className="flex flex-col gap-8">
       {!analysis && <h2 className="sr-only">{GEO_TABS.find((item) => item.key === tab)?.label}</h2>}

@@ -76,7 +76,7 @@ describe("the regulatory log", () => {
     expect(screen.getByRole("columnheader", { name: "机构的结论" })).toBeInTheDocument();
     // The band holds the one button that adds, and the log has none of its own.
     expect(within(band(container)).getByRole("button", { name: "添加监管沟通" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "添加" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "添加记录" })).toBeNull();
     expect(screen.queryByRole("button", { name: "记录监管沟通" })).toBeNull();
   });
 
@@ -86,7 +86,7 @@ describe("the regulatory log", () => {
     await openLog(container);
     await userEvent.click(await screen.findByRole("button", { name: "记录监管沟通" }));
     const drawer = await screen.findByRole("dialog", { name: "添加监管沟通记录" });
-    const add = within(drawer).getByRole("button", { name: "添加" });
+    const add = within(drawer).getByRole("button", { name: "添加记录" });
     expect(add).toBeDisabled();
     await userEvent.type(within(drawer).getByLabelText("日期"), "2026-08-14");
     expect(add).toBeDisabled();
@@ -116,7 +116,7 @@ describe("the regulatory log", () => {
     const drawer = await screen.findByRole("dialog", { name: "添加监管沟通记录" });
     await userEvent.type(within(drawer).getByLabelText("日期"), "2026-08-14");
     await userEvent.type(within(drawer).getByLabelText("机构"), "FDA");
-    const add = within(drawer).getByRole("button", { name: "添加" });
+    const add = within(drawer).getByRole("button", { name: "添加记录" });
     await userEvent.click(add);
     await userEvent.click(add);
     expect(network.productRequest.mock.calls.filter(([path, method]) => String(path).endsWith("/regulatory-contacts") && method === "POST")).toHaveLength(1);
@@ -136,7 +136,7 @@ describe("the regulatory log", () => {
     const drawer = await screen.findByRole("dialog", { name: "添加监管沟通记录" });
     await userEvent.type(within(drawer).getByLabelText("日期"), "2026-02-28");
     await userEvent.type(within(drawer).getByLabelText("机构"), "FDA");
-    await userEvent.click(within(drawer).getByRole("button", { name: "添加" }));
+    await userEvent.click(within(drawer).getByRole("button", { name: "添加记录" }));
     await waitFor(() => expect(toasts.error).toHaveBeenCalled());
     expect(screen.getByRole("dialog", { name: "添加监管沟通记录" })).toBeInTheDocument();
     expect(within(screen.getByRole("dialog", { name: "添加监管沟通记录" })).getByLabelText("机构")).toHaveValue("FDA");

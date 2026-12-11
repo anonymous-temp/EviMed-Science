@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
 import { DataTable } from "@/components/ui/DataTable";
 import { Tag } from "@/components/ui/Tag";
+import { performWrite, unknownOutcomeMessage } from "@/lib/writeOutcome";
 import { FrontierPrefsRow } from "./FrontierOnboarding";
 import { FrontierSourceAvatar } from "./FrontierSourceAvatar";
 
@@ -62,17 +63,27 @@ export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }:
     window.addEventListener(FRONTIER_FOLLOWS_CHANGED, changed);
     return () => { alive.current = false; window.removeEventListener(FRONTIER_FOLLOWS_CHANGED, changed); };
   }, [load]);
-  const act = async (operation: () => Promise<unknown>, clearSelection?: string) => {
+  // Following, muting and removing are reversible and almost always accepted (`WRITE_GRADES["frontier.follow"]`): a row's change is
+  // drawn at once (`patch`), a refusal puts the rows back and says why, an answer that never came keeps the change and says the result
+  // is not yet known; the list is read again after every answer (UX-follow-optimistic).
+  const act = async (operation: () => Promise<unknown>, clearSelection?: string, patch?: (rows: FrontierFollow[]) => FrontierFollow[]) => {
     if (pending) return;
     setPending(true); setActionError(null);
-    try {
-      await operation();
-      if (!alive.current) return;
+    const before = rows;
+    const outcome = await performWrite("frontier.follow", {
+      write: operation,
+      apply: () => { if (patch) setRows(patch); },
+      rollback: () => { if (patch) setRows(before); },
+    });
+    if (!alive.current) return;
+    if (outcome.kind === "refused") setActionError(frontierErrorMessage(outcome.error));
+    else {
+      if (outcome.kind === "unknown") setActionError(unknownOutcomeMessage("关注设置"));
       if (clearSelection && selection.current === clearSelection) onSelect(null);
       onChanged();
       await load();
-    } catch (failure) { if (alive.current) setActionError(frontierErrorMessage(failure)); }
-    finally { if (alive.current) setPending(false); }
+    }
+    if (alive.current) setPending(false);
   };
   const label = FRONTIER_SPECIALTIES.find((item) => item.key === specialty)?.label ?? specialty;
   const submitSpecialty = () => {
@@ -114,9 +125,10 @@ export function FrontierFollows({ selected, onSelect, onChanged, onCreateZone }:
           const { kind } = row;
           return <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
             {kind !== "query" && <Button size="sm" variant="text" disabled={pending} aria-label={`${row.muted ? "取消屏蔽" : "屏蔽"} ${row.label}`}
-              onClick={() => void act(() => addFrontierFollow({ kind, key: row.key, label: row.label, muted: !row.muted }), !row.muted ? row.id : undefined)}>{row.muted ? "取消屏蔽" : "屏蔽"}</Button>}
+              onClick={() => void act(() => addFrontierFollow({ kind, key: row.key, label: row.label, muted: !row.muted }), !row.muted ? row.id : undefined,
+                (list) => list.map((entry) => (entry.id === row.id ? { ...entry, muted: !row.muted } : entry)))}>{row.muted ? "取消屏蔽" : "屏蔽"}</Button>}
             <Button size="sm" variant="text" disabled={pending} aria-label={`移除 ${row.label}`}
-              onClick={() => void act(() => removeFrontierFollow(row.id), row.id)}>移除</Button>
+              onClick={() => void act(() => removeFrontierFollow(row.id), row.id, (list) => list.filter((entry) => entry.id !== row.id))}>移除</Button>
           </div>;
         } },
       ]} />

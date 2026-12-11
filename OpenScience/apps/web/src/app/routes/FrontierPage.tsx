@@ -26,8 +26,6 @@ import {
   markFrontierFollowSeen,
   markFrontierItemRead,
   saveFrontierItemToLibrary,
-  starFrontierItem,
-  unstarFrontierItem,
   useFrontierFeature,
   type FrontierForYou,
   type FrontierHotWindow,
@@ -42,6 +40,7 @@ import {
 } from "@/lib/frontierClient";
 import { serveFrontierList, trackFrontierFilter, trackFrontierItemAction, useFrontierListTracking, type FrontierTrackSurface } from "@/lib/frontierTracking";
 import { toast } from "@/lib/toast";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { PageShell } from "@/components/layout/PageShell";
 import { FRONTIER_TITLES, frontierHeaderActions, frontierToolbar, frontierViewParams, type FollowChoice, type PageView } from "@/components/frontier/FrontierControls";
 import { FrontierColumns, FrontierNavigation } from "@/components/frontier/FrontierSidebar";
@@ -544,15 +543,8 @@ function FrontierFeed({ ready, onOff }: { ready: boolean; onOff: () => void }) {
   }, [patchListing, patchForYou]);
 
   const toggleStar = async (item: FrontierItem) => {
-    const next = !item.state.starred;
-    setItemState(item.id, { starred: next });
-    try {
-      setItemState(item.id, await (next ? starFrontierItem(item.id) : unstarFrontierItem(item.id)));
-      trackFrontierItemAction(next ? "star" : "unstar", item.id, { surface: cardSurface });
-    } catch (error) {
-      setItemState(item.id, { starred: !next });
-      toast.error(frontierErrorMessage(error));
-    }
+    const outcome = await toggleFrontierStar(item, (state) => setItemState(item.id, state));
+    if (outcome.kind === "succeeded") trackFrontierItemAction(item.state.starred ? "unstar" : "star", item.id, { surface: cardSurface });
   };
 
   // 「不感兴趣」: the card goes at once and one line stands in its place to ask why (useFrontierHide); the item leaves the list when the

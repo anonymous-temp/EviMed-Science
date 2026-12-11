@@ -297,7 +297,7 @@ describe("the page and its views", () => {
     await screen.findByText("今天的一条 RCT");
     expect(screen.queryByText(/每天替你读/)).not.toBeInTheDocument();
     expect(header.querySelector("p")).toBeNull();
-    expect(viewNavigation().getAllByRole("link").map(link => link.textContent)).toEqual(["精选", "全部", "关注", "热榜", "追踪", "简报", "证据专区"]);
+    expect(viewNavigation().getAllByRole("link").map(link => link.textContent)).toEqual(["精选", "全部", "关注", "热榜", "大事记", "简报", "证据专区"]);
     expect(viewNavigation().getByRole("link", { name: "精选" })).toHaveAttribute("aria-current", "page");
     expect(lastFeedQuery()).toMatchObject({ view: "selected", q: null, lane: null, starred: false, sort: "time" });
   });
@@ -1325,9 +1325,13 @@ describe("the actions on a card", () => {
     await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
     expect(client.starFrontierItem).toHaveBeenCalledWith("today-1");
     expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true");
-    client.unstarFrontierItem.mockRejectedValue(new WebApiError("down", { status: 503, code: null }));
+    client.unstarFrontierItem.mockRejectedValue(new WebApiError("refused", { status: 409, code: null }));
     await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
     await waitFor(() => expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "true"));
+    // UX-frontier-star-one-behaviour: an answer that never came keeps what the reader asked for; it may have been applied.
+    client.unstarFrontierItem.mockRejectedValue(new WebApiError("request_timeout", { status: 0, code: "request_timeout" }));
+    await userEvent.click(within(card).getByRole("button", { name: "收藏" }));
+    await waitFor(() => expect(within(card).getByRole("button", { name: "收藏" })).toHaveAttribute("aria-pressed", "false"));
   });
 
   /** 不感兴趣 on the first card, as a reader presses it. */
@@ -2212,7 +2216,7 @@ describe("追踪", () => {
   it("is the fifth sidebar destination after 热榜 and opens on 审批 with its segment and agency controls", async () => {
     client.listFrontierApprovals.mockResolvedValue(approvals());
     renderPage("/app/frontier?view=track");
-    expect(viewNavigation().getByRole("link", { name: "追踪" })).toHaveAttribute("aria-current", "page");
+    expect(viewNavigation().getByRole("link", { name: "大事记" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByText("Hibsago（bepirovirsen）")).toBeInTheDocument();
     expect(client.listFrontierApprovals).toHaveBeenCalledWith({ agency: null, cursor: null });
     expect(client.listFrontierGuidelines).not.toHaveBeenCalled();

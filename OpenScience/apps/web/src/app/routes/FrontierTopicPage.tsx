@@ -9,8 +9,6 @@ import {
   frontierAbsence,
   frontierErrorMessage,
   hideFrontierItem,
-  starFrontierItem,
-  unstarFrontierItem,
   useFrontierFeature,
   type FrontierItem,
   type FrontierTopicPage as FrontierTopicPageData,
@@ -19,6 +17,7 @@ import {
 } from "@/lib/frontierClient";
 import { prepareRuntimeUiIntent, newRuntimeUiIntent } from "@/lib/runtimeUiNavigation";
 import { toast } from "@/lib/toast";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { LoadError } from "@/components/cards/LoadError";
 import { PageShell } from "@/components/layout/PageShell";
 import { PageTitle } from "@/components/layout/PageTitle";
@@ -153,9 +152,13 @@ function TopicBody({ page, onItem }: { page: FrontierTopicPageData; onItem: (ite
   const { topic, items } = page;
   const navigate = useNavigate();
   const update = async (item: FrontierItem, action: "star" | "hide") => {
+    if (action === "star") {
+      let shown = item.state;
+      await toggleFrontierStar(item, (state) => { shown = { ...shown, ...state }; onItem({ ...item, state: shown }); });
+      return;
+    }
     try {
-      const state = await (action === "hide" ? hideFrontierItem(item.id) : item.state.starred ? unstarFrontierItem(item.id) : starFrontierItem(item.id));
-      onItem({ ...item, state });
+      onItem({ ...item, state: await hideFrontierItem(item.id) });
     } catch (caught) { toast.error(frontierErrorMessage(caught)); }
   };
   const found = ago(topic.acceptedAt);

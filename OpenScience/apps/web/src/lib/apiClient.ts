@@ -884,7 +884,7 @@ export interface WebAgentRun {
    * What the platform's own bookkeeping calls this run, when it is not the person's conversation (`runRoleOf` in the domain, derived by the
    * server from the route reason it wrote at dispatch): `verification` is the independent re-check of a scheduled task's claim,
    * `programme` a step a module's programme dispatched (虚拟临床研究, 循证 GEO). A list of conversations leaves such a run out
-   * (`isConversationRun`); the ledger, the task's page and the module's 「AI 运行」 record still hold it. Absent on an ordinary run.
+   * (`isConversationRun`); the ledger, the task's page and the module's 「后台步骤记录」 record still hold it. Absent on an ordinary run.
    */
   role?: "verification" | "programme";
   /** Put away by the researcher; the lists leave it out. */
@@ -2613,6 +2613,32 @@ export async function downloadWebFile(path: string, root?: WebFileRoot): Promise
   const res = await fetchWithWebAuth(webFileDownloadUrl(path, root));
   if (!res.ok) await parseApiResponse<never>(res);
   return res.blob();
+}
+
+/**
+ * A project's instructions: what every conversation of the project starts with. The kernel's own instruction row reads
+ * them from the runtime's home, where the server writes them; a save reaches the conversations that start after it.
+ */
+export interface WebProjectInstructions {
+  text: string;
+  updatedAt: string | null;
+  maxBytes: number;
+}
+
+export async function getWebProjectInstructions(projectId: string): Promise<WebProjectInstructions> {
+  if (!hasWebApi) throw new BackendUnavailableError("projects.instructions");
+  const res = await fetchWithWebAuth(apiUrl(`/projects/${encodeURIComponent(projectId)}/instructions`));
+  return parseApiResponse<WebProjectInstructions>(res);
+}
+
+export async function saveWebProjectInstructions(projectId: string, text: string): Promise<WebProjectInstructions> {
+  if (!hasWebApi) throw new BackendUnavailableError("projects.instructions");
+  const res = await fetchWithWebAuth(apiUrl(`/projects/${encodeURIComponent(projectId)}/instructions`), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  return parseApiResponse<WebProjectInstructions>(res);
 }
 
 export async function deleteWebProject(projectId: string): Promise<void> {

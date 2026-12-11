@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { WebAgentRun } from "@/lib/apiClient";
+import { WebApiError, type WebAgentRun } from "@/lib/apiClient";
 import { groupConversations } from "@/lib/conversations";
 import { applyConversationOverlay, resetConversationOverlay } from "@/lib/conversationOverlay";
 import { useToastStore } from "@/lib/toast";
@@ -33,6 +33,9 @@ function mount() {
   const [conversation] = groupConversations([run("run_1"), run("run_2", { createdAt: "2026-12-11T02:00:00Z", startedAt: "2026-12-11T02:00:00Z", finishedAt: "2026-12-11T02:05:00Z" })]);
   return render(<MemoryRouter><ConversationMenu conversation={conversation} /></MemoryRouter>);
 }
+
+const refused = () => new WebApiError("refused", { status: 409, code: "illegal_state_transition" });
+const timedOut = () => new WebApiError("request_timeout", { status: 0, code: "request_timeout" });
 
 async function choose(name: string) {
   fireEvent.click(screen.getByRole("button", { name: "“阿司匹林”的操作" }));
@@ -66,11 +69,51 @@ describe("UX-14 archive", () => {
   });
 
   it("puts the conversation back and says so when the server refuses", async () => {
-    mocks.setWebConversationState.mockRejectedValue(new Error("down"));
+    mocks.setWebConversationState.mockRejectedValue(refused());
     mount();
     await choose("归档");
     await waitFor(() => expect(useToastStore.getState().toasts.some((item) => item.tone === "error" && item.message.startsWith("没能归档，已放回"))).toBe(true));
     expect(applyConversationOverlay([run("run_1")])).toHaveLength(1);
+  });
+});
+
+describe("UX-archive-timeout-unknown", () => {
+  it("keeps the conversation archived on a timeout and says the result is not yet known, never 「没能归档」", async () => {
+    mocks.setWebConversationState.mockRejectedValue(timedOut());
+    mount();
+    await choose("归档");
+    await waitFor(() => expect(useToastStore.getState().toasts.some((item) => item.message.startsWith("没有收到归档的结果"))).toBe(true));
+    expect(useToastStore.getState().toasts.some((item) => item.message.startsWith("没能归档"))).toBe(false);
+    expect(applyConversationOverlay([run("run_1")])).toHaveLength(0);
+  });
+});
+
+describe("UX-delete-waits-for-server", () => {
+  it("keeps the row until the server confirms the delete, then removes it", async () => {
+    let finish!: () => void;
+    mocks.setWebConversationState.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+    mount();
+    await choose("删除");
+    fireEvent.click(screen.getByRole("button", { name: "删除" }));
+    expect(mocks.setWebConversationState).toHaveBeenCalledWith("web-1", { deleted: true });
+    expect(applyConversationOverlay([run("run_1")])).toHaveLength(1);
+    await act(async () => { finish(); await Promise.resolve(); });
+    await waitFor(() => expect(applyConversationOverlay([run("run_1")])).toHaveLength(0));
+    expect(useToastStore.getState().toasts.at(-1)?.message).toBe("已删除");
+  });
+
+  it("never removes the row when the server refuses or does not answer", async () => {
+    for (const error of [refused(), timedOut()]) {
+      resetConversationOverlay();
+      mocks.setWebConversationState.mockRejectedValueOnce(error);
+      const view = mount();
+      await choose("删除");
+      fireEvent.click(screen.getByRole("button", { name: "删除" }));
+      await waitFor(() => expect(useToastStore.getState().toasts.length).toBeGreaterThan(0));
+      expect(applyConversationOverlay([run("run_1")])).toHaveLength(1);
+      view.unmount();
+      useToastStore.setState({ toasts: [] });
+    }
   });
 });
 
@@ -93,7 +136,7 @@ describe("UX-14 rename", () => {
   });
 
   it("restores the old name with 「名称没有改成功，已恢复原名」 when refused", async () => {
-    mocks.renameWebAgentRun.mockRejectedValue(new Error("down"));
+    mocks.renameWebAgentRun.mockRejectedValue(refused());
     mount();
     await rename("新的名称");
     await waitFor(() => expect(useToastStore.getState().toasts.some((item) => item.message.startsWith("名称没有改成功，已恢复原名"))).toBe(true));

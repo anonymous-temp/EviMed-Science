@@ -357,4 +357,23 @@ describe("project store", () => {
     expect(store.getState().projects.find((p) => p.id === "paper1")?.name).toBe("论文一");
     expect(store.getState().currentId).toBe("default");
   });
+
+  // UX-project-rename-optimistic: the new name shows before the server answers; a refusal puts the old one back, an unknown keeps it.
+  it("shows the new name at once, takes it back on refusal and keeps it on an unknown outcome", async () => {
+    mocks.listWebProjects.mockResolvedValue([{ id: "default", name: "我的研究" }, { id: "paper1", name: "Paper 1" }]);
+    const store = await freshStore();
+    // The store was loaded anew, and with it the error class its write primitive recognises.
+    const { WebApiError } = await import("@/lib/apiClient");
+    await store.getState().load();
+    let refuse!: (error: unknown) => void;
+    mocks.renameWebProject.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    const pending = store.getState().rename("paper1", "论文一");
+    expect(store.getState().projects.find((p) => p.id === "paper1")?.name).toBe("论文一");
+    refuse(new WebApiError("refused", { status: 409, code: "project_name_taken" }));
+    await expect(pending).rejects.toBeInstanceOf(WebApiError);
+    expect(store.getState().projects.find((p) => p.id === "paper1")?.name).toBe("Paper 1");
+    mocks.renameWebProject.mockRejectedValueOnce(new WebApiError("request_timeout", { status: 0, code: "request_timeout" }));
+    await expect(store.getState().rename("paper1", "论文二")).rejects.toBeInstanceOf(WebApiError);
+    expect(store.getState().projects.find((p) => p.id === "paper1")?.name).toBe("论文二");
+  });
 });

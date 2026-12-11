@@ -224,7 +224,7 @@ describe("the seven tabs", () => {
       expect(card).not.toBeNull();
       return card!;
     });
-    expect(panel).toHaveTextContent("这一页的内容暂时读不出来");
+    expect(panel).toHaveTextContent("这一页的内容暂时显示不出来");
     expect(screen.getByRole("heading", { level: 1, name: STUDY_NAME })).toBeInTheDocument();
     expect(document.querySelectorAll("[data-rail-step]")).toHaveLength(0);
     await userEvent.click(screen.getByRole("button", { name: /^查看/ }));
@@ -760,7 +760,7 @@ describe("变更记录", () => {
   });
 });
 
-describe("AI 运行", () => {
+describe("后台步骤记录", () => {
   const runs = { runs: [
     { sessionId: "ses_ev", label: "找证据、整理假设卡", state: "finished", at: "今天 09:01" },
     { sessionId: "ses_an", label: "构建人群、生成虚拟患者", state: "running", at: "今天 09:12" },
@@ -771,8 +771,8 @@ describe("AI 运行", () => {
     me.history.mockResolvedValue({ sessionId: "ses_an", capturedAt: null, partial: false,
       messages: [{ seq: 1, role: "user", text: "构建人群、生成虚拟患者" }, { seq: 2, role: "assistant", text: "人群已生成。" }] });
     draw();
-    await openMenu("AI 运行");
-    const drawer = await screen.findByRole("dialog", { name: "AI 运行" });
+    await openMenu("后台步骤记录");
+    const drawer = await screen.findByRole("dialog", { name: "后台步骤记录" });
     const rows = await within(drawer).findAllByRole("listitem");
     expect(rows.map((row) => row.textContent)).toEqual(["找证据、整理假设卡已完成 · 今天 09:01", "构建人群、生成虚拟患者进行中 · 今天 09:12"]);
     expect(drawer.textContent).not.toMatch(/run_|ses_/);
@@ -788,8 +788,8 @@ describe("AI 运行", () => {
 
   it("says plainly when the AI has done nothing in the background", async () => {
     draw();
-    await openMenu("AI 运行");
-    const drawer = await screen.findByRole("dialog", { name: "AI 运行" });
+    await openMenu("后台步骤记录");
+    const drawer = await screen.findByRole("dialog", { name: "后台步骤记录" });
     expect(await within(drawer).findByText("AI 还没有在后台做过什么。")).toBeInTheDocument();
   });
 });
@@ -869,19 +869,19 @@ describe("the 「⋯」 menu follows the reader's abilities", () => {
 
   it("offers the lead everything: rename, export, the data intake, members, budget, pause, the record, the AI's runs, and — apart — delete", async () => {
     draw();
-    expect(await items()).toEqual(["重命名", "导出…", "数据接入", "成员与角色", "计算预算", "暂停研究", "变更记录", "AI 运行", "删除"]);
+    expect(await items()).toEqual(["重命名", "导出…", "数据接入", "成员与角色", "计算预算", "暂停研究", "变更记录", "后台步骤记录", "删除"]);
   });
 
   it("offers a reader who only exports the export, and the two records — nothing that changes the study", async () => {
     withAbilities(["read", "review_clinical", "export"]);
     draw();
-    expect(await items()).toEqual(["导出…", "数据接入", "变更记录", "AI 运行"]);
+    expect(await items()).toEqual(["导出…", "数据接入", "变更记录", "后台步骤记录"]);
   });
 
   it("keeps the budget, the status, the members and the deletion from a data manager, who is not the lead — and lets them rename", async () => {
     withAbilities(["read", "write", "run", "manage_data", "read_patient_level"]);
     draw();
-    expect(await items()).toEqual(["重命名", "数据接入", "变更记录", "AI 运行"]);
+    expect(await items()).toEqual(["重命名", "数据接入", "变更记录", "后台步骤记录"]);
   });
 
   it("says nothing of the budget to a reader who cannot confirm it: the line is the lead's, and a button that would be refused is not offered", async () => {
@@ -975,7 +975,7 @@ describe("成员与角色", () => {
     await within(dialog).findByText("陈统计");
     await userEvent.type(within(dialog).getByLabelText("成员账号 ID"), " u_recruit ");
     await userEvent.selectOptions(within(dialog).getByLabelText("角色"), "data_manager");
-    await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "添加成员" }));
     await waitFor(() => expect(network.productRequest).toHaveBeenCalledWith("/vcr/studies/std_1/members", "POST", { userId: "u_recruit", role: "data_manager" }));
     await waitFor(() => expect(toasts.success).toHaveBeenCalledWith("已添加。"));
     expect(within(dialog).getByLabelText("成员账号 ID")).toHaveValue("");
@@ -985,7 +985,7 @@ describe("成员与角色", () => {
     const dialog = await openMembers();
     await within(dialog).findByText("陈统计");
     await userEvent.type(within(dialog).getByLabelText("成员账号 ID"), "a b/c");
-    expect(within(dialog).getByRole("button", { name: "添加" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "添加成员" })).toBeDisabled();
   });
 
 
@@ -1008,7 +1008,7 @@ describe("成员与角色", () => {
     });
     await within(dialog).findByText("陈统计");
     await userEvent.type(within(dialog).getByLabelText("成员账号 ID"), "u_x");
-    await userEvent.click(within(dialog).getByRole("button", { name: "添加" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "添加成员" }));
     await waitFor(() => expect(toasts.error).toHaveBeenCalled());
     expect(within(dialog).getByLabelText("成员账号 ID")).toHaveValue("u_x");
     expect(within(dialog).getByText("陈统计")).toBeInTheDocument();

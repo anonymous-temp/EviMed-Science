@@ -446,8 +446,8 @@ function KnowledgeBase({ sourceId, collectionsOffer, frontierCollectionsOffer, o
     ...(driveOffered ? [{ label: "从网盘导入", icon: Cloud, onSelect: () => setConnecting(true) }] : []),
   ];
   const addMenu = () => (
-    <Menu label="添加" items={addItems}>
-      <Button disabled={!hasWebApi || uploading} loading={uploading}>{!uploading && <Plus size={16} aria-hidden="true" />}添加</Button>
+    <Menu label="添加资料" items={addItems}>
+      <Button disabled={!hasWebApi || uploading} loading={uploading}>{!uploading && <Plus size={16} aria-hidden="true" />}添加资料</Button>
     </Menu>
   );
 
@@ -555,7 +555,7 @@ function KnowledgeBase({ sourceId, collectionsOffer, frontierCollectionsOffer, o
         <PageHeader
           title="知识库"
           scope={<div className="ml-0 flex flex-wrap items-center gap-3 md:ml-3 md:border-l md:border-border md:pl-5">{memoryBackLink}{viewLinks}</div>}
-          actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
+          actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加资料", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
           className="min-h-control px-0"
         />
       </div>
@@ -565,7 +565,7 @@ function KnowledgeBase({ sourceId, collectionsOffer, frontierCollectionsOffer, o
     <PageHeader
       title="知识库"
       scope={memoryBackLink}
-      actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
+      actionPlan={view === "collections" ? {} : firstRun ? undefined : { primary: { id: "add", label: "添加资料", icon: Plus, items: addItems, disabled: !hasWebApi || uploading, loading: uploading } }}
       className="shrink-0 pb-2 pt-4 md:pt-6"
     />
   );

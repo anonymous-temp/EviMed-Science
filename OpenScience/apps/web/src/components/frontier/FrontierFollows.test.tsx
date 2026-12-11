@@ -125,3 +125,16 @@ it("says 「还没有关注。」 when nothing is followed, whatever kind is mis
   render(<FrontierFollows selected={null} onSelect={vi.fn()} onChanged={vi.fn()} />);
   expect(await screen.findByText("还没有关注。")).toBeInTheDocument();
 });
+
+// UX-follow-optimistic: a removal leaves the table at once and comes back, with the reason, when refused.
+it("removes a follow before the server answers and puts it back when refused", async () => {
+  const { WebApiError } = await vi.importActual<typeof import("@/lib/apiClient")>("@/lib/apiClient");
+  let refuse!: (error: unknown) => void;
+  client.removeFrontierFollow.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }));
+  render(<FrontierFollows selected={null} onSelect={vi.fn()} onChanged={vi.fn()} />);
+  fireEvent.click(await screen.findByRole("button", { name: "移除 肥胖研究" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "肥胖研究" })).not.toBeInTheDocument());
+  await act(async () => { refuse(new WebApiError("refused", { status: 409, code: null })); });
+  expect(await screen.findByRole("button", { name: "肥胖研究" })).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toBeInTheDocument();
+});

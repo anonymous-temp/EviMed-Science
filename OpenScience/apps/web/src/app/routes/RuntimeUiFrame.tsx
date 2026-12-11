@@ -3,7 +3,7 @@ import { geoChatPath, geoConversationPane, geoIdFromChatPath, geoPanePath } from
 import { putConversationReference, recordWebVital, stageVcrConversationReference } from "@/lib/apiClient";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { BLANK_EXAMPLES, errorCodeMessage, runtimeLockMessage, runtimeStartRecovery, SIMULATED_WALLET_PAGES } from "@evimed/domain";
+import { BLANK_EXAMPLES, errorCodeMessage, RUNTIME_START_RECOVERY, runtimeLockMessage, runtimeStartRecovery, SIMULATED_WALLET_PAGES } from "@evimed/domain";
 import { AlertCircle, FileText, Layers, LoaderCircle, Presentation, Table2 } from "lucide-react";
 import "./generalHomeCover.css";
 import { createWebRuntimeUiFrame, fetchWebRuntimeStatus, listWebAgentRuns, listWebResearchAgents, renewWebRuntimeUiFrame, releaseWebRuntimeUiFrame, startWebRuntime, webErrorMessage, WebApiError, type WebAgentRun, type WebRuntimeStartStatus, type WebRuntimeUiFrame } from "@/lib/apiClient";
@@ -184,18 +184,28 @@ function startRefusal(error: unknown): "room" | "cleanup" | null {
  * said 「对话暂时打不开」 (2026-10-04). The shell says what is happening and
  * opens the conversation again by itself, a few times, before it calls it one.
  */
-const PREPARING_LINES = {
+/**
+ * Which codes wait is data, not a list kept here: every code the domain's recovery table says is `preparing` (UX-busy-codes-from-
+ * registry, E6 #12). The cover line is the code's own where one is written below, and a plain one for any other.
+ */
+export const PREPARING_CODES: ReadonlySet<string> = new Set(Object.entries(RUNTIME_START_RECOVERY).filter(([, recovery]) => recovery === "preparing").map(([code]) => code));
+const PREPARING_OWN_LINES: Readonly<Record<string, string>> = {
   plugin_apply_in_progress: "正在准备运行环境",
   memory_source_cleanup_busy: "正在整理记忆",
-} as const;
-type PreparingCode = keyof typeof PREPARING_LINES;
+  memory_context_publication_busy: "正在准备项目记忆",
+  runtime_prompt_admission_busy: "正在接收上一条输入",
+};
+type PreparingCode = string;
+export function preparingLine(code: PreparingCode): string {
+  return PREPARING_OWN_LINES[code] ?? "正在准备，稍后自动打开";
+}
 function isPreparingCode(code: unknown): code is PreparingCode {
-  return typeof code === "string" && Object.hasOwn(PREPARING_LINES, code);
+  return typeof code === "string" && PREPARING_CODES.has(code);
 }
 function preparationFailure(code: PreparingCode): FrameFailure {
-  const text = code === "memory_source_cleanup_busy"
-    ? "整理记忆超时，请稍后重试。"
-    : "正在为这个项目准备运行环境，自动等待已结束。请重试。";
+  const text = code === "plugin_apply_in_progress"
+    ? "正在为这个项目准备运行环境，自动等待已结束。请重试。"
+    : code === "memory_source_cleanup_busy" ? "整理记忆超时，请稍后重试。" : "等待超时，请稍后重试。";
   return { ...frameFailure(text), code };
 }
 const PREPARING_RETRY_MS = 2_000;
@@ -1476,8 +1486,13 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     let alive = true;
     void (async () => {
       if (scope && (intent.scope?.geoProjectId !== scope.geoProjectId || intent.sessionId !== scope.sessionId || intent.kind !== "open" || intent.originReference)) throw new Error("Conversation scope changed");
-      if (intent.originReference) await putConversationReference(intent.sessionId, projectId, intent.originReference);
-      const stagedReference = intent.vcrReference ? await stageVcrConversationReference(intent.sessionId, projectId, intent.vcrReference) : undefined;
+      // A reference is an enhancement of the conversation, never a condition for opening it (UX-reference-never-blocks, E8 §24): a save
+      // that fails leaves the conversation to open without it, and says so.
+      let referenceMissed = false;
+      if (intent.originReference) await putConversationReference(intent.sessionId, projectId, intent.originReference).catch(() => { referenceMissed = true; });
+      const stagedReference = intent.vcrReference
+        ? await stageVcrConversationReference(intent.sessionId, projectId, intent.vcrReference).catch(() => { referenceMissed = true; return undefined; })
+        : undefined;
       const frame = iframe.current?.contentWindow;
       if (!alive || !frame || intent.owner !== sessionOwner() || bindingOwner.current !== intent.owner || currentBinding.current?.frameId !== binding.frameId) return;
       // What the reader typed while this was opening travels as the composer's draft. The frame takes one draft per request, so the
@@ -1493,7 +1508,8 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
       };
       postToFrame("navigate", command);
       deliveries.set(requestId, { kind, projectId, sessionId, owner, requestId, scope: deliveredScope, command, generation: readyGeneration });
-    })().catch(() => { if (alive && intent.owner === sessionOwner()) setError(frameFailure("无法保存引用，请重试")); });
+      if (referenceMissed) toast.error("引用没有附上，对话已打开。");
+    })().catch(() => { if (alive && intent.owner === sessionOwner()) setError(frameFailure("这条对话暂时无法打开")); });
     return () => {
       alive = false;
       if (lastSent.current === key && !deliveries.has(intent.requestId) && currentRequest.current?.requestId === intent.requestId) {
@@ -1682,7 +1698,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   const cleaning = waiting === "cleanup" || (startStatus?.cleanupPending === true && !runtimeUp);
   const waitLine = waiting === "room" ? ROOM_FULL_LINE : cleaning ? CLEANUP_LINE : null;
   const preparation = preparing ?? startStatus?.startWait;
-  const coverLine = waitLine ?? (preparation ? PREPARING_LINES[preparation] : undefined);
+  const coverLine = waitLine ?? (preparation ? preparingLine(preparation) : undefined);
   const committedIntent = active ? runtimeUiIntentFromState(location.state, projectId) : null;
   const scheduleOpeningIntent = intent ?? committedIntent;
   const openingSchedules = scheduleOpeningIntent?.panel === "schedules"

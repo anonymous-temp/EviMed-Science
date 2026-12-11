@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { fetchWebMe } from "@/lib/apiClient";
 import { cn } from "@/lib/cn";
 import { SIDEBAR_CATEGORIES, sidebarAccountInitials, sidebarCategoryForPath, type SidebarCategory } from "@/lib/sidebarNavigation";
+import { destination } from "@/lib/navigationVocabulary";
 import { useGeoFeature } from "@/lib/geoClient";
 import { useVcrFeature } from "@/lib/vcrClient";
 
@@ -57,18 +58,19 @@ export function SidebarRail({ expandRef, category, expanded, onCategory, onDirec
   const isInbox = /^\/app\/inbox(?:\/|$)/.test(pathname);
   const geo = useGeoFeature();
   const vcr = useVcrFeature();
-  const modulesAvailable = geo === "on" || vcr === "on";
+  // A module offer that could not be read keeps the category reachable: its flyout says so and reads again (UX-sidebar-off-vs-unread).
+  const modulesAvailable = geo === "on" || vcr === "on" || geo === "error" || vcr === "error";
   const isExtensions = /^\/app\/extensions(?:\/|$)/.test(pathname);
   const isEvidenceCards = /^\/app\/evidence-cards(?:\/|$)/.test(pathname);
   const currentCategory = isHome || isInbox || isExtensions || isEvidenceCards ? undefined : sidebarCategoryForPath(pathname);
-  const directEntries = [
-    { id: "active-research", category: "research" as const, label: "主动科研", to: "/app/active-research", icon: Telescope },
-    { id: "knowledge", category: "knowledge" as const, label: "知识库", to: "/app/files", icon: FolderTree },
-    { id: "memory", category: "memory" as const, label: "记忆胶囊", to: "/app/memory", icon: Brain },
-    { id: "evidence-cards", category: "workbench" as const, label: "证据卡片", to: "/app/evidence-cards", icon: Layers },
-    { id: "extensions", category: "workbench" as const, label: "技能与插件", to: "/app/extensions/installed", icon: Puzzle },
-    { id: "automation", category: "automation" as const, label: "定时任务", to: "/app/autopilot", icon: Orbit },
-  ];
+  // Named and placed by the navigation's one vocabulary (`DESTINATIONS`), as the docked column is: the same label and the same group.
+  const directEntries = ([
+    ["active-research", "activeResearch", Telescope], ["knowledge", "files", FolderTree], ["memory", "memory", Brain],
+    ["evidence-cards", "evidenceCards", Layers], ["extensions", "extensions", Puzzle], ["automation", "autopilot", Orbit],
+  ] as const).map(([id, destinationId, icon]) => {
+    const entry = destination(destinationId);
+    return { id, category: sidebarCategoryForPath(entry.to), label: entry.label, to: entry.to, icon };
+  });
   return <nav aria-label="导航分类" data-sidebar-rail="" className={cn("flex h-full w-[var(--sidebar-rail-width,4rem)] shrink-0 flex-col items-center overflow-y-auto overscroll-contain", compact ? "p-2" : "gap-1 px-1.5 py-4")}>
     <Tooltip content="首页" kind="label"><Link to="/app/home" aria-label="EviMed Science 首页" data-sidebar-category="recent" data-rail-current={compact && isHome ? "true" : undefined} data-sidebar-return-focus={category === "recent" ? "" : undefined} aria-expanded={expanded && category === "recent"}
       onPointerEnter={event => { if (event.pointerType !== "touch") onCategory("recent", "pointer"); }}

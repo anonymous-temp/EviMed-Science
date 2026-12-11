@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { HttpError } from "./security.mjs";
 import { productId } from "./productPersistence.mjs";
 import { migrateCapsuleShare } from "./capsuleShareLinks.mjs";
@@ -36,6 +36,28 @@ import { recordShareDeclined, recordShareOpened, recordShareRefused, recordShare
 
 const REF_LIMIT = 32;
 const DAY_MS = 86_400_000;
+/** A request id as the web mints it (`newWriteRequestId`): letters, digits, `_` and `-`. */
+const REQUEST_ID = /^[A-Za-z0-9_-]{8,100}$/;
+/**
+ * How long a claimed request id with no result is taken to be still in progress elsewhere. Past it the claim was left by an attempt
+ * that died (a restart mid-delivery) and the next attempt takes it over. Longer than any one delivery's export: the web's own write
+ * deadline is 30 s.
+ */
+const REQUEST_CLAIM_STALE_MS = 120_000;
+/** How long a repeat waits for another process's attempt of the same request id before saying it is still in progress. */
+const REQUEST_WAIT_MS = 10_000;
+const REQUEST_POLL_MS = 250;
+/** How long a request id's answer is kept for a repeat to be given. */
+const REQUEST_KEEP_MS = 7 * DAY_MS;
+
+/**
+ * The delivery a request asked for, as a digest: the same request id with a different delivery is refused, never replayed.
+ * @param {string} capsuleId @param {readonly string[]} refs @param {Record<string, unknown>} input
+ */
+function requestFingerprint(capsuleId, refs, input) {
+  const body = JSON.stringify([capsuleId, [...refs].sort(), input.scopes ?? null, input.card ?? null, input.excludeEntryIds ?? null, input.includePrivateEntries ?? null]);
+  return createHash("sha256").update(body).digest("hex");
+}
 
 /** @param {unknown} value @param {number} max */
 const clip = (value, max) => {
@@ -77,6 +99,22 @@ export class CapsuleSharing {
   constructor({ database, transfers, links, notifications = null, perDay = 50, now = Date.now, report = () => {} }) {
     this.database = database; this.transfers = transfers; this.links = links; this.notifications = notifications;
     this.perDay = perDay; this.now = now; this.report = report;
+    /** @type {Map<string, Promise<any>>} deliveries in progress in this process, by owner and request id */
+    this.inflight = new Map();
+    /** @type {Promise<void> | null} */
+    this.requestsReady = null;
+  }
+
+  /** The request-id ledger of deliveries (UX-capsule-send-request-id). Created once, beside the share schema. */
+  async #migrateRequests() {
+    this.requestsReady ??= this.database.query(`CREATE TABLE IF NOT EXISTS evimed_share.delivery_requests (
+      owner_id text NOT NULL REFERENCES evimed_control.users(id) ON DELETE CASCADE,
+      request_id text NOT NULL,
+      fingerprint text NOT NULL,
+      result jsonb,
+      created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+      PRIMARY KEY (owner_id, request_id))`).then(() => undefined, (error) => { this.requestsReady = null; throw error; });
+    await this.requestsReady;
   }
 
   /**
@@ -93,12 +131,13 @@ export class CapsuleSharing {
    * Deliver a pack to named accounts of this deployment: it is exported sealed for their keys, each gets one inbox notice, and the
    * sender gets the count — never a reason, never a name back. With nobody reachable nothing is exported at all.
    * @param {string} userId @param {string} capsuleId
-   * @param {{ recipients?: unknown, scopes?: unknown, card?: unknown, excludeEntryIds?: unknown, includePrivateEntries?: unknown }} input
+   * @param {{ recipients?: unknown, scopes?: unknown, card?: unknown, excludeEntryIds?: unknown, includePrivateEntries?: unknown, requestId?: unknown }} input
+   * `requestId`: one per intent of sending; a repeat of it is given the first attempt's answer and does nothing again.
    * @param {{ accountCreatedAt?: string | null, projectId?: string | null }} [context]
    * @returns {Promise<{ delivered: number, notDelivered: number, snapshot: any | null }>}
    */
   async deliver(userId, capsuleId, input, context = {}) {
-    const allowed = ["recipients", "scopes", "card", "excludeEntryIds", "includePrivateEntries"];
+    const allowed = ["recipients", "scopes", "card", "excludeEntryIds", "includePrivateEntries", "requestId"];
     if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).some((key) => !allowed.includes(key))) {
       throw new HttpError(400, "capsule_payload_invalid", "The delivery has unsupported fields.");
     }
@@ -106,8 +145,83 @@ export class CapsuleSharing {
     if (!Array.isArray(asked) || asked.length === 0 || asked.length > REF_LIMIT || asked.some((ref) => typeof ref !== "string" || !ref.trim() || ref.length > 200)) {
       throw new HttpError(400, "capsule_payload_invalid", "Name between one and thirty-two recipients.");
     }
+    if (input.requestId !== undefined && (typeof input.requestId !== "string" || !REQUEST_ID.test(input.requestId))) {
+      throw new HttpError(400, "capsule_payload_invalid", "The request id is malformed.");
+    }
     await migrateCapsuleShare(this.database);
     const refs = [...new Set(asked.map((ref) => String(ref).trim()))];
+    if (typeof input.requestId !== "string") return this.#deliverOnce(userId, capsuleId, refs, input, context);
+    return this.#deliverByRequest(userId, capsuleId, refs, input, context, input.requestId);
+  }
+
+  /**
+   * A delivery that carries a request id is done once (UX-capsule-send-request-id): a repeat of the id — the sender pressing 发送 again
+   * after an answer that never reached them — is given the first attempt's answer, and exports no second snapshot, writes no second
+   * delivery row and sends no second notice. A repeat while the first attempt is still running waits for it (in this process: the
+   * same promise; in another: a bounded poll of the ledger). The same id with a different delivery is refused. An attempt that failed
+   * releases its id, so the retry does the work.
+   * @param {string} userId @param {string} capsuleId @param {string[]} refs @param {any} input @param {any} context @param {string} requestId
+   */
+  async #deliverByRequest(userId, capsuleId, refs, input, context, requestId) {
+    await this.#migrateRequests();
+    const fingerprint = requestFingerprint(capsuleId, refs, input);
+    const key = `${userId}\u0000${requestId}`;
+    const running = this.inflight.get(key);
+    if (running) return running.then((answer) => { if (answer.fingerprint !== fingerprint) throw this.#requestMismatch(); return answer.result; });
+    const attempt = this.#claimAndDeliver(userId, capsuleId, refs, input, context, requestId, fingerprint);
+    this.inflight.set(key, attempt);
+    try { return (await attempt).result; }
+    finally { if (this.inflight.get(key) === attempt) this.inflight.delete(key); }
+  }
+
+  #requestMismatch() {
+    return new HttpError(400, "capsule_payload_invalid", "This request id was used for a different delivery.");
+  }
+
+  /**
+   * @param {string} userId @param {string} capsuleId @param {string[]} refs @param {any} input @param {any} context @param {string} requestId @param {string} fingerprint
+   * @returns {Promise<{ fingerprint: string, result: any }>}
+   */
+  async #claimAndDeliver(userId, capsuleId, refs, input, context, requestId, fingerprint) {
+    const deadline = this.now() + REQUEST_WAIT_MS;
+    for (;;) {
+      await this.database.query("DELETE FROM evimed_share.delivery_requests WHERE owner_id=$1 AND created_at < $2::timestamptz",
+        [userId, new Date(this.now() - REQUEST_KEEP_MS).toISOString()]);
+      const claimed = await this.database.query(`INSERT INTO evimed_share.delivery_requests(owner_id,request_id,fingerprint,created_at)
+        VALUES($1,$2,$3,$4::timestamptz) ON CONFLICT(owner_id,request_id) DO NOTHING RETURNING request_id`, [userId, requestId, fingerprint, new Date(this.now()).toISOString()]);
+      if (!claimed.rowCount) {
+        const row = (await this.database.query("SELECT fingerprint, result, created_at FROM evimed_share.delivery_requests WHERE owner_id=$1 AND request_id=$2", [userId, requestId])).rows[0];
+        if (!row) continue;
+        if (row.fingerprint !== fingerprint) throw this.#requestMismatch();
+        if (row.result) { this.report("share_request_replayed"); return { fingerprint, result: row.result }; }
+        // Claimed and not answered: still running elsewhere, or left by an attempt that died. A dead one's claim is taken over.
+        if (this.now() - new Date(row.created_at).getTime() > REQUEST_CLAIM_STALE_MS) {
+          const taken = await this.database.query(`UPDATE evimed_share.delivery_requests SET created_at=$3::timestamptz
+            WHERE owner_id=$1 AND request_id=$2 AND result IS NULL AND created_at=$4 RETURNING request_id`,
+          [userId, requestId, new Date(this.now()).toISOString(), row.created_at]);
+          if (!taken.rowCount) continue;
+        } else {
+          if (this.now() >= deadline) throw new HttpError(409, "capsule_share_request_pending", "This delivery is still being carried out.");
+          await new Promise((resolve) => { setTimeout(resolve, REQUEST_POLL_MS); });
+          continue;
+        }
+      }
+      try {
+        const result = await this.#deliverOnce(userId, capsuleId, refs, input, context);
+        await this.database.query("UPDATE evimed_share.delivery_requests SET result=$3::jsonb WHERE owner_id=$1 AND request_id=$2", [userId, requestId, JSON.stringify(result)]);
+        return { fingerprint, result };
+      } catch (error) {
+        await this.database.query("DELETE FROM evimed_share.delivery_requests WHERE owner_id=$1 AND request_id=$2 AND result IS NULL", [userId, requestId]).catch(() => {});
+        throw error;
+      }
+    }
+  }
+
+  /**
+   * One delivery, done now. @param {string} userId @param {string} capsuleId @param {string[]} refs @param {any} input @param {any} context
+   * @returns {Promise<{ delivered: number, notDelivered: number, snapshot: any | null }>}
+   */
+  async #deliverOnce(userId, capsuleId, refs, input, context) {
     // Own capsule first: a delivery of somebody else's pack is refused the same way an export of it is, whoever it is for.
     await this.transfers.assertOwnCapsule(userId, capsuleId);
     const recipients = await this.#reach(userId, refs);

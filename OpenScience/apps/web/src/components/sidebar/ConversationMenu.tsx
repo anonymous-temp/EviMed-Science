@@ -13,6 +13,7 @@ import { inputClasses } from "@/components/ui/Input";
 import { LazyMenu } from "@/components/ui/LazyMenu";
 import type { MenuEntry } from "@/components/ui/Menu";
 import { toast } from "@/lib/toast";
+import { performWrite, unknownOutcomeMessage } from "@/lib/writeOutcome";
 
 /**
  * What a conversation's row offers, as the conversation lists people already
@@ -31,8 +32,8 @@ import { toast } from "@/lib/toast";
  * identifiers support asks for are behind 「复制诊断信息」, for operators only
  * (2026-09-23 inventory §1.1): a conversation is named by its question.
  *
- * Archiving and deleting are one request for the whole conversation, drawn at once and
- * taken back with a message when refused (UX-14). They are flags on the control plane's ledger: the
+ * Archiving and deleting are one request for the whole conversation. Archiving is drawn at once and
+ * taken back with a message when refused (UX-14); deleting waits for the server (`WRITE_GRADES`). They are flags on the control plane's ledger: the
  * conversation leaves the lists, and what it spent, wrote and was told stays
  * readable. Deleting is the word people use, so it is not undone; archiving
  * is.
@@ -93,21 +94,22 @@ export function ConversationMenu({ conversation, onRenamed, className, overlayOw
   };
   const stop = () => perform(each((id) => cancelWebAgentRun(id), working), "已停止。", "没能停止，请稍后重试。");
 
-  // Put away: reversible and almost always accepted, so the row leaves at once and the message offers the
-  // way back; a refusal puts it back with a word (UX-14, optimistic UI graded by reversibility). One
-  // request covers every turn of the conversation, all or none.
+  // Graded by reversibility (`WRITE_GRADES`): archive and rename are reversible and almost always accepted, so the page changes at
+  // once and a refusal takes it back with a word; a write whose answer never came (a timeout) keeps what the page shows and says
+  // the result is not yet known — it may well have been applied (UX-14, UX-write-three-outcomes). Delete is final: it keeps its
+  // confirmation and the row leaves the list only after the server answered.
   const archive = async () => {
-    hideConversation(conversation.sessionId);
-    try {
-      await setWebConversationState(conversation.sessionId, { archived: true });
+    const outcome = await performWrite("conversation.archive", {
+      write: () => setWebConversationState(conversation.sessionId, { archived: true }),
+      apply: () => hideConversation(conversation.sessionId),
+      rollback: () => showConversation(conversation.sessionId),
+    });
+    announceRunsChanged();
+    if (outcome.kind === "succeeded") {
       leaveIfOpen();
-      announceRunsChanged();
       toast.success("已归档", { action: { label: "撤销", onClick: () => void undoArchive() } });
-    } catch (error) {
-      showConversation(conversation.sessionId);
-      announceRunsChanged();
-      toast.error(`没能归档，已放回：${webErrorMessage(error)}`);
-    }
+    } else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("归档"), { action: { label: "撤销", onClick: () => void undoArchive() } });
+    else toast.error(`没能归档，已放回：${webErrorMessage(outcome.error)}`);
   };
   const undoArchive = async () => {
     try {
@@ -118,36 +120,34 @@ export function ConversationMenu({ conversation, onRenamed, className, overlayOw
       toast.error(`没能撤销归档：${webErrorMessage(error)}`);
     }
   };
-  // Delete is final, so it keeps its confirmation; once confirmed the row leaves at once and returns if refused.
   const remove = async () => {
+    setBusy(true);
+    const outcome = await performWrite("conversation.delete", {
+      write: () => setWebConversationState(conversation.sessionId, { deleted: true }),
+      apply: () => hideConversation(conversation.sessionId),
+    });
+    setBusy(false);
     setConfirming(null);
-    hideConversation(conversation.sessionId);
-    try {
-      await setWebConversationState(conversation.sessionId, { deleted: true });
+    if (outcome.kind === "succeeded") {
       leaveIfOpen();
       announceRunsChanged();
       toast.success("已删除");
-    } catch (error) {
-      showConversation(conversation.sessionId);
-      announceRunsChanged();
-      toast.error(`没能删除，已放回：${webErrorMessage(error)}`);
-    }
+    } else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("删除"));
+    else toast.error(`没能删除：${webErrorMessage(outcome.error)}`);
   };
 
-  // Rename shows the new name at once; a refusal restores the old one.
   const submitRename = async () => {
     const next = draft.trim();
     if (!next || next === title) { setRenaming(false); return; }
     setRenaming(false);
-    overrideRunTitle(titleRun.id, next);
-    try {
-      const renamed = await renameWebAgentRun(titleRun.id, next);
-      onRenamed?.(renamed);
-      announceRunsChanged();
-    } catch (error) {
-      clearRunTitle(titleRun.id);
-      toast.error(`名称没有改成功，已恢复原名：${webErrorMessage(error)}`);
-    }
+    const outcome = await performWrite("conversation.rename", {
+      write: () => renameWebAgentRun(titleRun.id, next),
+      apply: () => overrideRunTitle(titleRun.id, next),
+      rollback: () => clearRunTitle(titleRun.id),
+    });
+    if (outcome.kind === "succeeded") { onRenamed?.(outcome.value); announceRunsChanged(); }
+    else if (outcome.kind === "unknown") toast.error(unknownOutcomeMessage("改名"));
+    else toast.error(`名称没有改成功，已恢复原名：${webErrorMessage(outcome.error)}`);
   };
 
   // Identifiers, as one block to paste into a support message rather than as
@@ -220,6 +220,7 @@ export function ConversationMenu({ conversation, onRenamed, className, overlayOw
           body={working.length ? "会先停止；删除后不可恢复，产出文件仍在项目工作区。" : "删除后不可恢复；产出文件仍在项目工作区。"}
           confirmLabel="删除"
           tone="danger"
+          busy={busy}
           onConfirm={() => void remove()}
           onCancel={() => setConfirming(null)}
         />

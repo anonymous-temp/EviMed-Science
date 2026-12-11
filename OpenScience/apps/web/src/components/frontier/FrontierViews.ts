@@ -15,7 +15,9 @@ export const FRONTIER_VIEWS: readonly TabItem<PageView>[] = [
   { value: "all", label: "全部" },
   { value: "following", label: "关注" },
   { value: "hot", label: "热榜" },
-  { value: "track", label: "追踪" },
+  // 「大事记」, not 「追踪」: approvals, guideline releases and congresses as dated events — 「追踪」 sounded like 「关注」, the reader's own
+  // follows, one tab to its left (2026-12-11, information scent).
+  { value: "track", label: "大事记" },
   { value: "daily", label: "简报" },
   { value: "zones", label: "证据专区" },
 ];

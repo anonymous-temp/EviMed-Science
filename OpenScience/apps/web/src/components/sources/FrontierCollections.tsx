@@ -8,7 +8,8 @@ import { IconButton } from "@/components/ui/IconButton";
 import { List, ListRow } from "@/components/ui/ListRow";
 import { Note } from "@/components/ui/Note";
 import { ShowMore } from "@/components/ui/ShowMore";
-import { frontierErrorMessage, listFrontierItems, unstarFrontierItem, type FrontierItem } from "@/lib/frontierClient";
+import { frontierErrorMessage, listFrontierItems, type FrontierItem } from "@/lib/frontierClient";
+import { toggleFrontierStar } from "@/lib/frontierStar";
 import { formatDate } from "@/lib/format";
 import { WEB_SESSION_ENDED_EVENT, WEB_SESSION_STARTED_EVENT, WEB_SESSION_SYNC_STORAGE_KEY } from "@/lib/sessionLifecycle";
 
@@ -19,7 +20,7 @@ export function FrontierCollections({ enabled, refreshKey = 0 }: { enabled: bool
   const [cursor, setCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState<{ message: string; operation: "read" | "more" | "unstar"; id?: string } | null>(null);
+  const [error, setError] = useState<{ message: string; operation: "read" | "more" } | null>(null);
   const [revision, setRevision] = useState(0);
   const generation = useRef(0);
   const removed = useRef(new Set<string>());
@@ -74,24 +75,25 @@ export function FrontierCollections({ enabled, refreshKey = 0 }: { enabled: bool
     } finally { if (generation.current === current) setLoadingMore(false); }
   };
 
+  // Unstarring takes the item off this list at once and puts it back where it was on a refusal (`toggleFrontierStar`).
   const unstar = async (id: string) => {
     if (busyId) return;
     const current = generation.current;
+    const target = items?.find(item => item.id === id);
+    if (!target) return;
+    const position = items?.indexOf(target) ?? 0;
     setBusyId(id); setError(null);
-    try {
-      await unstarFrontierItem(id);
-      if (generation.current !== current) return;
-      removed.current.add(id);
-      setItems(previous => previous?.filter(item => item.id !== id) ?? null);
-    } catch (caught) {
-      if (generation.current === current) setError({ message: frontierErrorMessage(caught), operation: "unstar", id });
-    } finally { if (generation.current === current) setBusyId(null); }
+    await toggleFrontierStar({ id, state: { ...target.state, starred: true } }, (state) => {
+      if (generation.current !== current || typeof state.starred !== "boolean") return;
+      if (!state.starred) { removed.current.add(id); setItems(previous => previous?.filter(item => item.id !== id) ?? null); }
+      else { removed.current.delete(id); setItems(previous => previous && !previous.some(item => item.id === id) ? [...previous.slice(0, position), target, ...previous.slice(position)] : previous); }
+    });
+    if (generation.current === current) setBusyId(null);
   };
 
   if (!enabled) return null;
   const retry = () => {
     if (error?.operation === "more") void more();
-    else if (error?.operation === "unstar" && error.id) void unstar(error.id);
     else setRevision(value => value + 1);
   };
   return <div>
