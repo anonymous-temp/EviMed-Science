@@ -99,7 +99,9 @@ test("Postgres session ciphertext survives a new store instance and is removed w
     return { rows: valid ? [{ ...row, id: user.id, name: user.name, auth_type: "evimed" }] : [], rowCount: valid ? 1 : 0 };
   } };
   const config = configOf("/tmp/synthetic-search-store");
-  const makeStore = () => Object.assign(Object.create(PostgresStore.prototype), { config, database });
+  // Built from the prototype, so it carries what the constructor would have set and the session read uses: the per-request
+  // admission map (added with the HTTP session precheck; without it this test read `undefined.get`).
+  const makeStore = () => Object.assign(Object.create(PostgresStore.prototype), { config, database, admittedHttpSessions: new WeakMap() });
   const store = makeStore();
   const first = await signIn(store);
   const second = await signIn(store, `${credential}-second`);

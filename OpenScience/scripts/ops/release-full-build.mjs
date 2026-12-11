@@ -182,7 +182,9 @@ export const WEB_DOCKERFILE = "deploy/web/Dockerfile";
 // module loops read at run time. Stages, commands, secrets and build arguments are unchanged.
 // 2026-11-10: main merged into the patient-matching delivery: its three manifest COPY lines and the worker build join the research-plugin lines.
 // 2026-12-11: the final stage copies `capability-skills/` beside `capabilities/` (the registry reads each SKILL.md from it, agentRegistry.mjs); nothing else changed.
-export const WEB_DOCKERFILE_SHA256 = "sha256:6515d77c2c570cb7fe0dc06a138adaf449a9359d0cebf480cd50861432f2bcd7";
+// 2026-12-11 (heap): one `ENV NODE_OPTIONS=--max-old-space-size=4096` and its comment above the build stage's web build, so `tsc && vite build`
+// does not end at V8's 2 GB default on a host below 15 GB (the serving host); the final stage does not inherit it. No other instruction changed.
+export const WEB_DOCKERFILE_SHA256 = "sha256:9fb59bedc40ccd0c281ecaf14e2c2ab907fa4528c95ff10f50f1020464527af0";
 export const WEB_INPUTS = Object.freeze([
   "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "deps-version.json",
   "apps/web/package.json", "apps/server/package.json", "packages/shared/package.json",
