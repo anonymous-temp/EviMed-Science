@@ -319,7 +319,7 @@ test("the host configuration: off unless enabled, absolute paths, separate direc
 test("the host timer runs the capture after the platform database's dump, with nothing but its two directories writable", async () => {
   const dropIn = await readFile(path.join(repoRoot, "deploy/host/evimed-postgres-backup-openviking.conf"), "utf8");
   assert.match(dropIn, /^\[Service\]$/m);
-  assert.match(dropIn, /^ExecStartPost=\/usr\/bin\/env node --env-file=\/srv\/evimed-science\/current\/OpenScience\/deploy\/web\/\.env \/srv\/evimed-science\/current\/OpenScience\/scripts\/ops\/openviking-backup\.mjs run$/m);
+  assert.match(dropIn, /^ExecStartPost=\/usr\/bin\/env node --env-file=\/srv\/evimed-science\/current\/OpenScience\/deploy\/web\/\.env \/srv\/evimed-science\/current\/OpenScience\/scripts\/ops\/host-ops-run\.mjs openviking-backup\.mjs run$/m);
   assert.match(dropIn, /^ReadWritePaths=\/srv\/evimed-science\/shared\/backups\/openviking \/srv\/evimed-science\/shared\/openviking-backup-status$/m);
   const unit = await readFile(path.join(repoRoot, "deploy/host/evimed-postgres-backup.service"), "utf8");
   assert.match(unit, /ProtectSystem=strict/);

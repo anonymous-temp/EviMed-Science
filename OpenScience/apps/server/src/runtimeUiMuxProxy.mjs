@@ -5,9 +5,15 @@ import { connect } from "node:net";
 import { HttpError } from "./security.mjs";
 
 const MAX_STREAMS = 256;
-// The kernel sends transport pings every two seconds. A backpressured reader
-// must reopen in time to receive them even if the current projection never settles.
-const RESPONSE_PAUSE_MS = 500;
+// A single follow may replay hundreds of small messages. Bound retained frame
+// objects independently of active operations and the 32 MiB wire-byte budget.
+const MAX_RESPONSE_QUEUE_FRAMES = 1024;
+const RESPONSE_HIGH_WATER_FRAMES = 128;
+const RESPONSE_LOW_WATER_FRAMES = 64;
+// The kernel pings every two seconds on the same socket as data. A reader
+// under pressure periodically admits a short batch to reach those pings.
+const RESPONSE_PROBE_FRAMES = 64;
+const RESPONSE_PAUSE_MS = 125;
 const REVALIDATE_MS = 1000;
 /** Consecutive standing rechecks a carrier may fail for want of the data its authority is read from (a database or a kernel
  * inventory that does not answer) before it closes: the browser reconnects, and the reconnect runs the full handshake check
@@ -53,7 +59,8 @@ function send(peer, data) {
  * headers are copied: the kernel receives only its own authority and cookie.
  *
  * @param {{ req: any, socket: any, head: Buffer, runtime: any, maxPayload: number,
- * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number})=>void,
+ * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number,
+ * queue?:{direction:string,limit:string,bytes:number,frames:number}})=>void,
  * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number,
  * admit?: (endpoint:string,operation:()=>Promise<void>,payload?:any) => Promise<void>,
  * submit?: (endpoint:string,operation:(signal?:AbortSignal)=>Promise<void>,payload?:any) => Promise<void>,
@@ -90,6 +97,9 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   const upstream = new WebSocket(target, {
     headers,
     createConnection: runtime.socketPath ? () => connect({ path: runtime.socketPath }) : undefined,
+    // A session replay can fit hundreds of small text chunks in one socket read.
+    // Let completed browser writes release their queue slots between messages.
+    allowSynchronousEvents: false,
     maxPayload: RUNTIME_UI_MUX_RESPONSE_MAX_BYTES, perMessageDeflate: false, handshakeTimeout: 10_000,
   });
   /** @type {WebSocket | undefined} */
@@ -128,11 +138,13 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   /** @type {NodeJS.Timeout | undefined} */
   let closeTimer;
   const terminate = () => { browser?.terminate(); upstream.terminate(); };
+  /** @type {{direction:string,limit:string,bytes:number,frames:number}|undefined} */
+  let overflow;
   const shutdown = (code = 1001, reason = "runtime_ui_closed", source = "proxy", peerCode = /** @type {number|null} */ (null)) => {
     if (closed) return;
     closed = true;
     // Report only this proxy's fixed reasons and numeric close codes. Peer-supplied text may contain private data.
-    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt }); } catch { /* Diagnostics cannot hold a connection open. */ }
+    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt, ...(overflow ? { queue: overflow } : {}) }); } catch { /* Diagnostics cannot hold a connection open. */ }
     for (const operation of streams.values()) finishStream(operation);
     for (const operation of retiring) finishStream(operation);
     for (const operation of authorizing) finishStream(operation);
@@ -205,23 +217,21 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   let queue = Promise.resolve();
   let responseQueue = Promise.resolve();
   let validating = false;
-  let readingForKernelPing = false;
-  // ws reads control frames on the same socket as data. Under pressure, pause
-  // briefly, then read through the next ping. Every frame read in that window
-  // is still charged to the hard bounds before it can enter the ordered queue.
+  let responseProbeFramesLeft = 0;
   function applyResponseBackpressure() {
-    if (closed || acknowledgements.size || responseResumeTimer || readingForKernelPing) return;
-    if (responseQueuedFrames < MAX_STREAMS / 2 && responseQueuedBytes < RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 2) return;
+    if (closed || acknowledgements.size || responseResumeTimer) return;
+    if (responseQueuedFrames < RESPONSE_HIGH_WATER_FRAMES && responseQueuedBytes < RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 2) return;
+    if (responseProbeFramesLeft > 0 && --responseProbeFramesLeft > 0) return;
     upstream.pause();
     responseResumeTimer = setTimeout(() => {
       responseResumeTimer = undefined;
-      readingForKernelPing = true;
+      responseProbeFramesLeft = RESPONSE_PROBE_FRAMES;
       upstream.resume();
     }, RESPONSE_PAUSE_MS);
     responseResumeTimer.unref();
   }
   upstream.on("ping", () => {
-    readingForKernelPing = false;
+    responseProbeFramesLeft = 0;
     applyResponseBackpressure();
   });
 
@@ -378,6 +388,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     queuedBytes += data.length;
     queuedFrames++;
     if (queuedBytes > maxPayload * 2 || queuedFrames > MAX_STREAMS) {
+      overflow = { direction: "to-kernel", limit: queuedBytes > maxPayload * 2 ? "bytes" : "frames", bytes: queuedBytes, frames: queuedFrames };
       shutdown(1009, "runtime_ui_queue_limit");
       return;
     }
@@ -423,7 +434,9 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     // Include the current frame and every outstanding send, not just the
     // socket's last bufferedAmount. Messages can already have been parsed from
     // the current TCP chunk when the carrier pauses.
-    if (responseQueuedBytes + data.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES || responseQueuedFrames >= MAX_STREAMS) {
+    if (responseQueuedBytes + data.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES || responseQueuedFrames >= MAX_RESPONSE_QUEUE_FRAMES) {
+      const bytes = responseQueuedBytes + data.length;
+      overflow = { direction: "to-browser", limit: bytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES ? "bytes" : "frames", bytes, frames: responseQueuedFrames + 1 };
       shutdown(1009, "runtime_ui_queue_limit"); return;
     }
     responseQueuedBytes += data.length;
@@ -447,7 +460,11 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
         if (closed || operation.cancelled) return;
         if (!projected?.forward) return;
         const projectedFrame = Buffer.from(JSON.stringify({ type: 'item', streamId: frame.streamId, ...('value' in projected ? { value: projected.value } : {}) }));
-        if (responseQueuedBytes - charge + projectedFrame.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) { shutdown(1009, 'runtime_ui_queue_limit'); return; }
+        const projectedBytes = responseQueuedBytes - charge + projectedFrame.length;
+        if (projectedBytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) {
+          overflow = { direction: "to-browser", limit: "projected-bytes", bytes: projectedBytes, frames: responseQueuedFrames };
+          shutdown(1009, 'runtime_ui_queue_limit'); return;
+        }
         responseQueuedBytes += projectedFrame.length - charge;
         charge = projectedFrame.length;
         await send(client, projectedFrame);
@@ -455,10 +472,11 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     }).catch(() => shutdown(1011, "runtime_ui_proxy_failed")).finally(() => {
       responseQueuedBytes -= charge;
       responseQueuedFrames--;
-      if (!closed && responseQueuedFrames === 0) {
+      if (!closed && (responseResumeTimer || responseProbeFramesLeft) && responseQueuedFrames <= RESPONSE_LOW_WATER_FRAMES
+        && responseQueuedBytes <= RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 4) {
         clearTimeout(responseResumeTimer);
         responseResumeTimer = undefined;
-        readingForKernelPing = false;
+        responseProbeFramesLeft = 0;
         upstream.resume();
       }
     });

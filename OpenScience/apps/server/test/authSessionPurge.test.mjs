@@ -44,6 +44,28 @@ class RecordingPool extends EventEmitter {
 
 const config = { databasePoolMax: 2, databaseConnectionTimeoutMs: 1_000 };
 
+test("PostgreSQL HTTP admission shares one verified session read with its own route and rechecks later use", async () => {
+  const pool = new RecordingPool(0);
+  const store = new PostgresStore({ ...config, dataDir: ".", sessionCookieName: "session" }, { databasePool: pool });
+  let row = { id: "alice", user_id: "alice", auth_type: "local", name: "Alice", created_at: new Date(), expires_at: new Date(Date.now() + 60_000) };
+  const calls = [];
+  store.database.query = async (sql) => {
+    calls.push(sql.trim().split(/\s+/)[0]);
+    return row && sql.includes("JOIN") ? { rowCount: 1, rows: [row] } : { rowCount: 0, rows: [] };
+  };
+  const req = { headers: { cookie: "session=test-login" } };
+  assert.equal(await store.hasAuthenticatedHttpSession(req), true);
+  assert.equal((await store.ensureSessionUser(req, {})).user.id, "alice");
+  assert.deepEqual(calls, ["SELECT"]);
+  row = null;
+  await assert.rejects(store.ensureSessionUser(req, {}), { code: "unauthorized" });
+  assert.deepEqual(calls, ["SELECT", "SELECT", "DELETE"]);
+  calls.length = 0;
+  assert.equal(await store.hasAuthenticatedHttpSession({ headers: { cookie: "session=unrecognised" } }), false);
+  assert.equal(await store.hasAuthenticatedHttpSession({ headers: {} }), false);
+  assert.deepEqual(calls, ["SELECT"], "an anonymous IP check performs no writes");
+});
+
 test("expired sign-ins are deleted a bounded batch at a time, oldest first, and counted", async () => {
   const pool = new RecordingPool(1_362);
   const store = new PostgresStore(config, { databasePool: pool });

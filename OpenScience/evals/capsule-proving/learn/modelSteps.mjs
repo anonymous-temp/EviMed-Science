@@ -29,6 +29,8 @@ import { distillationSkillVariants } from "../../../apps/server/src/methodDistil
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const CAPABILITIES = path.resolve(here, "../../../capabilities");
+// A capability's skill body lives once, in `capability-skills/<id>/SKILL.md` (beside `capabilities/<id>/capability.yaml`).
+const CAPABILITY_SKILLS = path.resolve(here, "../../../capability-skills");
 const YAML = createRequire(path.resolve(here, "../../../apps/server/package.json"))("yaml");
 
 const sha256 = (/** @type {string} */ text) => createHash("sha256").update(text, "utf8").digest("hex");
@@ -47,7 +49,7 @@ export function learningCapability(capabilityId) {
     loaded.set(capabilityId, (async () => {
       const directory = path.join(CAPABILITIES, capabilityId);
       const manifest = YAML.parse(await readFile(path.join(directory, "capability.yaml"), "utf8"));
-      const skill = await readFile(path.join(directory, "SKILL.md"), "utf8");
+      const skill = await readFile(path.join(CAPABILITY_SKILLS, capabilityId, "SKILL.md"), "utf8");
       const contracts = new Map((manifest.produces ?? []).map((/** @type {any} */ produced) => [String(produced.contractKind), {
         outputs: (produced.outputs ?? []).map((/** @type {any} */ output) => ({ path: String(output.path), required: output.required === true })),
         checks: Array.isArray(produced.checks) ? produced.checks.map(String) : [],

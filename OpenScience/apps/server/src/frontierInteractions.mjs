@@ -130,6 +130,7 @@ export class FrontierInteractions {
     if (!database) throw new TypeError("The frontier interactions need the product database.");
     this.database = database;
     this.now = now;
+    this.businessRateLimitsEnabled = config.businessRateLimitsEnabled !== false;
     const limit = Number(config.frontierEventsPerMinute);
     this.perMinute = Number.isSafeInteger(limit) && limit > 0 ? limit : FRONTIER_EVENTS_PER_MINUTE_DEFAULT;
     /** @type {Map<string, { count: number, resetAt: number }>} reader → this minute's events */
@@ -151,6 +152,7 @@ export class FrontierInteractions {
    * @param {string} userId @param {number} count
    */
   #admit(userId, count) {
+    if (!this.businessRateLimitsEnabled) return;
     const at = this.now().getTime();
     const current = this.windows.get(userId);
     const window = !current || current.resetAt <= at ? { count: 0, resetAt: at + 60_000 } : current;

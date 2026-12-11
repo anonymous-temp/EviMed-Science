@@ -8,7 +8,7 @@ import { conversationTitle } from "@/lib/conversationTitles";
 import { conversationProjectFromLocation, registerPendingRuntimeUiIntent, runtimeUiIntentFromState, runtimeUiIntentMarkerFromState, sanitizeRuntimeUiHistoryState } from "@/lib/runtimeUiNavigation";
 import { useProjectStore } from "@/lib/projects";
 import { geoConversationPane, geoIdFromChatPath, geoSessionIdFromChatPath } from "@/lib/geoLocation";
-import { chatPath, chatSessionId, isChatPath } from "@/lib/runLocation";
+import { chatPath, chatSessionId, isChatHomeRedirect, isChatPath } from "@/lib/runLocation";
 import { isPanePath, matchesGeoPane, useTaskPane } from "@/lib/taskPane";
 import { canWarmRuntimeOnHost, httpsOrigin } from "@/lib/runtimeUiOrigins";
 
@@ -314,13 +314,13 @@ export function SessionFrameHost({ onHomeChange }: { onHomeChange?: (visible: bo
   // so a warm-up beside it would only race that start.
   const warmed = useRef<string | null>(null);
   useEffect(() => {
-    if (!canWarmRuntimeOnHost(uiOrigin) || warmed.current === admitted) return;
+    if (waitingForProject || isChatHomeRedirect(location.pathname) || !canWarmRuntimeOnHost(uiOrigin) || warmed.current === admitted) return;
     warmed.current = admitted;
     const afterRelease = evictedFor.current === admitted;
     evictedFor.current = null;
     if (onSurface && uiOrigin) return;
     if (!geoIdFromChatPath(location.pathname) && !admitted.startsWith("geo:")) warmWebRuntime(admitted, { afterRelease });
-  }, [admitted, onSurface, uiOrigin, location.pathname]);
+  }, [admitted, onSurface, uiOrigin, location.pathname, waitingForProject]);
 
   // Where the task page's pane is, in this host's own coordinates, kept current. A pane moves with the window, the sidebar, the task
   // bar growing a line, a scroll: its size is observed, and so are the window and every scroll, and the host re-reads it each render.

@@ -18,6 +18,10 @@ function csrfAnswer() {
   return new Response(JSON.stringify({ data: { csrfToken: "csrf_test" } }), { headers: { "Content-Type": "application/json" } });
 }
 
+// Each case re-imports the whole client (resetModules), which takes seconds on a loaded machine: the cases time the
+// client's deadlines with fake timers, so the runner's own wall-clock limit is set well above an import.
+vi.setConfig({ testTimeout: 60_000 });
+
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 

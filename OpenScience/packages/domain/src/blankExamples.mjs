@@ -26,5 +26,5 @@ export const BLANK_EXAMPLES = Object.freeze([
   { label: '做演示稿', draft: '做一个 10 页的商业计划 PPT：市场、产品、商业模式、竞争、团队、财务预测、融资需求。' },
   { label: '调研对比', draft: '调研国内三家云厂商的对象存储定价，做成对比表，附官网链接。' },
   { label: '临床证据问答', draft: 'SGLT2 抑制剂在 eGFR 低于 30 的患者中还有肾脏获益吗？' },
-  { label: '药品安全信号', draft: '比较阿托伐他汀与瑞舒伐他汀的肝损伤报告信号。' },
+  { label: '药品安全信号', draft: '分析阿托伐他汀相关肝损伤的 FAERS 报告信号。' },
 ])

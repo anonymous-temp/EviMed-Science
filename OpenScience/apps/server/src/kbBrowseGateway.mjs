@@ -512,7 +512,7 @@ export function createKbBrowseGatewayHandler(config, runtimeManager, { resources
       const key = `${identity.userId}\u0000${identity.projectId}`;
       const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
       windows.set(key, window);
-      if (++window.count > windowLimit) throw gatewayError(429, "kb_browse_rate_limited", "Too many knowledge-base browse requests in a minute.");
+      if (config.businessRateLimitsEnabled !== false && ++window.count > windowLimit) throw gatewayError(429, "kb_browse_rate_limited", "Too many knowledge-base browse requests in a minute.");
       const body = await readJsonBody(req, 16 * 1024);
       const request = validatedRequest(body);
       let timer;

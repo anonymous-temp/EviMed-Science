@@ -151,7 +151,7 @@ import { accountStanding, guestMarkedRuns } from "./capsuleShareTrust.mjs";
 import { createCalculationReceiptReader } from "./evidenceCalculationReceipts.mjs";
 import { createPredictionRegistry, predictionRegistryMetricFamilies } from "./predictionRegistry.mjs";
 import { evidenceCardMetricFamilies } from "./evidenceCardMetrics.mjs";
-import { assertNotPlatformAccount } from "./platformAccount.mjs";
+import { assertNotPlatformAccount, isPlatformAccount } from "./platformAccount.mjs";
 import { loadAgentRegistry } from "./agentRegistry.mjs";
 import { AgentRunStore, readRunStateProjection, readDeliveryReceipt,runHistory } from "./agentRuns.mjs";
 import { PreStopTranscripts, collectRunTranscripts, persistRunTranscript, pruneRunTranscripts, readRunTranscript, runsToReadBeforeStop } from "./runTranscripts.mjs";
@@ -241,9 +241,10 @@ import { CONTROL_PLANE_AUDIT_SERVICE, createServiceAccessRoutes, serviceAccessRo
 import { DataAnalysisService, createDataAnalysisSession, assertNotDataAnalysisProject, isDataAnalysisProject } from "./dataAnalysisService.mjs";
 import { createDataAnalysisDispatchLock } from "./dataAnalysisAdmission.mjs";
 import { removeAnalysisSnapshots } from "./dataAnalysisArtifacts.mjs";
-import { createDataAnalysisRoutes } from "./dataAnalysisRoutes.mjs";
+import { createDataAnalysisRoutes, DATA_ANALYSIS_PATH } from "./dataAnalysisRoutes.mjs";
+import { createRequestAgentKeyResolver } from "./requestAgentKeyResolver.mjs";
 import { visibleWorkSignal } from './agentMemoryHost.mjs';
-import { createAgentMemoryRoutes } from "./agentMemoryRoutes.mjs";
+import { createAgentMemoryRoutes, AGENT_MEMORY_PATH } from "./agentMemoryRoutes.mjs";
 import { createAgentKeyRoutes } from "./agentKeyRoutes.mjs";
 import { UserFeedbackService } from "./userFeedbackService.mjs";
 import { UserFeedbackMailer } from "./userFeedbackMailer.mjs";
@@ -583,6 +584,7 @@ import {
   validateEviMedAdapterConfig,
 } from "./runtimeManager.mjs";
 import { createStore, projectDisplayName, projectIdFromName, requestSessionReference } from "./store.mjs";
+import { DEVICE_REQUEST, deviceTokenRouteAllowed } from "./channels/deviceTokens.mjs";
 import { AUTH_SESSIONS_PATH, authSessionRoutePattern, createAuthSessionRoutes } from "./authSessionRoutes.mjs";
 import { readinessSaasProfile } from "./saasProfile.mjs";
 import { TaskManager } from "./taskManager.mjs";
@@ -1991,6 +1993,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     },
   });
   const agentApiKeys = productDatabase ? new AgentApiKeyStore(productDatabase) : null;
+  const resolveAgentKey = createRequestAgentKeyResolver(agentApiKeys);
   /** The accounts an integration key of `ownerId` made for the people behind
    *  it — all of them, or `only` one — deleted the way an account is
    *  (`deleteSubjectAccounts`).
@@ -2007,6 +2010,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   });
   const userFeedbackRoutes = createUserFeedbackRoutes({
     service: userFeedbackService,
+    businessRateLimitsEnabled: config.businessRateLimitsEnabled,
     context,
     isOperator: (user) => config.operatorUsers.includes(user.id),
     audit,
@@ -3874,6 +3878,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const memoryBilling = createMemoryBilling({ config, ledger: usageLedger, store, wallet: () => credits?.service });
   nativeMemory.agentBilling = memoryBilling;
   const agentMemoryRoutes = createAgentMemoryRoutes({
+    resolveAgentKey,
     meter: memoryBilling,
     workEvidence: () => learningEvidence?.judge?.available && feedbackEvents ? { judge: learningEvidence.judge, feedback: feedbackEvents } : null,
     shareServices: capsuleTransferService ? { service: capsuleService, sharing: capsuleSharing, transfers: capsuleTransferService, links: capsuleShareLinks } : null,
@@ -5855,6 +5860,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     report: (line) => process.stderr.write(`${line}\n`),
   });
   const capsuleGatewayHandler = createCapsuleGatewayHandler({ sourceBound: config.memorySourceEnvelopeEnabled === true, contextPolicies: sharedContextPolicies, contextItems, runtimeManager, store, service: capsuleService,
+    businessRateLimitsEnabled: config.businessRateLimitsEnabled,
     nativeRoutes: nativeInputRoute,
     // The recall tool answers with at most this many (review M6): five unless the model asks, and never more than the most.
     recallLimit: config.memoryRecallToolLimit, recallMaxLimit: config.memoryRecallToolMaxLimit,
@@ -7196,7 +7202,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     listRuns: project => agentRuns.list(project),
     cancel: stopRunForUser,
   }) : null;
-  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation });
+  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation, resolveAgentKey });
 
   async function context(req, res) {
     const user = await store.ensureUser(req, res);
@@ -7322,7 +7328,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       return;
     }
     try {
-      enforceRequestRateLimits(req, pathname);
+      await enforceRequestRateLimits(req, pathname);
       if (pathname === "/api/ops/maintenance" && ["GET", "POST"].includes(req.method)) {
         if (!maintenanceService) throw new HttpError(404, "not_found", "Route not found.");
         assertMaintenanceAccess(req, config);
@@ -7378,7 +7384,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (await evidenceZoneDedupRoutes(req, res)) return;
       // A device token (own-app reservation, off by default) is read here, so
       // the store's session and CSRF checks below recognise the request.
-      await im.authenticateDevice(req, pathname);
+      if (!req[DEVICE_REQUEST]) await im.authenticateDevice(req, pathname);
       // A closing page's beacon of frontier events cannot set the CSRF header: its token rides in the body and is moved into the
       // header here, before the one CSRF check (frontierRoutes.mjs `frontierEventsBeacon`). Every other request is untouched.
       await frontierEventsBeacon(req);
@@ -8927,7 +8933,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const commandKey = commands.has(command) ? command : "unknown";
         const ctx = await context(req, res);
         const args = await readJson(req, commandJsonLimit(config, command));
-        commandRateLimiter.check(`command:${ctx.user.id}:${ctx.project.id}:${commandKey}`, {
+        if (config.businessRateLimitsEnabled !== false) commandRateLimiter.check(`command:${ctx.user.id}:${ctx.project.id}:${commandKey}`, {
           max: config.commandRateLimitMaxRequests,
           windowMs: config.commandRateLimitWindowMs,
           code: "command_rate_limited",
@@ -9286,16 +9292,17 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     }
   }
 
-  function enforceRequestRateLimits(req, pathname) {
+  async function enforceRequestRateLimits(req, pathname) {
     if (!pathname.startsWith("/api/") || pathname === "/api/health" || pathname === "/api/ready") return;
+    if (config.businessRateLimitsEnabled === false && req.method === "GET" && (isFrontierItemsPath(pathname) || isFrontierItemDetailPath(pathname))) return;
     const ip = clientAddress(req, config);
-    rateLimiter.check(`ip:${ip}`, {
+    const checkIp = () => rateLimiter.check(`ip:${ip}`, {
       max: config.rateLimitMaxRequests,
       windowMs: config.rateLimitWindowMs,
       code: "rate_limited",
       label: "API requests",
     });
-    if (
+    const authPath = (
       (pathname === "/api/auth/login" && req.method === "POST") ||
       // Registration is the other way an anonymous caller reaches the account
       // store, and the cheaper one to abuse: a login attempt costs a hash, a
@@ -9310,7 +9317,36 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       // share the same auth budget, captcha's request included.
       isEvimedAccountPath(pathname) ||
       (pathname.startsWith("/api/auth/oidc/") && req.method === "GET")
-    ) {
+    );
+    // Operator and integration APIs use their own credentials. An unrelated browser
+    // cookie must not exempt requests to those authentication boundaries.
+    const integrationApi = pathname === DATA_ANALYSIS_PATH || pathname.startsWith(`${DATA_ANALYSIS_PATH}/`) ||
+      pathname === AGENT_MEMORY_PATH || pathname.startsWith(`${AGENT_MEMORY_PATH}/`);
+    if (config.businessRateLimitsEnabled !== false || authPath || pathname.startsWith("/api/ops/")) {
+      checkIp();
+    } else if (integrationApi) {
+      // A browser session must not authenticate an unrelated integration key. The route reuses this request's verified key,
+      // then independently checks the account and scope. Invalid or unavailable credentials retain the anonymous IP guard.
+      let verified = false;
+      try {
+        const token = /^Bearer ([^\s]+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+        if (token?.startsWith("evk_") && token.length >= 20 && token.length <= 200 && agentApiKeys) {
+          const identity = await resolveAgentKey(req, token);
+          const user = await store.userById(identity.userId);
+          verified = Boolean(user && !isPlatformAccount(user));
+        }
+      } catch { /* The route returns the credential error; its IP remains limited. */ }
+      if (!verified) checkIp();
+    } else {
+      // Device credentials are accepted only on their own routes. A forged credential
+      // or an expired session still consumes the anonymous IP budget.
+      if (config.appApiEnabled && req.headers.authorization && deviceTokenRouteAllowed(req.method, pathname)) {
+        try { await im.authenticateDevice(req, pathname); }
+        catch (error) { checkIp(); throw error; }
+      }
+      if (!await store.hasAuthenticatedHttpSession(req)) checkIp();
+    }
+    if (authPath) {
       authRateLimiter.check(`auth:${ip}`, {
         max: config.authRateLimitMaxRequests,
         windowMs: config.authRateLimitWindowMs,

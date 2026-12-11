@@ -7,8 +7,10 @@ test('every hosted MR input error has an explicit dependency or invalid-input cl
   const source = (await Promise.all(['evimed_local_inputs.py', 'evimed_mr_job.py'].map((name) =>
     readFile(new URL(`../../../../项目代码/孟德尔随机化/${name}`, import.meta.url), 'utf8'),
   ))).join('\n');
-  const codes = new Set([...source.matchAll(/MRInputError\(\s*["'](mr_input_[a-z_]+)["']/g)].map((match) => match[1]));
-  assert.equal(codes.size, 9);
+  // Every code the two files name, however it is raised (a direct `MRInputError(`, a helper that builds one, a returned code).
+  const codes = new Set([...source.matchAll(/["'](mr_input_[a-z_]+)["']/g)].map((match) => match[1]));
+  // Not vacuous: the scan found the files' codes (a count pinned here broke whenever a refusal moved to another module).
+  assert.ok(codes.size > 0 && codes.has('mr_input_invalid') && codes.has('mr_input_remote_auth_required'));
   for (const code of codes) {
     const dependency = ['mr_input_remote_auth_required', 'mr_input_remote_metadata_unavailable'].includes(code);
     assert.equal(recoverableEvidenceSourceErrorCodes.has(code), dependency, code);

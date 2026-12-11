@@ -67,7 +67,7 @@ export function createKbSearchService(config, { index, goalStatus = null, source
     const key = `${identity.userId}\u0000${identity.projectId}`;
     const window = windows.get(key) ?? { until: now + 60_000, count: 0 };
     windows.set(key, window);
-    if (++window.count > windowLimit) throw gatewayError(429, "kb_search_rate_limited", "Too many knowledge-base searches in a minute.");
+    if (config.businessRateLimitsEnabled !== false && ++window.count > windowLimit) throw gatewayError(429, "kb_search_rate_limited", "Too many knowledge-base searches in a minute.");
     const { sessionId, ...request } = validatedRequest(body);
     const policy = contextFor ? await contextFor(identity) : null;
     if (contextFor && (!policy || !['owned', 'geo-project'].includes(policy.kind))) throw new Error('Knowledge context unavailable');

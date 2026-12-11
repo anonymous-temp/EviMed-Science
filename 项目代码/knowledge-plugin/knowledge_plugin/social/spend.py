@@ -1,7 +1,9 @@
 """What the paid providers cost, per call, and the daily caps that stop them (contract 1.5.0, ``Health.providers``).
 
-Every call to SocialData (X), Dajiala (WeChat) and the GEO social crawler is one ``provider_calls`` row, written after the
-answer with what the provider says it cost — Dajiala's own ``cost_money``, SocialData's ``objects × US$0.0002`` (its
+Every call to SocialData (X), Dajiala (WeChat) and the GEO social crawler is one ``provider_calls`` row. Dajiala reserves
+its maximum expected cost before the request, then settles the same row from ``cost_money``; an unconfirmed result keeps
+the reservation, so its spend and health totals are conservative estimates. Other providers write after the answer —
+SocialData's ``objects × US$0.0002`` (its
 published price per returned object), one request for the crawler, whose cost is the GEO module's capacity rather than
 money. A cap is a sum over the current **Asia/Shanghai** calendar day (the day the owner's balance and the platform's
 frontier budget are kept in); before a call the caller asks ``check`` with the call's largest possible cost, and a call
@@ -82,6 +84,50 @@ class ProviderLedger:
         now = now or self._clock()
         if await self.spent_today(cap.provider, now) + estimate > cap.amount + 1e-9:
             raise SpendCapReached(cap.provider, day_window(now)[1])
+
+    async def reserve_dajiala(self, cap: Cap, estimate: float, purpose: str) -> int:
+        """Reserve one possible charge across processes using the existing ledger.
+
+        An unresolved row retains the estimate after cancellation or process death;
+        the upstream may have charged even when its answer never reached us.
+        """
+        if cap.provider != DAJIALA or estimate < 0:
+            raise ValueError("invalid Dajiala reservation")
+        estimated = Decimal(str(round(estimate, 6)))
+        async with self._pool.connection() as conn:
+            async with conn.transaction():
+                # One fixed key covers midnight too: a request reserves the day it starts.
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext('evimed-dajiala-budget-v1'))")
+                # Lock acquisition can wait across midnight; use the day of admission.
+                now = self._clock()
+                start, end = day_window(now)
+                row = await (await conn.execute(
+                    """SELECT coalesce(sum(amount), 0) AS amount FROM evimed_knowledge.provider_calls
+                        WHERE provider = %s AND called_at >= %s AND called_at < %s""",
+                    (DAJIALA, start, end))).fetchone()
+                if Decimal(str(row["amount"])) + estimated > Decimal(str(cap.amount)):
+                    raise SpendCapReached(DAJIALA, end)
+                reserved = await (await conn.execute(
+                    """INSERT INTO evimed_knowledge.provider_calls
+                         (provider, called_at, purpose, outcome, objects, amount, currency, error)
+                       VALUES (%s, %s, %s, 'failed', 0, %s, %s, 'reservation_unconfirmed') RETURNING id""",
+                    (DAJIALA, now, purpose[:60], estimated, CURRENCIES[DAJIALA]))).fetchone()
+        return int(reserved["id"])
+
+    async def settle_dajiala(self, reservation: int, *, outcome: str, amount: float | None = None,
+                             remaining: float | None = None, error: str | None = None) -> None:
+        """Settle a known answer; unknown charges keep the reserved maximum."""
+        actual = None if amount is None else Decimal(str(round(max(0.0, amount), 6)))
+        async with self._pool.connection() as conn:
+            result = await conn.execute(
+                """UPDATE evimed_knowledge.provider_calls
+                      SET outcome = %s, amount = coalesce(%s, amount), remaining = %s, error = %s
+                    WHERE id = %s AND provider = %s AND error = 'reservation_unconfirmed' RETURNING id""",
+                (outcome if outcome in OUTCOMES else "failed", actual,
+                 None if remaining is None else Decimal(str(round(remaining, 4))),
+                 (error or None) and error[:200], reservation, DAJIALA))
+            if await result.fetchone() is None:
+                raise RuntimeError("Dajiala reservation could not be settled")
 
     async def record(self, provider: str, *, purpose: str, outcome: str, objects: int = 0, amount: float = 0.0,
                      remaining: float | None = None, error: str | None = None, now: datetime | None = None) -> None:

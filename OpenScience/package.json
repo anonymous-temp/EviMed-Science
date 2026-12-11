@@ -168,6 +168,7 @@
     },
     "overrides": {
       "ws@>=8.0.0 <8.23.0": "8.23.0",
+      "unzipper@<0.12.4": "0.12.5",
       "@deepseek-ai/dsh": "0.2.2-rc.1",
       "@deepseek-ai/dsh-agent": "0.2.2-rc.1",
       "@deepseek-ai/dsh-agent-preset-registry": "0.2.2-rc.1",

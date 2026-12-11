@@ -210,6 +210,13 @@ test("each runtime has its own request budget a minute", async (t) => {
   assert.equal((await call("workload-bob")).status, 200, "another runtime is not slowed by it");
 });
 
+test("the business switch removes runtime frequency without accepting invalid credentials", async (t) => {
+  const base = await entryServer(t, { runtimeGatewayRateLimitPerMinute: 2, businessRateLimitsEnabled: false });
+  const call = (token) => fetch(`${base}/runtime-gateway/search/v1/query`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  for (let i = 0; i < 4; i++) assert.equal((await call("workload-alice")).status, 200);
+  assert.equal((await call("invalid")).status, 401);
+});
+
 test("a specialist engine is relayed to its configured address with the runtime's own token, and never an unconfigured one", async (t) => {
   const seen = [];
   const adapter = http.createServer((req, res) => {

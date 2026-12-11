@@ -27,7 +27,7 @@ requires_r = pytest.mark.skipif(shutil.which("Rscript") is None, reason="Rscript
 
 LIBRARY_LINES = "library(TwoSampleMR)\nlibrary(ieugwasr)\nlibrary(jsonlite)\n"
 
-STUB_R = r'''
+JSONLITE_STUB_R = r'''
 # ---------------- jsonlite (just what the templates write) ----------------
 .json_scalar <- function(x) {
     if (length(x) == 0L || is.na(x)) return("null")
@@ -46,7 +46,15 @@ toJSON <- function(x, auto_unbox = TRUE, null = "null", pretty = FALSE, ...) {
     paste0("[", paste(vapply(seq_along(x), function(i) .json_scalar(x[i]), character(1)), collapse = ","), "]")
 }
 fromJSON <- function(txt, ...) stop("fromJSON is not stubbed")
+'''
 
+# A script that needs only jsonlite: the package where the host has it (the engine image), the stand-in where it
+# does not (a CI runner ships R without it). Such a test runs in both places and is skipped in neither.
+JSONLITE_OR_STAND_IN = (
+    'if (requireNamespace("jsonlite", quietly = TRUE)) {\nlibrary(jsonlite)\n} else {\n' + JSONLITE_STUB_R + '\n}\n'
+)
+
+STUB_R = JSONLITE_STUB_R + r'''
 # ---------------- ieugwasr / TwoSampleMR data plumbing ----------------
 columns_seen_by_format_data <- list()
 format_data <- function(dat, type = "exposure", snp_col = "SNP", beta_col = "beta", se_col = "se",

@@ -39,19 +39,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        service:
-          - service-kit
-          - meta
-          - 孟德尔随机化
-          - 文献剂量分析
-          - 科研选题
-          - 药物安全分析agent
-          - 论文审稿
+        # Each service is tested on the interpreter its image runs (deploy/specialist-adapter/Dockerfile: 3.10;
+        # 项目代码/meta/Dockerfile.evimed: 3.11). The locks are compiled for those interpreters — on 3.12 the first
+        # run of this workflow (2026-12-11) could not even install three of them (backports-asyncio-runner exists
+        # only below 3.11) — and a test that passes on 3.12 proves nothing about a 3.10 container.
+        include:
+          - { service: service-kit, python: "3.12" }
+          - { service: meta, python: "3.11" }
+          - { service: 孟德尔随机化, python: "3.10" }
+          - { service: 文献剂量分析, python: "3.10" }
+          - { service: 科研选题, python: "3.10" }
+          - { service: 药物安全分析agent, python: "3.10" }
+          - { service: 论文审稿, python: "3.10" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Install the service's pinned dependencies and the shared kit
         working-directory: 项目代码/${{ matrix.service }}
         run: |
@@ -62,9 +66,15 @@ jobs:
             # The lock decides every version; the test tools and the kit add nothing it pins.
             python -m pip install -r requirements.lock
             # Hypothesis: every fixed defect is guarded by a property test (2026-12-10); a suite that cannot
-            # import it fails at collection instead of skipping its properties.
-            python -m pip install pytest pytest-asyncio httpx hypothesis==6.170.41 scipy==1.15.3
+            # import it fails at collection instead of skipping its properties. Its range, not a pin: the newest
+            # release each interpreter can run (6.169 and later need 3.11). SciPy is the tests' numerical oracle.
+            python -m pip install pytest pytest-asyncio httpx "hypothesis>=6.150,<7" scipy==1.15.3
             python -m pip install --no-deps -e ../service-kit
+            # The standalone service mode is live code with tests of its own, and its extra libraries are not in
+            # the engine image's lock. They install under the lock as a constraint, so nothing it pins moves.
+            if [ -f requirements_ws.txt ]; then
+              python -m pip install -c requirements.lock -r requirements_ws.txt
+            fi
           fi
       - name: Run tests
         working-directory: 项目代码/${{ matrix.service }}

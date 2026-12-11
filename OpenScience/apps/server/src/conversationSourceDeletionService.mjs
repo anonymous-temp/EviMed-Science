@@ -138,6 +138,20 @@ export class ConversationSourceDeletionService {
     for (const id of ids) if(await this.ledger.get(project,id)) throw unavailable();
   }
   async projectValue(project, method, payload, value) {
+    if (method === 'session/follow' && value?.type === 'assistant-stream' && value.frame?.type === 'chunk') {
+      const address = payload?.args?.request?.address;
+      const chunk = value.frame.chunk;
+      const scope = this.scopeKey(project);
+      if (address?.kind === 'session' && typeof address.sessionId === 'string' && address.sessionId.length > 0
+        && (chunk?.type === 'text-delta' || chunk?.type === 'reasoning-delta')
+        && (typeof chunk.text === 'string' || typeof chunk.delta === 'string') && scope !== null) {
+        // The following transcript is already bound. Check the project's live deletion state
+        // for each delta, including deletions committed on another replica between chunks.
+        if (await this.ledger.hasProjectFences?.(project) === false && !this.knownFences.has(scope)) {
+          return { forward: true, value };
+        }
+      }
+    }
     if(method==='$events') {
       const session=value?.agentId ?? (value?.type==='emit'&&String(value.event).startsWith('api-session/') ? value.args?.[0]?.sessionId??value.args?.[0] : null);
       if (typeof session === 'string' && this.knownDeleted(project, session)) return { forward: false };

@@ -218,7 +218,7 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-caption text-accent">{stage.monthLabel}</span>
-                      <Tag tone={countdown.state === "soon" ? "accent" : "neutral"}>{countdown.label}</Tag>
+                      <span className={`shrink-0 text-caption ${countdown.state === "soon" ? "text-accent" : "text-text-2"}`}>{countdown.label}</span>
                     </div>
                     <p className="text-ui font-semibold text-white">{stage.title}</p>
                     <p className="text-caption leading-relaxed text-text-2">{stage.summary}</p>
@@ -263,7 +263,7 @@ export function ZoneCatalogWorkbench({ zoneId, active = true }: { zoneId: string
                           {stage?.monthLabel} {stage?.title} · 产出物：{todo.deliverable}
                         </p>
                       </div>
-                      <Tag>{todo.category}</Tag>
+                      <span className="shrink-0 text-caption text-text-2">{todo.category}</span>
                     </button>
                   </li>
                 );

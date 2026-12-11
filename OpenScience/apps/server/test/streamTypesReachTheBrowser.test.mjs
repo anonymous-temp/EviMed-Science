@@ -110,17 +110,14 @@ test("the deliverable publisher is called, not just mentioned", async () => {
   assert.ok(calls >= 3, `publishDeliverables is called ${calls} times; the live path, the durable path and the monitor each need one`);
 });
 
-// Routing attribution, checked where it is actually written. The medicine rule
-// catching a request after the model never answered looks identical, in the
-// ledger, to the rule catching one after the model said "none" -- and only the
-// first means the model never got a vote. The same holds for the answer line.
+// Routing attribution, checked where it is actually written. A request the classifier never answered goes to the ordinary
+// conversation, and the ledger has to say so: it looks identical to a clean "none" otherwise, and only the first means the model
+// never got a vote. There is no medicine rule outranking the model any more (R-CLASS CL-53): the medicine list is a fact the
+// classifier is handed, so the failure is recorded once, in the trace, and the answer line carries it into the reason.
 test("the routing ledger says when a request was settled without the model's verdict", async () => {
   const routing = await readFile(path.join(repoRoot, "apps/server/src/specialistRouting.mjs"), "utf8");
-  assert.match(
-    routing,
-    /trace\.failure \? \{ \.\.\.medicine, reason: classifierFailureReason\(medicine\.reason, trace\.failure\) \}/,
-    "a medicine-rule match after a classifier failure must be distinguishable from one after a clean verdict",
-  );
+  assert.match(routing, /trace\.failure = `error_\$\{error\?\.code \?\? "unknown"\}`/, "a classifier that threw is recorded in the trace");
+  assert.doesNotMatch(routing, /routeSafetyMedicine|medicine\.reason/, "no rule over the request's wording outranks the model's answer");
   // And the answer-line fallback keeps its own attribution.
   const source = await readFile(path.join(repoRoot, "apps/server/src/server.mjs"), "utf8");
   assert.match(source, /classifierFailureReason\("unrouted:open-domain", classifierTrace\.failure\)/);

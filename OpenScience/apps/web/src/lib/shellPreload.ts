@@ -1,6 +1,6 @@
 import { listRuntimeUiPreload, warmWebRuntime } from "@/lib/apiClient";
 import { geoIdFromChatPath } from "@/lib/geoLocation";
-import { isChatPath } from "@/lib/runLocation";
+import { isChatHomeRedirect, isChatPath } from "@/lib/runLocation";
 import { holdStaleChunkReload } from "@/lib/staleChunk";
 
 /**
@@ -82,7 +82,7 @@ export function startShellHeadStart(): boolean {
   try {
     started = true;
     const pathname = window.location.pathname;
-    if (!isChatPath(pathname) && !geoIdFromChatPath(pathname)) warmWebRuntime(undefined, { speculative: true });
+    if (!isChatHomeRedirect(pathname) && !isChatPath(pathname) && !geoIdFromChatPath(pathname)) warmWebRuntime(undefined, { speculative: true });
     void preloadConversationAssets().catch(() => undefined);
     void preloadWorkbenchPages().catch(() => undefined);
     return true;

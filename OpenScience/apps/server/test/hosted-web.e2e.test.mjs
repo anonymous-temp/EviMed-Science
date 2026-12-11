@@ -186,8 +186,11 @@ test("mock hosted contract pins specialty identity but cannot certify specialist
     const secondTerminal = await waitForRun(base, secondRun.json.data.id, scoped);
     assert.equal(firstTerminal.status, "failed");
     assert.equal(firstTerminal.errorCode, "specialist_required_output_missing");
-    assert.equal(secondTerminal.status, "failed");
-    assert.equal(secondTerminal.errorCode, "specialist_required_output_missing");
+    // The follow-up began no delivery (no plan, no delegation, no submission): it is an answer in the bound conversation, not a
+    // failed delivery (W4-19, 2026-12-10). Only the turn that commissioned the work owes the capability's files.
+    assert.equal(secondTerminal.status, "succeeded");
+    assert.equal(secondTerminal.errorCode, null);
+    assert.deepEqual(secondTerminal.qualityNotices, []);
 
     // Specialty identity is pinned in the ledger, not in a per-turn field on a
     // kernel message. There is one composition now, so a message carries no
@@ -249,7 +252,8 @@ test("mock hosted contract pins specialty identity but cannot certify specialist
     // ran on it. It has to say so, or ungated work reads as work that passed.
     assert.ok(adoptedRuns.every((run) => run.verification === "unchecked"), "an adopted run must not read as gated");
     assert.ok(adoptedRuns.every((run) => run.mode === "open-domain" && run.effectiveRuntimeAgent === null));
-    assert.equal(dispatched.filter((run) => run.mode === "specialist").every((run) => run.status === "failed"), true);
+    // The commissioning turn failed for want of its files; the follow-up was answered (W4-19).
+    assert.deepEqual(dispatched.filter((run) => run.mode === "specialist").map((run) => run.status).sort(), ["failed", "succeeded"]);
     assert.equal(dispatched.find((run) => run.mode === "open-domain").status, "succeeded");
 
     const artifact = await command(base, "read_artifact", { path: "mock-agent-artifact.md" }, scoped);

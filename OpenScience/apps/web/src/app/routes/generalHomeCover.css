@@ -180,6 +180,15 @@ html[data-theme="dark"] .home-draft-pill:hover {
   box-shadow: none;
 }
 
+.home-draft-opening:disabled {
+  opacity: 0.55;
+}
+
+.home-draft-opening:focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
 .home-draft-below {
   align-self: start;
   padding-top: 18px;

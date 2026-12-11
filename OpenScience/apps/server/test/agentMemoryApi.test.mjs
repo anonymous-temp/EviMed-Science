@@ -46,6 +46,7 @@ const subjectIdOf = (subject) => `subj_${Buffer.from(subject, "utf8").toString("
 function fixture(overrides = {}) {
   const calls = [];
   const apiKeys = {
+    async countMemoryRequest(...args) { return overrides.countMemoryRequest?.(...args); },
     async resolve(token) {
       if (token !== "evk_good") throw new HttpError(401, "agent_key_invalid", "The API key is not valid.");
       return {
@@ -97,6 +98,25 @@ function fixture(overrides = {}) {
   });
   return { routes, calls };
 }
+
+test("the business switch controls memory request counts after key authentication", async () => {
+  let counted = 0;
+  const countMemoryRequest = async () => { counted++; throw new HttpError(429, "agent_memory_rate_limited", "Limited."); };
+  const on = fixture({ countMemoryRequest });
+  await assert.rejects(() => on.routes(request(`${AGENT_MEMORY_PATH}/records`), response()), { status: 429 });
+  const off = fixture({ config: { businessRateLimitsEnabled: false }, countMemoryRequest });
+  const res = response();
+  await off.routes(request(`${AGENT_MEMORY_PATH}/records`), res);
+  assert.equal(res.captured.status, 200);
+  assert.equal(counted, 1);
+  await assert.rejects(() => off.routes(request(`${AGENT_MEMORY_PATH}/records`, undefined, "revoked"), response()), { status: 401 });
+  const limitedScope = fixture({ config: { businessRateLimitsEnabled: false }, scopes: ["memory.read"] });
+  await assert.rejects(() => limitedScope.routes(request(`${AGENT_MEMORY_PATH}/note`, { factKind: "preference", content: "x" }), response()), { status: 403 });
+  const discovery = response();
+  await off.routes(request(AGENT_MEMORY_PATH), discovery);
+  assert.equal(discovery.captured.body.data.rateLimitPerMinute, null);
+  assert.equal(discovery.captured.body.data.accountRateLimitPerMinute, null);
+});
 
 test("the API is off unless a deployment turns it on, and says so rather than 404", async () => {
   const { routes } = fixture({ config: { agentMemoryApiEnabled: false } });

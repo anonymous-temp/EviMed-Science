@@ -22,6 +22,44 @@ test('stream projection reads fences only for the exact live account and project
   }
 });
 
+test('a root follow reads one live fence per text delta and stops after another writer deletes the source', options, async t => {
+  const f = await fixture(t);
+  const writer = new ConversationSourceDeletionLedger(f.database);
+  const project = { userId: f.userId, id: 'default' };
+  const scope = await writer.scope(project);
+  const current = { ...project, ...scope };
+  const request = { args: { request: { address: { kind: 'session', sessionId: 'source' } } } };
+  let queries = 0;
+  const reader = new ConversationSourceDeletionLedger({
+    transaction: operation => f.database.transaction(operation),
+    query: (sql, args) => { queries++; return f.database.query(sql, args); },
+  });
+  const service = new ConversationSourceDeletionService({ ledger: reader, runtime: {}, resolveProject: async () => project,
+    removeHistory: async () => {}, removeDerived: async () => {} });
+  const delta = index => ({ type: 'assistant-stream', frame: { type: 'chunk', attemptId: 'attempt', revision: index + 2,
+    index, chunk: { type: index % 2 === 0 ? 'text-delta' : 'reasoning-delta', text: 'one delta' } } });
+  await reader.migrate();
+  const count = 64;
+  for (const owner of [project, current]) {
+    queries = 0;
+    const start = performance.now();
+    let firstMs;
+    for (let i = 0; i < count; i++) {
+      const item = delta(i);
+      assert.deepEqual(await service.projectValue(owner, 'session/follow', request, item), { forward: true, value: item });
+      if (i === 0) firstMs = performance.now() - start;
+    }
+    t.diagnostic(`${owner === current ? 'Scoped' : 'Full'} projection: ${count} deltas, ${queries} queries, first ${firstMs.toFixed(1)} ms, total ${(performance.now()-start).toFixed(1)} ms`);
+    if (owner === current) assert.equal(queries, count);
+    else assert.ok(queries > count);
+  }
+  const id = crypto.randomUUID();
+  t.after(() => f.database.query('DELETE FROM evimed_source_deletion.conversations WHERE id=$1 AND user_id=$2', [id, f.userId]));
+  await writer.put({ id, ...scope, userId: f.userId, projectId: project.id,
+    rootSessionId: 'source', sessionIds: ['source'], frozen: { root: { id: 'source' } } });
+  await assert.rejects(service.projectValue(current, 'session/follow', request, delta(count)), { status: 404 });
+});
+
 test('a reindex conflict remains due after backoff and completes without purging the conversation again', options, async t=>{
   const f=await fixture(t),ledger=new ConversationSourceDeletionLedger(f.database);
   const project={userId:f.userId,id:'default'}, identity=await ledger.scope(project);

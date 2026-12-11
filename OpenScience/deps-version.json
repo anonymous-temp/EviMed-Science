@@ -6,9 +6,9 @@
       "package": "minimatch",
       "severity": "moderate",
       "since": "2026-10-31",
-      "found": ["3.1.5 under glob@7 (rimraf, archiver-utils)", "5.1.9 under readdir-glob (archiver)"],
+      "found": ["3.1.5 under glob@7 (archiver-utils; rimraf 2 left with unzipper 0.10 on 2026-12-11)", "5.1.9 under readdir-glob (archiver)"],
       "why": "The amplification needs an attacker-controlled pattern and optimizationLevel >= 2. Both parents pass patterns written in code, and no 3.x or 5.x fix exists. Overriding to 11.0.3 was tried on 2026-10-31 and breaks glob@7 at run time (rawGlob undefined in GlobSync._processReaddir).",
-      "dropWhen": "unzipper and exceljs no longer pull glob@7 and archiver, or a patched 3.x and 5.x is published."
+      "dropWhen": "exceljs no longer pulls glob@7 and archiver, or a patched 3.x and 5.x is published."
     },
     {
       "cve": "CVE-2026-144291",
@@ -16,9 +16,9 @@
       "package": "glob",
       "severity": "moderate",
       "since": "2026-12-07",
-      "found": ["7.2.3 under rimraf@2 (unzipper > fstream) and archiver-utils (exceljs > archiver)"],
+      "found": ["7.2.3 under archiver-utils (exceljs > archiver); the rimraf@2 chain (unzipper 0.10 > fstream) left on 2026-12-11 with unzipper 0.12.5"],
       "why": "The bypass needs an absolute `ignore` pattern and a root or cwd containing braces. rimraf 2 passes no `ignore`, and exceljs never calls archiver's glob entry points, so neither parent hands glob an ignore list. The only fix is glob 14.0.6, whose API rimraf 2 and archiver-utils do not call (they use glob 7's callback and GlobSync).",
-      "dropWhen": "unzipper and exceljs no longer pull glob@7, or a patched glob 7.x is published."
+      "dropWhen": "exceljs no longer pulls glob@7, or a patched glob 7.x is published."
     }
   ],
   "$comment": "The single definition of every version we track upstream. A Dockerfile ARG, a seam manifest, a peerDependency and a release manifest that each carried their own copy meant 'bump the pin' was four edits and one of them was always missed. Tests assert every derived copy equals the value here; the nightly compatibility matrix is one job that loops over these keys.",

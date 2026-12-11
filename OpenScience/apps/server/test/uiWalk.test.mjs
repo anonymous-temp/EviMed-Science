@@ -105,6 +105,7 @@ test("every page the router serves at a fixed address is walked, or says why it 
     "/app/files/open": "a compiled file named by its place: it reads the file and goes to the document's page, which `files-reader` walks",
     "/app/memory/map": "a redirect to 总览 (2026-10-27): the map's relation graph and topics are a panel of it; the router test holds each address it carries over",
     "/app/collections": "a compatibility redirect to the Knowledge Base collection view; category, page and selected record are preserved and checked by router tests (page-templates.json `unwalked`)",
+    "/app/evidence-cards": "the evidence-card forge is served by the evidence-factory interface, which the walk's throwaway account and fixture do not configure, so its requests would fail by design (page-templates.json `unwalked`)",
     "/app/search": "the medical search is offered only to an Evimed-login account where the Evimed account API is configured (features.evimedSearch in /api/me); the walk's throwaway account and fixture have neither, so its requests would fail by design (page-templates.json `unwalked`)",
   };
   const walked = new Set(ROUTES.map(([, address]) => address.split("?")[0]));

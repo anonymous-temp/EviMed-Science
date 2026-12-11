@@ -170,6 +170,7 @@ export function createRuntimeGatewayEntry({ config, runtimeManager }) {
   }
 
   function admit(key) {
+    if (config.businessRateLimitsEnabled === false) return;
     const limit = Number(config.runtimeGatewayRateLimitPerMinute);
     if (!Number.isFinite(limit) || limit <= 0) return;
     const now = Date.now();

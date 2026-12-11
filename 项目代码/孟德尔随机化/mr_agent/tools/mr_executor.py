@@ -200,6 +200,31 @@ def _r_path(p: Path | str) -> str:
     return json.dumps(str(p).replace("\\", "/"), ensure_ascii=False)[1:-1]
 
 
+def r_string_body(text: str) -> str:
+    """The body of a double-quoted R string literal that holds ``text``, for every Python string.
+
+    A JSON string body was used for this and is not one: R has no NUL in a string, so "\\u0000" is a parse error
+    ("nul character not allowed") and one label carrying it took the whole generated script with it; and a lone
+    surrogate is not a character. Both are written as U+FFFD, so a reader sees that something was there. Everything
+    outside printable ASCII is an escape of fixed width (\\uXXXX, \\UXXXXXXXX), so what follows it is never read
+    as part of it.
+    """
+    body = []
+    for character in text:
+        point = ord(character)
+        if point == 0 or 0xD800 <= point <= 0xDFFF:
+            body.append("\\ufffd")
+        elif character in ('"', "\\"):
+            body.append("\\" + character)
+        elif 0x20 <= point < 0x7F:
+            body.append(character)
+        elif point <= 0xFFFF:
+            body.append(f"\\u{point:04x}")
+        else:
+            body.append(f"\\U{point:08x}")
+    return "".join(body)
+
+
 def run_mr_analysis(
     exposure_id: str,
     outcome_id: str,
@@ -245,8 +270,7 @@ def _ld_format_args(population: str | None) -> dict[str, str]:
     choice = clumping_panel(population)
     return {
         "ld_panel": choice["panel"], "ld_status": choice["status"],
-        # A JSON string body is a valid R string body (quotes, backslashes, \n, \uXXXX).
-        "ld_label": json.dumps(choice["label"][:200], ensure_ascii=True)[1:-1],
+        "ld_label": r_string_body(choice["label"][:200]),
     }
 
 
@@ -836,7 +860,7 @@ def _build_local_clumping(source: DataSource) -> str:
             'instrument_selection$method))\n'
         )
     elif source.instruments_preclumped:
-        provenance = json.dumps(source.clumping_provenance, ensure_ascii=True)
+        provenance = '"' + r_string_body(str(source.clumping_provenance or "")) + '"'
         block = (
             'instrument_selection <- list(mode="provided_preclumped", '
             f'provenance={provenance}, ld_rechecked=FALSE)\n'

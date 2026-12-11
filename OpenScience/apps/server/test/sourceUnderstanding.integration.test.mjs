@@ -49,10 +49,17 @@ async function fixture(t, depth = "structured", { evolutionSignals = null } = {}
         methods: input.depth === "deep" ? [{ id: "draft1", title: "Record outcomes", description: "Retain outcomes.", whenToUse: "For research notes.", steps: ["Record the outcome."], checks: [], pitfalls: [], evidence, status: "draft" }] : [],
         omissionAudit: { status: "not_run", reason: "Question audit not performed.", omissionRate: null } } };
   } });
-  const worker = () => new SourceIngestionWorker({ jobs, sources, parser, understandingRuns: adapter,
-    resolveSource: async () => "/immutable/source.txt", materialize: async () => { calls.materialize++; return "knowledge-base/derived/index.md"; },
-    cancelUnderstanding: async run => { calls.cancel++; state.cancelRequests.push(run); }, cleanupSource: async () => {}, leaseMs: 1000, pollMs: 100 });
   const due = async () => database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp() WHERE user_id=$1 AND status='queued'", [userId]);
+  // A job waiting for the understanding run is a deferral, and the ledger lengthens the wait between deferrals (`productJobRetry.mjs`,
+  // 2026-12-11); a tick here is the worker's turn after that wait, so a job that was deferred is brought due first.
+  const worker = () => {
+    const made = new SourceIngestionWorker({ jobs, sources, parser, understandingRuns: adapter,
+      resolveSource: async () => "/immutable/source.txt", materialize: async () => { calls.materialize++; return "knowledge-base/derived/index.md"; },
+      cancelUnderstanding: async run => { calls.cancel++; state.cancelRequests.push(run); }, cleanupSource: async () => {}, leaseMs: 1000, pollMs: 100 });
+    const tick = made.tick.bind(made);
+    made.tick = async () => { await database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp() WHERE user_id=$1 AND status='queued' AND deferrals>0", [userId]); return tick(); };
+    return made;
+  };
   return { database, documents, jobs, sources, source, userId, parser, calls, state, worker, due, adapter };
 }
 
@@ -390,6 +397,7 @@ test("terminal source failures remain stopped across reconciliation until an exp
 test("reconciliation preserves finite retries then settles a crashed exhausted source exactly once", options, async t => {
   const f = await fixture(t);
   for (let attempt = 1; attempt <= 3; attempt++) {
+    await f.due(); // a retry waits longer each time (`productJobRetry.mjs`); the clock's turn is brought here
     const job = await f.jobs.claim(["ingest"], "finite-attempts", { leaseMs: 1000 });
     await f.sources.beginIngestion(f.userId, f.source.id, { generation: 1, job });
     if (attempt < 3) {

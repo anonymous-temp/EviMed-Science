@@ -57,6 +57,9 @@ from .jobs import Job, JobStore
 
 logger = get_logger(__name__)
 
+# The report-level class methods run in a worker thread; this is the wait, named in the failure when it is passed.
+CLASS_ANALYSIS_TIMEOUT_SECONDS = 300.0
+
 
 @dataclass(frozen=True)
 class SignalComputationResult:
@@ -313,17 +316,22 @@ class ServiceContext:
             )
         engine = ClassAnalysisEngine(self.faers_snapshot, prior=self.gps_prior)
         async with self._sem:
-            return await asyncio.wait_for(
-                asyncio.to_thread(
-                    engine.run,
-                    class_id,
-                    reactions,
-                    role_codes=frozenset(role_codes),
-                    date_from=self.study_date_from,
-                    date_to=self.study_date_to,
-                ),
-                timeout=300,
-            )
+            try:
+                return await asyncio.wait_for(
+                    asyncio.to_thread(
+                        engine.run,
+                        class_id,
+                        reactions,
+                        role_codes=frozenset(role_codes),
+                        date_from=self.study_date_from,
+                        date_to=self.study_date_to,
+                    ),
+                    timeout=CLASS_ANALYSIS_TIMEOUT_SECONDS,
+                )
+            except asyncio.TimeoutError as error:
+                raise TimeoutError(
+                    f"drug-class analysis did not finish within its {CLASS_ANALYSIS_TIMEOUT_SECONDS:g}-second limit"
+                ) from error
 
     # -- lightweight signal endpoint ------------------------------------------
 

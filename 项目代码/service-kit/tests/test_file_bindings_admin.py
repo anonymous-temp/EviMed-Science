@@ -83,18 +83,18 @@ def test_apply_requires_explicit_database_config(monkeypatch, capsys):
 
 def test_database_failures_do_not_print_uri_or_claim_an_atomic_import(tmp_path, monkeypatch, capsys):
     secret = tmp_path / "mongo-uri"
-    secret.write_text("mongodb://private-user:private-pass@db.example/test", encoding="utf-8")
+    secret.write_text("mongodb://private-user:example-private-pass@db.example/test", encoding="utf-8")
     secret.chmod(0o600)
     monkeypatch.setenv("EVIMED_FILE_BINDINGS_MONGO_URI_FILE", str(secret))
     monkeypatch.setenv("EVIMED_FILE_BINDINGS_MONGO_DB", "evimed_test")
 
     def bad_client(*args, **kwargs):
-        raise RuntimeError("private-user:private-pass")
+        raise RuntimeError("private-user:example-private-pass")
 
     monkeypatch.setitem(sys.modules, "pymongo", SimpleNamespace(MongoClient=bad_client))
     assert main(["--apply"]) == 1
     err = capsys.readouterr().err
-    assert "private-user" not in err and "private-pass" not in err
+    assert "private-user" not in err and "example-private-pass" not in err
     assert "some new records may have been inserted" in err
 
 

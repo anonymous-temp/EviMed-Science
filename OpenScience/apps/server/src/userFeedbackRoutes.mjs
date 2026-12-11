@@ -31,16 +31,18 @@ export function userFeedbackRoutePattern(pathname) {
  *   context: (req: any, res: any) => Promise<any>,
  *   isOperator: (user: any) => boolean,
  *   audit?: (ctx: any, action: string, status: string, details?: any) => Promise<void>,
+ *   businessRateLimitsEnabled?: boolean,
  *   maxJsonBytes?: number,
  * }} dependencies
  * @returns {(req: any, res: any) => Promise<boolean>}
  */
-export function createUserFeedbackRoutes({ service, context, isOperator, audit, maxJsonBytes = 12 * 1024 * 1024 }) {
+export function createUserFeedbackRoutes({ service, context, isOperator, audit, businessRateLimitsEnabled = true, maxJsonBytes = 12 * 1024 * 1024 }) {
   /** @type {Map<string, { count: number, resetAt: number }>} */
   const submitBuckets = new Map();
 
   /** @param {string} userId */
   function checkSubmitRate(userId) {
+    if (!businessRateLimitsEnabled) return;
     const now = Date.now();
     const bucket = submitBuckets.get(userId);
     if (!bucket || bucket.resetAt <= now) {

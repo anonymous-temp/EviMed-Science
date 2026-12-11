@@ -2602,6 +2602,59 @@ test("API requests are rate limited per client address", async () => {
   );
 });
 
+test("disabling business limits exempts verified sessions and commands but retains anonymous admission and CSRF", async () => {
+  await withAuthApp(async ({ base }) => {
+    const account = await login(base);
+    assert.equal(account.res.status, 200);
+    for (let i = 0; i < 4; i++) {
+      assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 200);
+      assert.equal((await commandWithHeaders(base, "list_dir", {}, account.auth)).res.status, 200);
+    }
+    assert.equal((await commandWithHeaders(base, "list_dir", {}, { Cookie: account.cookie })).res.status, 403);
+
+    assert.equal((await fetch(`${base}/api/me`)).status, 401);
+    const forged = account.cookie.replace(/=.*/, "=sess_invalid");
+    assert.equal((await fetch(`${base}/api/me`, { headers: { Cookie: forged } })).status, 401);
+    const limited = await fetch(`${base}/api/commands`, { headers: { Cookie: forged } });
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).code, "rate_limited");
+    assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 200);
+    for (const item of ["/api/ops/metrics", "/api/data-analysis/v1", "/api/agent-memory/v1/status"]) {
+      assert.equal((await fetch(`${base}${item}`, { headers: account.auth })).status, 429, item);
+    }
+    assert.equal((await fetch(`${base}/api/auth/logout`, { method: "POST", headers: account.auth })).status, 200);
+    assert.equal((await fetch(`${base}/api/me`, { headers: account.auth })).status, 429);
+  }, { businessRateLimitsEnabled: false, rateLimitMaxRequests: 3, commandRateLimitMaxRequests: 1 });
+});
+
+test("only the public frontier item GET aliases skip anonymous business read limits", async () => {
+  await withAuthApp(async ({ base }) => {
+    const paths = ["/api/frontier/items", "/api/frontier/items/one", "/api-dsh/api/frontier/items/", "/api-dsh/api/frontier/items/two"];
+    assert.equal((await fetch(`${base}/api/me`)).status, 401);
+    // An unconfigured feed still refuses by its own capability policy, even after the IP budget is gone.
+    for (const item of paths) {
+      const read = await fetch(`${base}${item}`);
+      assert.equal(read.status, 404, item);
+      assert.equal((await read.json()).code, "frontier_not_enabled", item);
+    }
+    for (const [method, item] of [["GET", "/api/frontier/prefs"], ["GET", "/api/frontier/items/one/extra"], ["POST", "/api/frontier/items/one"], ["HEAD", "/api/frontier/items"]]) {
+      assert.equal((await fetch(`${base}${item}`, { method })).status, 429, `${method} ${item}`);
+    }
+  }, { businessRateLimitsEnabled: false, rateLimitMaxRequests: 1, frontierEnabled: false });
+});
+
+test("disabling business limits keeps the shared login and SMS budget even with a valid session", async () => {
+  await withAuthApp(async ({ base }) => {
+    const account = await login(base);
+    assert.equal(account.res.status, 200);
+    const limited = await fetch(`${base}/api/auth/evimed/send-code`, {
+      method: "POST", headers: account.auth,
+    });
+    assert.equal(limited.status, 429);
+    assert.equal((await limited.json()).code, "auth_rate_limited");
+  }, { businessRateLimitsEnabled: false, authRateLimitMaxRequests: 1 });
+});
+
 test("trusted proxy rate limits validated forwarded clients independently", async () => {
   await withApp(
     async ({ base }) => {

@@ -71,6 +71,13 @@ async function fixture(t, extraConfig = {}) {
   app.agentRuns.scheduleMonitor = () => {};
   app.agentRuns.onRunFinished = (scoped, run) => app.sourceUnderstandingRuntime.complete(scoped, run);
   const due = () => app.store.database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp() WHERE user_id=$1 AND status='queued'", [userId]);
+  // A job waiting for its understanding run is a deferral, and the ledger lengthens the wait between deferrals (`productJobRetry.mjs`,
+  // 2026-12-11): a tick is the worker's turn after that wait, so a deferred job is brought due first.
+  const tick = app.sourceWorker.tick.bind(app.sourceWorker);
+  app.sourceWorker.tick = async () => {
+    await app.store.database.query("UPDATE evimed_product.jobs SET run_after=clock_timestamp() WHERE user_id=$1 AND status='queued' AND deferrals>0", [userId]);
+    return tick();
+  };
   return { app, source, userId, user, project, calls, state, due };
 }
 

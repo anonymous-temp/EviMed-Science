@@ -31,6 +31,7 @@ import asyncio
 import json
 import logging
 import ipaddress
+import math
 import re
 from uuid import uuid4
 from dataclasses import dataclass
@@ -195,8 +196,8 @@ class DajialaClient:
         return Cap(DAJIALA, float(self._settings.dajiala_daily_cny))
 
     async def _call(self, spec: RequestSpec, *, purpose: str, most: float) -> dict:
-        await self._ledger.check(self.cap, most)
         for attempt in range(2):
+            reservation = await self._ledger.reserve_dajiala(self.cap, most, purpose)
             self.calls += 1
             try:
                 result = await self._fetcher.fetch(spec, source_id="dajiala", egress="api", allowed_hosts=[DAJIALA_HOST])
@@ -205,22 +206,22 @@ class DajialaClient:
                     raise ValueError("not an object")
             except FetchError as error:
                 kind = "rate-limited" if error.status == 429 else "refused" if error.status in (401, 403) else "failed"
-                await self._ledger.record(DAJIALA, purpose=purpose, outcome=_ledger_outcome(kind), error=f"{error.outcome}:{error.detail}")
+                await self._ledger.settle_dajiala(reservation, outcome=_ledger_outcome(kind), error=f"{error.outcome}:{error.detail}")
                 raise ProviderError(DAJIALA, kind, error.detail, retry_after_s=error.retry_after_s) from None
             except ValueError:
-                await self._ledger.record(DAJIALA, purpose=purpose, outcome="failed", error="invalid_json")
+                await self._ledger.settle_dajiala(reservation, outcome="failed", error="invalid_json")
                 raise ProviderError(DAJIALA, "failed", "invalid_json") from None
             code = _int(body.get("code"))
-            cost = _float(body.get("cost_money")) or 0.0
+            cost = _float(body.get("cost_money"))
             remaining = _float(body.get("remain_money"))
             if code == 0:
-                await self._ledger.record(DAJIALA, purpose=purpose, outcome="ok", amount=cost, remaining=remaining)
+                await self._ledger.settle_dajiala(reservation, outcome="ok", amount=cost, remaining=remaining)
                 return body
             kind = ("rate-limited" if code == DAJIALA_RATE_LIMITED else "balance" if code == DAJIALA_BALANCE
                     else "refused" if code == 10002 else "gone" if code in DAJIALA_GONE
                     else "failed" if code in DAJIALA_RETRY else "bad-request")
-            await self._ledger.record(DAJIALA, purpose=purpose, outcome=_ledger_outcome(kind), amount=cost,
-                                      remaining=remaining, error=f"code_{code}")
+            await self._ledger.settle_dajiala(reservation, outcome=_ledger_outcome(kind), amount=cost,
+                                               remaining=remaining, error=f"code_{code}")
             if kind == "rate-limited" and attempt == 0:
                 await asyncio.sleep(5)          # its documentation: wait five seconds
                 continue
@@ -534,7 +535,7 @@ def _float(value) -> float | None:
         number = float(value)
     except (TypeError, ValueError):
         return None
-    return number if number == number and number >= 0 else None
+    return number if math.isfinite(number) and number >= 0 else None
 
 
 def _text(value) -> str | None:
