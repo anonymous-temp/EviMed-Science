@@ -197,7 +197,7 @@ export class ExtensionGenerationService{
     // A start (`whenUnchanged`) rebases only a composite whose selected plugins are functionally the installed ones; any other
     // difference is the plugin apply worker's to settle, and the start goes on with the personal generation alone.
     if(!same){if(whenUnchanged)return null;throw new HttpError(409,'product_revision_conflict','Project plugins changed before the skill update.');}
-    await this.publish(project,manifest,client);
+    await this.publish(project,manifest);
     const id=`extensions:generation:${manifest.reference.generationHash}`,immutable=await this.documents.get(project.userId,'extension-generation',id);
     if(!immutable)await this.documents.put(project.userId,'extension-generation',id,manifest,{expectedRevision:0,projectId:project.id,transactionClient:client});
     else if(canonicalJson(immutable.payload)!==canonicalJson(manifest))throw invalid();
@@ -213,8 +213,15 @@ export class ExtensionGenerationService{
     const personal=await this.documents.get(project.userId,'extension-generation',`personal-skills:project:${project.id}`),effective=personal?.payload.effective;
     return{owner,identity,personal:{reference:effective?.reference??null,pins:effective?.pins??[],...(effective?.platformSkills?{platformSkills:effective.platformSkills}:{})},legacy:await legacyCitationProjection(this.plugins,project,client,identity)};
   }
-  /** Atomic under the same global immutable-tree storage lock as personal skills. @param {any} project @param {any} manifest @param {any} client */
-  async publish(project,manifest,client){
+  /** @param {any} project @param {any} manifest */
+  async publish(project,manifest){
+    // The filesystem write survives the savepoint. Release its global storage
+    // lock before verification and the surrounding project transaction.
+    await this.database.transaction(client=>this.#writeImmutableFiles(project,manifest,client),{rollbackOnly:true});
+    return this.verifyManifest(project,manifest.reference);
+  }
+  /** @param {any} project @param {any} manifest @param {any} client */
+  async #writeImmutableFiles(project,manifest,client){
     const root=extensionGenerationRoot(this.config,manifest.reference),ownerRoot=path.dirname(path.dirname(root));
     const owner=await openScopedDirectoryNoFollow(this.config.dataDir,ownerRoot,{create:true});await owner.handle.close();await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',['evimed-personal-skill-storage']);
     const files=[{name:'selected/projection.json',bytes:Buffer.from(canonicalJson(manifest.projection)+'\n'),mode:0o444},{name:'manifest.json',bytes:Buffer.from(canonicalJson(manifest)+'\n'),mode:0o400}];
@@ -225,7 +232,6 @@ export class ExtensionGenerationService{
     for(const file of files){try{await writeFileExclusiveNoFollow(this.config.dataDir,path.join(root,file.name),file.bytes,{mode:file.mode});}catch(error){if(error.code!=='EEXIST')throw error;}const published=await openScopedFileNoFollow(this.config.dataDir,path.join(root,file.name));try{if(!file.bytes.equals(await readStableFileHandle(published.handle,published.stat)))throw invalid();await published.handle.chmod(file.mode);}finally{await published.handle.close();}}
     for(const privateRoot of [ownerRoot,path.dirname(root),root]){const directory=await openScopedDirectoryNoFollow(this.config.dataDir,privateRoot);try{if((directory.stat.mode&0o7777)!==0o700)throw invalid();}finally{await directory.handle.close();}}
     const selected=await openScopedDirectoryNoFollow(this.config.dataDir,path.join(root,'selected'));try{await selected.handle.chmod(0o755);}finally{await selected.handle.close();}
-    return verifyExtensionGeneration(this.config,project,manifest.reference,{assessmentAuthority:this.#assessmentAuthority});
   }
   /** Constructor-bound immutable verification; callers cannot select admission authority. @param {any} project @param {any} reference */
   verifyManifest(project,reference){return verifyExtensionGeneration(this.config,project,reference,{assessmentAuthority:this.#assessmentAuthority});}
@@ -234,7 +240,7 @@ export class ExtensionGenerationService{
     const project=await this.extensions.access.project(user,projectId,{manage:true});
     return this.plugins.withAdmission(project,()=>this.database.transaction(client=>this.database.withTransactionClient(client,async()=>{
       const {manifest,qualification}=await this.snapshot(user,projectId,client);if(manifest.bindings.desiredRevision!==input.expectedRevision)throw new HttpError(409,'product_revision_conflict','The desired extension settings changed.');
-      await this.publish(project,manifest,client);
+      await this.publish(project,manifest);
       const immutableId=`extensions:generation:${manifest.reference.generationHash}`,immutable=await this.documents.get(project.userId,'extension-generation',immutableId);
       if(!immutable)await this.documents.put(project.userId,'extension-generation',immutableId,manifest,{expectedRevision:0,projectId:project.id,transactionClient:client});else if(canonicalJson(immutable.payload)!==canonicalJson(manifest))throw invalid();
       const prior=await this.current(project);if(prior?.payload.desired?.reference.generationHash===manifest.reference.generationHash)return prior;

@@ -20,14 +20,14 @@ async function fixture(t){
  const identity={ownerId:'owner',projectId:'project',baseRuntimeImageDigest:digest('image'),adapterRevision:digest('base adapter'),permissionProfileRevision:digest('permission'),selections:[{extensionId:plugin.extensionId,artifactDigest:plugin.artifactDigest,configRevision:1,configDigest:plugin.configDigest,connectionRefs:[]}],skills:[]};
  const manifest=rehash({schemaVersion:1,identity,scope,bindings:{desiredRevision:1,legacyRevision:0,personalRevision:0,installations:[binding]},projection:{plugins:[plugin],personal:{reference:null,pins:[]}},findings:[]});
  const config={dataDir:root,skillArtifactsRoot:path.join(root,'skills'),maxGlobalBytes:4*1024*1024,maxOwnerBytes:4*1024*1024,minFreeBytes:1};
- const service=new ExtensionGenerationService({}, {config,extensionService:{},pluginService:{},admittedArtifacts:[],identities:async()=>identity,proofAuthority:null});
  const project={id:'project',userId:'owner'},client={query:async()=>({rows:[]})};
- return{config,service,project,client,manifest};
+ const service=new ExtensionGenerationService({transaction:work=>work(client)}, {config,extensionService:{},pluginService:{},admittedArtifacts:[],identities:async()=>identity,proofAuthority:null});
+ return{config,service,project,manifest};
 }
 test('ordinary immutable receipt format and the existing citation projection remain readable',async t=>{
  const f=await fixture(t);const legacy={extensionId:'dsh-cite',coordinate:{kind:'npm',name:'dsh-cite',version:'0.3.2'},integrity:digest('legacy'),artifactDigest:digest('legacy'),configRevision:0,configDigest:digest({enabled:true,settings:{timeoutMs:9000}}),enabled:true,settings:{timeoutMs:9000},connectionRefs:[],compatibility:'legacy-citation-v1',sourceDocumentId:'legacy-row'};
  f.manifest.projection.plugins.push(legacy);f.manifest.identity.selections.push({extensionId:legacy.extensionId,artifactDigest:legacy.artifactDigest,configRevision:legacy.configRevision,configDigest:legacy.configDigest,connectionRefs:[]});rehash(f.manifest);
- await f.service.publish(f.project,f.manifest,f.client);assert.deepEqual(await verifyExtensionGeneration(f.config,f.project,f.manifest.reference),f.manifest);
+ await f.service.publish(f.project,f.manifest);assert.deepEqual(await verifyExtensionGeneration(f.config,f.project,f.manifest.reference),f.manifest);
 });
 test('rehashing cannot hide duplicate, dangling, mixed or inconsistent installation bonds',async t=>{
  const f=await fixture(t);
