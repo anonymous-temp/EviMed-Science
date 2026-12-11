@@ -559,6 +559,14 @@ test("starts immutable open-domain and specialist run identities from research-s
 });
 
 test("open-domain clinical evidence questions record and dispatch the selected specialist identity", async () => {
+  // The classifier decides (R-CLASS CL-53: no phrase rule beside it): it commissions the report line for the explicit request for a
+  // report and says none to the other wording of the same question.
+  const specialistClassifierFetch = async (_url, init) => ({
+    ok: true,
+    headers: { get: () => null },
+    text: async () => JSON.stringify({ choices: [{ message: { content: JSON.stringify(String(init?.body ?? "").includes("生成一份证据报告")
+      ? { agentId: "clinical-evidence-synthesis", confidence: 0.93 } : { agentId: "none", confidence: 0.9 }) } }] }),
+  });
   await withApp(async ({ base, dataDir }) => {
     assert.equal((await bind(base, "ses_routed_clinical", { mode: "open-domain" })).status, 200);
     const result = await dispatchRun(
@@ -629,7 +637,7 @@ test("open-domain clinical evidence questions record and dispatch the selected s
       { code: "ENOENT" },
       "interactive sessions must not share one mutable project context",
     );
-  });
+  }, { llmRoutingEnabled: true, deepseekProviderEnabled: true, deepseekApiKey: "sk-test", specialistClassifierFetch });
 });
 
 // Which rule chose the agent, not just which agent. A run routed by a regex on a
@@ -692,7 +700,7 @@ test("the ledger records why each run was routed where it was", async () => {
   });
 });
 
-test("the classifier decides and its answer is final; only a slash command and the medicine rule act without it", async () => {
+test("the classifier decides and its answer is final; only a slash command acts without it", async () => {
   // The old order was regex-first, and a rule that matched ended the decision.
   // Six real requests for a clinical evidence review went elsewhere because
   // they mentioned meta-analyses, adverse reactions or a dataset — the
@@ -740,10 +748,11 @@ test("the classifier decides and its answer is final; only a slash command and t
     assert.equal(classified.body.data.effectiveAgentId, "meta-analysis");
     assert.equal(classified.body.data.effectiveRouteReason, "llm:0.95");
 
-    // The one data rule stands under a none: a high-risk medicine from the pharmacists' list in a report request.
+    // A high-risk medicine from the pharmacists' list is a fact the model is handed, and its answer (none, here) stands.
     const medicine = await dispatchRun(base, "ses_llm_d", "turn_llm_d", "速效救心丸的有效性与安全性，请写一份报告");
-    assert.equal(medicine.body.data.effectiveAgentId, "clinical-evidence-synthesis");
-    assert.equal(medicine.body.data.effectiveRouteReason, "matched:safety-medicine");
+    assert.equal(medicine.body.data.effectiveAgentId, "open-domain-answer");
+    assert.equal(medicine.body.data.effectiveRouteReason, "unrouted:open-domain");
+    assert.match(calls.at(-1), /safetyMedicineNamed\\*":true/);
   }, {
     llmRoutingEnabled: true,
     deepseekProviderEnabled: true,

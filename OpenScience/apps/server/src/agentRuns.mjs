@@ -2337,11 +2337,13 @@ function connectorNeedsFromMessages(messages) {
  * @param {any[]} messages
  * @returns {{ status: string, errorCode: string | null, errorSubCode: string | null } & Record<string, any>}
  */
-function terminalFromMessages(messages) {
+export function terminalFromMessages(messages) {
   for (const message of messages) {
     const error = message?.info?.error;
-    const serialized = JSON.stringify(error ?? "").toLowerCase();
-    if (serialized.includes("abort") || serialized.includes("cancel")) {
+    // A stop is what the kernel's own structured ending says (its turn ends `aborted`, which the wire maps to the code
+    // `runtime_canceled`), never a word found anywhere in the error object: its message and stack are free text, and a provider
+    // failure that says "upstream request aborted: context length exceeded" is a failure, not a user's stop (R-CLASS CL-54).
+    if (error && (error.code === "runtime_canceled" || error.name === "aborted")) {
       return { status: "canceled", errorCode: "runtime_canceled", errorSubCode: null };
     }
     // The sub-code the kernel already told us and the ledger threw away.
@@ -4821,6 +4823,12 @@ export class AgentRunStore {
     // reached no reader. Absent, a run carries none.
     /** @type {((project: any, runId: string) => Promise<any[]>) | null} */
     this.reviewNotices = typeof options.reviewNotices === "function" ? options.reviewNotices : null;
+    /**
+     * The optional parts the project's runtime started without (`[{ feature, code }]`), said on a finished run as one notice each: a
+     * conversation that ran without its personal skills must not read as one that had them. Absent, a run carries none.
+     * @type {((project: any) => { feature: string, code: string | null }[]) | null}
+     */
+    this.runtimeStartDegraded = typeof options.runtimeStartDegraded === "function" ? options.runtimeStartDegraded : null;
     this.judgeService = options.judgeService ?? null;
     // Workflow-owned runs may retain a different workspace after a user changes
     // the active workspace. Null means its durable owner cannot authorize recovery.
@@ -6768,6 +6776,20 @@ export class AgentRunStore {
     }
   }
 
+  /** One notice per optional part this project's runtime started without. @param {Record<string, any>} project @returns {any[]} */
+  #degradedStartNotices(project) {
+    /** @type {Record<string, string>} */
+    const words = { "personal-skills": "你的个人技能这次没能挂进运行环境，这次对话在没有它们的情况下运行。" };
+    try {
+      return (this.runtimeStartDegraded?.(project) ?? []).map((item) => {
+        const detail = words[item.feature] ?? "运行环境缺少一项可选功能，这次对话在没有它的情况下运行。";
+        return runNotice("runtime_start_degraded", `Runtime started without ${item.feature}${item.code ? ` (${item.code})` : ""}.`, { detail });
+      });
+    } catch {
+      return [];
+    }
+  }
+
   async finishInternal(project, rawRunId, terminal) {
     const runId = safeId(rawRunId, "agent run id");
     if (!terminalStatuses.has(terminal.status)) throw new Error("Invalid internal terminal status.");
@@ -6793,7 +6815,7 @@ export class AgentRunStore {
       ...(terminal.presentedFiles?.length ? { presentedFiles: normalizeArtifacts(terminal.presentedFiles) } : {}),
       ...(terminal.outputFiles?.length ? { outputFiles: normalizeArtifacts(terminal.outputFiles) } : {}),
       verification: normalizeVerification(terminal.verification),
-      qualityNotices: normalizeQualityNotices([...(await this.#reviewNoticesFor(project, runId)), ...(terminal.qualityNotices ?? [])]),
+      qualityNotices: normalizeQualityNotices([...(await this.#reviewNoticesFor(project, runId)), ...this.#degradedStartNotices(project), ...(terminal.qualityNotices ?? [])]),
       ...(terminal.status === "canceled" && (terminal.canceledBy === "user" || terminal.canceledBy === "platform")
         ? { canceledBy: terminal.canceledBy } : {}),
     };
@@ -8680,11 +8702,11 @@ export class AgentRunStore {
         ? `${adoptedRouteReason}:${routed.effectiveRouteReason}`.slice(0, 64)
         : adoptedRouteReason,
     });
-    if (routed.effectiveRuntimeAgent) {
-      // A contract was found for what the person actually asked, so the run is
-      // graded like any other and the monitor is what carries it to a verdict.
-      this.scheduleMonitor(project, run.id);
-    } else {
+    // Every run left `running` has a monitor, whether or not a contract could
+    // be selected: the poll ceiling is what ends a run, and a run with no
+    // timer would stay "in progress" until something else listed the project.
+    this.scheduleMonitor(project, run.id);
+    if (!routed.effectiveRuntimeAgent) {
       // Nothing to grade against: no text to route, so no contract. Said in the
       // one machine-readable field rather than left to look like a pass.
       await this.appendQualityNotices(project, run.id, [

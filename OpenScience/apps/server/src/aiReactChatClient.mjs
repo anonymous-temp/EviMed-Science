@@ -1,4 +1,4 @@
-import { plaintextAllowedHost } from "./socialCrawlClient.mjs";
+import { plaintextAllowedHost } from "./privateHost.mjs";
 
 /** @typedef {{refId:string,num:number,type:string,fields:Record<string,unknown>}} AiReactReference */
 /** @typedef {{type:"session",sessionId:string}|{type:"progress",text:string}|{type:"text",text:string,section?:string}|{type:"references",references:AiReactReference[]}|{type:"done"}} AiReactEvent */

@@ -57,7 +57,7 @@ bookkeeping notices never justify discarding supported work.
    is a candidate to retrieve and screen against the protocol, not an automatic
    inclusion: report whether its primary report was actually retrieved and
    assessed. Record the returned job id immediately.
-   A start with exactly the same request returns the job already running or
+   A start with exactly the same request returns the job already running (`data.duplicateOf` names it; no second worker starts) or
    finished for it, and resumes a failed one from its last completed step; if
    you lose the job id, repeat the identical request rather than a reworded one.
    A finished job, whatever its release status, is returned and never run again.

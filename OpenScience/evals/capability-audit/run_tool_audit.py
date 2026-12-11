@@ -114,6 +114,10 @@ TASK_FIXTURES = {
         "EVIMED_RESULT_REPLAY_AUDIT_JOB_ID", "replay_" + "0" * 64)},
     # Added 2026-11-02 with the tool. A local calculation on the caller's own inputs: no gateway, no account, no state. The probe
     # computes one score whose answer is known (BMI 22.9) and certifies the tool's registration and the MCP route.
+    # Added 2026-12-11 (F-INTEG): the tool was declared and never probed, so the coverage guard refused it. One short question
+    # the evidence service answers from its own index; a deployment without the service declares the tool not offered
+    # (`OPTIONAL_TOOLS`).
+    "evidence_answer": {"question": "二甲双胍用于2型糖尿病的一线地位有哪些指南依据？"},
     "clinical_score": {"action": "compute", "id": "bmi", "inputs": {"weight": "70 kg", "height": "175 cm"}},
     # Added 2026-10-04 with the tool (N03). A read changes nothing: with the module off it answers the warning
     # `semantics_disabled`, with no recorded dataset it answers an empty list, and either certifies the route

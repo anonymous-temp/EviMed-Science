@@ -493,7 +493,9 @@ if(url.protocol!=="http:"||!url.port||url.username||url.password||url.search||ur
     && launch.includes("constcontextGeneration=payload.contextGeneration?awaitverifyContextGeneration(config,project,payload.contextGeneration):null;")
     && (launch.match(/buildRuntimeLaunchPlan\(/g) ?? []).length === 1
     && launch.includes("spawn(plan.command,plan.args,{")
-    && !/\bpayload\b/.test(body.replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
+    // The one reviewed other use of the whole payload: the start made again without the personal-skill mount when that optional mount was
+    // refused (it removes a field, it cannot add one).
+    && !/\bpayload\b/.test(body.replace('{ ...payload, personalSkillGeneration: null }', '').replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
 }
 
 async function checkRuntimeContainerTopology() {

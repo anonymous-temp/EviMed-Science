@@ -87,10 +87,11 @@ test(
     // reader was served and did (interactions, list_serves; ct-track 2026-10-24), the hot-event topics and their items (c2-base
     // 2026-10-25), a typed follow's matches and the congress recaps (c3-base 2026-10-25), the topic zones' items and changes
     // (2026-10-29), what a reader's daily notice named of their zones (zone_notice_claims), the evidence-card matching cache,
-    // and the optional vector table. (The topics' sightings are frontierTopics.mjs's own migration, not this one.)
+    // the evidence page reads and the zone sync map, the feed's leads and their urls, the topic zones' own two (zone_items, zone_changes
+    // are counted above) and the optional vector table. (The topics' sightings are frontierTopics.mjs's own migration, not this one.)
     assert.equal(
       created.tables.length,
-      capabilities.vector ? 53 : 52,
+      capabilities.vector ? 56 : 55,
       created.tables.join(),
     );
     for (const table of [
@@ -143,6 +144,10 @@ test(
       "follow_matches",
       "zone_notice_claims",
       "congress_recaps",
+      "evidence_page_reads",
+      "evidence_zone_sync_map",
+      "leads",
+      "lead_urls",
     ]) {
       assert.ok(created.tables.includes(table), `${table} was not created`);
     }

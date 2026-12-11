@@ -250,7 +250,10 @@ describe('the runner on a tiny collection', () => {
     const servers = await fakeServers();
     const root = workspace();
     servers.state.mode = 'expensive';
-    const outcome = await runRetrieval(options(root, collections, servers, ['--cap-cny', '0.05', '--concurrency', '1']), quiet);
+    // At a fixed off-peak instant: the estimate is priced at the clock's window, and at full price it passes this test's cap before any call
+    // (the test then read as 'refused' whenever it ran in the daytime window).
+    const offPeak = new Date('2026-11-04T20:00:00Z');
+    const outcome = await runRetrieval(options(root, collections, servers, ['--cap-cny', '0.05', '--concurrency', '1']), { ...quiet, now: () => offPeak });
     assert.equal(outcome.exitCode, EXIT.stopped);
     assert.equal(servers.state.chat, 1, 'the first call spent past the cap, so no second call was made');
     assert.equal(outcome.summary?.stopped?.code, 'cap');

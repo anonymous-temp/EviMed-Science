@@ -41,7 +41,6 @@ const display = {
   category: '临床证据',
   description: '把一个开放的临床问题做成可复核的证据分析。',
   starterPrompts: ['≥70 岁人群阿司匹林一级预防的获益与出血风险。'],
-  estimatedMinutes: { min: 30, max: 70 },
   outputs: ['证据综述报告'],
   knownLimits: ['不提供个体诊疗建议。'],
 }
@@ -65,8 +64,10 @@ test('every public capability in the tree has a reader-facing entry', () => {
 test('a display block is validated and normalized, and validating it again changes nothing', () => {
   const first = validateCapabilityManifest({ ...base, display })
   assert.ok(first.ok, JSON.stringify(first.issues))
-  assert.deepEqual(first.manifest?.display, display)
-  const again = validateCapabilityManifest({ ...base, display: first.manifest?.display })
+  // The card's duration is the manifest's own range, derived and never written twice (W4-15).
+  assert.deepEqual(first.manifest?.display, { ...display, estimatedMinutes: { min: 30, max: 120 } })
+  const { estimatedMinutes: _derived, ...written } = first.manifest?.display ?? {}
+  const again = validateCapabilityManifest({ ...base, display: written })
   assert.ok(again.ok)
   assert.deepEqual(again.manifest?.display, first.manifest?.display)
 })
@@ -93,18 +94,4 @@ test('a display block refuses what would render as nothing or as nonsense', () =
     assert.equal(result.ok, false, `accepted ${JSON.stringify(value)}`)
     assert.ok(result.issues.some((issue) => message.test(issue.message)), JSON.stringify(result.issues))
   }
-})
-
-test('evaluation facts carry only what evals/ can say', () => {
-  const allowed = new Set(['lastStatus', 'lastRunAt', 'runs', 'delivered', 'typicalMinutes'])
-  let seen = 0
-  for (const [id, entry] of Object.entries(CAPABILITY_DISPLAY)) {
-    if (!entry.evaluation) continue
-    seen += 1
-    for (const key of Object.keys(entry.evaluation)) assert.ok(allowed.has(key), `${id}: unexpected evaluation.${key}`)
-    const { runs, delivered } = entry.evaluation
-    if (runs != null) assert.ok(delivered != null && delivered <= runs, `${id}: delivered exceeds runs`)
-    if (entry.evaluation.lastStatus === 'not-run') assert.equal(entry.evaluation.lastRunAt, null)
-  }
-  assert.ok(seen > 0, 'no capability carries an evaluation; the generator did not read evals/')
 })

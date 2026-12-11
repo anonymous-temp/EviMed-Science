@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "dataset-research-scoping",
-  "version": "sha256:b2e8d50287519b2b81b22d106f84db4be78de5bc8a854565edf38ae97819d605",
+  "version": "sha256:f4fb65e803fbb0a641a57dcc2c97a2f56b1e41ebc53611193c94d47e3b791b0e",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
-    "nodes": 36,
-    "edges": 22,
+    "nodes": 35,
+    "edges": 15,
     "byVia": {
-      "schema": 22,
+      "schema": 15,
       "model": 0,
       "executed": 0
     },
@@ -19,15 +19,7 @@
       "count": 22
     }
   ],
-  "removed": [
-    {
-      "from": "mcp__evimed__evidence_deduplicate",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    }
-  ],
+  "removed": [],
   "nodes": [
     {
       "name": "ask_user",
@@ -483,7 +475,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting."
+            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is."
           },
           "dateFrom": {
             "type": "string",
@@ -1932,7 +1924,7 @@
     {
       "name": "mcp__evimed__open_access_full_text",
       "source": "mcp",
-      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles.",
+      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles. To read two independent papers together use identifiers instead of identifier; results are in data.articles in input order. Intake and supplements are available only with one identifier.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1940,6 +1932,17 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "uniqueItems": true
           },
           "supplements": {
             "type": "boolean",
@@ -1950,10 +1953,7 @@
             "description": "Default false. Offer the preserved text and supplements to the knowledge base."
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "identifier"
-        ]
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1978,10 +1978,7 @@
         "doi",
         "pmid"
       ],
-      "requiredTypeTags": [
-        "doi",
-        "pmid"
-      ],
+      "requiredTypeTags": [],
       "outputTypeTags": [
         "doi",
         "file_path",
@@ -2029,92 +2026,6 @@
         "drug_name"
       ],
       "stateEffect": "none"
-    },
-    {
-      "name": "mcp__evimed__research_topic_selection",
-      "source": "mcp",
-      "description": "Start or inspect a managed research-topic selection job that retrieves evidence, maps gaps, and proposes testable research directions.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "action": {
-            "type": "string",
-            "enum": [
-              "capabilities",
-              "start",
-              "status"
-            ]
-          },
-          "researchDirection": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
-          },
-          "availableData": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4000
-          },
-          "population": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
-          "studySetting": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1000
-          },
-          "resourceConstraints": {
-            "type": "array",
-            "maxItems": 20,
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 200
-            }
-          },
-          "jobId": {
-            "type": "string",
-            "pattern": "^topic-[a-z0-9-]{8,80}$",
-            "description": "Use the actual jobId returned by action=start; never invent it or substitute a platform run/session id."
-          },
-          "waitSeconds": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting."
-          },
-          "outputLanguage": {
-            "type": "string",
-            "enum": [
-              "zh",
-              "en"
-            ]
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "action"
-        ]
-      },
-      "outputSchema": {
-        "type": "object",
-        "declaredBy": "scripts/dev/build-tool-graph.mjs",
-        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
-        "fields": [
-          {
-            "path": "artifacts[].path",
-            "type": "file_path"
-          }
-        ]
-      },
-      "typeTags": [],
-      "requiredTypeTags": [],
-      "outputTypeTags": [
-        "file_path"
-      ],
-      "stateEffect": "writes_ledger"
     },
     {
       "name": "mcp__evimed__term_normalize",
@@ -2582,19 +2493,6 @@
       ]
     },
     {
-      "from": "mcp__evimed__biomedical_source_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
-    {
       "from": "mcp__evimed__clinical_trial_search",
       "to": "mcp__evimed__evidence_deduplicate",
       "type": "parameter",
@@ -2602,18 +2500,6 @@
       "confidence": 0.9,
       "validatedBy": null,
       "stateEffect": "none",
-      "matchedTypes": [
-        "pmid"
-      ]
-    },
-    {
-      "from": "mcp__evimed__clinical_trial_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
       "matchedTypes": [
         "pmid"
       ]
@@ -2643,18 +2529,6 @@
       ]
     },
     {
-      "from": "mcp__evimed__guideline_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi"
-      ]
-    },
-    {
       "from": "mcp__evimed__literature_search",
       "to": "mcp__evimed__evidence_deduplicate",
       "type": "parameter",
@@ -2668,19 +2542,6 @@
       ]
     },
     {
-      "from": "mcp__evimed__literature_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
-    {
       "from": "mcp__evimed__open_access_full_text",
       "to": "edit",
       "type": "parameter",
@@ -2725,42 +2586,6 @@
       "confidence": 0.9,
       "validatedBy": null,
       "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "file_path"
-      ]
-    },
-    {
-      "from": "mcp__evimed__research_topic_selection",
-      "to": "edit",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_ledger",
-      "matchedTypes": [
-        "file_path"
-      ]
-    },
-    {
-      "from": "mcp__evimed__research_topic_selection",
-      "to": "read",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_ledger",
-      "matchedTypes": [
-        "file_path"
-      ]
-    },
-    {
-      "from": "mcp__evimed__research_topic_selection",
-      "to": "write",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_ledger",
       "matchedTypes": [
         "file_path"
       ]

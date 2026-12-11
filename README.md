@@ -31,8 +31,8 @@ earlier version had was deleted on 2026-09-04.
 ## What it does
 
 - **Capability packages.** Each professional workflow is a package under
-  [`OpenScience/capabilities/`](OpenScience/capabilities): a `capability.yaml`, a `SKILL.md`,
-  scripts and a contract validator, with real briefs in `OpenScience/evals/`. They cover
+  [`OpenScience/capabilities/`](OpenScience/capabilities): a `capability.yaml` (its `SKILL.md` and scripts live in
+  [`OpenScience/capability-skills/`](OpenScience/capability-skills)) and a contract validator, with real briefs in `OpenScience/evals/`. They cover
   clinical evidence synthesis and appraisal, meta-analysis, Mendelian randomization,
   drug-safety (pharmacovigilance) analysis, off-label use, drug selection and comprehensive
   drug evaluation, bibliometrics, research-topic selection, peer review, grant development,

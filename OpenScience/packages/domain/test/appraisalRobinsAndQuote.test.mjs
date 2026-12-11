@@ -95,3 +95,21 @@ test("W1-20b: a quote with no artifactPath is named, and every finding stays adv
   assert.ok(codes(verdict).includes("appraisal_domain_quote_unanchored"));
   assert.ok(verdict.issues.every((issue) => issue.severity === "advisory"));
 });
+
+test("F-CAP1 property: a prognostic body appraised with QUIPS or PROBAST starts high without the 'starts at low' advisory; a mixed body is told", () => {
+  const next = prng(31);
+  const prognostic = ["QUIPS", "quips", "PROBAST", "PROBAST (2019)"];
+  for (let index = 0; index < CASES; index += 1) {
+    const count = 1 + Math.floor(next() * 4);
+    const names = Array.from({ length: count }, () => {
+      const roll = next();
+      return roll < 0.6 ? prognostic[Math.floor(next() * prognostic.length)] : roll < 0.8 ? ROBINS_NAMES[Math.floor(next() * ROBINS_NAMES.length)] : OTHER_INSTRUMENTS[Math.floor(next() * OTHER_INSTRUMENTS.length)];
+    });
+    const studies = names.map((name, k) => study(`S${k + 1}`, "prospective-cohort", name));
+    const exempt = names.every((name) => /^(?:ROBINS[-\s]?[IE]|QUIPS|PROBAST)(?![A-Za-z])/i.test(name));
+    const fired = codes(run(files(studies, "high"))).includes("appraisal_starting_certainty_high_for_observational");
+    assert.equal(fired, !exempt, `case ${index}: ${JSON.stringify(names)}`);
+  }
+  // The original case: two QUIPS-rated cohorts of one prognostic factor.
+  assert.ok(!codes(run(files([study("S1", "prospective-cohort", "QUIPS"), study("S2", "prospective-cohort", "QUIPS")], "high"))).includes("appraisal_starting_certainty_high_for_observational"));
+});

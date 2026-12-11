@@ -53,7 +53,7 @@ budget is spent and report the last state observed. Treat the job as failed only
 on a terminal failure or when `updatedAt` has not moved for 10 minutes, and
 record the state you observed either way.
 
-The managed job is the source of record for signals. `mcp__evimed__adr_signal_analysis` is a
+The managed job is the source of record for signals. The screening tool returns `data.signal` (the managed engine's own rule: at least three cases and either a ROR whose interval lower bound exceeds 1 or PRR ≥ 2 with a Yates chi-square ≥ 4; a table with a zero cell is corrected and says so in `data.zeroCellCorrection`, one with no cases is not estimable) and `data.signalRule`, which states that rule and that drug matching is on the reported product name (`medicinalproduct`), not the generic name: say both in the report. A broad endpoint is passed to the job as an explicit list of preferred terms; the job returns each term's row, the pooled `user-pooled` row and the overlap between terms, and the pooled row is a report-level endpoint, not a sum of the term rows. `mcp__evimed__adr_signal_analysis` is a
 screening read: its counts follow the scope in the `countScope` it returns
 (suspect-role reports only, the exact preferred term, one date window for all
 four cells), which can differ from the job's drug-name, alias and role scope, so

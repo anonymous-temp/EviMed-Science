@@ -62,9 +62,6 @@ display:
   starterPrompts:
   - "分析 GLP-1 受体激动剂治疗肥胖的研究全景、热点演化和新兴前沿。"
   - "近十年肠道菌群与抑郁症研究的合作网络与热点演化。"
-  estimatedMinutes:
-    min: 20
-    max: 120
   outputs:
   - "文献计量报告（趋势、网络、主题演化）"
   - "可复现的检索与分析记录"

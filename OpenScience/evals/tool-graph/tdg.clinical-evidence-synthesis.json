@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "clinical-evidence-synthesis",
-  "version": "sha256:825d6a1fa94ece6486ec8f36dea3cab889c629a6421365d8034b4b9db3127975",
+  "version": "sha256:b1945a0a4172a4eeed8a9ba1563e563fbaede40b759b96f029a2fed12a5f9e8b",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
-    "nodes": 37,
-    "edges": 31,
+    "nodes": 39,
+    "edges": 35,
     "byVia": {
-      "schema": 31,
+      "schema": 35,
       "model": 0,
       "executed": 0
     },
@@ -23,41 +23,6 @@
     {
       "from": "mcp__evimed__evidence_deduplicate",
       "to": "mcp__evimed__identifier_resolve",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    },
-    {
-      "from": "mcp__evimed__evidence_deduplicate",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    },
-    {
-      "from": "mcp__evimed__open_access_full_text",
-      "to": "edit",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    },
-    {
-      "from": "mcp__evimed__open_access_full_text",
-      "to": "mcp__evimed__identifier_resolve",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    },
-    {
-      "from": "mcp__evimed__open_access_full_text",
-      "to": "read",
-      "type": "parameter",
-      "via": "schema",
-      "reason": "lowest-priority edge in a dependency cycle"
-    },
-    {
-      "from": "mcp__evimed__open_access_full_text",
-      "to": "write",
       "type": "parameter",
       "via": "schema",
       "reason": "lowest-priority edge in a dependency cycle"
@@ -620,6 +585,138 @@
       ],
       "outputTypeTags": [
         "doi",
+        "pmid"
+      ],
+      "stateEffect": "none"
+    },
+    {
+      "name": "mcp__evimed__clinical_trial_search",
+      "source": "mcp",
+      "description": "Search one clinical-trial registry at a time: ClinicalTrials.gov unless `registry` says otherwise. A duplicate or existence check asks all three, because each holds trials the others do not. A registry asked by name answers for itself: no records means this registry matched nothing, and no other is asked in its place.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "recruitmentStatus": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "registry": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2,
+            "description": "0 ChiCTR (Chinese words, one or two work best); 1 ClinicalTrials.gov (default); 2 Cochrane CENTRAL (English words; controlled-trial reports from PubMed, Embase and others)."
+          },
+          "pageToken": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "ClinicalTrials.gov continuation from data.outcome.next; same query."
+          },
+          "startYear": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "endYear": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "status": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "phase": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "studyType": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "hasArticles": {
+            "type": "array",
+            "maxItems": 1,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "PubMed",
+              "Embase",
+              "ICTRP",
+              "CT.gov",
+              "CINAHL"
+            ],
+            "description": "registry 2 only: CENTRAL records that came from this database."
+          },
+          "minSampleSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "maxSampleSize": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "query"
+        ]
+      },
+      "outputSchema": {
+        "type": "object",
+        "declaredBy": "scripts/dev/build-tool-graph.mjs",
+        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
+        "fields": [
+          {
+            "path": "items[].nctId",
+            "type": "nct_id"
+          },
+          {
+            "path": "items[].pmid",
+            "type": "pmid"
+          }
+        ]
+      },
+      "typeTags": [
+        "source_id"
+      ],
+      "requiredTypeTags": [],
+      "outputTypeTags": [
+        "nct_id",
         "pmid"
       ],
       "stateEffect": "none"
@@ -1569,7 +1666,7 @@
     {
       "name": "mcp__evimed__open_access_full_text",
       "source": "mcp",
-      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles.",
+      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles. To read two independent papers together use identifiers instead of identifier; results are in data.articles in input order. Intake and supplements are available only with one identifier.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1577,6 +1674,17 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "uniqueItems": true
           },
           "supplements": {
             "type": "boolean",
@@ -1587,10 +1695,7 @@
             "description": "Default false. Offer the preserved text and supplements to the knowledge base."
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "identifier"
-        ]
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -1615,10 +1720,7 @@
         "doi",
         "pmid"
       ],
-      "requiredTypeTags": [
-        "doi",
-        "pmid"
-      ],
+      "requiredTypeTags": [],
       "outputTypeTags": [
         "doi",
         "file_path",
@@ -1713,6 +1815,129 @@
         "doi",
         "pmid"
       ],
+      "outputTypeTags": [],
+      "stateEffect": "none"
+    },
+    {
+      "name": "mcp__evimed__research_calculate",
+      "source": "mcp",
+      "description": "Run one platform engine on a frozen aggregate JSON file and get a result with an engine receipt. For a trial attached to a VCR study use vcr_simulate. Methods: meta.dl (random-effects pooling); evidence.pool, evidence.reconstruct_km, evidence.network, evidence.dose_response, evidence.shrinkage (pooling with cross-checks, Kaplan-Meier reconstruction, network, dose-response, shrinkage); faers.signals (disproportionality); bibliometric.network (co-occurrence network); design.analytic, design.simulate, design.assurance, design.grid, design.procova, design.confirmatory, design.dose, design.bayesian, design.win_ratio (sample size, power, simulation, assurance, grid, PROCOVA, confirmatory, dose finding, Bayesian, win ratio); comparator.evalue, comparator.map_prior, comparator.negative_control, comparator.tipping_point, comparator.bias_analysis, comparator.borrowing (E-value, MAP prior, negative control, tipping point, bias analysis, borrowing); accrual.poisson_gamma (accrual forecast); population.scenario, population.literature (simulated populations from stated distributions or published baselines); patients.continuous, patients.binary, patients.time_to_event, patients.longitudinal, patients.progression (simulated patient outcomes). Before writing an input file, action=describe with its method returns the input's shape, an example the engine accepts, its parameters and what it assumes. action=start runs it; status/cancel follow the job; results preserve input, engine and environment identities. No patient rows or executable input. action=render fills a report template's {{n:alias.key|f2}} references from machine values into a NEW file.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "describe",
+              "start",
+              "status",
+              "cancel",
+              "render"
+            ]
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "meta.dl",
+              "faers.signals",
+              "bibliometric.network",
+              "design.analytic",
+              "comparator.evalue",
+              "design.simulate",
+              "design.assurance",
+              "accrual.poisson_gamma",
+              "comparator.map_prior",
+              "evidence.pool",
+              "evidence.reconstruct_km",
+              "evidence.network",
+              "evidence.dose_response",
+              "evidence.shrinkage",
+              "design.grid",
+              "design.procova",
+              "design.confirmatory",
+              "design.dose",
+              "design.bayesian",
+              "design.win_ratio",
+              "comparator.negative_control",
+              "comparator.tipping_point",
+              "comparator.bias_analysis",
+              "comparator.borrowing",
+              "population.scenario",
+              "population.literature",
+              "patients.continuous",
+              "patients.binary",
+              "patients.time_to_event",
+              "patients.longitudinal",
+              "patients.progression"
+            ]
+          },
+          "inputPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "Workspace-relative frozen aggregate JSON in its method's shape (at most 8 MiB); never a patient-level file."
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxNodes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500,
+                "description": "bibliometric.network, required: the graph keeps this many of the most frequent nodes."
+              },
+              "yates": {
+                "type": "boolean",
+                "description": "faers.signals: Yates-correct the chi-square (default false)."
+              },
+              "correctZeroCells": {
+                "type": "boolean",
+                "description": "faers.signals: add 0.5 to every cell of a table that has a zero (default true); false fails the calculation on such a table."
+              }
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "jobId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "templatePath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "render: workspace-relative text template with {{n:alias.key|format}} references; key is a machine value's key (values.pooled_effect); formats raw int f1 f2 f3 pct0 pct1 pct2 thousands months text."
+          },
+          "outputPath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "render: workspace-relative NEW file for the report; an existing file is never overwritten."
+          },
+          "calculations": {
+            "type": "object",
+            "maxProperties": 8,
+            "description": "render: alias -> {jobId} of a finished calculation | {versionId} of a result | {resultsPath, receiptPath?} of a results JSON and its run_analysis.py receipt. An unresolved reference reads 未计算; typed numbers stay and are checked."
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "declaredBy": "scripts/dev/build-tool-graph.mjs",
+        "note": "MCP publishes no output schema for this tool; these are the result fields an edge may depend on.",
+        "fields": []
+      },
+      "typeTags": [],
+      "requiredTypeTags": [],
       "outputTypeTags": [],
       "stateEffect": "none"
     },
@@ -2005,19 +2230,6 @@
     },
     {
       "from": "mcp__evimed__biomedical_source_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
-    {
-      "from": "mcp__evimed__biomedical_source_search",
       "to": "mcp__evimed__reference_list",
       "type": "parameter",
       "via": "schema",
@@ -2026,6 +2238,54 @@
       "stateEffect": "none",
       "matchedTypes": [
         "doi",
+        "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__clinical_trial_search",
+      "to": "mcp__evimed__clinical_trial_snapshot",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "none",
+      "matchedTypes": [
+        "nct_id"
+      ]
+    },
+    {
+      "from": "mcp__evimed__clinical_trial_search",
+      "to": "mcp__evimed__evidence_deduplicate",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "none",
+      "matchedTypes": [
+        "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__clinical_trial_search",
+      "to": "mcp__evimed__identifier_resolve",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "none",
+      "matchedTypes": [
+        "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__clinical_trial_search",
+      "to": "mcp__evimed__reference_list",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "none",
+      "matchedTypes": [
         "pmid"
       ]
     },
@@ -2188,18 +2448,6 @@
     },
     {
       "from": "mcp__evimed__guideline_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi"
-      ]
-    },
-    {
-      "from": "mcp__evimed__guideline_search",
       "to": "mcp__evimed__reference_list",
       "type": "parameter",
       "via": "schema",
@@ -2218,19 +2466,6 @@
       "confidence": 0.9,
       "validatedBy": null,
       "stateEffect": "none",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
-    {
-      "from": "mcp__evimed__identifier_resolve",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
       "matchedTypes": [
         "doi",
         "pmid"
@@ -2277,19 +2512,6 @@
     },
     {
       "from": "mcp__evimed__literature_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
-    {
-      "from": "mcp__evimed__literature_search",
       "to": "mcp__evimed__reference_list",
       "type": "parameter",
       "via": "schema",
@@ -2299,6 +2521,18 @@
       "matchedTypes": [
         "doi",
         "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__open_access_full_text",
+      "to": "edit",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "writes_workspace",
+      "matchedTypes": [
+        "file_path"
       ]
     },
     {
@@ -2316,6 +2550,19 @@
     },
     {
       "from": "mcp__evimed__open_access_full_text",
+      "to": "mcp__evimed__identifier_resolve",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "writes_workspace",
+      "matchedTypes": [
+        "doi",
+        "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__open_access_full_text",
       "to": "mcp__evimed__reference_list",
       "type": "parameter",
       "via": "schema",
@@ -2325,6 +2572,30 @@
       "matchedTypes": [
         "doi",
         "pmid"
+      ]
+    },
+    {
+      "from": "mcp__evimed__open_access_full_text",
+      "to": "read",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "writes_workspace",
+      "matchedTypes": [
+        "file_path"
+      ]
+    },
+    {
+      "from": "mcp__evimed__open_access_full_text",
+      "to": "write",
+      "type": "parameter",
+      "via": "schema",
+      "confidence": 0.9,
+      "validatedBy": null,
+      "stateEffect": "writes_workspace",
+      "matchedTypes": [
+        "file_path"
       ]
     },
     {

@@ -266,6 +266,7 @@ function record(row) {
     reservedCost: Number(row.reserved_cost),
     actualCost: row.actual_cost == null ? null : Number(row.actual_cost),
     estimatedCost: row.estimated_cost == null ? null : Number(row.estimated_cost),
+    overrun: row.overrun == null ? null : Number(row.overrun),
     priced: row.priced,
     providerRequestId: row.provider_request_id,
     observedModel: row.observed_model ?? null,
@@ -289,6 +290,8 @@ export class UsageLedger {
     /** Late attribution since this process started: sweeps made and calls they named a run for
      *  (`open_science_usage_late_attributed_calls_total`). */
     this.lateAttribution = { sweeps: 0, calls: 0 };
+    /** Settlements that cost more than their reservation since this process started (INV-13). */
+    this.overruns = { calls: 0, cost: 0 };
   }
 
   /** Public-key usage survives rotation and revocation because attribution lives on the settled request. */
@@ -493,8 +496,11 @@ export class UsageLedger {
       if (!['reserved', 'uncertain'].includes(current.status)) throw new HttpError(409, "usage_settlement_conflict", "The request is no longer settleable.");
       const result = await client.query(`UPDATE evimed_usage.model_requests SET status='settled',revision=revision+1,
         actual_cost=$2,priced=$3,cache_hit_tokens=$4,cache_miss_tokens=$5,output_tokens=$6,provider_request_id=$7,observed_model=$8,
-        error_code=NULL,settled_at=clock_timestamp() WHERE id=$1 RETURNING *`,
+        overrun=GREATEST(0,$2::numeric-reserved_cost),error_code=NULL,settled_at=clock_timestamp() WHERE id=$1 RETURNING *`,
       [current.id, actualCost, input.priced, usage.cacheHitTokens, usage.cacheMissTokens, usage.completionTokens, providerRequestId, observedModel]);
+      // The reservation is a ceiling only if a settlement above it says so (INV-13): counted for the metric, written on the row.
+      const excess = Number(result.rows[0]?.overrun ?? 0);
+      if (excess > 0) { this.overruns.calls += 1; this.overruns.cost += excess; }
       return record(result.rows[0]);
     });
   }

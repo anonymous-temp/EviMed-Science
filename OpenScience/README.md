@@ -23,7 +23,7 @@ A pnpm monorepo (`engines.node >= 22.22.0`, pnpm 9.4.0; workspaces `apps/*` and
 | `apps/web/` | React + TypeScript + Vite frontend (`@ai4s/web`), served by the server |
 | `apps/server/` | Plain-Node control plane (`@ai4s/server`): HTTP API, authentication and tenancy, run ledger, gateways, delivery gate, feature modules |
 | `packages/` | `domain` (the shared vocabulary and the delivery-gate rules), `harness-port` (the only package that imports `@deepseek-ai/*`), `socket` (the `evimed-universal` kernel composition), `contracts`, `design-tokens`, `shared` |
-| `capabilities/`, `capability-skills/` | One directory per capability (`capability.yaml`, `SKILL.md`, scripts) and the shared skill bodies |
+| `capabilities/`, `capability-skills/` | One directory per capability (`capabilities/<id>/capability.yaml`; its `SKILL.md`, scripts and references in `capability-skills/<id>/`) and the shared skill bodies |
 | `runtime/` | The MCP servers and skill libraries the runtime image ships |
 | `deploy/` | The runtime image, Docker Compose stacks, the specialist adapter, and host release scripts |
 | `evals/` | Evaluation harnesses and briefs; separate from tests, they call live models |

@@ -184,13 +184,13 @@ export function validateCapabilityManifest(value) {
   const estimatedMinutes = Array.isArray(raw.estimatedMinutes)
     ? raw.estimatedMinutes.map((n) => Number(n)).filter((n) => Number.isFinite(n))
     : []
-  if (estimatedMinutes.length !== 2 || estimatedMinutes[0] > estimatedMinutes[1]) {
-    issues.push({ code: 'capability_invalid', message: 'estimatedMinutes must be [min, max].', field: 'estimatedMinutes' })
+  if (estimatedMinutes.length !== 2 || !estimatedMinutes.every((n) => Number.isSafeInteger(n) && n >= 1 && n <= 480) || estimatedMinutes[0] > estimatedMinutes[1]) {
+    issues.push({ code: 'capability_invalid', message: 'estimatedMinutes must be [min, max]: whole minutes, 1 ≤ min ≤ max ≤ 480.', field: 'estimatedMinutes' })
   }
 
   const budget = normalizeBudget(raw.budget, issues)
 
-  const display = normalizeDisplay(raw.display, issues)
+  const display = normalizeDisplay(raw.display, issues, estimatedMinutes)
 
   const manifest = {
     id,
@@ -219,7 +219,7 @@ export function validateCapabilityManifest(value) {
  * The fields a `display:` block may carry, and nothing else: a key this list
  * does not name is a typo that would otherwise render as nothing.
  */
-const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'listed', 'starterPrompts', 'materials', 'estimatedMinutes', 'outputs', 'knownLimits'])
+const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'listed', 'starterPrompts', 'materials', 'outputs', 'knownLimits'])
 
 /**
  * `display:` — what a researcher is shown about the capability: its name,
@@ -235,8 +235,8 @@ const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'liste
  *
  * Optional here, so a manifest built inline by a test stays valid; the
  * generator refuses a public capability in the tree that has none.
- * `estimatedMinutes` is `{ min, max }` — the reader's "usually" — and not the
- * `[min, max]` budget estimate above, which the orchestrator plans with.
+ * There is one duration range per capability, the manifest's `estimatedMinutes`; the card shows it as `{ min, max }`. It is derived here,
+ * never written twice (W4-15: two ranges drifted, and the larger one told a researcher a wait the run record did not).
  *
  * `listed: false` keeps a public capability out of the lists a researcher picks
  * from — 科研工具 and the kernel frame's tool list — while it stays public, so
@@ -248,9 +248,10 @@ const DISPLAY_FIELDS = Object.freeze(['title', 'category', 'description', 'liste
  *
  * @param {unknown} value
  * @param {ManifestIssue[]} issues
+ * @param {readonly number[]} estimatedMinutes the manifest's own `[min, max]`
  * @returns {Record<string, any> | null}
  */
-function normalizeDisplay(value, issues) {
+function normalizeDisplay(value, issues, estimatedMinutes) {
   if (value == null) return null
   if (typeof value !== 'object' || Array.isArray(value)) {
     issues.push({ code: 'capability_invalid', message: 'display must be a mapping.', field: 'display' })
@@ -283,12 +284,6 @@ function normalizeDisplay(value, issues) {
     if (new Set(values).size !== values.length) issues.push({ code: 'capability_invalid', message: `display.${field} repeats an entry.`, field: 'display' })
     return values
   }
-  const minutes = /** @type {Record<string, unknown> | null} */ (raw.estimatedMinutes && typeof raw.estimatedMinutes === 'object' && !Array.isArray(raw.estimatedMinutes) ? raw.estimatedMinutes : null)
-  const min = Number(minutes?.min)
-  const max = Number(minutes?.max)
-  const minutesValid = Number.isSafeInteger(min) && Number.isSafeInteger(max) && min >= 1 && max <= 480 && min <= max
-  if (!minutesValid) issues.push({ code: 'capability_invalid', message: 'display.estimatedMinutes must be { min, max }: whole minutes, 1 ≤ min ≤ max ≤ 480.', field: 'display' })
-
   const materials = text('materials', 80, false)
   if (raw.listed != null && typeof raw.listed !== 'boolean') {
     issues.push({ code: 'capability_invalid', message: 'display.listed must be true or false.', field: 'display' })
@@ -300,7 +295,7 @@ function normalizeDisplay(value, issues) {
     ...(raw.listed === false ? { listed: false } : {}),
     starterPrompts: list('starterPrompts', 1, 4, 160),
     ...(materials ? { materials } : {}),
-    estimatedMinutes: minutesValid ? { min, max } : null,
+    estimatedMinutes: estimatedMinutes.length === 2 ? { min: estimatedMinutes[0], max: estimatedMinutes[1] } : null,
     outputs: list('outputs', 1, 4, 60),
     knownLimits: list('knownLimits', 0, 4, 120),
   }

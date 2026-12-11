@@ -3531,7 +3531,7 @@ export class DockerRuntimeProvider {
     const manager = this.manager;
     let child;
     if (plan.sandboxMode === "docker" && manager.runtimeController) {
-      await manager.runtimeController.startRuntime(
+      const started = await manager.runtimeController.startRuntime(
         project,
         port,
         password,
@@ -3548,6 +3548,11 @@ export class DockerRuntimeProvider {
         String(plan.attendancePublicKey ?? ""),
         plan.patientMatchingGeneration?.reference ?? null,
       );
+      // An optional part of the start the controller left out and said so (`degraded: [{ feature, code }]`, protocol 16): the runtime
+      // runs without it, and the run is told (`runtimeStartDegraded`).
+      plan.degraded = Array.isArray(started?.degraded)
+        ? started.degraded.filter((/** @type {any} */ item) => typeof item?.feature === "string").map((/** @type {any} */ item) => ({ feature: item.feature, code: typeof item.code === "string" ? item.code : null }))
+        : [];
       child = new RemoteRuntimeProcess(
         manager.runtimeController,
         project,
@@ -4783,6 +4788,16 @@ export class RuntimeManager {
     return typeof database?.withoutTransactionClient === 'function' ? database.withoutTransactionClient(work) : work();
   }
 
+  /**
+   * The optional parts the project's running runtime started without (`[{ feature, code }]`), for the run's notices; empty for a
+   * runtime that started whole or is not running.
+   * @param {Record<string, any>} project @returns {{ feature: string, code: string | null }[]}
+   */
+  runtimeStartDegraded(project) {
+    const runtime = this.runtimes.get(this.key(project));
+    return runtime && !runtime.closedByManager && !runtime.exitedAt && Array.isArray(runtime.degraded) ? runtime.degraded : [];
+  }
+
   runtimeGeneration(project) {
     const runtime = this.runtimes.get(this.key(project));
     return runtime && !runtime.closedByManager && !runtime.exitedAt && typeof runtime.modelGatewayTokenJti === "string"
@@ -5451,6 +5466,9 @@ export class RuntimeManager {
     try {
       if (contextGeneration) await this.assertSharedDesired(project, contextGeneration);
       child = await observe("provider_launch", () => this.independentWork(() => this.provider.launch(project, plan, { port, password })));
+      for (const item of plan.degraded ?? []) this.noteStartFinding(project, `${String(item.feature).replace(/[^a-z0-9]+/gi, "_")}_not_mounted`, { code: item.code });
+      // The personal generation was not mounted, so it is not recorded as mounted for this runtime.
+      if ((plan.degraded ?? []).some((/** @type {any} */ item) => item.feature === "personal-skills")) personalSkillGeneration = null;
     } catch (error) {
       // A provider that holds something outside this process — a cloud
       // session — lets it go and says why; the Docker provider has nothing to
@@ -5480,6 +5498,7 @@ export class RuntimeManager {
       contextGeneration: plan.contextGeneration ?? null,
       contextLaunchReceipt: null,
       personalSkillGeneration,
+      degraded: plan.degraded ?? [],
       personalSkillsRuntimeDir: plan.personalSkillsRuntimeDir ?? PERSONAL_SKILLS_RUNTIME_DIR,
       builtinPlugins: { annotation: this.config.runtimeAnnotationEnabled !== false && !(personalSkillGeneration?.platformSkills?.disabledPlugins ?? []).includes('annotation'),
         mermaid: this.config.runtimeMermaidEnabled !== false && !(personalSkillGeneration?.platformSkills?.disabledPlugins ?? []).includes('mermaid') },

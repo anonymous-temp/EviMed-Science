@@ -177,11 +177,13 @@ const CERTAINTY_LADDER = Object.freeze(['very-low', 'low', 'moderate', 'high'])
 const STARTING_CERTAINTY = Object.freeze(['high', 'low'])
 
 /**
- * The two instruments whose own route starts a non-randomized body at high and lets the risk-of-bias domain carry the
- * downgrade (Schünemann et al., J Clin Epidemiol 2019;111:105-114): ROBINS-I (Sterne 2016) and ROBINS-E. A name
- * format, not a word about prose. A body appraised that way is not told its start is wrong (W1-18b).
+ * The instruments whose own route starts a non-randomized body at high and lets the risk-of-bias domain carry the
+ * downgrade: ROBINS-I (Sterne 2016) and ROBINS-E (Schünemann et al., J Clin Epidemiol 2019;111:105-114), and for a
+ * prognostic body QUIPS (prognostic factors) and PROBAST (prediction models), which GRADE for prognostic questions starts
+ * at high as well (Foroutan et al., J Clin Epidemiol 2020;121:62-70; Iorio et al., BMJ 2015;350:h870). A name format, not a
+ * word about prose. A body appraised that way is not told its start is wrong (W1-18b; F-CAP1).
  */
-const ROBINS_INSTRUMENT = /^ROBINS[-\s]?[IE](?![A-Za-z])/i
+const ROBINS_INSTRUMENT = /^(?:ROBINS[-\s]?[IE]|QUIPS|PROBAST)(?![A-Za-z])/i
 
 /**
  * Identifier formats. Format checks over closed shapes, never over language:

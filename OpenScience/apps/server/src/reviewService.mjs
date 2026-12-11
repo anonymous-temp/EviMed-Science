@@ -294,12 +294,19 @@ export class ReviewService {
    *   assertModelAccess?: ((caller:any, body:any)=>Promise<void>) | null,
    *   report?: (code: string, detail?: string) => void, now?: () => Date, retryDelayMs?: number, evolutionSignals?:any,
    *   vcrFacts?: ((identity: { userId: string, projectId: string, runId:string,sessionId:string,studyId:string,turnSeq:number|null }) => Promise<{ studyId: string, results: any[], inputs: any[], executions: any[] } | null>) | null,
+   *   onLanded?: ((landed: { userId: string, projectId: string, runId: string }) => Promise<void>) | null,
    * }} deps
    */
   constructor({ config, database, jobs = null, usageLedger = null, judgeService = null, runtimeManager = null, store, agentRegistry = null, attributeRun = async () => null,
     notifications = null, imService = null, webReader = null, fetchImpl = globalThis.fetch, referenceResolver = null, report = () => {}, now = () => new Date(),
-    retryDelayMs = EDITOR_RETRY_DELAY_MS, evolutionSignals = null, vcrFacts = null, assertModelAccess = null }) {
+    retryDelayMs = EDITOR_RETRY_DELAY_MS, evolutionSignals = null, vcrFacts = null, assertModelAccess = null, onLanded = null }) {
     this.config = config;
+    /**
+     * Told when a review has landed, so the run it belongs to can carry its findings: the review runs in the background and is
+     * usually still running when the run finishes (R-PERF B1). A failure here costs the notices, never the review.
+     * @type {((landed: { userId: string, projectId: string, runId: string }) => Promise<void>) | null}
+     */
+    this.onLanded = onLanded;
     /**
      * What a 虚拟临床研究 study's conversation is checked against: `(userId, projectId) → { studyId, results, inputs, executions } | null`
      * (`VcrService.replyCheckFacts`). Null where the module is not composed, and the check is not made.
@@ -733,6 +740,9 @@ export class ReviewService {
         JSON.stringify(checks.checklist), JSON.stringify(checks.acceptance), JSON.stringify(dropped), JSON.stringify(usage), cost, editorError]);
     });
     this.counts.reviewsDone += 1;
+    if (this.onLanded && runId) {
+      try { await this.onLanded({ userId: identity.userId, projectId: identity.projectId, runId }); } catch { this.counts.landedNoticesFailed = (this.counts.landedNoticesFailed ?? 0) + 1; }
+    }
   }
 
   /** The output files a capability declares, from the control plane's own registry. */
@@ -832,11 +842,20 @@ export class ReviewService {
    */
   async reviewNoticesForRun(userId, projectId, runId) {
     if (!this.enabled || !runId) return [];
+    // Every review of the run, not only the finished ones: the review runs in the background and is usually still going when the run
+    // finishes, and silence there reads as "no findings". An unfinished or failed one is said to be unavailable, never clean.
     const latest = await this.database.query(`SELECT DISTINCT ON (deliverable_id) * FROM evimed_review.reviews
-      WHERE user_id=$1 AND project_id=$2 AND run_id=$3 AND status='done' ORDER BY deliverable_id, created_at DESC`, [userId, projectId, runId]);
+      WHERE user_id=$1 AND project_id=$2 AND run_id=$3 ORDER BY deliverable_id, created_at DESC`, [userId, projectId, runId]);
     /** @type {{ code: string, severity: string, text: string, detail?: string }[]} */
     const notices = [];
     for (const review of latest.rows) {
+      if (review.status !== "done") {
+        const text = review.status === "failed"
+          ? `独立审查没有完成：交付物「${review.deliverable_id}」的审查失败了，这不等于没有问题；请自行核对。`
+          : `交付时独立审查还没有出结果：交付物「${review.deliverable_id}」的审查结果出来后会补在报告的审查部分；在那之前不能当作「没有发现问题」。`;
+        notices.push({ code: "review_unavailable", severity: "advice", text, detail: text });
+        continue;
+      }
       const findings = inReaderOrder(await this.#readerFindings(review));
       const fixed = findings.filter((/** @type {any} */ row) => row.response === "fixed" || row.response === "resolved").length;
       const declined = findings.filter((/** @type {any} */ row) => row.response === "declined").length;

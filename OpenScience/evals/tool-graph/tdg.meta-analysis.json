@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "meta-analysis",
-  "version": "sha256:074af04e7f5baa6c494a38ecee9ad1b496409eb6346a92058cae049c4f6fb68c",
+  "version": "sha256:5acbfbdfe5695e3a7ee2a1dec470f33cc67cb17ff463e9c7da8cc1c1102b0176",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 21,
@@ -475,7 +475,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 45,
-            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting."
+            "description": "Only for action=status polling. Omit on start and capabilities; start returns the jobId without waiting. The call returns as soon as the job ends or its reported stage changes, or after this many seconds; the result's data.waited says which, and data.elapsedSeconds and data.progress show where the job is."
           },
           "outputLanguage": {
             "type": "string",

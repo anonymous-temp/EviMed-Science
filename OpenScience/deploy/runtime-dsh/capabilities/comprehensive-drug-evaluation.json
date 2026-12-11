@@ -81,7 +81,8 @@
       "evaluationDomains",
       "scoringRubric",
       "scoringPolicyVersion",
-      "uploadedFiles"
+      "uploadedFiles",
+      "rubricDomains"
     ]
   },
   "safetyClass": "clinical",

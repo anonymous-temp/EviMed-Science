@@ -1002,19 +1002,26 @@ def _start(
             )
     else:
         state_path, _ = _job_paths(workspace, job_id)
-        if (run_root / job_id).exists() or state_path.exists():
+        for target in (run_root, run_root / ".jobs"):
+            _ensure_directory(workspace, target)
+        # The job id is claimed by one exclusive create, before anything else is written (INV-21). The endpoint runs in a
+        # thread pool, so a check followed by a create lets two calls with one id both pass; `mkdir` without `exist_ok` is
+        # atomic, and the call that loses it is refused as a conflict.
+        try:
+            (run_root / job_id).mkdir(mode=0o700)
+        except FileExistsError:
             return _error(
                 "specialist_job_id_conflict",
                 "jobId already exists in this project workspace.",
             )
-        for target in (
-            run_root,
-            run_root / ".jobs",
-            run_root / job_id,
-            run_root / job_id / "output",
-        ):
-            _ensure_directory(workspace, target)
+        _no_symlink_tree(workspace, run_root / job_id)
+        if state_path.exists():
+            return _error(
+                "specialist_job_id_conflict",
+                "jobId already exists in this project workspace.",
+            )
         output_root = run_root / job_id / "output"
+        _ensure_directory(workspace, output_root)
     root = _agent_root()
     observed = _observe_evidence(root)
     note = audit_receipt.admission_note(observed)
@@ -1341,15 +1348,30 @@ def call(
         return result
     if action == "start":
         return _start(arguments, workspace, job_credentials, owner, workload_token, execution_context)
+    return _status_with_wait(arguments, workspace)
+
+
+def _status_with_wait(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
+    """The job's status, held up to `waitSeconds` for something to change (a long poll, so the caller has no timer of its own)."""
     deadline = time.monotonic() + int(arguments.get("waitSeconds", 0))
+    first = None
     while True:
         result = _status(arguments, workspace)
-        if (
-            (result.get("data") or {}).get("jobStatus") not in {"queued", "running"}
-            or time.monotonic() >= deadline
-        ):
+        signature = _progress_signature(result)
+        if first is None:
+            first = signature
+        # The wait ends at a terminal state, at the bound, and (so a poller is not asleep through a stage it could act on) as soon as the
+        # job's status, the engine's reported stage or its percent differ from what the call first read.
+        if signature[0] not in {"queued", "running"} or signature != first or time.monotonic() >= deadline:
             return result
         time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+
+
+def _progress_signature(result: dict[str, Any]) -> tuple[Any, Any, Any]:
+    """What a poller can see change: the job's status and the engine's own stage and percent."""
+    data = result.get("data") or {}
+    progress = data.get("progress") if isinstance(data.get("progress"), dict) else {}
+    return (data.get("jobStatus"), progress.get("stage"), progress.get("percent"))
 
 
 #: How many model calls one engine job runs at once (R-PERF B10). It was forced to 2, so a peer review's four checklists and a topic

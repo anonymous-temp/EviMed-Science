@@ -98,7 +98,12 @@ behind; and its `notices`. Each value the job lists as unsupported is checked
 against its source or written as 「待核对」 in the report, with the reason. A job
 that ended with `no_traceable_opportunity`, `empty_report` or
 `insufficient_grounded_opportunities` found nothing it could trace: say that, and
-what was searched.
+what was searched. The result also lists `excludedRecords` (what the relevance
+judge took out of the evidence, by title) and `relevanceUnjudged` (records it
+could not judge): state both in the summary to the person, so a record the
+judge removed can be put back by them. A job that ended `llm_analysis_failed`
+failed at the model, not at the topic: start it once more with the same request
+and report the failure if it repeats.
 
 ## Evidence expansion
 

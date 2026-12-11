@@ -505,6 +505,8 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   "geo_probe_rate_limited",
   "geo_probe_timeout",
   "geo_probe_unavailable",
+  // The probe host refused this deployment's credential: no visibility was measured, which is a limitation to record, not a result.
+  "geo_probe_unauthorized",
   "geo_probe_upstream_error",
   "geo_probe_not_found",
   "geo_probe_response_invalid",
@@ -875,6 +877,10 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   "specialist_input_required",
   "specialist_input_invalid",
   "specialist_input_path_invalid",
+  // The manuscript or data file the run named is not in the project workspace, or holds no readable text: the engine did not start and
+  // the answer says what is there instead. The run asks the person for the file; it does not retry the same call.
+  "specialist_input_not_found",
+  "specialist_no_input",
   // Declared local MR inputs need correction or a fresh job. Missing clumping
   // evidence must never be repaired by inventing a preclumped declaration.
   "mr_input_invalid",
@@ -883,6 +889,8 @@ export const terminalEvidenceSourceErrorCodes = new Set([
   "mr_input_size_limit",
   "mr_input_clumping_required",
   "mr_input_manifest_invalid",
+  // A declared input that gives no way to derive the effect size (no beta/OR with its standard error, interval or z value).
+  "mr_input_effect_underivable",
   // GWAS Catalog sources run one direction per job; the run starts two.
   "mr_input_direction_unsupported",
   // A catalogue identifier the run gave that resolves to no study, or a PubMed
@@ -1157,6 +1165,10 @@ export const RUN_VERDICT_ERROR_CODES = Object.freeze([
   'runtime_prompt_admission_busy',
   'runtime_prompt_admission_invalid',
   'runtime_prompt_lost',
+  // The run's dispatch ended before the prompt reached the kernel (2026-12-10, R-PERF A1): the work never started, so retrying is safe.
+  'dispatch_timeout',
+  'dispatch_interrupted',
+  'runtime_prompt_not_seen',
   // Manufactured by `sanitizeErrorCode` for a code that is not a well-formed
   // identifier. The system invents it for itself, so it has to be able to
   // explain it: it used to reach the browser's table, miss, and be reported as
@@ -1292,6 +1304,11 @@ export function runtimeStartRecovery(code, status) {
  * entirely.
  */
 export const CONTROL_PLANE_ERROR_CODES = Object.freeze([
+  // The product job ledger's own terminal and waiting words (`productJobRetry.mjs`, the source and plugin workers): they end or hold a
+  // background job, never a run.
+  'product_job_deferrals_exhausted',
+  'source_ingestion_waiting',
+  'plugin_waiting_for_runtime',
   // 2026-11-02: the data-analysis API's own limits (`dataAnalysisRoutes.mjs`, `dataAnalysisService.mjs`).
   'analysis_input_busy',
   'analysis_limit_reached',
@@ -3007,6 +3024,26 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   runtime_prompt_lost:
     '这次提问没有送达运行时：等了很久，运行时的记录里始终没有它，任务从未开始。'
     + '这不是质量问题，也没有产出任何内容；稍后重试即可。',
+  dispatch_timeout:
+    '这次提问在送达运行时之前就等得太久，已停止：任务从未开始，没有产出任何内容。稍后重试即可。',
+  dispatch_interrupted:
+    '服务在把这次提问送达运行时的途中重启了：任务从未开始，没有产出任何内容。重新发起即可。',
+  runtime_prompt_not_seen:
+    '这次提问发出后，运行时的记录里始终没有出现它：任务从未开始，没有产出任何内容。稍后重试即可。',
+  product_job_deferrals_exhausted:
+    '这项后台任务一直等不到可以运行的时机，已经停止重试。稍后重新发起即可。',
+  source_ingestion_waiting:
+    '这份资料在等运行环境或理解任务，还没有处理；到时会自动重试，也可以稍后手动重新分析。',
+  plugin_waiting_for_runtime:
+    '这项插件配置在等项目的运行环境空闲，到时会自动重试。',
+  specialist_input_not_found:
+    '要分析的文件不在这个项目的工作区里，引擎没有开始。把文件上传到对话里，或告诉助手它的位置，再继续。',
+  specialist_no_input:
+    '这份文件里没有读到可分析的文字，引擎没有开始。请换一份带文字层的文件（扫描件先做文字识别），或把内容粘贴进对话。',
+  mr_input_effect_underivable:
+    '这个孟德尔随机化输入无法得出效应量：需要效应值与其标准误（或置信区间、z 值）；请补全后再提交。',
+  geo_probe_unauthorized:
+    '可见度探测服务不接受本部署的凭据，这次没有测量；报告会把它记为限制，不会当成「没被提到」。需要管理员更新探测令牌。',
   runtime_error: '运行以一个本版本无法识别的原因结束，已记录待排查。这不是对成果的质量判断。',
   superseded_by_dispatch:
     '这次运行被你随后发出的新任务取代，已按取消收尾。'
@@ -3115,7 +3152,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   source_original_media: '音频和视频只保存原件：录音和视频还不能转成文字，所以搜不到里面的内容。原件可以照常打开和下载；需要引用内容时，可以另外上传讲稿或逐字稿。',
   source_original_unread: '这种格式的文件只保存了原件：现在还读不出里面的文字，所以搜不到它的内容。原件可以照常打开和下载。',
   source_original_engine_failed: '这份文件只保存了原件：这一次没能读出里面的文字，所以暂时搜不到它的内容。原件可以照常打开和下载，稍后可以重新读取。',
-  source_original_no_text: '这份文件里没有读到文字，只保存了原件。原件可以照常打开和下载。',
+  source_original_no_text: '这份文件里没有读到文字，只保存了原件。原件可以照常打开和下载；若是扫描件，请上传带文字层的版本（先做文字识别的 PDF 或 Word），或把需要的内容粘贴进对话。',
   source_parser_payload_too_large: '文件超过文档解析服务 100 MB 的上限，拆分后再上传即可。',
   source_parser_input_too_large: '文件超过可解析的大小上限，拆分后再上传即可。',
   source_parser_checksum_failed: '文件在传给解析服务的途中发生了变化，校验没有通过；重新分析一次即可。',
@@ -3480,6 +3517,13 @@ export const RUN_OUTCOME_KINDS = Object.freeze([
 const ERROR_CODE_OUTCOMES = Object.freeze({
   // The provider's bad minutes, which ended a turn with nothing to read: the platform's trouble and not a verdict.
   model_empty_reply: 'stopped',
+  // The run's dispatch ended before the prompt reached the kernel: the platform stopped it, nothing was produced.
+  dispatch_timeout: 'stopped',
+  dispatch_interrupted: 'stopped',
+  // Background jobs: one that waited too long and was given up, and two that are holding for a runtime.
+  product_job_deferrals_exhausted: 'stopped',
+  source_ingestion_waiting: 'capped',
+  plugin_waiting_for_runtime: 'capped',
   // `specialist_*` and `meta_*` are gate codes by prefix (below), but these
   // three name a downstream service or a subagent that did not answer, which is
   // the same fact as an unreachable source.

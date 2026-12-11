@@ -132,7 +132,7 @@ test("INV-12 model: reserve, settle, release and the expiry sweep under the acco
   assert.ok(result.ok, `${result.violation}\n${result.trace.join("\n")}`);
 });
 
-test("INV-13 a settlement above its reservation is recorded as an overrun (currently fails: the excess is booked as an ordinary settlement)", async () => {
+test("INV-13 a settlement above its reservation is recorded as an overrun", async () => {
   // The gateway reserves at a prompt priced partly as cached (`estimateModelReservation`, `cachedTokens` from the
   // conversation's last prefix) and settles at the provider's own counts (`settleExact` → `settleModel`). When the
   // provider served no cache hit, the settlement exceeds the reservation and `settleModel` writes it with no mark.

@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { GEO_SOCIAL_PLATFORMS } from "@evimed/domain";
 import { isPrivateHost } from "../src/geoProbeGateway.mjs";
-import { createSocialCrawlClient, minimizedSocialPost, plaintextAllowedHost, readBoundedText, socialCollectionStatus, socialIdempotencyKey, SOCIAL_IDEMPOTENCY_BUCKET_MS, SOCIAL_MAX_QUERY_LENGTH } from "../src/socialCrawlClient.mjs";
+import { createSocialCrawlClient, minimizedSocialPost, readBoundedText, socialCollectionStatus, socialIdempotencyKey, SOCIAL_IDEMPOTENCY_BUCKET_MS, SOCIAL_MAX_QUERY_LENGTH } from "../src/socialCrawlClient.mjs";
+import { plaintextAllowedHost } from "../src/privateHost.mjs";
 
 const JOB_ID = "a".repeat(32), KEY = "mock-social-key", QUERY = "二甲双胍";
 const post = (id = "p1", fields = {}) => ({ post_id: id, title: "饭前还是饭后吃？", content: "饭中可以吗？", url: `https://example.org/posts/${id}`, ...fields });

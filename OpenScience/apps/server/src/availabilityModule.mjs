@@ -130,7 +130,9 @@ export function createAvailability({
       for (const row of users.rows) {
         try { await collector.enqueueSweep(row.user_id, period); } catch (error) { report(typeof /** @type {any} */ (error)?.code === "string" ? /** @type {any} */ (error).code : "availability_sweep_enqueue_failed"); }
       }
-      await jobs.rearm(AVAILABILITY_JOB_KIND, { limit: 25 });
+      // Only a job from the last few periods is given another go: each period queues its own sweep, so an older failed one is
+      // superseded, and a job that can never succeed ends instead of being re-armed every hour for ever (INV-17).
+      await jobs.rearm(AVAILABILITY_JOB_KIND, { limit: 25, createdWithinMs: Math.floor(sweepIntervalMs * 3) });
     }).catch((/** @type {any} */ error) => {
       if (error?.code !== "maintenance_active") report(typeof error?.code === "string" ? error.code : "availability_schedule_failed");
     }).finally(() => { sweeping = null; });

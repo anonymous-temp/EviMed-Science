@@ -77,7 +77,12 @@ Operations, release and acceptance tooling for hosted deployments, by purpose.
   `release-full-build.mjs`, `release-retention.mjs`, `release-receipt-scheduler.mjs`,
   `host-delta-release.sh`, `host-release-switch.sh`, `host-engine-delta.sh`,
   `host-flatten-runtime-image.sh`, the `host-knowledge-plugin-*.sh` pair, and the AgentBay
-  runtime image and bring-up scripts (`agentbay-*`).
+  runtime image and bring-up scripts (`agentbay-*`). A delta is cut with `make-delta-archive.sh`
+  (its `src/DELETED` list is applied by `apply-release-deletions.sh`); links a release tree
+  holds are made real by `release-tree-links.mjs`; a host ops script runs through
+  `host-ops-run.mjs` (its dependency link by `prepare-host-ops-dependencies.mjs`);
+  `sweep-orphan-generations.mjs` retires personal-skill generations of deleted projects;
+  `render-nginx-real-ip.mjs` writes the edge's trusted-proxy snippet.
 - Backup and restore: `backup-data.sh`, `backup-archive.mjs`, `backup-retention.mjs`,
   `backup-scheduler.mjs`, `object-backup.mjs`, `restore-data.sh`, `restore-drill.sh`,
   `postgres-backup.py`, `recovery-volume.py`, `migrate-data-dir.sh`, and the `vcr-backup*`

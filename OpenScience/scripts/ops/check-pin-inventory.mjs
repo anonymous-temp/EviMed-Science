@@ -221,6 +221,7 @@ export const RULES = [
   // it, so a literal reappearing in any of them is an unclassified occurrence and a decision, not a quiet fourth copy.
   { kind: "pin", where: /^OpenScience\/packages\/domain\/src\/extensions\.mjs$/, why: "the extension proof domain enforces the current supported kernel rather than records a historical observation; a test holds it equal to the pin" },
   { kind: "pin", where: /^OpenScience\/scripts\/ops\/test\/prepareExtensionAcceptance\.test\.mjs$/, why: "the preparation identity fixture asserts the current supported kernel contract and does not represent a recorded acceptance result" },
+  { kind: "prose", where: /^OpenScience\/scripts\/ops\/test\/hostDeltaRelease\.test\.mjs$/, why: "a synthetic Dockerfile and .env the delta script is run against: the version in them is a fixture the script copies, never the pin, and it moves with nothing" },
   { kind: "pin", where: /^OpenScience\/apps\/server\/test\//, why: "a fixture or an assertion that a derived copy equals the pin; moves with them" },
   { kind: "pin", where: /^OpenScience\/apps\/web\/src\//, why: "frontend commentary naming the kernel it decodes" },
 ];

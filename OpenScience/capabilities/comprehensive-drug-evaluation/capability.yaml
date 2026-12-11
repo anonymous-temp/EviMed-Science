@@ -76,6 +76,7 @@ inputs:
   - scoringRubric
   - scoringPolicyVersion
   - uploadedFiles
+  - rubricDomains
 estimatedMinutes:
 - 25
 - 60
@@ -101,9 +102,6 @@ display:
   starterPrompts:
   - "围绕司美格鲁肽用于 2 型糖尿病合并肥胖完成综合评价，先提示我需要补充的数据。"
   - "对恩格列净用于射血分数降低的心衰做一次综合药品评价，重点看安全性与经济性。"
-  estimatedMinutes:
-    min: 25
-    max: 60
   outputs:
   - "综合评价报告"
   - "证据表与评价摘要"

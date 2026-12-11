@@ -4,6 +4,7 @@
   "groupModules": { "循证 GEO": "geo", "虚拟临床研究": "vcr" },
   "tools": {
     "literature_search": { "group": "文献与指南检索", "use": "按关键词、检索式或关系在 PubMed 等文献库里查论文。" },
+    "evidence_answer": { "group": "文献与指南检索", "use": "把一个去标识化的临床或研究问题交给 EviMed 证据服务，得到带编号参考文献的综合回答；它是查原始文献的线索，引用前要回到原文核对。" },
     "reference_list": { "group": "文献与指南检索", "use": "查一篇论文引用了哪些文献，或被哪些论文引用。" },
     "guideline_search": { "group": "文献与指南检索", "use": "检索临床指南。" },
     "patent_search": { "group": "文献与指南检索", "use": "检索专利记录，了解一个研究方向的专利布局。" },

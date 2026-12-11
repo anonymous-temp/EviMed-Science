@@ -1,13 +1,13 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "vcr-package",
-  "version": "sha256:6bbd1bed94b41d3e0109ef546423125a32050db66d584d6d0ead57ff63f76062",
+  "version": "sha256:77cf35c664d79242c58f7ed77682c12c8b3fd5f8368f08defbedfea7b8af56b1",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 27,
-    "edges": 4,
+    "edges": 3,
     "byVia": {
-      "schema": 4,
+      "schema": 3,
       "model": 0,
       "executed": 0
     },
@@ -783,7 +783,7 @@
     {
       "name": "mcp__evimed__open_access_full_text",
       "source": "mcp",
-      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles.",
+      "description": "Resolve a PMCID, PMID or DOI through Europe PMC and preserve the open-access full text (publisher JATS XML, else the open-access PDF) with its tables as cells, its PMC version and its license. When Europe PMC is unavailable (an error status or no answer in time) NCBI PMC serves the same JATS instead and the result says so (data.route ncbi-pmc-xml, data.fallbackFrom); a refusal such as not open access is never retried elsewhere. data.contentLevel says what the text is; an abstract is never full text. supplements=true also fetches the article's supplementary files, checks each against the md5 the article declares and preserves them (up to ~150 s; a cut-short archive keeps the files that arrived whole). intake=true hands the text and supplements to the project's knowledge base. Refusals, timeouts and no-supplement answers are named in data.outcome and data.supplementaryFiles. To read two independent papers together use identifiers instead of identifier; results are in data.articles in input order. Intake and supplements are available only with one identifier.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -791,6 +791,17 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 512
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "uniqueItems": true
           },
           "supplements": {
             "type": "boolean",
@@ -801,10 +812,7 @@
             "description": "Default false. Offer the preserved text and supplements to the knowledge base."
           }
         },
-        "additionalProperties": false,
-        "required": [
-          "identifier"
-        ]
+        "additionalProperties": false
       },
       "outputSchema": {
         "type": "object",
@@ -829,10 +837,7 @@
         "doi",
         "pmid"
       ],
-      "requiredTypeTags": [
-        "doi",
-        "pmid"
-      ],
+      "requiredTypeTags": [],
       "outputTypeTags": [
         "doi",
         "file_path",
@@ -1194,19 +1199,6 @@
     }
   ],
   "edges": [
-    {
-      "from": "mcp__evimed__literature_search",
-      "to": "mcp__evimed__open_access_full_text",
-      "type": "parameter",
-      "via": "schema",
-      "confidence": 0.9,
-      "validatedBy": null,
-      "stateEffect": "writes_workspace",
-      "matchedTypes": [
-        "doi",
-        "pmid"
-      ]
-    },
     {
       "from": "mcp__evimed__open_access_full_text",
       "to": "edit",

@@ -41,7 +41,7 @@ is read with `mcp__evimed__open_access_full_text` or `mcp__evimed__web_read` ins
 
 ## 3. Compare label dimensions
 
-Compare `indication`, `population`, `dose`, `route`, `frequency`, `duration`, and `formulation` independently when supplied. For each dimension use only `match`, `mismatch`, `unclear`, or `not_assessed`, with a rationale and exact label `evidenceIds`. Do not infer a label mismatch from guidelines or literature.
+Compare `indication`, `population`, `dose`, `route`, `frequency`, `duration`, and `formulation` independently when supplied. For each dimension use only `match`, `mismatch`, `unclear`, or `not_assessed`, with a rationale and exact label `evidenceIds`. Do not infer a label mismatch from guidelines or literature. Every label axis needs a comparison row: an axis with none is uncertain, and `not_assessed` is a stated exclusion that the result lists in `declaredNotAssessedDimensions` (never for the indication), so name it in the report.
 
 Call `mcp__evimed__offlabel_evidence_packet` with `action: compile`, `sourceInventory`, and `labelComparisons`. If it returns an error, correct the structured evidence; do not default to compliant or off-label. `potentially_off_label` is a preliminary label comparison, not a conclusion that use is illegal, unsupported, or clinically inappropriate.
 

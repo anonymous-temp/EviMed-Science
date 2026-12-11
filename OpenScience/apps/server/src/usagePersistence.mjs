@@ -168,6 +168,10 @@ DO $estimate$ BEGIN
     ALTER TABLE evimed_usage.model_requests VALIDATE CONSTRAINT usage_model_requests_estimated_cost_check;
   END IF;
 END $estimate$;
+-- What a settlement cost above its reservation (INV-13). The reservation is the ceiling every cap admits on; a call whose
+-- provider counts exceeded it (an unconfirmed cache hit, a prompt the character heuristic undercounted) says so here, so a
+-- cap and a report can read how often the ceiling was not one. NULL on a row not yet settled and on rows before this column.
+ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS overrun numeric(20,8);
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS operation text;
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS task_id text;
 ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS module text;

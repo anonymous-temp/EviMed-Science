@@ -124,8 +124,9 @@ If your pull request adds one, answer these five questions in it:
 ## New features are capability packages
 
 A new user-facing capability is a package under `OpenScience/capabilities/<id>/`, not a new code
-path: a `capability.yaml` (its only definition), a `SKILL.md`, scripts, a contract validator, and
-**at least three real briefs** in `OpenScience/evals/`. Shared skill bodies live in
+path: a `capability.yaml` (its only definition), a `SKILL.md` and scripts in
+`OpenScience/capability-skills/<id>/` (written once; `capabilities/<id>/` holds the manifest only), a contract validator, and
+**at least three real briefs** in `OpenScience/evals/`. Shared skill bodies live beside them in
 `OpenScience/capability-skills/`. Run `pnpm build:capabilities` after editing a manifest. Write a
 DSH plugin only to touch a seam, and prefer the extension points in this order: tool, plugin row,
 preset row, skill, MCP server, storage domain. Internal capabilities dispatched only by a platform

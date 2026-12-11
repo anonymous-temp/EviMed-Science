@@ -79,7 +79,9 @@
       "careSetting",
       "decisionDate",
       "budgetContext",
-      "uploadedFiles"
+      "uploadedFiles",
+      "rubricDomains",
+      "priceRows"
     ]
   },
   "safetyClass": "clinical",

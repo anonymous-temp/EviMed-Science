@@ -256,10 +256,9 @@ For hosted runtimes, install the bundle while building the runtime image and
 mount the operator's snapshot read-only; keep the token in control-plane-managed
 credentials outside the workspace. Do not enable plugin management
 or HMR in a serving research runtime. Use a server-side private connection or TLS
-when leaving loopback. In the hosted Docker Compose stack, the integration follows
-`OPEN_SCIENCE_FRONTIER_ENABLED` unless `OPEN_SCIENCE_SEARCH_TOPICS_ENABLED`
-is set explicitly. Standalone control planes enable it with
-`OPEN_SCIENCE_SEARCH_TOPICS_ENABLED=true`. The plugin reads the control plane's
+when leaving loopback. The integration follows only
+`OPEN_SCIENCE_SEARCH_TOPICS_ENABLED` (default false), in the hosted Docker Compose
+stack and in a standalone control plane alike: set it to `true` to enable it. The plugin reads the control plane's
 `.openscience/search-topics/topics.json` source snapshot. Its separate per-runtime
 service token is created by the control plane and never sent to the browser.
 The authenticated browser route is

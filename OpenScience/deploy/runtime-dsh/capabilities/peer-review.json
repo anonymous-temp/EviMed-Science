@@ -43,7 +43,8 @@
     ],
     "optional": [
       "articleType",
-      "outputLanguage"
+      "outputLanguage",
+      "rubrics"
     ]
   },
   "safetyClass": "general",

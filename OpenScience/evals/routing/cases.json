@@ -594,6 +594,30 @@
       "source": "W4-17",
       "message": "把这封邮件翻译成英文：各位老师好，附件是本周的实验记录。",
       "expect": "none"
+    },
+    {
+      "id": "cl53-01",
+      "source": "R-CLASS CL-53",
+      "message": "华法林患者教育材料怎么撰写？",
+      "expect": "none"
+    },
+    {
+      "id": "cl53-02",
+      "source": "R-CLASS CL-53",
+      "message": "给我看看华法林说明书里报告的出血率",
+      "expect": "none"
+    },
+    {
+      "id": "cl53-03",
+      "source": "R-CLASS CL-53",
+      "message": "华法林有 systematic review 吗？",
+      "expect": "none"
+    },
+    {
+      "id": "cl53-04",
+      "source": "R-CLASS CL-53",
+      "message": "请就华法林用于房颤卒中预防的有效性与安全性，出一份循证证据报告",
+      "expect": "clinical-evidence-synthesis"
     }
   ]
 }

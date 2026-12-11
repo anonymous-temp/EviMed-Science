@@ -33,8 +33,8 @@ test("a route the Jev classifier settled is minted as the machine reason the led
   assert.match(String(route?.reason), /^jev:0\.87$/);
 });
 
-test("an estimate is the capability's display range, else its manifest's, else the fallback table", () => {
-  assert.deepEqual(runEstimate({ id: "x", display: { estimatedMinutes: { min: 30, max: 70 } }, estimatedMinutes: [30, 120] }), { min: 30, max: 70 });
+test("an estimate is the capability's one manifest range (W4-15: a display range is not read), else the fallback table", () => {
+  assert.deepEqual(runEstimate({ id: "x", display: { estimatedMinutes: { min: 30, max: 70 } }, estimatedMinutes: [30, 120] }), { min: 30, max: 120 });
   assert.deepEqual(runEstimate({ id: "x", estimatedMinutes: [20, 40] }), { min: 20, max: 40 });
   assert.deepEqual(runEstimate({ id: "open-domain-answer" }), RUN_ESTIMATE_FALLBACKS.answer);
   assert.deepEqual(runEstimate({ id: "one", produces: [{}] }), RUN_ESTIMATE_FALLBACKS.single);

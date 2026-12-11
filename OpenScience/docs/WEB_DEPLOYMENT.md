@@ -929,12 +929,20 @@ products' `include` lines are theirs and appear only as comments.
 The current production host is released as a delta on its own live release:
 `scripts/ops/host-delta-release.sh` seeds the new release directory from the
 live one, overlays the files that changed (and applies the deletions an overlay
-cannot), rewrites the release identity and builds both images — web in full,
+cannot: the archive is made by `scripts/ops/make-delta-archive.sh`, which writes the
+`src/DELETED` list that `apply-release-deletions.sh` applies, and a delta made any other
+way is refused), rewrites the release identity and builds both images — web in full,
 the runtime through `deploy/runtime-dsh/Dockerfile.delta`, or in full through
 the host's mirrors with `EVIMED_RUNTIME_BUILD=full` when the kernel profile's
 composition changed (a delta refuses that by design). The release manifest
 is then generated for the two image ids and copied into the release directory,
-and `scripts/ops/host-release-switch.sh <rev>` puts it in front.
+and `scripts/ops/host-release-switch.sh <rev>` puts it in front. The switch refuses a
+release tree that links out of itself (`release_tree_link_leaves_tree`;
+`release-tree-links.mjs materialize` makes such links real files), host ops scripts run
+through `host-ops-run.mjs`, which prepares their dependency link or fails by name, the edge's
+real-client-address trust is rendered from the tree by `render-nginx-real-ip.mjs`, and
+`sweep-orphan-generations.mjs` (dry run first, then `--apply`) retires the personal-skill
+generations of projects that no longer exist.
 
 Three rules the switch holds, each from an incident (2026-09-14 to 09-17):
 

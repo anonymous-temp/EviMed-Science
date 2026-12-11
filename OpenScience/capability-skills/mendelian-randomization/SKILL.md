@@ -79,8 +79,16 @@ paper (`mcp__evimed__literature_search`), then pass that PubMed id as
 `{"type": "gwas_catalog", "pubmedId": "..."}` or an accession a tool result
 showed you; a paper with several studies is refused with the list to choose
 from. Never write an accession or PubMed id you have not seen in a tool result.
-One direction per job: for the reverse direction start a second forward job
-with the roles swapped.
+A bidirectional request is one job: the engine builds the reverse pair itself
+(the outcome study's own instruments as the exposure) and keeps the forward
+result if the reverse pair cannot be built, saying why. A pair with one or two
+instruments is analysed, not refused: one gives a Wald ratio, two an
+inverse-variance-weighted estimate with the two per-variant Wald rows, and every
+method that needs more instruments is declined by name in `skipped_analyses`
+with the count it needs; the report names the declined methods and their reason.
+When the instruments come from a curated list of lead associations rather than a
+genome-wide scan (`instrument-selection.json` says which, and how many were
+listed), the report says so in those words and never calls it a genome-wide count.
 
 The engine reads the catalogue's harmonised files itself: exposure variants at
 p < 5e-8, clumped by PLINK against an LD reference when the deployment has one,
@@ -153,8 +161,8 @@ reproducible artifacts; never rename, overwrite or replace those bound copies.
 Write `mendelian-randomization-report.md` with the question, instrument sources,
 harmonization, primary and sensitivity estimates, diagnostics, interpretation,
 limitations, and STROBE-MR-aligned discussion. Write
-`mendelian-randomization-run.json` with the terminal job state and exact returned
-artifacts. Every number must match the managed analysis output. For local inputs, also preserve `mendelian-randomization-inputs.json` and the returned standard input CSV artifacts. The manifest binds original relative paths, byte counts, SHA-256 digests, actual mappings and supplied clumping provenance; retain it without adding repository IDs, years, or absolute host paths.
+`mendelian-randomization-run.json` with `terminalStatus` (the job's own final status word, copied from the tool's last answer; `engineStarted: false` when no job started) and exact returned
+artifacts; the platform reads those machine fields to say plainly that nothing was computed. Every number must match the managed analysis output. For local inputs, also preserve `mendelian-randomization-inputs.json` and the returned standard input CSV artifacts. The manifest binds original relative paths, byte counts, SHA-256 digests, actual mappings and supplied clumping provenance; retain it without adding repository IDs, years, or absolute host paths.
 
 Numbers in prose and tables are the engine's display strings. Each record that
 carries a statistic has a `display` beside its raw values, rendered to one

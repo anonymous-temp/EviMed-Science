@@ -91,7 +91,7 @@ test("INV-8 model: three requests with one dispatch id, every interleaving of th
   assert.ok(result.finals > 1, "the model must have more than one ending to have explored interleavings");
 });
 
-test("INV-9 every running run has a timer that ends it: a run adopted with no first message is monitored (currently fails: no monitor is scheduled)", async () => {
+test("INV-9 every running run has a timer that ends it: a run adopted with no first message is monitored", async () => {
   const f = await fixture({ sessions: { get: async () => null } });
   try {
     const run = await f.store.adoptRuntimeSession(f.project, "ses_typed_in_kernel_window", {});

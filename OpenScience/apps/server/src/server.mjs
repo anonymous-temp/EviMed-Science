@@ -266,6 +266,7 @@ import { MemoryRerank } from "./memoryRerank.mjs";
 import { createRecallDecision } from "./nativeMemoryRecallDecision.mjs";
 import { OpenVikingClient } from "./openVikingClient.mjs";
 import { ProductDocuments, ProductJobs } from "./productStore.mjs";
+import { productJobTerminalCounts } from "./productJobRetry.mjs";
 import { FeedbackEvents, deliverableSubjectId } from "./feedbackEvents.mjs";
 import { withAccountExportSnapshot, appendAccountStateArchiveEntry, accountMemoryProjection } from "./accountExport.mjs";
 import { migrateProductStore } from "./productPersistence.mjs";
@@ -4445,6 +4446,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return vcr.service.replyCheckFacts({...identity,run});
       } : null,
       config, database: productDatabase, jobs: productJobs, usageLedger, judgeService, runtimeManager, store, agentRegistry,
+      // The run's own notices carry the review's findings once it has landed (it is usually still running when the run finishes).
+      onLanded: async ({ userId, projectId, runId }) => {
+        const notices = await review?.service.reviewNoticesForRun(userId, projectId, runId);
+        if (!notices?.length) return;
+        await agentRuns.appendQualityNotices(await sourceProject({ userId, projectId }), runId, notices);
+      },
       attributeRun: (input) => attributeRun(input),
       assertModelAccess: (caller, body) => assertVcrCloudAccess?.(caller, body) ?? Promise.resolve(),
       notifications: notificationService,
@@ -4621,6 +4628,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // The independent reviewer's findings, first in a finished run's notices.
     ...(review ? { reviewNotices: (project, runId) => review.service.reviewNoticesForRun(project.userId, project.id, runId) } : {}),
     runtimeGeneration: (project) => runtimeManager.runtimeGeneration(project),
+    runtimeStartDegraded: (project) => runtimeManager.runtimeStartDegraded(project),
     runtimeStartupId: (project, observation) => runtimeManager.runtimeStartupId(project, observation),
     runtimeMethodReceipt: config.learningEnabled && config.methodTaskOutcomesEnabled ? async (project, sessionId, startedAt = null) => {
       const offered = runtimeManager.methodReceiptFor(project, sessionId, startedAt);
@@ -11324,6 +11332,15 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
     "counter",
     { value: usageLedger?.lateAttribution?.calls ?? 0 },
   );
+  addMetric(lines, "open_science_product_job_terminal_total",
+    "Product jobs that ended failed since this process started, by kind and code (the retry bound and the terminal codes of productJobRetry.mjs).", "counter",
+    productJobTerminalCounts().map(({ kind, code, count }) => ({ value: count, labels: { kind, code } })));
+  addMetric(lines, "open_science_usage_overrun_calls_total",
+    "Model settlements that cost more than the reservation they were admitted on.", "counter",
+    { value: usageLedger?.overruns?.calls ?? 0 });
+  addMetric(lines, "open_science_usage_overrun_cny_total",
+    "CNY by which model settlements exceeded their reservations.", "counter",
+    { value: usageLedger?.overruns?.cost ?? 0 });
   addMetric(lines, "open_science_runtime_starting", "Runtime start operations currently in flight.", "gauge", {
     value: runtimeStats.starting,
   });

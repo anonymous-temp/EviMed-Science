@@ -69,9 +69,6 @@ display:
   starterPrompts:
   - "把信尔美项目导出成提案资料包：Excel、两份 Word、PPT 和 HTML。"
   - "出本周的周报：净效应、被引用的稿件、新出现的讲错我方。"
-  estimatedMinutes:
-    min: 20
-    max: 90
   outputs:
   - "提案资料包：Excel、两份 Word、PPT、HTML"
   - "每周周报：PDF 与 Word"

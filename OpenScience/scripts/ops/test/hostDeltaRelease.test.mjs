@@ -22,7 +22,7 @@ async function scene() {
   // The repository: the scripts the delta runs from the tree, the runtime Dockerfile pins, the sources.
   const copy = async (name) => put(path.join(repo, "OpenScience/scripts/ops", name), await readFile(path.join(ops, name), "utf8"));
   for (const name of ["apply-release-deletions.sh", "prepare-host-ops-dependencies.mjs", "release-tree-links.mjs", "result-replay-deployment.mjs"]) await copy(name);
-  await put(path.join(repo, "OpenScience/deploy/runtime-dsh/Dockerfile"), "ARG DSH_VERSION=0.2.2-rc.1\nARG DSH_CORDIS_VERSION=4.0.5\nARG UV_VERSION=0.9.1\n");
+  await put(path.join(repo, "OpenScience/deploy/runtime-dsh/Dockerfile"), "ARG DSH_VERSION=9.9.9-alpha.1\nARG DSH_CORDIS_VERSION=4.0.5\nARG UV_VERSION=0.9.1\n");
   await put(path.join(repo, "OpenScience/packages/domain/package.json"), JSON.stringify({ name: "@evimed/domain", type: "module", exports: { ".": "./index.mjs" } }));
   await put(path.join(repo, "OpenScience/packages/domain/index.mjs"), "export {};\n");
   for (const name of ["internalProjects.mjs", "security.mjs"]) await put(path.join(repo, "OpenScience/apps/server/src", name), "import '@evimed/domain';\n");
@@ -44,7 +44,7 @@ async function scene() {
   await put(path.join(prior, "monitoring/prometheus.json"), "{\"from\":\"prior\"}\n");
   await mkdir(path.join(live, "OpenScience/deploy/web"), { recursive: true });
   await symlink(path.join(prior, "monitoring"), path.join(live, "OpenScience/deploy/web/monitoring"));
-  await put(path.join(live, "OpenScience/deploy/web/.env"), `OPEN_SCIENCE_RELEASE_ID=evimed-${OLD}-1\nOPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE=open-science-runtime:dsh-0.2.2-rc.1-uv-0.9.1-${OLD}\nOPEN_SCIENCE_DSH_VERSION=0.2.2-rc.1\n`);
+  await put(path.join(live, "OpenScience/deploy/web/.env"), `OPEN_SCIENCE_RELEASE_ID=evimed-${OLD}-1\nOPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE=open-science-runtime:dsh-9.9.9-alpha.1-uv-0.9.1-${OLD}\nOPEN_SCIENCE_DSH_VERSION=9.9.9-alpha.1\n`);
   for (const dir of [host, path.join(host, "releases"), live, path.join(live, "OpenScience"), path.join(live, "OpenScience/packages"), path.join(live, "OpenScience/packages/domain")]) await chmod(dir, 0o755);
   await put(path.join(host, `shared/ops-source-${OLD}/compose.builtin.override.yml`), `x: ${host}/releases/${OLD}/a\n`);
   await put(path.join(host, `shared/ops-source-${OLD}/compose.host.override.yml`), `x: ${host}/releases/${OLD}/b\n`);

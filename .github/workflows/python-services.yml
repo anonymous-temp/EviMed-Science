@@ -3,8 +3,8 @@ name: python-services
 # The Python specialist services under 项目代码/ and the shared service kit.
 # Until this workflow, only knowledge-plugin and vcr-engine ran in CI, so a
 # missing import in meta (every unparsed PDF dropped) and raw backspace bytes in
-# two regexes shipped unnoticed. meta's own 项目代码/meta/.github/workflows is
-# never run: GitHub reads workflows from the repository root only.
+# two regexes shipped unnoticed. GitHub reads workflows from the repository
+# root only, so a workflow nested under an engine would never run: there is none.
 
 on:
   pull_request:

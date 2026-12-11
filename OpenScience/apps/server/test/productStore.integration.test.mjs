@@ -328,8 +328,9 @@ test("rearm puts a kind's failed jobs back, and with createdWithinMs leaves the 
     const back = await ledger.get(owner, recent);
     assert.equal(back.attempts, 0);
     assert.equal(back.error, null);
-    // Without the bound a job of any age is put back, as it always was.
-    assert.equal(await ledger.rearm("frontier-notify", { terminalCodes: ["never_again"] }), 1);
+    // A re-arm with no age bound is refused (INV-17): it would give a job that can never succeed a fresh budget for ever.
+    await assert.rejects(ledger.rearm("frontier-notify", { terminalCodes: ["never_again"] }), { code: "product_parameter_invalid" });
+    assert.equal(await ledger.rearm("frontier-notify", { createdWithinMs: 7 * 86_400_000, terminalCodes: ["never_again"] }), 1);
     assert.equal(await status(old), "queued");
     await assert.rejects(ledger.rearm("frontier-notify", { createdWithinMs: 5 }), { code: "product_parameter_invalid" });
   } finally {

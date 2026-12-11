@@ -86,7 +86,7 @@ async function sourceFiles(dir) {
   return (await readdir(dir)).filter((name) => name.endsWith(".mjs")).map((name) => path.join(dir, name));
 }
 
-test("INV-17 a re-arm is bounded: every caller of ProductJobs.rearm states how old a job may be to be retried again (currently fails: availabilityModule re-arms every failed sweep job each hour, for ever)", async () => {
+test("INV-17 a re-arm is bounded: every caller of ProductJobs.rearm states how old a job may be to be retried again", async () => {
   // `rearm` resets attempts and deferrals to 0 (productJobs.mjs rearm), which undoes INV-15's bound. A caller that passes no
   // `createdWithinMs` re-arms a job that can never succeed on every sweep: the job never reaches a terminal state.
   const src = path.resolve(import.meta.dirname, "../../src");

@@ -147,13 +147,14 @@ test("the model decides and its answer is final; only the pharmacists' medicine 
       assert.equal((await decideRouting({ question, agents: catalogue, classifier })).mode, "quick", question);
     }
   }
-  // A named high-risk medicine reaches the clinical line either way — the property the one remaining rule exists for.
+  // A named high-risk medicine is a fact the classifier is handed: its answer stands, and a model that never answered is the quick line.
   const medicine = "速效救心丸的有效性与安全性，请写一份报告";
   for (const classifier of [null, classifierStub("none"), classifierStub("declined")]) {
-    const decision = await decideRouting({ question: medicine, agents: catalogue, classifier });
-    assert.equal(decision.capability?.id, "clinical-evidence-synthesis");
-    assert.equal(decision.decidedBy, "rules");
+    assert.equal((await decideRouting({ question: medicine, agents: catalogue, classifier })).mode, "quick");
   }
+  const chosen = await decideRouting({ question: medicine, agents: catalogue, classifier: classifierStub("clinical-evidence-synthesis") });
+  assert.equal(chosen.capability?.id, "clinical-evidence-synthesis");
+  assert.equal(chosen.decidedBy, "model");
 });
 
 test("a classifier that is off, unconfigured, slow or broken fails safe to the quick line", async () => {
@@ -190,7 +191,8 @@ test("consultModel: false keeps the answer free and deterministic", async () => 
   assert.deepEqual(classifier.calls, []);
   assert.equal(decision.modelConsulted, false);
   assert.equal(decision.mode, "quick");
-  // The deterministic half still routes what is exact: a slash command, and the medicine list with a request for a report.
+  // The deterministic half still routes what is exact: a slash command. The medicine list is a fact for the model, so without the model it
+  // routes nothing.
   const ruled = await decideRouting({
     question: "/mendelian-randomization 分析 BMI 对冠心病的因果作用",
     agents: await agents(),
@@ -204,7 +206,7 @@ test("consultModel: false keeps the answer free and deterministic", async () => 
     classifier,
     consultModel: false,
   });
-  assert.equal(medicine.capability?.id, "clinical-evidence-synthesis");
+  assert.equal(medicine.mode, "quick");
   assert.deepEqual(classifier.calls, []);
 });
 
@@ -383,7 +385,6 @@ test("every way the decision can be reached is one the published vocabulary name
   for (const [question, classifier] of [
     ["/dataset-research-scoping 出一份报告", null],
     ["帮我把这批稿件过一遍", classifierStub("peer-review")],
-    ["速效救心丸的有效性与安全性，请写一份报告", null],
     ["阿托伐他汀的作用机制是什么？", null],
   ]) {
     reached.add((await decideRouting({ question, agents: catalogue, classifier })).decidedBy);

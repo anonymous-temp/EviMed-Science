@@ -64,8 +64,12 @@ test("old releases leave through release-retention, which refuses what a contain
 
 test("the delta build applies the deletions an overlay cannot", async () => {
   const text = await code("host-delta-release.sh");
-  assert.match(text, /src\/DELETED/);
-  assert.match(text, /''\|\/\*\|\*\.\.\*\) echo "refusing deletion path/, "an absolute or traversing deletion path is refused");
+  assert.match(text, /\[ -f "\$BUILD\/src\/DELETED" \]/);
+  assert.match(text, /apply-release-deletions\.sh" "\$DST" "\$BUILD\/src\/DELETED"/);
+  // The guard that refuses an absolute or traversing path lives in the script it calls, and is tested there.
+  const applier = await code("apply-release-deletions.sh");
+  assert.match(applier, /absolute path[^\n]*refusing/);
+  assert.match(applier, /leaves or doubles back in the tree; refusing/);
 });
 
 test("a release whose kernel profile changed builds the runtime in full, through the host's mirrors", async () => {

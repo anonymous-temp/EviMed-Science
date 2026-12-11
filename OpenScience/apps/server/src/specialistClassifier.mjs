@@ -15,7 +15,7 @@
 // outside the usage ledger and outside the account's caps: the same second way
 // out that memory extraction had until it was moved onto the gateway.
 import { callModelForControlPlane } from "./modelGateway.mjs";
-import { namedSpecialistIds } from "./specialistRouting.mjs";
+import { namedSpecialistIds, safetyMedicineNamed } from "./specialistRouting.mjs";
 
 function parseClassifierJson(content) {
   if (typeof content !== "string") return null;
@@ -71,6 +71,9 @@ const classifierInstructions = [
   "A user who hands over a table or a file and wants it summarised, cleaned, charted, forecast or otherwise worked on is doing ordinary work: \"none\". A dataset-scoping specialist fits when the user has supplied a dataset and wants to learn which research questions or studies it can support.",
   "A message that only tells the assistant about the user — who they are, what they work on, how they want work done from now on, something to remember — asks for nothing now: \"none\".",
   "namedInRequest lists the specialist ids that appear as words in the request. A name appearing is not a request for it: the user may be translating the word, asking what it means, discussing it, or using it as an ordinary term (a code review that says peer-review, a script for a statistical analysis, a paper someone else wrote). Choose that specialist only when the user is asking for its deliverable.",
+  // R-CLASS CL-53: the pharmacists' high-risk medicine list is a fact handed over, and the model reads the intent. It used to be a regex over the request's
+  // wording that overruled the model's answer: a patient leaflet and a question both took a full evidence report.
+  "safetyMedicineNamed is true when the request names a medicine on the pharmacists' high-risk list. For such a request, a commission of an evidence report, review, synthesis or evidence-based paper, however casually it is worded, goes to the clinical evidence synthesis agent; a patient leaflet, a lookup in a label, a dosing or safety question, or a question about a paper stays \"none\" or goes to its own specialist.",
   "Refuse any specialist whose requiredInputs the request does not actually supply. A specialist that requires a dataset must not be chosen when the user has described data rather than provided it; a specialist that requires a defined PICO must not be chosen when the request is an open appraisal question.",
   "The starterPrompts show what a request that belongs to a specialist looks like. If the request does not resemble any of them in KIND — not in vocabulary — that specialist is the wrong one.",
   "Never invent an id. Prefer \"none\" over a weak guess.",
@@ -214,6 +217,7 @@ export class SpecialistClassifier {
               specialists: catalog,
               query: query.slice(0, 4_000),
               namedInRequest: namedSpecialistIds(query, agents),
+              safetyMedicineNamed: safetyMedicineNamed(query),
             }) },
           ],
         },

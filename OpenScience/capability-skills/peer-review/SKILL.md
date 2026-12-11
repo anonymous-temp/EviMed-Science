@@ -17,7 +17,10 @@ The review is decision support for authors and editors, not a journal decision.
    scanned PDF without a text layer, an empty file), the review ends as
    *nothing to review*: say so in the reply, say what to upload (the manuscript
    as `.docx`, or a PDF with a text layer, with its tables and figure legends),
-   and write no review and no recommendation. For a PDF, give the tool the
+   and write no review and no recommendation. The tool says the same by code —
+   `specialist_input_not_found` (the file is not in the workspace; its
+   `next_actions` name what is) and `specialist_no_input` (no readable text) —
+   and starts nothing. For a PDF, give the tool the
    parsed `.md` the platform's parser made of the upload when the knowledge base
    holds one, in place of the raw PDF.
 2. Call `mcp__evimed__peer_review` with `action=capabilities`, then start
@@ -25,8 +28,7 @@ The review is decision support for authors and editors, not a journal decision.
    words where the tool takes free text, otherwise the nearest value it lists), the
    output language, and — when the person named one or more
    reporting checklists (CONSORT, PRISMA, STROBE, TRIPOD, STARD, CARE, ARRIVE,
-   COREQ, CHEERS, GRADE…) and the tool accepts the field — those checklists as
-   `rubrics`. With none named, the engine chooses for the design it detects.
+   COREQ, CHEERS, GRADE…) — those checklists as `rubrics`. With none named, the engine chooses for the design it detects.
    Keep the returned `jobId`: it is the only job id you may write down.
 3. Read the result with `action=status`, that `jobId` and `waitSeconds=45`. The
    call returns as soon as the job's state changes, so there is nothing to poll
@@ -85,8 +87,11 @@ recommendation says so rather than supplying one.
 
 Write `peer-review-report.md` with scope, parsing coverage, rubrics, strengths,
 fatal and major issues, minor issues, statistical findings, evidence locations,
-and actionable revisions. Write `peer-review-run.json` with terminal status,
-rubrics, recommendation, confidence, and exact returned artifacts.
+and actionable revisions. Write `peer-review-run.json` with `terminalStatus`
+(the job's own final status word, copied from the tool's last answer; for a
+review that never started, `engineStarted: false` and the tool's code),
+rubrics, recommendation, confidence, and exact returned artifacts. The platform
+reads those machine fields to say plainly that no analysis ran.
 
 ## Before delivering: two passes, applied as edits
 

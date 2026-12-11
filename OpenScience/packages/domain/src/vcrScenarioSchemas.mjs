@@ -377,7 +377,9 @@ const HYPOTHESIS = object({
   // which way the margin points (2026-11-04): a mean or a risk difference of "not worse than the margin" is a different question for an outcome
   // where higher is better (a response rate) and one where lower is (an adverse event), 34,504 patients against 1,404 for the same two rates, so
   // it is never defaulted. A hazard ratio's direction is known (a lower ratio is the benefit) and the key is not read for it.
-  direction: req(gated(string({ values: ['higher_better', 'lower_better'] }), [is('hypothesis.kind', 'non_inferiority'), isNot('endpoint.type', 'time_to_event')])),
+  // A superiority design may state it too (a one-sided test of "lower is better" is a different question from the default "higher is better"),
+  // and then the engine reads it; it is required only for a non-inferiority margin, where the sign of the margin has no meaning without it.
+  direction: { ...gated(string({ values: ['higher_better', 'lower_better'] }), isNot('endpoint.type', 'time_to_event')), reqWhen: is('hypothesis.kind', 'non_inferiority') },
 })
 
 /**

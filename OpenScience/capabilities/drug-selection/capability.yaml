@@ -74,6 +74,8 @@ inputs:
   - decisionDate
   - budgetContext
   - uploadedFiles
+  - rubricDomains
+  - priceRows
 estimatedMinutes:
 - 20
 - 50
@@ -99,9 +101,6 @@ display:
   starterPrompts:
   - "在阿哌沙班、利伐沙班、达比加群之间为非瓣膜性房颤抗凝遴选一个品种。"
   - "比较利拉鲁肽、司美格鲁肽和度拉糖肽治疗 2 型糖尿病的证据，没有评分细则，先给分维度比较。"
-  estimatedMinutes:
-    min: 20
-    max: 50
   outputs:
   - "遴选评价报告"
   - "评分表与决策摘要"
