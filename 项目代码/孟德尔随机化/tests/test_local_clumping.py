@@ -9,6 +9,7 @@ from mr_agent.models import DataSource, DataSourceType, MRAnalysisResult, Sessio
 from mr_agent.paper.generator import PaperGenerator
 from mr_agent.tools.mr_executor import _build_local_clumping
 from r_scripts.templates import _ERROR_HANDLING_BLOCK
+from r_stub import JSONLITE_OR_STAND_IN
 from test_local_r_statistics import run_r
 
 # The clumping block classifies its failure through the shared helpers, so a
@@ -51,7 +52,7 @@ def test_F_MR_R_4_both_local_templates_carry_the_clumping_block_the_tests_exerci
 
 def test_clump_api_failure_cannot_continue_with_unclumped_instruments(tmp_path):
     script = (
-        'library(jsonlite)\noutput_dir <- ' + json.dumps(tmp_path.as_posix())
+        JSONLITE_OR_STAND_IN + 'output_dir <- ' + json.dumps(tmp_path.as_posix())
         + ERROR_HELPERS
         + '\nexposure_dat <- data.frame(SNP=c("rs1","rs2","rs3"))\n'
         'clump_data <- function(...) stop("offline acceptance: network refused")\n'
@@ -71,7 +72,7 @@ def test_provided_clumped_data_never_calls_the_api_and_keeps_its_provenance(tmp_
     note = 'Official instrument extraction snapshot; "LD" selection is supplied, not rechecked.'
     exposure = source(tmp_path, instruments_preclumped=True, clumping_provenance=note)
     script = (
-        'library(jsonlite)\noutput_dir <- ' + json.dumps(tmp_path.as_posix())
+        JSONLITE_OR_STAND_IN + 'output_dir <- ' + json.dumps(tmp_path.as_posix())
         + ERROR_HELPERS
         + '\nexposure_dat <- data.frame(SNP=c("rs1","rs2","rs3"))\n'
         'clump_data <- function(...) stop("the API must not be called")\n'
@@ -118,7 +119,7 @@ def test_a_refused_credential_during_clumping_is_not_reported_as_a_clumping_bug(
     """The stage code is right, but "LD clumping failed" sends the researcher to
     the wrong problem when the real cause is an expired token."""
     script = (
-        'library(jsonlite)\noutput_dir <- ' + json.dumps(tmp_path.as_posix())
+        JSONLITE_OR_STAND_IN + 'output_dir <- ' + json.dumps(tmp_path.as_posix())
         + ERROR_HELPERS
         + '\nexposure_dat <- data.frame(SNP=c("rs1","rs2","rs3"))\n'
         'clump_data <- function(...) stop("401 Unauthorized: your OPENGWAS_JWT has expired")\n'

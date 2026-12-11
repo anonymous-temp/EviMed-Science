@@ -175,13 +175,60 @@ def test_MR2_3_clumping_uses_the_panel_of_the_exposure_ancestry_in_every_templat
 
 
 @settings(max_examples=25, deadline=None)
-@given(label=st.text(max_size=40))
+@given(label=st.text(alphabet=st.characters(exclude_categories=()), max_size=40))
+@example(label="x\x00y")                 # CI, 2026-12-11: R has no NUL in a string
 def test_MR2_3_a_population_label_cannot_break_out_of_the_generated_script(label):
     import subprocess
     import tempfile
     script = ex._build_standard_script("a", "b", Path("/tmp/o"), "", [5e-8], "unknown", "unknown", label)
     with tempfile.NamedTemporaryFile("w", suffix=".R", delete=False, encoding="utf-8") as handle:
         handle.write(script)
+    done = subprocess.run(["Rscript", "--vanilla", "-e", f'invisible(parse(file="{handle.name}"))'], capture_output=True, text=True)
+    Path(handle.name).unlink()
+    assert done.returncode == 0, done.stderr
+
+
+def _r_code_points(literal_bodies):
+    """What R holds for each double-quoted literal body, as code points: one Rscript for the whole list."""
+    import subprocess
+    import tempfile
+    script = "".join(f'cat(paste(utf8ToInt("{body}"), collapse=","), "\\n", sep="")\n' for body in literal_bodies)
+    with tempfile.NamedTemporaryFile("w", suffix=".R", delete=False, encoding="ascii") as handle:
+        handle.write(script)
+    done = subprocess.run(["Rscript", "--vanilla", handle.name], capture_output=True, text=True)
+    Path(handle.name).unlink()
+    assert done.returncode == 0, done.stderr
+    return [[int(point) for point in line.split(",") if point] for line in done.stdout.split("\n")[:len(literal_bodies)]]
+
+
+ANY_TEXT = st.text(alphabet=st.characters(exclude_categories=()), max_size=30)
+
+
+@settings(max_examples=20, deadline=None)
+@given(texts=st.lists(ANY_TEXT, min_size=1, max_size=25))
+@example(texts=["x\x00y"])               # CI, 2026-12-11: "nul character not allowed" - the whole script unparseable
+@example(texts=["a\ud800b", "\U0001f600", 'q"\\n', "\n\r\t\x7f\x80", ""])
+def test_MR2_3_an_r_string_body_holds_every_text_and_only_that_text(texts):
+    """Every Python string becomes an R literal that parses and holds the same characters, with the two kinds R
+    cannot hold - NUL and a lone surrogate - as U+FFFD. Nothing a label carries ends the literal or adds code."""
+    expected = [[0xFFFD if point == 0 or 0xD800 <= point <= 0xDFFF else point for point in map(ord, text)] for text in texts]
+    bodies = [ex.r_string_body(text) for text in texts]
+    assert all(body.isascii() and "\n" not in body for body in bodies)
+    assert _r_code_points(bodies) == expected
+
+
+# The model refuses a note with a lone surrogate before any script exists, so this text has none; the literal's own
+# property above covers them.
+@settings(max_examples=15, deadline=None)
+@given(note=st.text(max_size=30).filter(lambda text: text.strip()))
+@example(note="snapshot\x00; system('id')")
+def test_MR2_3_a_clumping_provenance_note_cannot_break_out_of_the_generated_script(note):
+    import subprocess
+    import tempfile
+    block = ex._build_local_clumping(DataSource(
+        source_type=DataSourceType.LOCAL_FILE, file_path="/tmp/e.csv", instruments_preclumped=True, clumping_provenance=note))
+    with tempfile.NamedTemporaryFile("w", suffix=".R", delete=False, encoding="utf-8") as handle:
+        handle.write(block)
     done = subprocess.run(["Rscript", "--vanilla", "-e", f'invisible(parse(file="{handle.name}"))'], capture_output=True, text=True)
     Path(handle.name).unlink()
     assert done.returncode == 0, done.stderr

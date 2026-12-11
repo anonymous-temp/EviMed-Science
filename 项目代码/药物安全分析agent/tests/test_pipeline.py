@@ -447,5 +447,8 @@ async def test_pipeline_timeout_enforced():
             return 0
 
     pipeline = _pipeline(SlowOpenFDA(), timeout_seconds=0.2)
-    with pytest.raises(TimeoutError):
+    # The builtin TimeoutError on every interpreter (asyncio's own is a different class before 3.11), and it
+    # names the bound: an empty message is what the job's caller used to be shown.
+    with pytest.raises(TimeoutError) as raised:
         await pipeline.run("atorvastatin", ["myalgia"])
+    assert "0.2-second limit" in str(raised.value)

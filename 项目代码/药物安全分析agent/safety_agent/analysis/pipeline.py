@@ -170,10 +170,17 @@ class AnalysisPipeline:
         *,
         language: str = "zh",
     ) -> AnalysisResult:
-        return await asyncio.wait_for(
-            self._run(drug, reactions or [], language=language),
-            timeout=self._timeout,
-        )
+        try:
+            return await asyncio.wait_for(
+                self._run(drug, reactions or [], language=language),
+                timeout=self._timeout,
+            )
+        except asyncio.TimeoutError as error:
+            # asyncio's timeout carries no text, and before Python 3.11 it is not the builtin TimeoutError: the
+            # job's failure reached the caller as an empty message. The bound is named here, once.
+            raise TimeoutError(
+                f"drug-safety analysis did not finish within its {self._timeout:g}-second limit"
+            ) from error
 
     # -- stages -------------------------------------------------------------
 

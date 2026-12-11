@@ -70,6 +70,11 @@ jobs:
             # release each interpreter can run (6.169 and later need 3.11). SciPy is the tests' numerical oracle.
             python -m pip install pytest pytest-asyncio httpx "hypothesis>=6.150,<7" scipy==1.15.3
             python -m pip install --no-deps -e ../service-kit
+            # The standalone service mode is live code with tests of its own, and its extra libraries are not in
+            # the engine image's lock. They install under the lock as a constraint, so nothing it pins moves.
+            if [ -f requirements_ws.txt ]; then
+              python -m pip install -c requirements.lock -r requirements_ws.txt
+            fi
           fi
       - name: Run tests
         working-directory: 项目代码/${{ matrix.service }}

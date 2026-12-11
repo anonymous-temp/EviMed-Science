@@ -35,6 +35,16 @@ try:
     import os as _os, subprocess as _sp
 
     # ── 工具函数：通过 fc-list 或固定路径查找 CJK 字体文件（绕过 matplotlib 缓存）
+    def _register_first_loadable_font(paths):
+        """Register the first font file FreeType can open; return its family name, or None when none loads."""
+        for path in paths:
+            try:
+                fm.fontManager.addfont(path)
+                return fm.FontProperties(fname=path).get_name()
+            except (RuntimeError, OSError, ValueError) as error:
+                logger.warning(f"字体文件无法加载，已跳过: {path} ({error})")
+        return None
+
     def _find_cjk_font_file():
         # 1. fc-list 是 Linux 上最可靠的方式（直接查询 fontconfig 数据库）
         try:
@@ -79,29 +89,23 @@ try:
         matplotlib.rcParams['font.sans-serif'] = [_cn_font, 'DejaVu Sans']
         logger.info(f"matplotlib 中文字体(缓存): {_cn_font}")
     else:
-        # ── 第二步：fc-list + 硬编码路径查找（解决 Ubuntu .ttc 文件不在缓存的问题）
+        # ── 第二步：fc-list + 硬编码路径查找（解决 Ubuntu .ttc 文件不在缓存的问题）；
+        # ── 第三步：扫描全局字体目录（兜底）。A file FreeType cannot open (a colour-emoji or variable face whose
+        # name merely contains "noto", found first on a CI runner on 2026-12-11) must not fail the import of the
+        # whole engine: every candidate is tried in order and the first one that loads is used.
         _cjk_path = _find_cjk_font_file()
-        if _cjk_path:
-            fm.fontManager.addfont(_cjk_path)
-            _prop = fm.FontProperties(fname=_cjk_path)
-            _font_name = _prop.get_name()
+        _cjk_font_paths = ([_cjk_path] if _cjk_path else []) + [
+            p for p in fm.findSystemFonts(fontext='ttf')
+            + fm.findSystemFonts(fontext='otf')
+            if any(k in p.lower() for k in ['cjk', 'chinese', 'noto', 'wqy', 'simsun', 'simhei', 'yahei', 'gothic'])
+        ]
+        _font_name = _register_first_loadable_font(_cjk_font_paths)
+        if _font_name:
             matplotlib.rcParams['font.sans-serif'] = [_font_name, 'DejaVu Sans']
-            logger.info(f"matplotlib 中文字体(fc-list/路径): {_cjk_path} [{_font_name}]")
+            logger.info(f"matplotlib 中文字体(路径): {_font_name}")
         else:
-            # ── 第三步：扫描全局字体目录（兜底）
-            _cjk_font_paths = [
-                p for p in fm.findSystemFonts(fontext='ttf')
-                + fm.findSystemFonts(fontext='otf')
-                if any(k in p.lower() for k in ['cjk', 'chinese', 'noto', 'wqy', 'simsun', 'simhei', 'yahei', 'gothic'])
-            ]
-            if _cjk_font_paths:
-                fm.fontManager.addfont(_cjk_font_paths[0])
-                _prop = fm.FontProperties(fname=_cjk_font_paths[0])
-                matplotlib.rcParams['font.sans-serif'] = [_prop.get_name(), 'DejaVu Sans']
-                logger.info(f"matplotlib 中文字体(扫描): {_cjk_font_paths[0]}")
-            else:
-                matplotlib.rcParams['font.sans-serif'] = ['DejaVu Sans']
-                logger.warning("未找到中文字体，图表汉字将显示为方块。建议：apt install fonts-noto-cjk")
+            matplotlib.rcParams['font.sans-serif'] = ['DejaVu Sans']
+            logger.warning("未找到中文字体，图表汉字将显示为方块。建议：apt install fonts-noto-cjk")
 
     matplotlib.rcParams['axes.unicode_minus'] = False  # 防止负号显示为方块
     MATPLOTLIB_AVAILABLE = True
