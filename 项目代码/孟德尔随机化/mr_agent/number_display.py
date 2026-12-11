@@ -34,7 +34,7 @@ field is absent exactly when there is nothing to state.
 from __future__ import annotations
 
 import math
-from decimal import ROUND_HALF_EVEN, Decimal
+from decimal import ROUND_HALF_EVEN, Context, Decimal
 from typing import Any
 
 CONVENTION = "evimed-display-v1"
@@ -55,7 +55,13 @@ def _number(value: Any) -> float | None:
 
 def _fixed(value: float, decimals: int) -> str:
     quantum = Decimal(1).scaleb(-decimals)
-    text = format(Decimal(repr(value)).quantize(quantum, rounding=ROUND_HALF_EVEN), "f")
+    exact = Decimal(repr(value))
+    # quantize() raises InvalidOperation when the result needs more digits than
+    # the context holds (28 by default): an odds ratio interval of 1e-23 to 1e24
+    # (MR-Egger on three variants has one degree of freedom) needs 25 decimals
+    # beside 25 integer digits. The precision is the digits the result has.
+    digits = max(1, exact.adjusted() + 1) + decimals + 1
+    text = format(exact.quantize(quantum, rounding=ROUND_HALF_EVEN, context=Context(prec=digits)), "f")
     # "-0.00" says a sign the rounded value does not have.
     return text[1:] if text.startswith("-") and not text.strip("-0.") else text
 

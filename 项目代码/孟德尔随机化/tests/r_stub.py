@@ -33,7 +33,7 @@ STUB_R = r'''
     if (length(x) == 0L || is.na(x)) return("null")
     if (is.logical(x)) return(if (x) "true" else "false")
     if (is.numeric(x)) return(format(x, digits = 15, scientific = FALSE, trim = TRUE))
-    paste0('"', gsub('"', '\\"', gsub("\\\\", "\\\\\\\\", as.character(x))), '"')
+    paste0('"', gsub('"', '\\\\"', gsub("\\\\", "\\\\\\\\", as.character(x))), '"')
 }
 toJSON <- function(x, auto_unbox = TRUE, null = "null", pretty = FALSE, ...) {
     if (is.null(x)) return("null")
@@ -64,6 +64,15 @@ format_data <- function(dat, type = "exposure", snp_col = "SNP", beta_col = "bet
     out[[paste0("samplesize.", type)]] <- as.numeric(pick(samplesize_col))
     for (extra in c("ncase", "ncontrol", "prevalence")) {
         if (extra %in% names(dat)) out[[paste0(extra, ".", type)]] <- as.numeric(dat[[extra]])
+    }
+    # TwoSampleMR::format_data fills a missing sample size from the case and control counts (measured in the
+    # engine image, TwoSampleMR 0.7.9, 2026-12-11: a binary outcome with counts and no samplesize column reached
+    # directionality_test with a sample size). A stand-in that did not would decline what the package computes.
+    counts <- paste0(c("ncase.", "ncontrol."), type)
+    if (all(counts %in% names(out))) {
+        size <- paste0("samplesize.", type)
+        fill <- is.na(out[[size]]) & !is.na(out[[counts[1]]]) & !is.na(out[[counts[2]]])
+        out[[size]][fill] <- out[[counts[1]]][fill] + out[[counts[2]]][fill]
     }
     out[[paste0("id.", type)]] <- rep("id", nrow(out))
     out[[type]] <- rep(type, nrow(out))
@@ -171,6 +180,67 @@ steiger_units_seen <- list()
 directionality_test <- function(dat) {
     steiger_units_seen <<- list(exposure = dat$units.exposure[1], outcome = dat$units.outcome[1])
     data.frame(correct_causal_direction = TRUE, steiger_pval = 0.01, snp_r2.exposure = 0.02, snp_r2.outcome = 0.001)
+}
+# ---------------- MRPRESSO::mr_presso (the shape of the package's own result) ----------------
+# MRPRESSO 1.0 returns list(`Main MR results`, `MR-PRESSO results`):
+#   `Main MR results`    a data.frame with the columns "MR Analysis", "Causal Estimate", "Sd", "T-stat",
+#                        "P-value" and the rows "Raw" and "Outlier-corrected" (all NA when no outlier is
+#                        significant);
+#   `MR-PRESSO results`  list(`Global Test` = list(RSSobs, Pvalue), `Outlier Test` = data.frame(RSSobs, Pvalue),
+#                        `Distortion Test` = list(`Outliers Indices`, `Distortion Coefficient`, Pvalue)); the
+#                        last two exist only when the global test is significant; `Outliers Indices` is the
+#                        string "No significant outliers" (or "All SNPs considered as outliers") when no (or
+#                        every) variant is flagged; a p value below 1 / NbDistribution is the string "<0.001".
+# The numbers are a leave-one-out residual approximation of the package's simulation, not its algorithm: the
+# stand-in is an oracle for the shape the template reads, not for MR-PRESSO's numerics.
+.presso_slope <- function(x, y) {
+    fit <- summary(lm(y ~ -1 + x))$coef
+    list(b = fit[1, 1], sd = fit[1, 2], t = fit[1, 3], p = fit[1, 4])
+}
+.presso_format_p <- function(p, draws) if (p < 1 / draws) paste0("<", format(1 / draws, scientific = FALSE)) else p
+.stub_mr_presso <- function(BetaOutcome, BetaExposure, SdOutcome, SdExposure, data, OUTLIERtest = FALSE,
+        DISTORTIONtest = FALSE, SignifThreshold = 0.05, NbDistribution = 1000, seed = NULL, ...) {
+    n <- nrow(data)
+    if (n <= 3L) stop("MR-PRESSO needs more variants than parameters + 2")
+    y <- data[[BetaOutcome]] / data[[SdOutcome]]; x <- data[[BetaExposure]] / data[[SdOutcome]]
+    raw <- .presso_slope(x, y)
+    z <- vapply(seq_len(n), function(i) {
+        fit <- .presso_slope(x[-i], y[-i])
+        (y[i] - x[i] * fit$b) / sqrt(1 + x[i]^2 * fit$sd^2)
+    }, numeric(1))
+    global_p <- pchisq(sum(z^2), n, lower.tail = FALSE)
+    results <- list(`Global Test` = list(RSSobs = sum(z^2), Pvalue = .presso_format_p(global_p, NbDistribution)))
+    corrected <- list(b = NA_real_, sd = NA_real_, t = NA_real_, p = NA_real_)
+    if (global_p < SignifThreshold) {
+        outlier_p <- pmin(1, n * 2 * pnorm(-abs(z)))
+        results[["Outlier Test"]] <- data.frame(RSSobs = z^2, Pvalue = outlier_p)
+        flagged <- which(outlier_p < SignifThreshold)
+        indices <- if (length(flagged) == 0L) "No significant outliers"
+            else if (length(flagged) == n) "All SNPs considered as outliers" else flagged
+        distortion <- list(`Outliers Indices` = indices, `Distortion Coefficient` = NA_real_, Pvalue = NA_real_)
+        if (is.numeric(indices)) {
+            corrected <- .presso_slope(x[-indices], y[-indices])
+            distortion$`Distortion Coefficient` <- 100 * abs((raw$b - corrected$b) / corrected$b)
+            distortion$Pvalue <- 0.5   # the package simulates this one; any probability serves the shape
+        }
+        results[["Distortion Test"]] <- distortion
+    }
+    main <- data.frame(c("Raw", "Outlier-corrected"), c(raw$b, corrected$b), c(raw$sd, corrected$sd),
+        c(raw$t, corrected$t), c(raw$p, corrected$p), stringsAsFactors = FALSE)
+    names(main) <- c("MR Analysis", "Causal Estimate", "Sd", "T-stat", "P-value")
+    list(`Main MR results` = main, `MR-PRESSO results` = results)
+}
+# Only MRPRESSO is installed in the stand-in's world; `pkg::name` finds its function there and every other
+# package through the real `::`.
+.stub_namespaces <- list(MRPRESSO = list(mr_presso = .stub_mr_presso))
+.base_requireNamespace <- requireNamespace
+requireNamespace <- function(package, ..., quietly = FALSE) {
+    isTRUE(package %in% names(.stub_namespaces)) || .base_requireNamespace(package, ..., quietly = quietly)
+}
+`::` <- function(pkg, name) {
+    pkg <- as.character(substitute(pkg)); name <- as.character(substitute(name))
+    if (pkg %in% names(.stub_namespaces)) return(.stub_namespaces[[pkg]][[name]])
+    getExportedValue(pkg, name)
 }
 mr_singlesnp <- function(dat) stop("plots are not stubbed")
 mr_scatter_plot <- mr_forest_plot <- mr_funnel_plot <- mr_leaveoneout_plot <- function(...) stop("plots are not stubbed")

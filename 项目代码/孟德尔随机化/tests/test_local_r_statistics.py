@@ -13,8 +13,9 @@ from mr_agent.tools.mr_executor import _r_subprocess_env
 from r_scripts.templates import (
     _LOCAL_EXPOSURE_READ,
     _LOCAL_OUTCOME_READ,
-    _SENSITIVITY_BLOCK,
     _PLOT_BLOCK,
+    _PRELUDE,
+    _SENSITIVITY_BLOCK,
 )
 
 
@@ -183,7 +184,8 @@ def test_harmonisation_counts_are_recorded_before_rows_are_dropped(tmp_path):
         'if (!requireNamespace("TwoSampleMR", quietly=TRUE)) quit(status=77)\n'
         "suppressMessages(library(TwoSampleMR)); library(jsonlite)\n"
         f'output_dir <- "{tmp_path.as_posix()}"\n'
-        "mr_fail <- function(code, message) stop(message)\n"
+        + _PRELUDE.format()
+        + "mr_fail <- function(code, message) stop(message)\n"
         f'exposure_dat <- format_data(read.csv("{exposure.as_posix()}"), type="exposure")\n'
         f'outcome_dat <- format_data(read.csv("{outcome.as_posix()}"), type="outcome")\n'
         + block

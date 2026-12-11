@@ -7,7 +7,7 @@ import pytest
 
 from mr_agent.models import DataSource, DataSourceType, MRAnalysisResult, SessionState
 from mr_agent.paper.generator import PaperGenerator
-from mr_agent.tools.mr_executor import _build_local_both_script
+from mr_agent.tools.mr_executor import _build_local_clumping
 from r_scripts.templates import _ERROR_HANDLING_BLOCK
 from test_local_r_statistics import run_r
 
@@ -27,8 +27,26 @@ def test_preclumped_inputs_require_source_provenance(tmp_path):
 
 
 def clumping_block(tmp_path, exposure):
-    script = _build_local_both_script(exposure, source(tmp_path), tmp_path, "", [5e-8])
-    return script.split("# Clump via LD reference", 1)[1].split("if (nrow(exposure_dat) < 3)", 1)[0]
+    """The R text the template places under "# Clump via LD reference", and only that.
+
+    This used to cut the block out of a whole rendered script at the first
+    "if (nrow(exposure_dat) < 3)" after it. The check was relaxed to one
+    instrument when two-instrument analyses were allowed, the marker vanished,
+    the cut kept the rest of the script, and R then read the outcome file,
+    which the test never wrote ("cannot open file data.csv").
+    """
+    return "\n" + _build_local_clumping(exposure)
+
+
+def test_F_MR_R_4_both_local_templates_carry_the_clumping_block_the_tests_exercise(tmp_path):
+    from mr_agent.tools.mr_executor import _build_local_both_script, _build_local_exposure_script
+    exposure = source(tmp_path, instruments_preclumped=True, clumping_provenance="supplied")
+    outcome = source(tmp_path)
+    block = _build_local_clumping(exposure)
+    both = _build_local_both_script(exposure, outcome, tmp_path, "", [5e-8])
+    exposure_only = _build_local_exposure_script(exposure, outcome.model_copy(update={"gwas_id": "ieu-a-7"}),
+                                                 tmp_path, "", [5e-8])
+    assert both.count(block) == 1 and exposure_only.count(block) == 1
 
 
 def test_clump_api_failure_cannot_continue_with_unclumped_instruments(tmp_path):

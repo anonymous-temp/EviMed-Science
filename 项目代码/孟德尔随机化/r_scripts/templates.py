@@ -296,12 +296,14 @@ for (role in names(steiger_binary)) {{
             role, paste(needed, collapse = ", "), paste(setdiff(needed, usable), collapse = ", ")))
     }}
 }}
+# Every input the test lacks is named, the sample sizes included: the p-value
+# approximation and the Steiger z test both need samplesize.exposure and
+# samplesize.outcome whatever the scale.
+if (length(steiger_absent) > 0L) {{
+    steiger_blocked <- c(steiger_blocked, sprintf("no instrument has %s", paste(steiger_absent, collapse=", ")))
+}}
 if (length(steiger_blocked) > 0L) {{
     steiger_reason <- paste(steiger_blocked, collapse = "; ")
-    write_steiger("not_computable", steiger_reason)
-    note_skip("steiger", paste("not computable:", steiger_reason))
-}} else if (length(steiger_absent) > 0L) {{
-    steiger_reason <- sprintf("no instrument has %s", paste(steiger_absent, collapse=", "))
     write_steiger("not_computable", steiger_reason)
     note_skip("steiger", paste("not computable:", steiger_reason))
 }} else {{
@@ -345,6 +347,9 @@ tryCatch({{
         presso_fixed <- presso_main[presso_main$`MR Analysis` == "Outlier-corrected", ]
         presso_flagged <- presso_tests$`Distortion Test`$`Outliers Indices`
         outlier_snps <- if (is.numeric(presso_flagged)) presso_dat$SNP[presso_flagged] else character(0)
+        # An estimate is reported only when MR-PRESSO flagged variants and gave one for what remains.
+        corrected <- length(outlier_snps) > 0L && nrow(presso_fixed) == 1L &&
+            isTRUE(is.finite(presso_fixed$`Causal Estimate`))
         presso_reason <- if (is.null(presso_tests$`Outlier Test`)) {{
             sprintf("the global test (p = %s) is not below %s, and MR-PRESSO tests single variants only after a significant global test",
                 presso_tests$`Global Test`$Pvalue, presso_threshold)
@@ -352,8 +357,7 @@ tryCatch({{
             sprintf("no variant reached the Bonferroni-corrected outlier threshold of %s", presso_threshold)
         }} else if (identical(presso_flagged, "All SNPs considered as outliers")) {{
             "the outlier test flagged every variant, so no estimate remains"
-        }} else ""
-        corrected <- length(outlier_snps) > 0L
+        }} else if (corrected) "" else "MR-PRESSO returned no outlier-corrected estimate"
         # MR-PRESSO's own p values come from lm() on the remaining variants (t,
         # variants - 1 degrees of freedom), so its interval uses the same t.
         presso_corrected_df <- nrow(presso_dat) - length(outlier_snps) - 1L
@@ -539,7 +543,7 @@ write(toJSON(instrument_selection, auto_unbox=TRUE), file.path(output_dir, "inst
 
 # --- Shared downstream analysis block (reused by every template) ---
 
-_MR_DOWNSTREAM_BLOCK = _SKIP_TRACKING_BLOCK + _INSTRUMENT_FLOOR_BLOCK + _INTERVAL_BLOCK + _ISQ_BLOCK + """
+_MR_DOWNSTREAM_BLOCK = """
 dat <- harmonise_data(exposure_dat, outcome_dat)
 # How many instruments reached the analysis and why the others did not: the
 # counts a STROBE-MR report states, recorded before the rows are dropped.
@@ -614,6 +618,11 @@ write(toJSON(summary, auto_unbox=TRUE, null="null"), file.path(output_dir, "mr_s
 cat("MR analysis completed successfully\\n")
 """
 
+# Every helper a block calls is defined here, once, before any block runs: a
+# block that is cut out of a template (a test, a replay) takes this prelude with
+# it and so never calls a function its script does not define.
+_PRELUDE = _ERROR_HANDLING_BLOCK + _SKIP_TRACKING_BLOCK + _INSTRUMENT_FLOOR_BLOCK + _INTERVAL_BLOCK + _ISQ_BLOCK
+
 _HEAD = """
 library(TwoSampleMR)
 library(ieugwasr)
@@ -622,7 +631,7 @@ library(jsonlite)
 {token_line}
 
 output_dir <- "{output_dir}"
-""" + _ERROR_HANDLING_BLOCK
+""" + _PRELUDE
 
 MR_STANDARD_TEMPLATE = _HEAD + _OPENGWAS_INSTRUMENTS_BLOCK + """
 outcome_dat <- tryCatch(

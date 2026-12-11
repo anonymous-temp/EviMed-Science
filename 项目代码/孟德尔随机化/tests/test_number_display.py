@@ -5,7 +5,10 @@ first rows are production run mr-001's headline numbers, which its report
 printed at fifteen significant digits.
 """
 
+from decimal import Decimal
+
 import pytest
+from hypothesis import example, given, settings, strategies as st
 
 from mr_agent import number_display as shown
 
@@ -73,3 +76,23 @@ def test_rounding_is_half_to_even_on_the_decimal_form():
     assert shown.estimate(0.12345) == "0.123"
     assert shown.ratio(2.675) == "2.68"  # the binary float 2.675 is below 2.675; its decimal form is not
     assert shown.ratio(2.665) == "2.66"
+
+
+FINITE = st.floats(min_value=-1e300, max_value=1e300, allow_nan=False, allow_infinity=False)
+
+
+@settings(max_examples=300, deadline=None)
+@example(estimate=1.0, lower=1e-23, upper=2.36973988968934e24)  # the interval that raised InvalidOperation
+@given(estimate=FINITE, lower=FINITE, upper=FINITE)
+def test_F_MR_R_5_any_finite_interval_is_displayed_never_raised_on(estimate, lower, upper):
+    """MR-Egger on three variants has one degree of freedom, so its odds-ratio interval can run from 1e-23
+    to 1e24; the fixed-point formatter needed more digits than the decimal context holds."""
+    for kind in ("ratio", "estimate"):
+        shown_interval = shown.interval(estimate, lower, upper, kind=kind)
+        for key, value in (("estimate", estimate), ("lower", lower), ("upper", upper)):
+            text = shown_interval[key]
+            assert text is not None
+            # The text is the value rounded half to even at the decimals it carries, never a different number.
+            places = len(text.split(".")[1]) if "." in text else 0
+            exact = Decimal(repr(value))
+            assert abs(Decimal(text) - exact) <= Decimal(1).scaleb(-places) / 2
