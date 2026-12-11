@@ -1087,6 +1087,10 @@ export const ANALYSIS_ERROR_CODES = Object.freeze([
   'source_too_large',
   'source_duplicate',
   'source_missing',
+  // The engine's own terminal record says the analysis did not run or did not finish (D4-5 / D5-1, 2026-12-10): a peer review
+  // that never got a manuscript, a Mendelian randomization that failed at its data source. The run's files are still handed over;
+  // its label is 未完成, never 已完成. The engine's own code travels in `errorDetail`, said by `analysisNotRunMessage`.
+  'specialist_analysis_not_run',
 ])
 
 /** Codes the credit and metering layer raises (§25). */
@@ -3417,10 +3421,12 @@ export function knownErrorCodeMessage(code) {
  * necessary: a sentence that declines to guess the cause is honest, and keeping
  * the code inside it keeps the one handle support has for finding the run. The
  * fallback deliberately makes no claim about quality, delivery or files.
- * @param {string} code @returns {string}
+ * @param {string} code @param {unknown} [detail] the record's `errorDetail`, which only `specialist_analysis_not_run` reads
+ * @returns {string}
  */
-export function errorCodeMessage(code) {
+export function errorCodeMessage(code, detail = null) {
   const text = String(code ?? '')
+  if (text === ANALYSIS_NOT_RUN_CODE) return analysisNotRunMessage(detail)
   const known = knownErrorCodeMessage(text)
   if (known) return known
   if (!text) return '这次没有完成，系统没有记下原因。'
@@ -3678,6 +3684,51 @@ export function errorCodeOutcome(code) {
   // The deployment's own configuration, as `/api/ready` reports it: it describes the platform, never a run.
   if (Object.hasOwn(READINESS_ERROR_MESSAGES_ZH, text)) return 'upstream'
   return 'unknown'
+}
+
+/** The code of a run whose analysis engine's own record says it did not run or did not finish (UX-4). */
+export const ANALYSIS_NOT_RUN_CODE = 'specialist_analysis_not_run'
+
+/**
+ * Why an analysis did not run, by the engine's own terminal word (a closed map: the engine names the reason, the platform
+ * says it in the researcher's language). An unknown word says only that it did not start or stopped.
+ * @type {Readonly<Record<string, string>>}
+ */
+export const ANALYSIS_NOT_RUN_REASONS_ZH = Object.freeze({
+  not_started_missing_input: '没有拿到需要的输入文件',
+  failed_at_source_resolution: '没能读到所需的公开数据',
+})
+
+/**
+ * The sentence for a run whose analysis did not run (UX-4): what happened, and that what was written is still there.
+ * @param {unknown} detail the engine's terminal word, from the record's `errorDetail`
+ * @returns {string}
+ */
+export function analysisNotRunMessage(detail) {
+  const reason = ANALYSIS_NOT_RUN_REASONS_ZH[String(detail ?? '')] ?? '分析没有开始或中途停止'
+  return `这次没有完成分析：${reason}。已写出的文件仍在对话里。`
+}
+
+/**
+ * The one status word a run is read by on every surface that names it — the sidebar, the inbox (UX-5). The same record gives
+ * the same word wherever it is drawn: a run that did not deliver (including one whose analysis did not run) is 未完成; one that
+ * delivered with something to check — a verification mark, a degraded phase, claims still pending — is 待核对; the rest are 已完成.
+ * A run still working is 进行中, a cancelled one 已停止. The words are the existing state vocabulary; none is new.
+ * @param {{ status?: string | null, errorCode?: string | null, verification?: string | null, phase?: string | null, claimSummary?: { total?: number, unverified?: number } | null }} run
+ * @param {number | null} [pending] claims or findings the caller counts as still to check, when it knows more than the record
+ * @returns {{ key: 'running' | 'canceled' | 'failed' | 'review' | 'done', label: '进行中' | '已停止' | '未完成' | '待核对' | '已完成' }}
+ */
+export function runStatusWord(run, pending = null) {
+  const status = String(run?.status ?? '')
+  if (status === 'running') return { key: 'running', label: '进行中' }
+  if (status === 'canceled') return { key: 'canceled', label: '已停止' }
+  const kind = runOutcomeKind({ status, errorCode: run?.errorCode ?? null, verification: run?.verification ?? null })
+  if (status === 'failed' || (kind !== 'delivered' && kind !== 'qualified')) return { key: 'failed', label: '未完成' }
+  const claims = run?.claimSummary
+  const owed = pending ?? (claims && Number(claims.total) > 0 && Number.isFinite(Number(claims.unverified)) ? Math.max(0, Math.trunc(Number(claims.unverified))) : 0)
+  return run?.phase === 'degraded' || run?.verification != null || owed > 0
+    ? { key: 'review', label: '待核对' }
+    : { key: 'done', label: '已完成' }
 }
 
 /**

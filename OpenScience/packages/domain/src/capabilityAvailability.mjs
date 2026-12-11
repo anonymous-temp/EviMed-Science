@@ -549,6 +549,9 @@ export function describeAvailability(entry) {
   }
 }
 
+/** The one sentence for an analysis whose engine cannot run now: no engine named (W4-16b). */
+const ENGINE_UNAVAILABLE_SENTENCE = '这项分析所需的计算服务暂时不可用，可以稍后再试，或直接提问。'
+
 /**
  * The reasons a reader can do something about, by what they are looking at, and the word each is drawn with (R19, plan §5.6
  * and S4). A card on 科研工具 is the same for every account: it said 「受限」 and the sentence of the last failed run of
@@ -562,13 +565,17 @@ export function describeAvailability(entry) {
  *               package, and they can change it.
  *
  * `label: null` takes the state's own word (「受限」, 「规划中」).
- * @type {Readonly<Record<'capability' | 'skill', Readonly<Record<string, { label: string | null, sentence: boolean }>>>>}
+ * @type {Readonly<Record<'capability' | 'skill', Readonly<Record<string, { label: string | null, sentence: boolean, text?: string }>>>>}
  */
 const PERSON_REASONS = Object.freeze({
   capability: Object.freeze({
     'data-source-not-configured': { label: null, sentence: true },
     'not-installed': { label: null, sentence: true },
     'module-not-open': { label: '暂未开放', sentence: false },
+    // W4-16b / UX-3 (2026-12-11): the engine behind an analysis is down or this deployment has none. A label on the tool, never a
+    // gate on choosing it; the person's words name no engine (`text` replaces the registry's sentence, which does).
+    'engine-not-ready': { label: '暂时不可用', sentence: true, text: ENGINE_UNAVAILABLE_SENTENCE },
+    'engine-not-configured': { label: '暂时不可用', sentence: true, text: ENGINE_UNAVAILABLE_SENTENCE },
   }),
   skill: Object.freeze({
     'data-source-not-configured': { label: null, sentence: true },
@@ -598,7 +605,7 @@ export function personAvailability(entry, surface = 'capability') {
   const word = table[code]
   const own = typeof entry.text === 'string' && entry.text !== '' && typeof entry.label === 'string' && entry.label !== ''
   const described = own ? { label: /** @type {string} */ (entry.label), text: /** @type {string} */ (entry.text) } : describeAvailability(/** @type {any} */ (entry))
-  return { label: word.label ?? described.label, text: word.sentence ? described.text : '' }
+  return { label: word.label ?? described.label, text: word.sentence ? (word.text ?? described.text) : '' }
 }
 
 /** The reasons each surface draws, for the tests that hold the others out. @param {'capability' | 'skill'} surface */

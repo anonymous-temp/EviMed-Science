@@ -20,7 +20,7 @@ const config = loadConfig({});
 if (!config.deepseekApiKey) throw new Error("no key configured");
 const briefs = JSON.parse(readFileSync(`${TREE}/evals/source-understanding/briefs.json`, "utf8")).briefs
   .filter((b) => (only.length ? only.includes(b.id) : ["paper", "paper-machine-learning", "paper-economics", "paper-randomised-trial"].includes(b.id)));
-const skill = readFileSync(`${TREE}/capabilities/source-understanding/SKILL.md`, "utf8");
+const skill = readFileSync(`${TREE}/capability-skills/source-understanding/SKILL.md`, "utf8");
 const CLINICAL = ["design", "population", "interventionExposure", "outcomes", "effectEstimates"];
 const NEUTRAL = ["question", "method", "dataOrSubjects", "mainResults", "limitations", "doi"];
 

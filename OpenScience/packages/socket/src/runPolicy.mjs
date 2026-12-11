@@ -1057,7 +1057,7 @@ export function buildInlineMethod(input) {
       : ['- 计划里写下交付物之后，文件写在 `deliverables/<交付物 id>/` 下。']),
     '',
     ...withBlankLine(reportingChecklistLines({ item: input.item, outputs, skillsDir: input.skillsDir })),
-    `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，再请独立审查，一次返回三者的结果；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
+    `写完调用 \`evimed_submit_deliverable\`：它会先整理编号与参考文献表，再跑门禁${input.reviewEnabled ? '，当场返回裁定，并请独立审查在后台读（发现读完后会送到这一轮里，不用为它等）；标了「需回应」的审查发现，下次提交时在 responses 里回 fixed 或 declined（附理由）' : '，一次返回裁定'}。未通过就按 issues 修好再提交；本轮对话结束前文件都还能改。`,
     '',
     '</evimed-method>',
   ].join('\n')

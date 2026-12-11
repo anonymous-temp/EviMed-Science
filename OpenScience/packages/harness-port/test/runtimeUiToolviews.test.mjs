@@ -354,3 +354,49 @@ test('outside a frame nothing is registered', () => {
   apply(ctx, {}, target, undefined, kitFor(ctx, target));
   assert.equal(ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.component !== 'shipped').length, 0);
 });
+
+// ---- UX-1 (2026-12-11): a managed job's rows are the job's own state, one row per job ----------------------------------------------
+const JOB_PHRASE = { verb: '做 Meta 分析', subject: [], subjectKind: 'text', startVerb: '开始 Meta 分析', statusVerb: 'Meta 分析' };
+/** @param {() => number} next */
+const prng = ((/** @type {number} */ seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; });
+const jobCall = (/** @type {string} */ action, /** @type {any} */ data, /** @type {string} */ topStatus = 'success', callTime = 1000) => ({
+  ...settled('mcp__evimed__meta_analysis', { action, jobId: 'job-1' }, JSON.stringify({ status: topStatus, summary: 's', data })), callTime,
+});
+
+test('UX-1 original case: a running job\'s poll reads 「进行中 · 已 37 分钟」, not 「无结果」', () => {
+  const view = toolLineView(jobCall('status', { jobId: 'job-1', jobStatus: 'running', elapsedSeconds: 2220 }, 'warning'), JOB_PHRASE, kit());
+  assert.deepEqual([view.label, view.outcome], ['Meta 分析', '进行中 · 已 37 分钟']);
+});
+
+test('UX-1 property: a managed job\'s outcome follows its own state — never 「无结果」 or 「完成」 unless the job says so', () => {
+  const next = prng(1);
+  const states = ['queued', 'running', 'succeeded', 'failed', 'cancelled', 'timed_out'];
+  for (let index = 0; index < 300; index += 1) {
+    const jobStatus = states[Math.floor(next() * states.length)];
+    const elapsed = next() < 0.7 ? Math.floor(next() * 20000) : undefined;
+    const top = ['success', 'warning', 'error'][Math.floor(next() * 3)];
+    const action = ['start', 'status'][Math.floor(next() * 2)];
+    const view = toolLineView(jobCall(action, { jobId: 'job-1', jobStatus, ...(elapsed === undefined ? {} : { elapsedSeconds: elapsed }) }, top), JOB_PHRASE, kit());
+    assert.notEqual(view.outcome, '无结果', `case ${index}`);
+    if (jobStatus !== 'succeeded') assert.ok(!/完成/.test(view.outcome ?? '') || view.outcome === '未完成', `case ${index}: ${jobStatus} read as ${view.outcome}`);
+    if (jobStatus === 'succeeded') assert.equal(view.outcome, '已完成');
+    if (jobStatus === 'queued') assert.equal(view.outcome, '排队中');
+    if (jobStatus === 'running') assert.equal(view.outcome, elapsed === undefined ? '进行中' : `进行中 · 已 ${Math.floor(elapsed / 60)} 分钟`);
+    if (!['queued', 'running', 'succeeded'].includes(jobStatus)) assert.equal(view.outcome, '未完成');
+    assert.equal(view.label, action === 'start' ? '开始 Meta 分析' : 'Meta 分析');
+  }
+});
+
+test('UX-1: `capabilities` draws nothing, an unparsable body has no tag, a warning without a count is not 「无结果」, and an earlier poll gives way to a later one', () => {
+  assert.equal(toolLineView(jobCall('capabilities', { jobStatus: undefined }), JOB_PHRASE, kit()).hidden, true);
+  const unparsable = toolLineView(settled('mcp__evimed__meta_analysis', { action: 'status', jobId: 'job-1' }, 'not json'), JOB_PHRASE, kit());
+  assert.equal(unparsable.outcome, null);
+  const warning = toolLineView(settled('mcp__evimed__health', {}, JSON.stringify({ status: 'warning', summary: 's', data: {} })), { verb: '检查数据服务状态' }, kit());
+  assert.equal(warning.outcome, null);
+  const earlier = jobCall('status', { jobId: 'job-1', jobStatus: 'running', elapsedSeconds: 60 }, 'warning', 1000);
+  const hidden = toolLineView(earlier, JOB_PHRASE, kit(), (/** @type {string} */ jobId, /** @type {number | null} */ startedAt) => jobId === 'job-1' && Number(startedAt) < 2000);
+  assert.equal(hidden.hidden, true, 'a later status call of the same job exists');
+  const latest = toolLineView(jobCall('status', { jobId: 'job-1', jobStatus: 'running', elapsedSeconds: 120 }, 'warning', 2000), JOB_PHRASE, kit(), (/** @type {string} */ jobId, /** @type {number | null} */ startedAt) => jobId === 'job-1' && Number(startedAt) < 2000);
+  assert.equal(latest.hidden, undefined);
+  assert.equal(latest.outcome, '进行中 · 已 2 分钟');
+});

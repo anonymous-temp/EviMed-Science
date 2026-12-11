@@ -107,7 +107,7 @@ test("a report-shaped kind reports the metrics as numbers, not as a promise", ()
   assert.equal(typeof verdict.metrics.confidenceMix, "object");
   // The mix names every level it counts even at zero, so a reader can tell
   // "no synthesized claims" from "this level was never counted".
-  assert.deepEqual(Object.keys(/** @type {Record<string, number>} */ (verdict.metrics.confidenceMix)).sort(), ["high", "low", "moderate", "unlabelled"]);
+  assert.deepEqual(Object.keys(/** @type {Record<string, number>} */ (verdict.metrics.confidenceMix)).sort(), ["high", "low", "moderate", "not_rated"]);
 });
 
 test("the metrics never block: they are advisory whatever they say", () => {

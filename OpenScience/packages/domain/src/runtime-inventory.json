@@ -1839,6 +1839,7 @@
   "toolSets": {
     "research": [
       "literature_search",
+      "evidence_answer",
       "reference_list",
       "guideline_search",
       "clinical_trial_search",

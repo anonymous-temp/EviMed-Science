@@ -90,13 +90,13 @@
       "id": 15,
       "outcome": "Audience-specific content portfolio",
       "case": "qualitative",
-      "implementation": "capabilities/geo-content/SKILL.md"
+      "implementation": "capability-skills/geo-content/SKILL.md"
     },
     {
       "id": 16,
       "outcome": "Flexible evidence-based writing",
       "case": "qualitative",
-      "implementation": "capabilities/geo-content/SKILL.md"
+      "implementation": "capability-skills/geo-content/SKILL.md"
     },
     {
       "id": 17,

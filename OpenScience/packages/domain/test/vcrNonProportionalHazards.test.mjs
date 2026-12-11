@@ -87,8 +87,8 @@ test("MaxCombo is never a default: no schema default, no example outside a state
   const notes = vcrScenarioHelp().methods["design.simulate"].notes.join("\n");
   assert.match(notes, /never a default/);
   assert.match(notes, /only for a hypothesis the person has stated/);
-  // the skill says it in both copies: not a default, not a safer choice, only for a hypothesis the person stated
-  for (const root of ["capabilities", "capability-skills"]) {
+  // the skill says it: not a default, not a safer choice, only for a hypothesis the person stated
+  for (const root of ["capability-skills"]) {
     const text = readFileSync(new URL(`../../../${root}/vcr-analysis/references/trial-design.md`, import.meta.url), "utf8");
     assert.match(text, /`maxcombo` 不是默认[^。]*只在人明确提出延迟起效、曲线晚分开或交叉这类假设时/, root);
     assert.match(text, /人没提这类假设就不用/, root);

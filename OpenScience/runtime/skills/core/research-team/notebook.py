@@ -256,7 +256,6 @@ def run_analysis_script() -> Path | None:
         candidates.append(Path(skills) / "statistical-analysis/scripts/run_analysis.py")
     for parent in here.parents:
         candidates.append(parent / "capability-skills/statistical-analysis/scripts/run_analysis.py")
-        candidates.append(parent / "capabilities/statistical-analysis/scripts/run_analysis.py")
     return next((path for path in candidates if path.is_file()), None)
 
 

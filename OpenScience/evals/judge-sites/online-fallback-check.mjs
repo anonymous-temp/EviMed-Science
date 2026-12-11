@@ -22,7 +22,7 @@ import { createMeter } from './incumbents.mjs';
  */
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const base = loadConfig({ rootDir: root, requireDurableUsageLedger: false, decisionProvider: 'typesafe', typesafeApiKey: 'dummy-not-a-key' });
-const registry = await loadAgentRegistry({ packageDirs: base.agentPackageDirs, capabilityDirs: base.capabilityDirs });
+const registry = await loadAgentRegistry({ packageDirs: base.agentPackageDirs, capabilityDirs: base.capabilityDirs, capabilitySkillsDir: base.capabilitySkillsDir });
 const agents = registry.list().filter((agent) => agent.id !== 'open-domain-answer');
 const cases = JSON.parse(fs.readFileSync(path.join(root, 'evals/judge-sites/J3/cases.json'), 'utf8')).cases
   .filter((example) => example.tag !== 'title-to-paper').filter((_, index) => index % 7 === 0).slice(0, 12);

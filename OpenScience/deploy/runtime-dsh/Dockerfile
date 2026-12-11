@@ -182,16 +182,14 @@ COPY runtime/skills/community /opt/evimed/skills/community
 COPY runtime/skills/geo-private /opt/evimed/skills/geo-private
 COPY deploy/runtime-dsh/check-geo-method-pack.mjs deploy/runtime-dsh/geo-method-pack-release.json /usr/local/lib/evimed/
 RUN node /usr/local/lib/evimed/check-geo-method-pack.mjs /opt/evimed/skills/geo-private --allow-missing
-# The agent packages under `runtime/skills/evimed` that are NOT delegated
-# capabilities. The eleven specialists reach a run through
+# `runtime/skills/evimed` holds one agent package, `open-domain-answer`, which
+# is not a delegated capability. The specialists reach a run through
 # `capability-skills`, which delegation injects; `open-domain-answer` is
 # neither a capability nor a preset root, so its skill body reached no DSH
 # container by any route -- and its agent.yaml requires `skillsLoaded`. Every
 # open-domain answer, the default line for an unrouted question, came back
 # stamped "unverified": a deployment fault shown to the reader as doubt about
-# the answer. Copied one package at a time rather than the whole directory,
-# because the specialists are already shipped as capability bodies and a
-# second copy of the same instruction text is what this tree forbids.
+# the answer.
 COPY runtime/skills/evimed/open-domain-answer /opt/evimed/skills/evimed/open-domain-answer
 COPY runtime/mcp/evimed-research /opt/evimed/mcp/evimed-research
 # Generated assets are absent from a clean Git context. Verify pinned upstream

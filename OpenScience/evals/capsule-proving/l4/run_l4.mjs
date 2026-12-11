@@ -763,7 +763,7 @@ async function main() {
     if (!report.callEvidence.tokensReconcile || report.callEvidence.maxConcurrentCalls > 4) throw new Error('L4 call accounting/concurrency check failed');
     const files = ['./run_l4.mjs', '../learn/offlineLoop.mjs', '../learn/modelSteps.mjs', '../learn/documents.mjs',
       '../../../apps/server/src/methodConsolidation.mjs', '../../../apps/server/src/methodSimilarity.mjs', '../../../apps/server/src/learningService.mjs',
-      '../../../packages/domain/src/methodGraph.mjs', '../../../packages/domain/src/constants.mjs', '../../../capabilities/method-relations/SKILL.md'];
+      '../../../packages/domain/src/methodGraph.mjs', '../../../packages/domain/src/constants.mjs', '../../../capability-skills/method-relations/SKILL.md'];
     report.sourceDigests = {};
     for (const relative of files) {
       report.sourceDigests[relative] = hash(await readFile(new URL(relative, import.meta.url)));

@@ -446,7 +446,16 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
      */
     capability(data) {
       const id = typeof data.capabilityId === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(data.capabilityId) ? data.capabilityId : null;
-      return { capabilityId: id, sessionId: validId(data.sessionId) ? data.sessionId : null };
+      // `unknown`: the shell could not read which tool the conversation runs (UX-8); the frame must not offer a picker for it.
+      return { capabilityId: id, sessionId: validId(data.sessionId) ? data.sessionId : null, ...(data.unknown === true ? { unknown: true } : {}) };
+    },
+    /**
+     * What came of a stop the person asked for (UX-15): `ok`, or `reason: 'finished'` for a run already over; anything else is
+     * a failure the frame says and gives the button back for.
+     * @param {any} data
+     */
+    'stop-run-result'(data) {
+      return { ok: data.ok === true, ...(data.reason === 'finished' ? { reason: 'finished' } : {}) };
     },
     /**
      * The reply checks of the open conversation (L1), polled by the shell from
@@ -686,6 +695,10 @@ export function apply(ctx, _config, target = globalThis, _require = undefined, k
     /** @param {any} fields */
     'stop-run'(fields) {
       return validId(fields.runId) ? { runId: fields.runId } : null;
+    },
+    /** @param {any} fields */
+    'capability-reread'(fields) {
+      return validId(fields.sessionId) ? { sessionId: fields.sessionId } : null;
     },
     /** @param {any} fields */
     'source-citations'(fields) {

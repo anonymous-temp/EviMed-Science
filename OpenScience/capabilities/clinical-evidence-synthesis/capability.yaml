@@ -22,6 +22,7 @@ skills:
 - biomedical-database-search
 - citation-integrity
 - manuscript-humanize
+- evidence-numbers
 tools:
 - mcp__evimed__data_source_catalog
 - mcp__evimed__literature_search
@@ -40,6 +41,8 @@ tools:
 - mcp__evimed__drug_label_search
 - mcp__evimed__pharmacy_reference_search
 - mcp__evimed__frontier_search
+- mcp__evimed__clinical_trial_search
+- mcp__evimed__research_calculate
 produces:
 - contractKind: clinical-evidence-report
   # The package is what a reader is handed and what verifies it: the report,
@@ -93,17 +96,19 @@ display:
   title: "文献综述"
   category: "临床证据"
   description: "检索并综合研究文献，撰写有来源依据的叙述性或范围综述。"
+  materials: "一个临床问题就能开始；已有的文献、指南或数据可上传到知识库"
   starterPrompts:
   - "≥70 岁人群阿司匹林一级预防的获益与出血风险。"
   - "分析急性胸闷胸痛的鉴别诊断，以及速效救心丸在其中的合理定位。"
   - "SGLT2 抑制剂在 eGFR 低于 30 的患者中还有肾脏获益吗？"
   estimatedMinutes:
     min: 30
-    max: 70
+    max: 120
   outputs:
   - "证据综述报告"
   - "证据矩阵：每条结论对应一段保存的原文引文"
   knownLimits:
   - "只读取可公开获取的全文；付费墙后的文献只能用摘要。"
+  - "要求「系统综述」时交付结构化叙述性综述（未双人筛选、未注册），要合并分析请用「Meta 分析」；不统计检索总条数。"
   - "报告里标 ⚠ 的结论没能在保存的原文中逐字核对到，引用前请核对。"
   - "不提供个体诊疗建议。"

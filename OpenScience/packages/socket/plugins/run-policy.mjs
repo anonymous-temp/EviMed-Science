@@ -138,7 +138,7 @@ import {
 } from '../src/runPolicy.mjs'
 import { advancePlanItem } from '../src/runMirror.mjs'
 import { collectSubagentRun } from '../src/subagentRun.mjs'
-import { answerReview, nextStanding, reviewForSubmission, reviewIssues, reviewSummary, settledNote } from '../src/review.mjs'
+import { REVIEW_BACKGROUND_WAIT_MS, answerReview, arrivalNote, awaitReview, nextStanding, reviewForSubmission, reviewIssues, reviewSummary, settledNote, settledStanding } from '../src/review.mjs'
 import { sendWithFreshWorkloadToken } from '../src/workloadRequest.mjs'
 import { capSkillBodies } from '../src/skillBodies.mjs'
 import { proseShape } from '../src/proseShape.mjs'
@@ -174,6 +174,16 @@ import { unreadableSubmission } from '@evimed/domain'
  * seconds; a minute is a hang, and the kernel hears a cancel only when the hook it awaits returns (`hookWait.mjs`).
  */
 const FIRST_STEP_WAIT_MS = 60_000
+
+/**
+ * Liveness bounds (2026-12-11): every wait this plugin makes ends, and says how. The run lock, a root turn waiting for
+ * the `subagent` children it started, a delegated child, and an `evimed_await` that named no time-out each had none.
+ * The bounds are far above anything measured (a lock is held for file reads and one gateway call; a child works on a
+ * step budget), so they never decide a healthy run; they only end a hung one with a named outcome.
+ */
+export const RUN_LOCK_WAIT_MS = 5 * 60_000
+export const NATIVE_CHILDREN_WAIT_MS = 2 * 60 * 60_000
+export const DELEGATION_MAX_MS = 4 * 60 * 60_000
 
 const Schema = await configSchema()
 
@@ -254,9 +264,9 @@ export const Config = Schema.object({
   reviewEnabled: Schema.boolean().default(false)
     .description('Whether the control plane reviews submissions (its review module is on). Submission asks for the review when it is.'),
   reviewPollMs: Schema.number().default(3_000)
-    .description('How often a submission asks after its running review.'),
+    .description('How often a running review is asked after, by the submission\'s background watcher and by a read the writer asked for.'),
   reviewWaitMs: Schema.number().default(0)
-    .description('How long a submission waits for its review before answering with the verdict alone, in milliseconds; 0 leaves it to the review module\'s own bounds (src/review.mjs: the editor\'s read, a repeat\'s code checks, a read the writer asked for).'),
+    .description('How long a review a submission started is followed in the background before it is recorded as unavailable, in milliseconds; 0 leaves it to src/review.mjs (REVIEW_BACKGROUND_WAIT_MS). A submission itself never waits for its review (B1, 2026-12-11).'),
   // The capability catalogue a plan is validated against is published by the
   // guidance row. Switched off, that row publishes nothing, and every plan
   // naming a capability would be refused as unknown — a session whose
@@ -408,7 +418,11 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
   /** Per-session state. A later control-plane run resets the run-scoped fields. */
   const state = new Map()
   let mounted = true
-  ctx.effect(() => () => { mounted = false })
+  ctx.effect(() => () => {
+    mounted = false
+    // The reviews this run was watching go on at the control plane and are recorded there; only the local look ends.
+    for (const entry of state.values()) abortReviewWatchers(entry)
+  })
   /** A child may submit only the one parent-plan item that created it. */
   const childOwners = new Map()
   /** A child keeps the attendance of the trusted parent turn that created it, even if its parent later moves on; released when it settles. */
@@ -466,6 +480,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         childrenReminders: 0,
         /** Reviews whose owed answers a stopping turn was already reminded of. */
         reviewReminded: new Set(),
+        /** The reviews this run started at a submission and is still looking at, by review id (B1: a submission does not wait). */
+        reviewWatchers: new Map(),
+        /** Reviews that finished while the run was working and have not been offered to it yet: `{ deliverableId, review }`. */
+        reviewArrivals: [],
         /** Deliverables that spent their one answering submission past the ceiling this turn. */
         answerSubmissions: new Set(),
         /** Whether the root is inside a turn; a settlement that lands while it
@@ -592,7 +610,12 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
    * @returns {Promise<T>}
    */
   const withRunLock = (entry, fn) => {
-    const turn = (entry.lock ?? Promise.resolve()).then(fn, fn)
+    // The earlier holder is waited for at most RUN_LOCK_WAIT_MS: one that never lets go is said so and gone ahead of,
+    // because a lock nobody can take again is a run nobody can finish.
+    const turn = settleWithin(entry.lock ?? Promise.resolve(), RUN_LOCK_WAIT_MS).then((stopped) => {
+      if (stopped) diagnostics(entry.sessionId)?.degrade?.(`the run lock was held more than ${RUN_LOCK_WAIT_MS / 1000} s by an earlier step; this step goes ahead without it`)
+      return fn()
+    })
     entry.lock = turn.then(() => undefined, () => undefined)
     return turn
   }
@@ -1276,6 +1299,15 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
           for (const [, child] of fresh) child.told = true
         }
       }
+      // A review that finished while this run was working is offered to it now, once: its findings are advice and answer
+      // with the next submission. After the turn ends nobody is offered anything; the delivery record carries them.
+      if (step.root && entry.reviewArrivals?.length) {
+        const arrivalAgent = ctx.get('agents')?.get?.(step.agentId)
+        if (arrivalAgent) {
+          const arrived = entry.reviewArrivals.splice(0)
+          injectContext(arrivalAgent, `<evimed-run>${arrived.map((/** @type {{ deliverableId: string, review: any }} */ entryArrival) => arrivalNote(entryArrival.deliverableId, entryArrival.review)).join('\n\n')}</evimed-run>`, name)
+        }
+      }
       // The clock, for a turn whose dispatch gave it a wall-clock budget: said at its first step and on crossing 50%, 75% and 90%
       // of the budget, each once, measured from the turn's own start on this plugin's clock. A line of context and nothing more —
       // no step is refused for it and no turn ends at it. No budget, no line: a turn without one reads exactly what it read
@@ -1392,12 +1424,20 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
    */
   const nativeChildrenSettled = (entry, signal) => new Promise((resolve) => {
     if (!entry.nativeChildren?.size || signal?.aborted) return resolve(undefined)
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let timer = null
     const done = () => {
+      if (timer) clearTimeout(timer)
       signal?.removeEventListener?.('abort', done)
       resolve(undefined)
     }
     ;(entry.nativeChildWaiters ??= []).push(done)
     signal?.addEventListener?.('abort', done, { once: true })
+    // Bounded: past it the turn closes and each child's settlement wakes the root instead (the kernel's own design).
+    timer = setTimeout(() => {
+      diagnostics(entry.sessionId)?.degrade?.(`sub-agent children still working after ${NATIVE_CHILDREN_WAIT_MS / 60_000} min; the turn closes and their settlement wakes the root`)
+      done()
+    }, NATIVE_CHILDREN_WAIT_MS)
   })
 
   // ---- background jobs: a cancel stops the ones its turn started ------------
@@ -2079,7 +2119,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
             // The receipt's digests, computed beside the running child rather than
             // in front of it. See `delegationReceipt` for why the order matters.
             const receipt = delegationReceipt(ctx, runId, item.id, skillBodies, childSessionId, conversationCapsuleMethods(ctx, entry.sessionId))
-            delegation.settled = followDelegation(entry, delegation, run, { request, receipt, injected, signal, parentAgentId: call.agentId })
+            // A child works on a step budget; this is the wall-clock bound under it: past it the child is cancelled by name.
+            const limit = setTimeout(() => abort.abort(new Error(`子代理超过 ${DELEGATION_MAX_MS / 3_600_000} 小时仍未结束`)), DELEGATION_MAX_MS)
+            limit.unref?.()
+            delegation.settled = followDelegation(entry, delegation, run, { request, receipt, injected, signal, parentAgentId: call.agentId }).finally(() => clearTimeout(limit))
           } catch (error) {
             abandonStartedChild(run, abort, entry.sessionId, error)
             throw error
@@ -2321,7 +2364,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
       parameters: {
         handles: { type: 'array', items: { type: 'string' }, description: 'evimed_delegate 返回的句柄；省略则按上面的规则选择。' },
         mode: { type: 'string', enum: ['all', 'any'], description: 'all（默认）或 any。' },
-        timeoutSeconds: { type: 'number', description: `最多等待的秒数，${AWAIT_TIMEOUT_SECONDS.min}–${AWAIT_TIMEOUT_SECONDS.max}；省略则一直等到满足条件。` },
+        timeoutSeconds: { type: 'number', description: `最多等待的秒数，${AWAIT_TIMEOUT_SECONDS.min}–${AWAIT_TIMEOUT_SECONDS.max}；省略则最多等 ${AWAIT_TIMEOUT_SECONDS.max} 秒。` },
       },
       // Reading and waiting only; several awaits, or an await beside another
       // read, change nothing for each other.
@@ -2340,9 +2383,10 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
         if (!selected.length) return { ok: true, data: { results: [], note: '本次运行还没有委派过子代理。' } }
         const mode = args.mode === 'any' ? 'any' : 'all'
         const seconds = Number(args.timeoutSeconds)
+        // No time-out named is the longest one: the call always ends, and `timedOut` says it did.
         const timeoutMs = Number.isFinite(seconds) && seconds > 0
           ? Math.min(Math.max(seconds, AWAIT_TIMEOUT_SECONDS.min), AWAIT_TIMEOUT_SECONDS.max) * 1000
-          : 0
+          : AWAIT_TIMEOUT_SECONDS.max * 1000
         const running = selected.filter((delegation) => delegation.status === 'running')
         const satisfied = !running.length || (mode === 'any' && running.length < selected.length)
         const waitedOut = satisfied
@@ -2455,7 +2499,7 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     return defineTool({
       name: 'evimed_submit_deliverable',
       description: [
-        '提交一件交付物，当场得到裁定：先把引用编号与参考文献表渲染整齐，再跑门禁，再请独立审查（另一家族的模型逐条核对参考文献、数字与论断，发现带编号与原文），三者的结果一次返回。',
+        '提交一件交付物，当场得到裁定：先把引用编号与参考文献表渲染整齐，再跑门禁，裁定立即返回；同时请独立审查在后台读（另一家族的模型逐条核对参考文献、数字与论断，发现带编号与原文），读完后发现会送到这一轮里，不用为它等。',
         '第一次不通过是常态：按 issues 修好，再提交，直到 ok。ok 之后交付物已成立，不需要再提交，除非审查标了「需回应」的发现；建议和之后的小改动不必重新提交，回执按最终文件生成。契约种类由计划派生，不需要你传。',
         '审查发现里标了「需回应」的，下次提交时在 responses 里逐条回应：改了回 fixed，不改回 declined 并写一句理由；审查只读 responses，写进 revision-notes.md 的不算回应。',
         '本轮对话结束前文件都还能改；回执与冻结在本轮结束时才发生。',
@@ -2925,7 +2969,43 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
     // already — a decline carried over word for word — is not owed again).
     const standing = nextStanding(item.lastReview, result, digest)
     if (standing) item.lastReview = standing
+    // B1: a submission starts the review and returns with the gate's verdict; the findings are looked for here, in the
+    // background, and offered to the run when they arrive if it is still working.
+    if (!result.ok && result.started && result.reviewId) watchReview(entry, item, result.reviewId, digest)
     return result
+  }
+
+  /**
+   * Follows one started review to its end, off the submission's path. Every end is recorded and none is silent: a
+   * finished review becomes the deliverable's standing and is queued for the run; one that failed, vanished or outlasted
+   * its bound becomes the standing `unavailable` with its reason (diagnostics, the plan index) — "review unavailable",
+   * never "no findings". Bounded by `reviewWaitMs` (default `REVIEW_BACKGROUND_WAIT_MS`) and ended by the run's reset.
+   * @param {Record<string, any>} entry @param {Record<string, any>} item @param {string} reviewId @param {string} digest
+   */
+  const watchReview = (entry, item, reviewId, digest) => {
+    if (entry.reviewWatchers.has(reviewId)) return
+    const controller = new AbortController()
+    entry.reviewWatchers.set(reviewId, controller)
+    void awaitReview(ctx, config, reviewId, {
+      signal: controller.signal,
+      ...(config.reviewPollMs ? { pollMs: config.reviewPollMs } : {}),
+      waitMs: config.reviewWaitMs || REVIEW_BACKGROUND_WAIT_MS,
+    }).then(async (outcome) => {
+      if (controller.signal.aborted || !mounted) return
+      entry.reviewWatchers.delete(reviewId)
+      const standing = settledStanding(item.lastReview, reviewId, outcome, digest)
+      if (standing) item.lastReview = standing
+      if (outcome.ok && 'review' in outcome) entry.reviewArrivals.push({ deliverableId: String(item.id), review: outcome.review })
+      else if (!outcome.ok) diagnostics(entry.sessionId)?.degrade?.(`review unavailable for ${String(item.id)}: ${outcome.message}`)
+      try {
+        await withRunLock(entry, async () => { await putPlanIndex(store(), entry) })
+      } catch (error) {
+        diagnostics(entry.sessionId)?.degrade?.(`review standing not persisted: ${errorMessage(error)}`)
+      }
+    }, (error) => {
+      entry.reviewWatchers.delete(reviewId)
+      diagnostics(entry.sessionId)?.degrade?.(`review watcher failed: ${errorMessage(error)}`)
+    })
   }
 
   /**
@@ -3063,6 +3143,15 @@ export async function apply(/** @type {any} */ ctx, /** @type {any} */ config) {
 
 /** Reviews a run is reminded of owed answers for, in one turn. */
 const REVIEW_REMINDER_LIMIT = 2
+
+/**
+ * Ends the local look at every review this run started. The reviews themselves go on at the control plane.
+ * @param {Record<string, any>} entry
+ */
+function abortReviewWatchers(entry) {
+  for (const watcher of entry.reviewWatchers?.values?.() ?? []) watcher.abort(new Error('the run ended'))
+  entry.reviewWatchers = new Map()
+}
 
 /**
  * The findings of a deliverable's last review that owe an answer and have
@@ -3567,6 +3656,8 @@ function resetRunState(entry, runId) {
   entry.steered = false
   entry.childrenReminders = 0
   entry.reviewReminded = new Set()
+  abortReviewWatchers(entry)
+  entry.reviewArrivals = []
   entry.answerSubmissions = new Set()
   entry.wakeSuppressed = false
   entry.completed = false

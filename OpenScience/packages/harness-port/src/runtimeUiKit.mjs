@@ -66,6 +66,11 @@ export function validFrame(value) {
       limits: (Array.isArray(entry.limits) ? entry.limits : [])
         .filter((/** @type {unknown} */ line) => typeof line === 'string' && line).slice(0, 4).map((/** @type {string} */ line) => line.slice(0, 300)),
       materials: typeof entry.materials === 'string' ? entry.materials.slice(0, 200) : '',
+      // UX-3 (2026-12-11): whether the tool can run here for this account, as the control plane says it for this request. Absent
+      // and `null` both read as "not known", which is drawn as nothing — never as available.
+      availability: entry.availability && typeof entry.availability.label === 'string' && entry.availability.label
+        && typeof entry.availability.text === 'string'
+        ? { label: entry.availability.label.slice(0, 12), text: entry.availability.text.slice(0, 120) } : null,
       internal: entry.visibility === 'internal',
       // A capability opened by its own module (「循证 GEO」): its chip still
       // renders for a session bound to it, and it is not offered in the list.
@@ -83,6 +88,8 @@ export function validFrame(value) {
     cwd: value.cwd,
     operator: value.operator === true,
     off,
+    // UX-9: how far the list can be trusted — `ok`, `partial` (the display table alone) or `unavailable` (nothing could be read).
+    catalogue: ['ok', 'partial', 'unavailable'].includes(value.catalogue) ? value.catalogue : 'ok',
     capabilities,
   };
 }

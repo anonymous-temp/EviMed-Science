@@ -13,7 +13,7 @@ Unless the user requests another language, interact and write deliverables in Si
 
 Require candidate medicines and one indication. First call `mcp__evimed__drug_selection_evaluation` with `action: requirements`. Ask only for missing information that prevents identifying the comparison. Continue with a qualitative evidence comparison when a scoring rubric or other optional context is absent; leave affected fields explicit and withhold unsupported quantitative ranking. Capture population, jurisdiction, care setting, comparator, budget perspective, product specification, and decision date when material. Normalize every candidate with `mcp__evimed__drug_term_normalize`.
 
-Record the institution's criteria, domain definitions, weights, thresholds, and policy version. Never invent a rubric or silently use equal weights. If no explicit quantitative rubric is supplied, perform a qualitative evidence comparison and withhold ranking. An attributable published rubric may be replayed as a named scenario, with its version and limitations; do not imply that the institution adopted it. Delivery of the evidence comparison does not require a committee approval step.
+Record the institution's criteria, domain definitions, weights, thresholds, and policy version. Never invent a rubric or silently use equal weights. If no explicit quantitative rubric is supplied, deliver a comparison table by domain instead of a ranking: one row per domain and one cell per candidate, each cell stating its finding with the comparator, the endpoint and whether the comparison is direct (head-to-head) or indirect (separate trials). The report says in its opening lines that no ranking was computed and why (no rubric was supplied); it sets the candidates' findings side by side and draws no ordering between them. A ranking appears only when the compiler returns one from a supplied rubric. An attributable published rubric may be replayed as a named scenario, with its version and limitations; do not imply that the institution adopted it. Delivery of the evidence comparison does not require a committee approval step.
 
 ## 2. Retrieve and freeze evidence
 
@@ -26,7 +26,7 @@ an institution-specific row into a universal criterion or score. Verify it
 against current official sources and the approved local policy before it enters
 an assessment or committee-facing output.
 
-Deduplicate records and preserve the exact query, jurisdiction, source identifier, URL, retrieval time, version/date, and retrieved fields. Bibliographic metadata does not establish study design, outcomes, effect size, certainty, or comparative value. Read the abstract or full text needed for each material conclusion. A failed or empty search is an evidence gap, not a zero score and not evidence against a candidate. A label's publication date alone does not establish that it is current. For material approval, withdrawal or availability claims, check the relevant regulator's later decisions and the exact product's current label for the decision jurisdiction and date. Keep an older label as historical evidence when current status cannot be established; do not infer present availability or a cross-drug difference from asymmetric label wording.
+Deduplicate records and preserve the exact query, jurisdiction, source identifier, URL, retrieval time, version/date, and retrieved fields. For every observed fact that carries a number, a label statement or a threshold, store in its snapshot entry the verbatim passage it rests on (`supportQuote`), copied from the text the tool returned and checked with `mcp__evimed__locate_quote`; a fact with no such passage is not stated as observed. A price or label-aggregator copy is not the label: a statement that a product lacks an indication rests on the official record read in full, and a record read only as a preview (no sections read) supports no statement about indications. A count of label records counts those whose sections were read, by script over the snapshot. Bibliographic metadata does not establish study design, outcomes, effect size, certainty, or comparative value. Read the abstract or full text needed for each material conclusion. A failed or empty search is an evidence gap, not a zero score and not evidence against a candidate. A label's publication date alone does not establish that it is current. For material approval, withdrawal or availability claims, check the relevant regulator's later decisions and the exact product's current label for the decision jurisdiction and date. Keep an older label as historical evidence when current status cannot be established; do not infer present availability or a cross-drug difference from asymmetric label wording.
 
 Freeze the retrieval and provenance package in `evidence-snapshot.json` before assessment; the compiler input SHA-256 binds the structured assessment to the supplied inventory. Uploaded files must be marked as user-provided evidence.
 
@@ -43,7 +43,7 @@ Use only these structured domains: `pharmaceutical_properties`, `effectiveness`,
 
 Keep observed source facts, validated adapter calculations, user-supplied data, and agent interpretation separate. For a trial result, keep each event rate, effect measure, interval, analysis population and source version together; do not combine a rate from the original paper with an effect estimate from a later label as if they were one analysis. Name material discrepancies and their provenance in the table and reply, not only in a limitations section. A nonsignificant difference is not proof of equivalence. Comparisons across separate trials are indirect; do not infer a between-drug difference merely from one comparison reaching significance and another not.
 
-When reporting a dosing or contraindication range, retain the source's complete lower and upper boundaries, jurisdiction, label version and all conditions; do not generalize an upper threshold to all values below it. When a current local label is unavailable, state that gap without replacing it with a foreign label's conditions. Numeric scores may only be carried from a validated adapter or an explicit rubric. Identify whether its origin is institutional policy, user-supplied rules, or a sourced published scenario. Preserve scale minimum/maximum, direction, weight, denominator, normalization rule, missing-data rule, and policy version. Never turn missing, conflicting, or unassessed data into zero.
+When reporting a dosing or contraindication range, retain the source's complete lower and upper boundaries, jurisdiction, label version and all conditions; do not generalize an upper threshold to all values below it. When a current local label is unavailable, state that gap without replacing it with a foreign label's conditions. Numeric scores may only be carried from a validated adapter or an explicit rubric. Identify whether its origin is institutional policy, user-supplied rules, or a sourced published scenario. Preserve scale minimum/maximum, direction, weight, denominator, normalization rule, missing-data rule, and policy version. Never turn missing, conflicting, or unassessed data into zero. A figure derived from observed numbers (a number needed to treat, a risk under a rate or hazard ratio, an ICER and its direction) is computed by `derived_calc.py` of the `evidence-numbers` skill and carries the result with the assumptions it prints; a pooled estimate comes from `mcp__evimed__research_calculate`. Where no tool computes the figure it is not stated, and the report says why.
 
 Economics is comparable only when currency, price date, dosage basis, treatment duration, jurisdiction, and perspective are all explicit. Do not invent prices, budget impact, cost-effectiveness, thresholds, or product equivalence. When these prerequisites are incomplete, avoid a definitive ranking.
 
@@ -58,9 +58,13 @@ Treat a conditional ranking as one committee input. Explain missing domains, con
 Write:
 
 - `drug-selection-report.md`: decision scope, policy/rubric, retrieval coverage, domain findings, contradictions, sensitivity, limitations, and committee-ready options.
-- `selection-scorecard.csv`: one row per candidate-domain pair with status, source IDs, rationale, score fields, rule version, and missing-data state.
+- `selection-scorecard.csv`: one row per candidate-domain pair with status, source IDs, rationale, score fields, rule version, and missing-data state; without a rubric the score fields are empty and the missing-data state says no rubric was supplied.
 - `decision-summary.json`: the exact compiler result, ranking or withholding reasons, audit hash, and human-review flag.
 - `evidence-snapshot.json`: the scope, and one entry per source you rely on: its `sourceId` as the retrieval tool returned it, `evidenceAccess`, and the observed evidence fields. Each submission writes `retrieved` into this file: the platform's record of every source this run's retrieval tools returned, with its identifier, title, address, tool, query and time. That key is the platform's; never type or script it. Every link in the report must be a source this run retrieved. A portal, home or search page is not a source: cite a label by its approval number and label id, and name a work you did not read as not read, without a link.
+
+Before the traceability review, list the report's numbers that no source row carries: run `numbers_not_in_evidence.py` of the `evidence-numbers` skill over the report, `selection-scorecard.csv` and `evidence-snapshot.json`. Each number it lists is bound to the evidence row it comes from, or removed from the report; the list goes to `revision-notes.md` as an advisory notice, and a number on it never withholds the delivery.
+
+If nothing could be analysed - the compiler returned an error that evidence cannot correct, or no source was retrieved - say so in the reply and in the report's first lines, hand over the files that exist, and do not write a report shaped like a finished evaluation around an absent result.
 
 Resolve every material citation. Completion means the assisted scorecard is reproducible and its gaps are explicit, not that an external approval workflow has finished.
 
@@ -71,15 +75,17 @@ of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, no number appears in prose without a source in the
+   artifacts, and every figure or table matches the code that produced it. The
+   reviewer returns the flagged sentences; the writer repairs each as an edit of
+   that sentence, and the report is not re-emitted. Findings are repaired before
+   the next step, not after: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index and claim marker
+   byte-identical. Load the language-matched upstream rules it names. It is the
+   last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

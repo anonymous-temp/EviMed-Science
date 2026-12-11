@@ -98,6 +98,6 @@
     "drug-labels"
   ],
   "starterPrompts": [
-    "这 9 篇是我准备写进综述的文献，帮我逐篇评一下质量，再给个整体证据确定性。"
+    "评价 EMPEROR-Preserved（NCT03057951）和 DELIVER（NCT03619213）两项试验：逐篇评质量，再按结局给出 SGLT2 抑制剂治疗射血分数保留心衰的整体证据确定性。"
   ]
 }

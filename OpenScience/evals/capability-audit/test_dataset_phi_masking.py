@@ -34,8 +34,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-SCRIPT = REPO / "capabilities" / "dataset-research-scoping" / "scripts" / "profile_dataset.py"
-PREFLIGHT = REPO / "capabilities" / "dataset-research-scoping" / "scripts" / "preflight.py"
+SCRIPT = REPO / "capability-skills" / "dataset-research-scoping" / "scripts" / "profile_dataset.py"
+PREFLIGHT = REPO / "capability-skills" / "dataset-research-scoping" / "scripts" / "preflight.py"
 
 
 def load(name: str, path: Path):

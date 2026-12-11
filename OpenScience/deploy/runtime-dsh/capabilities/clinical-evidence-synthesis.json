@@ -10,7 +10,8 @@
     "deep-research",
     "biomedical-database-search",
     "citation-integrity",
-    "manuscript-humanize"
+    "manuscript-humanize",
+    "evidence-numbers"
   ],
   "tools": [
     "mcp__evimed__data_source_catalog",
@@ -29,7 +30,9 @@
     "mcp__evimed__guideline_search",
     "mcp__evimed__drug_label_search",
     "mcp__evimed__pharmacy_reference_search",
-    "mcp__evimed__frontier_search"
+    "mcp__evimed__frontier_search",
+    "mcp__evimed__clinical_trial_search",
+    "mcp__evimed__research_calculate"
   ],
   "produces": [
     {

@@ -10,7 +10,11 @@ metadata:
 Use this skill when the research question concerns suspected adverse reactions,
 pharmacovigilance databases, disproportionality signals, label comparison, or a
 drug-safety evidence synthesis. Do not use it to make an individual treatment
-decision or to claim that a statistical signal proves causality.
+decision or to claim that a statistical signal proves causality. A
+disproportionality signal is a hypothesis generated from spontaneous reports:
+it is never an incidence, a risk or a causal probability, and a table of such
+signals gives no direction to regulators, prescribers or monitoring plans - the
+report states the signals and their limits and stops there.
 
 Clarify the drug, target population, adverse event, geography, database, and
 analysis period only when they materially change the result. Otherwise state
@@ -30,7 +34,7 @@ substitute unverified figures from memory.
 
 For managed jobs, send `action=start` with only the declared analysis inputs;
 omit `waitSeconds` on `start` and `capabilities`. Save the returned `jobId`,
-then use `action=status` with that exact id and `waitSeconds=45` for polling.
+then call `action=status` with that exact id and `waitSeconds=45`.
 
 Record only actual managed worker ids, terminal states and returned artifacts.
 If no managed worker ran, distinguish supported in-session interpretation from
@@ -41,11 +45,36 @@ bookkeeping notices never justify discarding supported work.
 For an open-domain request that asks for a drug-safety analysis or structured
 pharmacovigilance report, call `mcp__evimed__drug_safety_analysis` with
 `action=capabilities`, then start the managed job with the drug and optional
-reaction terms. Record its job id and poll with `waitSeconds=45` until terminal.
-The job alone can take most of this capability's 20–40 minutes. Keep polling
-while `updatedAt` advances (every 30 s); treat the job as failed only on a
-terminal failure or when `updatedAt` has not moved for 10 minutes, and record
-the state you observed either way.
+reaction terms. Record its job id and call `action=status` with `waitSeconds=45`
+until terminal: the call returns when the job's state changes or after 45 s, so
+it is the wait itself - add no sleep or interval of your own. The job takes
+20–40 minutes, so about 55 status calls bound the wait; stop calling when that
+budget is spent and report the last state observed. Treat the job as failed only
+on a terminal failure or when `updatedAt` has not moved for 10 minutes, and
+record the state you observed either way.
+
+The managed job is the source of record for signals. `mcp__evimed__adr_signal_analysis` is a
+screening read: its counts follow the scope in the `countScope` it returns
+(suspect-role reports only, the exact preferred term, one date window for all
+four cells), which can differ from the job's drug-name, alias and role scope, so
+a screening count never replaces or is mixed into the job's table and is
+labelled as a screening count wherever it is quoted. `mcp__evimed__adr_case_query` lists a
+capped sample of reports; it is not a count and not a sample of the whole.
+
+Endpoint terms. A broad endpoint (肝损伤, 心脏安全性) is not one preferred term:
+pass an explicit list of MedDRA preferred terms for it (or the narrow-scope
+terms of the relevant SMQ) and report each term's signal, and a pooled
+report-level count only where the job or tool returns one; the pooled figure is
+never added up by hand. Time-to-onset is not computed by this workflow: the
+engine gives report counts by year of receipt, and the report presents them as
+that and not as onset distribution.
+
+Comparing two drugs. A comparison request is answered by running both drugs on
+an identical preferred-term list, date window and role scope and presenting each
+ROR with its interval against the same background side by side. Disproportionality
+cannot rank two drugs' risk and the active-comparator design that could is not
+computed here; say that in the report as a limit of the method, not as a
+refusal.
 When the user or protocol declares aliases, exact FAERS role codes,
 administration routes, a target study window, or a wider background window,
 pass them as `drugAliases`, `suspectRoles`, `administrationRoutes`,
@@ -89,6 +118,11 @@ Write the research narrative to `safety-report.md` and the structured signal
 table to `signals.csv`. Cite every material
 evidence claim and label unavailable or conflicting evidence explicitly.
 
+When nothing was analysed - the job did not start, failed, or returned no
+computed signal - say so in the reply and in the report's first lines, hand over
+the files that exist, and do not write a report shaped like a finished
+analysis around an absent result.
+
 Keep case counts, ROR, PRR, IC, EBGM, confidence intervals, suppression rules,
 and analysis periods exactly aligned with the adapter output. A zero or missing
 cell, unavailable database, duplicate report, indication bias, stimulated
@@ -130,15 +164,17 @@ of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, no number appears in prose without a source in the
+   artifacts, and every figure or table matches the code that produced it. The
+   reviewer returns the flagged sentences; the writer repairs each as an edit of
+   that sentence, and the report is not re-emitted. Findings are repaired before
+   the next step, not after: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index and claim marker
+   byte-identical. Load the language-matched upstream rules it names. It is the
+   last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

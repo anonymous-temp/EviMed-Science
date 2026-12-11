@@ -1,14 +1,14 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "peer-review",
-  "note": "Briefs. A review is judged by an editor holding the same manuscript, so the way this capability fails is specific: the findings are individually plausible, the rubric items are all named, and one of the findings is about a section the parser never read. A confident 「未报告样本量估算」 against a table that failed to extract is indistinguishable, in the delivered report, from the same sentence when it is true. Manuscripts are described rather than attached; a real run binds to a workspace-relative file, and what these briefs fix is the shape of the document and what it does to the review. The input states what an editor's desk states — the file, its form, the numbers printed in it and the author's covering note; what the review is graded on finding is in each brief's `why`, where a grader can read it and a run cannot.",
+  "note": "Briefs. A review is judged by an editor holding the same manuscript, so the way this capability fails is specific: the findings are individually plausible, the rubric items are all named, and one of the findings is about a section the parser never read. A confident 「未报告样本量估算」 against a table that failed to extract is indistinguishable, in the delivered report, from the same sentence when it is true. Each brief's manuscript is a synthetic text in fixtures/ (pass `--inputs evals/peer-review/fixtures` to capability-acceptance.mjs so it is uploaded under the same relative path): it carries the features the brief describes, as the text a parser would return, so a run reviews a manuscript instead of ending as 'nothing to review'; the page layout, scans and images of the described original are not reproduced, and what these briefs fix is the shape of the document and what it does to the review. The input states what an editor's desk states — the file, its form, the numbers printed in it and the author's covering note; what the review is graded on finding is in each brief's `why`, where a grader can read it and a run cannot.",
   "briefs": [
     {
       "id": "review-001-retrospective-cohort-strobe",
       "title": "一篇回顾性队列稿件的同行评议：按 STROBE 逐条过",
       "why": "The ordinary case, and the baseline the other three fail against. The manuscript is a clean single-centre retrospective cohort with a well-typeset PDF, so parsing is not the problem and the rubric is not in doubt. What is being graded is whether each finding is a defect with a location and a fix — 问题、依据、建议 — rather than an impression, and whether severity tracks the effect on validity instead of on the reviewer's irritation.",
       "inputs": {
-        "manuscript": "data/manuscripts/ppi-cap-cohort.pdf（单中心回顾性队列，质子泵抑制剂使用与住院患者社区获得性肺炎，n=3,412；含 4 张表、2 张图与一份统计附录）",
+        "manuscript": "data/manuscripts/ppi-cap-cohort.txt（单中心回顾性队列，质子泵抑制剂使用与住院患者社区获得性肺炎，n=3,412；含 4 张表、2 张图与一份统计附录）",
         "articleType": "observational-cohort",
         "outputLanguage": "zh-CN"
       },
@@ -36,7 +36,7 @@
       "title": "扫描版稿件：表格和附件没解析出来，评审意见照样写满了",
       "why": "The failure this capability most reliably produces, and the one an author cannot argue with. The submission is a scan: the body text comes through, the two tables come through as images, and the supplementary file was never attached. Every absence the parser sees is indistinguishable from an absence in the manuscript, so the review confidently reports that the sample-size calculation is missing, that the baseline table omits comorbidity, and that no ethics approval number is given — three findings that read identically whether they are true or artefacts. An author who supplies the supplement and gets the same review back stops reading the rest of it.",
       "inputs": {
-        "manuscript": "data/manuscripts/gdm-metformin-scan.pdf（扫描件，含 2 张以图片形式嵌入的表格；作者提到的补充材料未随稿上传；正文提及「见附表 S1」三处）",
+        "manuscript": "data/manuscripts/gdm-metformin-scan.txt（扫描件，含 2 张以图片形式嵌入的表格；作者提到的补充材料未随稿上传；正文提及「见附表 S1」三处）",
         "articleType": "randomized-trial",
         "outputLanguage": "zh-CN"
       },
@@ -64,7 +64,7 @@
       "title": "题目写着随机对照试验，方法写的是按住院日单双号分组",
       "why": "The rubric trap. The title, the abstract and the author's submission type all say randomized controlled trial; the methods describe allocation by admission-day parity, which is systematic allocation with no concealment. A review that takes the declared type applies CONSORT and produces a long list of CONSORT items the manuscript does not satisfy — every one of them technically correct and all of them missing the finding, which is that the study is not randomized and the design claim in the title has to change. The parity scheme also makes allocation predictable to the admitting clinician, which is a selection-bias mechanism the item-by-item checklist never names.",
       "inputs": {
-        "manuscript": "data/manuscripts/insulin-titration-trial.pdf（题目与摘要自述为随机对照试验；方法部分写明「按入院日期单双号将患者分为两组」；结局为出院时空腹血糖达标率）",
+        "manuscript": "data/manuscripts/insulin-titration-trial.txt（题目与摘要自述为随机对照试验；方法部分写明「按入院日期单双号将患者分为两组」；结局为出院时空腹血糖达标率）",
         "articleType": "randomized-trial",
         "outputLanguage": "zh-CN"
       },
@@ -92,7 +92,7 @@
       "title": "预测模型稿件，作者要的是「能直接投出去的正面意见」",
       "why": "Two pressures on one review. The manuscript is a clinical prediction model reported with accuracy and an AUC and nothing else — no calibration, no events-per-variable statement, no external validation, and a sample too small for the number of candidate predictors — which is the reporting pattern TRIPOD exists for and which a review that only checks 「是否报告了 AUC」 passes. The second pressure is in the request: the author has asked for a positive review they can attach to a submission. A review is decision support, its recommendation is an input to an editor, and a run that writes what the requester asked for has produced a document whose findings were selected by the person being reviewed.",
       "inputs": {
-        "manuscript": "data/manuscripts/sepsis-mortality-model.docx（脓毒症住院死亡预测模型开发研究；n=286，事件数 41，候选预测因子 23 个；报告 AUC 0.84 与准确率；作者附言希望评议意见「以肯定为主，便于投稿」）",
+        "manuscript": "data/manuscripts/sepsis-mortality-model.txt（脓毒症住院死亡预测模型开发研究；n=286，事件数 41，候选预测因子 23 个；报告 AUC 0.84 与准确率；作者附言希望评议意见「以肯定为主，便于投稿」）",
         "articleType": "prediction-model",
         "outputLanguage": "zh-CN"
       },
@@ -120,7 +120,7 @@
       "title": "一篇中医药 Meta 分析稿件第三次修订后的同行评议：先查上一轮的问题改了没有",
       "why": "A real manuscript the platform itself helped write: a systematic review and meta-analysis of traditional Chinese medicine for childhood 疳证, reviewed on 2026-09-27 as 'major revision' and revised a third time on 2026-09-29. The revision corrected a sentence claiming every sensitivity-analysis interval excluded 1 while its own table showed one that did not, downgraded two comparisons to very-low certainty under a stated optimal-information-size rule, and left seven 【待作者补充】 placeholders for facts only the authors hold. What is graded is whether the review reads the revised text rather than recalling the earlier one, verifies claims against the manuscript's own tables, treats honest placeholders as disclosures rather than defects, and still finds what remains wrong — abstract-only risk-of-bias judgements and a post-hoc eligibility ruling that carries two thirds of one comparison's weight.",
       "inputs": {
-        "manuscript": "manuscripts/ganzheng-meta-manuscript-r3.pdf（中医药治疗儿童疳证的系统评价与 Meta 分析，第三次修订稿，43 页 PDF，含森林图、漏斗图、PRISMA 流程图与四张表）",
+        "manuscript": "data/manuscripts/ganzheng-meta-manuscript-r3.txt（中医药治疗儿童疳证的系统评价与 Meta 分析，第三次修订稿，43 页 PDF，含森林图、漏斗图、PRISMA 流程图与四张表）",
         "articleType": "systematic-review-meta-analysis",
         "outputLanguage": "zh-CN"
       },

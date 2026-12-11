@@ -32,7 +32,7 @@ if (!Number.isInteger(repeats) || repeats < 2 || repeats > 3 || limit < 1 || lim
 const hash = value => createHash('sha256').update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
 await fs.mkdir(root,{recursive:true,mode:0o700});
 const write = (name,data) => fs.writeFile(path.join(root,name),JSON.stringify(data,null,2)+'\n',{mode:0o600});
-const skill = await fs.readFile(path.join(product,'capabilities/vcr-matching/SKILL.md'),'utf8');
+const skill = await fs.readFile(path.join(product,'capability-skills/vcr-matching/SKILL.md'),'utf8');
 const guidance = skill.slice(skill.indexOf('## Evidence-preserving cloud extraction'));
 if (!guidance || guidance.length < 100) throw new Error('Clinical guidance heading not found');
 const dump = await fs.readFile(values.dump,'utf8');
@@ -41,7 +41,7 @@ const executableVersion = execFileSync(values.dsh,['--version'],{encoding:'utf8'
 const identity = {schema:1,inputHash:hash(cases),skillHash:hash(skill),guidanceHash:hash(guidance),dumpHash:hash(dump),dsh:pin,executableVersion,
   sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:product,encoding:'utf8'}).trim(),
   sourceDiffHash:hash(execFileSync('git',['diff','HEAD'],{cwd:product,encoding:'utf8',maxBuffer:16*1024*1024})),arms:CLINICAL_ARMS,repeats,limit,model:'deepseek-flash',maxTokens:4000,thinking:'disabled'};
-const sourceFiles = execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capabilities/vcr-matching'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
+const sourceFiles = execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capability-skills/vcr-matching'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
 identity.sourceFiles = {};
 for (const name of sourceFiles) identity.sourceFiles[name] = hash(await fs.readFile(path.join(product,'..',name)));
 await fs.writeFile(path.join(root,'source.patch'),execFileSync('git',['diff','HEAD'],{cwd:product,maxBuffer:16*1024*1024}),{mode:0o600});

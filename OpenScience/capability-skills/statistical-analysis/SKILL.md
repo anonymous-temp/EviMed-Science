@@ -80,7 +80,9 @@ Several comparisons or endpoints need a stated multiplicity adjustment
 (`analysis_methods.adjust_pvalues`) beside the unadjusted p values. A cut-point
 chosen on these data is an exploratory fitted rule, not validated performance.
 Different tests can address different nulls, so their agreement need not establish
-robustness.
+robustness. For two groups, `compare_groups(test="mann_whitney")` reports the
+Hodges-Lehmann shift with its distribution-free interval and the rank-biserial
+correlation; its mean difference is a description, not what that test tests.
 Permutation tests need the relevant exchangeability/randomization; signed-rank
 location interpretations need symmetry. Do not label an arbitrary sample median
 as a signed-rank effect estimate. Finite-cohort missing-outcome scenarios are not
@@ -113,6 +115,12 @@ retain useful results and explicit uncertainty; this is not a delivery veto.
 
 ## Continue without losing valid work
 
+For the primary analysis, write its session (`analysis-session.json` with
+`analysis-state.json`) and execution receipt, so a later turn can continue from
+them. On a continuation, first look for what exists: the file the person names
+(`priorAnalysisPath`), otherwise the newest session, state or receipt in the
+workspace; ask only when there is none.
+
 Read prior results, code, data fingerprints, split and fitted state. Reuse only
 compatible state and rerun only affected steps. Unit-only and fixed-threshold
 changes must not retrain a model. For linear unit conversion, use
@@ -144,6 +152,8 @@ Write a small `analysis-output.json` with `schemaVersion: 1`, `summary`,
 Paths must name actual files relative to the workspace or this manifest's folder.
 The API validates files and returns download URLs; do not invent URLs yourself.
 This index is not scientific proof or permission to read another workspace.
+
+If no data file was supplied or the file cannot be read, ask for it by name once before starting; a request to continue an earlier analysis with nothing earlier in the workspace is answered the same way. A run that computed nothing says so in the first line of the report and the reply, and hands over what exists (the data inspection), never a report shaped like a finished analysis.
 
 Keep private data and source credentials in their authorized boundary. Use only
 exposed tools; an optional external catalogue does not authorize sending patient

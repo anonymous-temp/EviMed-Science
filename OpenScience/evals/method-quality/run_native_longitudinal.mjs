@@ -29,7 +29,7 @@ const {values}=parseArgs({options:Object.fromEntries(['out','dsh','key-file','po
 for(const key of ['out','dsh','key-file','postgres','dump'])if(!values[key])throw new Error(`Required --${key}`);
 const root=path.resolve(values.out);await fs.mkdir(root,{recursive:true,mode:0o700});
 const product=fileURLToPath(new URL('../../',import.meta.url));
-const tracked=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capabilities/vcr-analysis','OpenScience/capabilities/vcr-package','OpenScience/runtime/mcp/evimed-research/vcr_platform.py'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
+const tracked=execFileSync('git',['ls-files','--cached','--others','--exclude-standard','-z','OpenScience/apps/server/src','OpenScience/packages/domain','OpenScience/evals/method-quality','OpenScience/capability-skills/vcr-analysis','OpenScience/capability-skills/vcr-package','OpenScience/runtime/mcp/evimed-research/vcr_platform.py'],{cwd:path.dirname(product.replace(/\/$/,'')),encoding:'utf8'}).split('\0').filter(Boolean);
 const sourceFiles={};for(const name of tracked)sourceFiles[name]=createHash('sha256').update(await fs.readFile(path.join(product,'..',name))).digest('hex');
 await fs.writeFile(path.join(root,'manifest.json'),JSON.stringify({schema:1,createdAt:new Date().toISOString(),
   sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:product,encoding:'utf8'}).trim(),sourceFiles,
@@ -84,12 +84,12 @@ const mapped=await vcr.dataPlane.proposeFieldMap({actor:userId,studyId:study.id,
 await vcr.dataPlane.confirmFieldMap({actor:userId,studyId:study.id,sourceId:source.id,hash:mapped.hash});
 const {snapshot}=await vcr.dataPlane.freezeSnapshot({userId,studyId:study.id,sourceId:source.id});
 const mappings=[{inputId:`${snapshot.id}:1`,subjectColumn:'USUBJID',code:'HbA1c',valueColumn:'HBA1C',unit:'%',occurredColumn:'AT',availableColumn:'AVAILABLE',siteColumn:'SITE',basis:'dictionary_stated',modality:'laboratory'}];
-const skill=await fs.readFile(new URL('../../capabilities/vcr-analysis/SKILL.md',import.meta.url),'utf8');
+const skill=await fs.readFile(new URL('../../capability-skills/vcr-analysis/SKILL.md',import.meta.url),'utf8');
 const guidance=skill.slice(skill.indexOf('## Longitudinal'));
 if(guidance.length<200)throw new Error('Longitudinal guidance not found');
 // Export is a package task. Load its actual writing guidance as a routed
 // production package would; longitudinal instructions alone omit this contract.
-const packageSkill=await fs.readFile(new URL('../../capabilities/vcr-package/SKILL.md',import.meta.url),'utf8');
+const packageSkill=await fs.readFile(new URL('../../capability-skills/vcr-package/SKILL.md',import.meta.url),'utf8');
 const reportGuidance=packageSkill.slice(packageSkill.indexOf('## 模型不产生数字'),packageSkill.indexOf('## 交付\n'));
 if(reportGuidance.length<200)throw new Error('Package writing guidance not found');
 const receipts=[];

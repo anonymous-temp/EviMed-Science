@@ -74,6 +74,7 @@ export function sourceStatusText() {
     quote_not_found: { mark: '⚠', label: '引文未在原文中找到', tone: 'warn' },
     source_unavailable: { mark: '⚠', label: '原文未保存，无法核对', tone: 'warn' },
     no_quote: { mark: '⚠', label: '没有可核对的引文', tone: 'warn' },
+    number_not_in_quote: { mark: '⚠', label: '结论里的数字不在这段引文中', tone: 'warn' },
   };
 }
 

@@ -236,11 +236,11 @@ export async function openDeliveredFile(sidebarRight, sessionId, path, openReade
 /**
  * @param {any} ctx Native Cordis client context.
  * @param {any} [_config]
- * @param {any} _target Browser global (unused: the cards read nothing off the window).
+ * @param {any} target Browser global (the stop button's deadline timers).
  * @param {(id: string) => any} [_require]
  * @param {any} [kit] The frame kit.
  */
-export function apply(ctx, _config, _target = globalThis, _require = undefined, kit = undefined) {
+export function apply(ctx, _config, target = globalThis, _require = undefined, kit = undefined) {
   if (!kit || !kit.ours || !kit.h || !kit.react) return;
   const h = kit.h;
   const React = kit.react;
@@ -306,15 +306,38 @@ export function apply(ctx, _config, _target = globalThis, _require = undefined, 
     return liveRunFor(runState, session);
   }
 
+  /**
+   * The stop button's own state (UX-15, 2026-12-11). Stopping is not reversible, so it is not optimistic: the button says it is
+   * stopping and waits for the shell's `stop-run-result`, for at most STOP_DEADLINE_MS. Every end is said — stopped, already over,
+   * could not — and a failure gives the button back. No answer in time reads as a failure, never as a stop.
+   */
+  const STOP_DEADLINE_MS = 10_000;
   function StallNotice() {
     const live = useLive();
-    if (!live?.stalled || live.state !== 'running') return null;
-    const stoppable = live.availableActions?.some((/** @type {any} */ action) => action.kind === 'stop' && action.targetId === live.runId);
+    const [phase, setPhase] = React.useState('idle');
+    const deadline = React.useRef(/** @type {any} */ (null));
+    React.useEffect(() => kit.hub.on('stop-run-result', (/** @type {any} */ result) => {
+      if (deadline.current !== null) { target.clearTimeout?.(deadline.current); deadline.current = null; }
+      if (result?.ok === true) { setPhase('stopped'); target.setTimeout?.(() => setPhase('idle'), 5000); }
+      else setPhase(result?.reason === 'finished' ? 'ended' : 'error');
+    }), []);
+    React.useEffect(() => () => { if (deadline.current !== null) target.clearTimeout?.(deadline.current); }, []);
+    const stoppable = live?.availableActions?.some((/** @type {any} */ action) => action.kind === 'stop' && action.targetId === live.runId);
+    if (phase === 'stopped') return h('div', { role: 'status', 'data-evimed-stall-notice': true, style: { ...meta, margin: '0 auto 8px' } }, '已停止，已完成的文件仍在对话里');
+    if (phase === 'ended') return h('div', { role: 'status', 'data-evimed-stall-notice': true, style: { ...meta, margin: '0 auto 8px' } }, '这项任务已经结束');
+    if (!live || (!live.stalled && phase === 'idle') || (live.state !== 'running' && phase === 'idle')) return null;
+    const stopping = phase === 'stopping';
     return h('div', { role: 'status', 'data-evimed-stall-notice': true,
       style: { ...meta, display: 'flex', alignItems: 'center', gap: '8px', width: 'calc(100% - 32px)',
         maxWidth: 'var(--dsh-chat-user-width,var(--dsh-chat-content-width,920px))', margin: '0 auto 8px' } },
-      h('span', null, '这项任务暂时没有新进展，仍在继续。'),
-      stoppable ? h('button', { type: 'button', style: { ...textButton, ...meta }, onClick: () => kit.hub.send('stop-run', { runId: live.runId }) }, '停止') : null);
+      h('span', null, phase === 'error' ? '没能停止，请重试' : '这项任务暂时没有新进展，仍在继续。'),
+      stoppable || phase === 'error' || stopping ? h('button', { type: 'button', disabled: stopping, 'data-evimed-stop': phase,
+        style: { ...textButton, ...meta },
+        onClick: () => {
+          setPhase('stopping');
+          kit.hub.send('stop-run', { runId: live.runId });
+          deadline.current = target.setTimeout?.(() => { deadline.current = null; setPhase('error'); }, STOP_DEADLINE_MS) ?? null;
+        } }, stopping ? '正在停止…' : '停止') : null);
   }
   kit.guarded('stall notice', () => kit.occupy({ slot: 'conversation.input.dock', id: 'evimed-stall', order: 10 }, StallNotice));
 
@@ -426,7 +449,12 @@ export function apply(ctx, _config, _target = globalThis, _require = undefined, 
       return cards && turnCarriesRun(turn, live) ? cards : null;
     });
     if (!model) return null;
-    return h(FileCards, { model, sessionId: typeof session?.sessionId === 'string' ? session.sessionId : null, useResource });
+    const cards = h(FileCards, { model, sessionId: typeof session?.sessionId === 'string' ? session.sessionId : null, useResource });
+    // UX-21: a run recorded as no analysis (`didNotDeliver`, the run record's own word) still hands its files over, titled for
+    // what they are — files it wrote — and not as a delivery.
+    return live?.didNotDeliver === true
+      ? h('div', { 'data-evimed-files-title': '' }, h('div', { style: { ...meta, marginTop: '16px' } }, '已写出的文件'), cards)
+      : cards;
   };
 
   /**

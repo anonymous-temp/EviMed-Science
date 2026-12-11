@@ -39,24 +39,16 @@ import { sendWithFreshWorkloadToken } from './workloadRequest.mjs'
 export const REVIEW_POLL_MS = 3_000
 
 /**
- * How long a submission waits for the editor to read a package before it
- * answers with the gate's verdict alone. The review goes on and is recorded
- * either way; the wait decides only whether this answer carries it.
+ * How long the run's own watcher follows a review it started at a submission before it records "review unavailable".
+ * Not a wait of the submission (B1, 2026-12-11): the submit call answers with the gate's verdict at once and this
+ * is the bound on the background look, above what was measured and at the control plane's own editor timeout.
  *
- * The bound is above what was measured and below what a stuck editor can hold:
- * across twelve BixBench capsules (2026-10-28) the editor's reads took 1.9 to
- * 5.2 minutes (median 3.7) and two of the nine first reads found a defect the
- * writer then fixed (a contradicted sentence; a check that was itself wrong),
- * so a bound under three minutes would have kept them out of the run. The
- * control plane's own editor timeout is fifteen.
+ * Measured on twelve BixBench capsules (2026-10-28) the editor's reads took 1.9 to 5.2 minutes (median 3.7); in the
+ * 2026-12-10 production battery the 13 submissions that waited held the run for 182–377 s each, 17 % of all run time.
+ * Two of the nine first reads found a defect the writer then fixed, so a finding that arrives while the run still works
+ * is offered to it (`run-policy.mjs`), and one that arrives after is in the delivery record the control plane keeps.
  */
-export const REVIEW_WAIT_MS = 6 * 60_000
-
-/**
- * The wait for a repeat review, which asks the code's checks alone (references,
- * traced numbers, statistics): seconds of work, bounded for the queue in front of it.
- */
-export const REVIEW_REPEAT_WAIT_MS = 30_000
+export const REVIEW_BACKGROUND_WAIT_MS = 16 * 60_000
 
 /** The wait when the writer asked for the review itself (`evimed_review_run`): it chose to listen, so it listens as long as the editor may think. */
 export const REVIEW_EXPLICIT_WAIT_MS = 16 * 60_000
@@ -150,26 +142,27 @@ function pause(ms, signal) {
 
 /**
  * What asking for a review comes to. `pending` is a review that is still
- * running when the wait ends: it carries its id so the next submission can look
- * at it instead of starting another. `reused` is the finished review of the
- * very bytes being submitted again.
- * @typedef {{ ok: true, review: ReviewResult, reused?: boolean } | { ok: true, skipped: string } | { ok: false, code: string, message: string, pending?: boolean, reviewId?: string }} ReviewOutcome
+ * running: it carries its id so the next submission can look at it instead of
+ * starting another; `started` says this very call began it, so the caller owes it a
+ * watcher (`awaitReview`). `reused` is the finished review of the very bytes being
+ * submitted again.
+ * @typedef {{ ok: true, review: ReviewResult, reused?: boolean } | { ok: true, skipped: string } | { ok: false, code: string, message: string, pending?: boolean, started?: boolean, reviewId?: string }} ReviewOutcome
  */
 
 /**
- * One review of one deliverable: started, then asked after until done.
- *
- * @param {any} ctx @param {{ revisionAuthorizeUrl?: string, tokenFile?: string }} config
- * @param {{ runId: string, sessionId: string, deliverableId: string, contractKind: string, capability: string, attempt: number,
- *   acceptance?: readonly string[], studyType?: string, editor?: boolean, signal?: AbortSignal, pollMs?: number, waitMs?: number }} input
+ * @typedef {{ runId: string, sessionId: string, deliverableId: string, contractKind: string, capability: string, attempt: number,
+ *   acceptance?: readonly string[], studyType?: string, editor?: boolean, signal?: AbortSignal, pollMs?: number, waitMs?: number }} ReviewRequest
  *   `studyType` is what the plan declared the deliverable to report or design;
  *   the control plane attaches that design's reporting checklist. Sent only
  *   when declared, so a request without one is the request it always was.
- * @returns {Promise<ReviewOutcome>}
  */
-export async function runReview(ctx, config, input) {
-  const pollMs = Math.max(10, Number(input.pollMs ?? REVIEW_POLL_MS))
-  const waitMs = Math.max(pollMs, Number(input.waitMs ?? REVIEW_WAIT_MS))
+
+/**
+ * Starts one review of one deliverable and returns at once: the 202 and its id, or why there is none.
+ * @param {any} ctx @param {{ revisionAuthorizeUrl?: string, tokenFile?: string }} config @param {ReviewRequest} input
+ * @returns {Promise<{ ok: true, reviewId: string } | { ok: true, skipped: string } | { ok: false, code: string, message: string }>}
+ */
+export async function startReview(ctx, config, input) {
   try {
     const started = await gateway(ctx, config, 'POST', '/deliverables', {
       deliverableId: input.deliverableId,
@@ -184,14 +177,31 @@ export async function runReview(ctx, config, input) {
     }, input.signal)
     if (started.status === 200 && started.value?.status === 'skipped') return { ok: true, skipped: String(started.value.reason ?? 'skipped') }
     if (started.status !== 202 || !started.value?.reviewId) return unavailable(started)
-    const reviewId = String(started.value.reviewId)
-    const deadline = Date.now() + waitMs
+    return { ok: true, reviewId: String(started.value.reviewId) }
+  } catch (error) {
+    return { ok: false, code: 'review_unavailable', message: `审查没有完成：${error instanceof Error ? error.message : String(error)}` }
+  }
+}
+
+/**
+ * Asks after a started review until it is done or the bound passes. Never throws, and always ends: done with its
+ * findings, gone (failed, unknown, unreachable) or still running at the bound — each a named outcome, and none of them
+ * "no findings".
+ * @param {any} ctx @param {{ revisionAuthorizeUrl?: string, tokenFile?: string }} config @param {string} reviewId
+ * @param {{ signal?: AbortSignal, pollMs?: number, waitMs?: number }} [options]
+ * @returns {Promise<ReviewOutcome>}
+ */
+export async function awaitReview(ctx, config, reviewId, options = {}) {
+  const pollMs = Math.max(10, Number(options.pollMs ?? REVIEW_POLL_MS))
+  const waitMs = Math.max(pollMs, Number(options.waitMs ?? REVIEW_BACKGROUND_WAIT_MS))
+  const deadline = Date.now() + waitMs
+  try {
     while (Date.now() < deadline) {
-      if (input.signal?.aborted) return { ok: false, code: 'review_unavailable', message: '审查被取消。' }
-      await pause(pollMs, input.signal)
+      if (options.signal?.aborted) return { ok: false, code: 'review_unavailable', message: '审查被取消。' }
+      await pause(pollMs, options.signal)
       let state
       try {
-        state = await gateway(ctx, config, 'GET', `/deliverables/${reviewId}`, undefined, input.signal)
+        state = await gateway(ctx, config, 'GET', `/deliverables/${reviewId}`, undefined, options.signal)
       } catch {
         continue
       }
@@ -203,6 +213,19 @@ export async function runReview(ctx, config, input) {
   } catch (error) {
     return { ok: false, code: 'review_unavailable', message: `审查没有完成：${error instanceof Error ? error.message : String(error)}` }
   }
+}
+
+/**
+ * One review of one deliverable, started and then waited for. The wait the writer chose — `evimed_review_run` — and
+ * nothing else: a submission starts the review and returns (`reviewForSubmission`).
+ *
+ * @param {any} ctx @param {{ revisionAuthorizeUrl?: string, tokenFile?: string }} config @param {ReviewRequest} input
+ * @returns {Promise<ReviewOutcome>}
+ */
+export async function runReview(ctx, config, input) {
+  const started = await startReview(ctx, config, input)
+  if (!started.ok || 'skipped' in started) return started
+  return awaitReview(ctx, config, started.reviewId, { signal: input.signal, pollMs: input.pollMs, waitMs: input.waitMs ?? REVIEW_EXPLICIT_WAIT_MS })
 }
 
 /** @param {{ status: number, value: any }} answer @returns {{ ok: false, code: string, message: string }} */
@@ -254,7 +277,9 @@ function findingStanding(finding) {
  * `required` counts every finding whose kind asks for an answer, answered or
  * not: a package whose last read raised one is read once more after the
  * writer's repair, and one whose last read raised none is not.
- * @typedef {{ reviewId: string, digest: string, status: 'done' | 'pending', required: number, findings: { id: string, kind: string, answerRequired: boolean, answered: boolean }[] }} ReviewStanding
+ * `unavailable` is a read that failed, vanished or outlasted its bound: it is not "no findings", it says so, and the
+ * next submission starts a fresh one (`reason` is the words the run and the delivery record carry).
+ * @typedef {{ reviewId: string, digest: string, status: 'done' | 'pending' | 'unavailable', required: number, findings: { id: string, kind: string, answerRequired: boolean, answered: boolean }[], reason?: string }} ReviewStanding
  */
 
 /**
@@ -285,6 +310,36 @@ export function nextStanding(previous, outcome, digest) {
   }
   // Skipped, unavailable, refused: whatever was known stays known.
   return previous
+}
+
+/**
+ * What the plan item keeps when the background watcher of a review ends (B1). The review that finished is the standing;
+ * one that failed, vanished or outlasted its bound is `unavailable` with the reason — never "no findings". A newer review
+ * started meanwhile is the standing already and is left as it is.
+ * @param {ReviewStanding | undefined} current @param {string} reviewId @param {ReviewOutcome} outcome @param {string} digest
+ * @returns {ReviewStanding | undefined}
+ */
+export function settledStanding(current, reviewId, outcome, digest) {
+  if (current && current.reviewId !== reviewId) return current
+  if (outcome.ok && 'review' in outcome) return reviewStanding(outcome.review, current?.digest ?? digest)
+  if (outcome.ok) return current
+  return { reviewId, digest: current?.digest ?? digest, status: 'unavailable', required: 0, findings: [], reason: outcome.message }
+}
+
+/**
+ * The line that offers a review's findings to a run that is still working: how many, where to read them, how to answer.
+ * Advice by construction (a review is a judgment, and a gate verdict never withholds a delivery).
+ * @param {string} deliverableId @param {ReviewResult} review @returns {string}
+ */
+export function arrivalNote(deliverableId, review) {
+  const issues = reviewIssues(review)
+  const owed = owedFindings(review)
+  const head = issues.length
+    ? `独立审查读完了「${deliverableId}」，有 ${issues.length} 条发现${owed.length ? `，其中 ${owed.length} 条需回应（${owed.map((finding) => finding.id).join('、')}）` : '，都是建议'}：`
+    : `独立审查读完了「${deliverableId}」，没有发现需要处理的问题。`
+  const lines = issues.slice(0, 8).map((issue) => `- ${issue.message}`)
+  const tail = owed.length ? '改了的，重新提交时在 responses 里回 fixed；不改的回 declined 并写一句理由。其余是建议，改不改由你判断。' : ''
+  return [head, ...lines, tail].filter(Boolean).join('\n')
 }
 
 /**
@@ -328,7 +383,7 @@ async function peekReview(ctx, config, reviewId, signal) {
  */
 export async function reviewForSubmission(ctx, config, input, previous) {
   const { digest = '', explicit = false, ...request } = input
-  if (explicit) return runReview(ctx, config, { ...request, waitMs: request.waitMs ?? REVIEW_EXPLICIT_WAIT_MS })
+  if (explicit) return runReview(ctx, config, request)
   let standing = previous
   if (standing?.status === 'pending') {
     const looked = await peekReview(ctx, config, standing.reviewId, request.signal)
@@ -341,11 +396,11 @@ export async function reviewForSubmission(ctx, config, input, previous) {
     return looked.state === 'done' ? { ok: true, review: looked.review, reused: true } : { ok: true, skipped: 'review_unchanged' }
   }
   const codeOnly = standing?.status === 'done' && standing.required === 0
-  return runReview(ctx, config, {
-    ...request,
-    ...(codeOnly ? { editor: false } : {}),
-    waitMs: request.waitMs ?? (codeOnly ? REVIEW_REPEAT_WAIT_MS : REVIEW_WAIT_MS),
-  })
+  // B1: start it and answer. The gate's verdict is the submission's answer; the review's findings follow when they
+  // arrive (the caller watches with `awaitReview`).
+  const started = await startReview(ctx, config, { ...request, ...(codeOnly ? { editor: false } : {}) })
+  if (!started.ok || 'skipped' in started) return started
+  return { ok: false, code: 'review_unavailable', pending: true, started: true, reviewId: started.reviewId, message: '审查已在后台开始：结果出来后，发现会记入交付记录，运行还在继续时也会送到这里；不拦交付，不需要为它等。' }
 }
 
 /** @param {string} reviewId @param {string} message @returns {ReviewOutcome} */

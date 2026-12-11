@@ -12,44 +12,83 @@ It does not estimate clinical efficacy, treatment effects, or evidence certainty
 
 ## Execute
 
-For managed jobs, send `action=start` with only the declared analysis inputs;
-omit `waitSeconds` on `start` and `capabilities`. Save the returned `jobId`,
-then use `action=status` with that exact id and `waitSeconds=45` for polling.
+The analysis is the managed engine's: it searches PubMed, cleans the records,
+builds the networks and bursts and writes its own report and tables. Your work
+is to run it, read what it returned, and write the deliverable from that.
 
-Record only actual managed worker ids, terminal states and returned artifacts.
-If no managed worker ran, distinguish supported in-session interpretation from
-managed execution that was not performed. Do not invent a job id, substitute
-a platform run/session id, or claim uncomputed managed results. Advisory
-bookkeeping notices never justify discarding supported work.
+1. Settle the topic as controlled biomedical concepts (a long natural-language
+   conclusion makes a poor query) and an optional year window. Ask for the topic
+   once if the request has none.
+2. Call `mcp__evimed__bibliometric_analysis` with `action=capabilities`, then
+   `action=start` with only the declared inputs (no `waitSeconds` on either).
+   Keep the returned `jobId`: it is the only job id you may write down.
+3. Read the result with `action=status` and that `jobId`, `waitSeconds=45`. The
+   call returns as soon as the job's state changes, so there is nothing to poll
+   on a timer; make a further call only when one has returned with the job still
+   running. The card allows up to two hours, so at most ⌈120 × 60 / 45⌉ status
+   calls are ever useful: stop at a terminal state, or when `updatedAt` has not
+   moved for 10 minutes, and write down the state you saw.
+4. The engine reports the corpus it analysed (`corpus` in its result: the number
+   PubMed matched, the number analysed, whether the set was cut and by what rule)
+   and each module's state. Say both in the report: a corpus cut to the bound is a
+   sample, stated up front with the year distribution of what was kept
+   (`year_census.csv`); when the matched number exceeds the bound, offer a
+   narrower query or window.
 
+## When the engine did not run, or computed nothing
 
-1. Clarify the scientific topic and optional year range. Prefer controlled
-   biomedical concepts over a long natural-language conclusion.
-2. Call `mcp__evimed__bibliometric_analysis` with `action=capabilities`, then start the
-   managed job and poll its job id with `waitSeconds=45` until terminal.
-   The job alone can take most of this capability's 20–120 minutes. Keep polling
-   while `updatedAt` advances (every 30 s); treat the job as failed only on a
-   terminal failure or when `updatedAt` has not moved for 10 minutes, and record
-   the state you observed either way.
-3. Preserve the exact query, retrieval date, database, record count, cleaning
-   rules, and network construction settings. Report failed optional modules as
-   failed; do not silently describe missing charts or networks as completed.
-4. Interpret citation, co-authorship, keyword co-occurrence, burst, and frontier
-   measures as bibliometric signals. Do not convert them into study quality or
-   clinical importance.
+If the job did not start, failed, or returned no records, say so plainly in the
+reply and in the first lines of the report, with the error the tool returned and
+what was searched. Hand over only what tools returned (a `mcp__evimed__literature_search`
+record list, labelled with its source and its count). Do not rebuild the
+analysis by hand from web pages or scripts and present it as the engine's, and
+do not write a report shaped like a finished landscape around no result: with no
+engine run, the networks, bursts and frontier sections do not exist, and the
+report says each was not produced.
+
+When the engine ran but a module failed, report that module as failed and every
+other module's output as it is.
+
+## What the report states, and from where
+
+- The query, the database, the retrieval date, the record count and the cleaning
+  rules are the engine's, copied from its result.
+- What the corpus is about is counted from its records, never paraphrased from
+  the query: a query may ask for a concept in titles only or in title or abstract,
+  and a record can hold the concept only in its abstract. Count the share of
+  titles holding each concept of the query with `corpus_composition.py --records
+  <the job's data/cleaned_records.csv> --concept "label=term|term" ...` (the
+  helpers are in `$EVIMED_CAPABILITY_SKILLS_DIR/bibliometric-analysis/scripts/`)
+  and write the script's numbers with its stated matching rule.
+- A count states what it counts (distinct author name strings, authorships,
+  records) and a share names its denominator: 14,690 distinct names are not
+  14,690 signatures, and an average over records with at least one author is not
+  an average over all records.
+- A trend or share is read from the table it comes from. A direction word
+  (rising, falling, steadily, monotonic) is a claim about that table's rows: write
+  it only when the rows show it, and otherwise give the figures.
+- A measure the engine did not compute (a burst, a frontier ranking, a
+  centrality) is written as not computed, with the engine's own reason when it
+  gave one and no other.
+- Citation, co-authorship, keyword co-occurrence, burst and frontier measures are
+  bibliometric signals. They say nothing about study quality, effect or clinical
+  importance.
 
 ## Deliverables
 
 Write `bibliometric-analysis-report.md` with scope, search strategy, corpus,
 methods, trends, networks, topic evolution, frontiers, limits, and links to the
-managed figures and tables. This engine rounds its measures where it computes
-them, and its own `report.md` renders them to the display convention every
-engine report shares (other estimates to three significant figures, p values to
-two or three decimals and `<0.001`, percentages to two significant figures,
-counts with thousands separators): write numbers as rendered there, and any
-other number to the same convention, never with more digits. Write
-`bibliometric-analysis-run.json` with the
-terminal job state, corpus count, query, and exact returned artifacts.
+managed figures and tables. Copy each figure and table the report links into the
+deliverable's directory and run `check_links.py --document
+bibliometric-analysis-report.md` from the same directory; repair every link it lists as missing, by
+copying the file or by removing the link. The engine rounds its measures where
+it computes them and its own `report.md` renders them to the display convention
+every engine report shares (other estimates to three significant figures, p
+values to two or three decimals and `<0.001`, percentages to two significant
+figures, counts with thousands separators): write numbers as rendered there, and
+any other number to the same convention.
+Write `bibliometric-analysis-run.json` with the terminal job state (or that no
+job ran), corpus count, query, and exact returned artifacts.
 
 ## Method priors
 
@@ -64,22 +103,23 @@ traces every stated result to the job's own output files, so a number typed from
 memory comes back as a finding. Write each result from the display value the
 engine record gives; rounding is checked, not forbidden.
 
-## Before delivering: two fixed steps
+## Before delivering: two passes, applied as edits
 
-Both run on the finished deliverable, in this order, every time. They are steps
-of this capability, not options the run weighs — a pass that happens only when
-the model remembers it is a pass that happens on the easy runs and not the hard
-ones.
+Both run once on the finished deliverable, in this order. Each returns a list of
+flagged sentences, and each flagged sentence is changed in place with the edit
+tool: the file is not written out again, because re-emitting a whole report
+loses content and costs minutes. The reviewer is a fresh context, never the
+writer.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — flags every sentence whose citation does not
+   resolve, whose number has no source in the artifacts, or whose figure or
+   table does not match the code that produced it. Repair those sentences
+   before the next pass: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — flags the sentences that read as machine-written
+   and rewrites only those, with every quotation, number, citation index and
+   claim marker byte-identical. Load the language-matched upstream rules it
+   names. It is the last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

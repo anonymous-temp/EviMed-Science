@@ -13,7 +13,7 @@ Unless the user requests another language, interact and write deliverables in Si
 
 Require the drug and proposed indication. First call `mcp__evimed__offlabel_evidence_packet` with `action: requirements`. Ask once for the returned missing fields in one concise group. If the user does not provide them, continue retrieval but preserve every unresolved field as a gap and withhold the affected comparison or score. Capture the exact product, population, dose, route, frequency, duration, formulation, jurisdiction, and decision date. Normalize the medicine with `mcp__evimed__drug_term_normalize`.
 
-Jurisdiction is a classification boundary. If it is missing, record the gap and do not classify the use as label-concordant. Never substitute an FDA label for China, EMA, PMDA, or another jurisdiction.
+Jurisdiction is a classification boundary. If it is missing, record the gap and do not classify the use as label-concordant. Never substitute an FDA label for China, EMA, PMDA, or another jurisdiction. One compile classifies against one target jurisdiction, written in every `labelComparisons` row exactly as the request states it; another country's label enters as `origin_country_label` evidence support, and a question across several jurisdictions is one compile per target jurisdiction.
 
 ## 2. Retrieve and freeze evidence
 
@@ -28,7 +28,7 @@ approval, legality, or evidence support. Verify material rows against the exact
 current product label, current guideline or pharmacopoeia, and approved local
 policy, and retain their private provenance.
 
-Preserve source identifier, URL, jurisdiction, product scope, version/effective date, retrieval time, exact query, and retrieved label text. A missing label, empty search, connector error, or truncated section is `unclear`, never `match`, `mismatch`, approval, or non-approval. Bibliographic search results are metadata unless evidence content is explicitly present; metadata does not establish design, efficacy, dose support, or certainty. Read the evidence content required for material conclusions.
+Preserve source identifier, URL, jurisdiction, product scope, version/effective date, retrieval time, exact query, and retrieved label text. For every observed fact that carries a number, a label statement or a threshold, store in its snapshot entry the verbatim passage it rests on (`supportQuote`), copied from the text the tool returned and checked with `mcp__evimed__locate_quote`; a fact with no such passage is not stated as observed. A missing label, empty search, connector error, or truncated section is `unclear`, never `match`, `mismatch`, approval, or non-approval. Bibliographic search results are metadata unless evidence content is explicitly present; metadata does not establish design, efficacy, dose support, or certainty. Read the evidence content required for material conclusions.
 
 Deduplicate records and freeze the source and query package in `evidence-snapshot.json` before assessment; the compiler input SHA-256 binds the structured assessment to the supplied inventory. Mark uploaded files as user-provided evidence. If a material licensed source such as Micromedex is unavailable, ask once for a user-provided excerpt or export and record the gap when it is not supplied. Never infer a licensed-database rating from public literature.
 
@@ -45,7 +45,7 @@ Compare `indication`, `population`, `dose`, `route`, `frequency`, `duration`, an
 
 Call `mcp__evimed__offlabel_evidence_packet` with `action: compile`, `sourceInventory`, and `labelComparisons`. If it returns an error, correct the structured evidence; do not default to compliant or off-label. `potentially_off_label` is a preliminary label comparison, not a conclusion that use is illegal, unsupported, or clinically inappropriate.
 
-Assess evidence support separately by available type: origin-country label, evidence database, clinical guideline, systematic review, randomized trial, nonrandomized study, case report/series, and reference work. Submit one `evidenceSupportAssessments` row per assessed type. Use `supports`, `mixed`, `does_not_support`, `unclear`, `not_found`, or `not_assessed`; never turn an unavailable type into a zero score. Preserve observed external ratings without converting between systems. When formally appraising evidence, use the method required by the supplied rubric or source type, such as AGREE II, AMSTAR 2, RoB 2, ROBINS-I, Jadad, MINORS, or Newcastle-Ottawa, and record both the appraisal tool and its observed rating. The compiler records type-level support but intentionally does not manufacture an overall evidence grade.
+Assess evidence support separately by available type: origin-country label, evidence database, clinical guideline, systematic review, randomized trial, nonrandomized study, case report/series, and reference work. Submit one `evidenceSupportAssessments` row per assessed type. Use `supports`, `mixed`, `does_not_support`, `unclear`, `not_found`, or `not_assessed`; never turn an unavailable type into a zero score. Preserve observed external ratings without converting between systems. When no licensed rating is supplied, state the support of each type with one in-house scheme and label it as such: the highest level of evidence among the studies read (Oxford CEBM Levels of Evidence, 2011) and, where full text was read, the GRADE certainty with its domains named. An external rating stays in its own field and is never merged with the in-house level; no level or certainty wording appears in the report that this scheme did not produce. When formally appraising evidence, use the method required by the supplied rubric or source type, such as AGREE II, AMSTAR 2, RoB 2, ROBINS-I, Jadad, MINORS, or Newcastle-Ottawa, and record both the appraisal tool and its observed rating. The compiler records type-level support but intentionally does not manufacture an overall evidence grade.
 
 ## 4. Keep four conclusions independent
 
@@ -69,6 +69,12 @@ Write:
 - `assessment-result.json`: the exact compiler result, classification, mismatch/uncertain dimensions, audit hash, and human-review flag.
 - `evidence-snapshot.json`: the scope, and one entry per source you rely on: its `sourceId` as the retrieval tool returned it, `evidenceAccess`, and the fields you observed. Each submission writes `retrieved` into this file: the platform's record of every source this run's retrieval tools returned, with its identifier, title, address, tool, query and time. That key is the platform's; never type or script it. Every link in the report must be a source this run retrieved. A portal, home or search page is not a source: cite a label by its approval number and label id, and name a work you did not read as not read, without a link.
 
+A figure derived from observed numbers (a number needed to treat, a risk under a rate or hazard ratio, an ICER and its direction) is computed by `derived_calc.py` of the `evidence-numbers` skill and carries the result with the assumptions it prints; a pooled estimate comes from `mcp__evimed__research_calculate`. Where no tool computes the figure it is not stated, and the report says why.
+
+Before the traceability review, list the report's numbers that no source row carries: run `numbers_not_in_evidence.py` of the `evidence-numbers` skill over the report, `evidence-table.csv` and `evidence-snapshot.json`. Each number it lists is bound to the evidence row it comes from, or removed from the report; the list goes to `revision-notes.md` as an advisory notice, and a number on it never withholds the delivery.
+
+If nothing could be analysed - the compiler returned an error that evidence cannot correct, or no source was retrieved - say so in the reply and in the report's first lines, hand over the files that exist, and do not write a report shaped like a finished evaluation around an absent result.
+
 Resolve every material citation. Completion means the assisted evidence and score package is reproducible; it does not mean an organizational workflow has approved it.
 
 ## Before delivering: two fixed steps
@@ -78,15 +84,17 @@ of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, no number appears in prose without a source in the
+   artifacts, and every figure or table matches the code that produced it. The
+   reviewer returns the flagged sentences; the writer repairs each as an edit of
+   that sentence, and the report is not re-emitted. Findings are repaired before
+   the next step, not after: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index and claim marker
+   byte-identical. Load the language-matched upstream rules it names. It is the
+   last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

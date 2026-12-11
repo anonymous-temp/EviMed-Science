@@ -537,6 +537,63 @@
       "source": "PR 17 Chinese conversation routing review",
       "message": "/vcr-analysis 用当前研究的数据分析这个方案",
       "expect": "vcr-analysis"
+    },
+    {
+      "id": "w417-01",
+      "source": "W4-17",
+      "message": "帮我把讨论部分按这几篇文献写出来：PMID 31535829、32031570、33264556。这是我们稿子的第四节。",
+      "expect": "manuscript-support"
+    },
+    {
+      "id": "w417-02",
+      "source": "W4-17",
+      "message": "这是我们回顾性队列的分析结果和数据字典，按 STROBE 帮我写资料与方法这一节。",
+      "expect": [
+        "manuscript-support",
+        "none"
+      ]
+    },
+    {
+      "id": "w417-03",
+      "source": "W4-17",
+      "message": "Revise the Results section of my manuscript so each statement matches the attached analysis tables; do not add anything the tables do not show.",
+      "expect": [
+        "manuscript-support",
+        "none"
+      ]
+    },
+    {
+      "id": "w417-04",
+      "source": "W4-17",
+      "message": "这 9 篇是我准备写进综述的文献，帮我逐篇评一下质量，再给个整体证据确定性。",
+      "expect": [
+        "evidence-appraisal",
+        "none"
+      ]
+    },
+    {
+      "id": "w417-05",
+      "source": "W4-17",
+      "message": "帮我润色一下这段话，让它读起来更通顺：「我们的方法比较好，结果也还可以。」",
+      "expect": "none"
+    },
+    {
+      "id": "w417-06",
+      "source": "W4-17",
+      "message": "Write a cover letter for my job application to a data analyst role",
+      "expect": "none"
+    },
+    {
+      "id": "w417-07",
+      "source": "W4-17",
+      "message": "写一篇关于咖啡对睡眠影响的科普文章，大约八百字",
+      "expect": "none"
+    },
+    {
+      "id": "w417-08",
+      "source": "W4-17",
+      "message": "把这封邮件翻译成英文：各位老师好，附件是本周的实验记录。",
+      "expect": "none"
     }
   ]
 }

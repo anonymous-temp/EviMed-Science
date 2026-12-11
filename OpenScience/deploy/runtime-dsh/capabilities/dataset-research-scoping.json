@@ -1,6 +1,6 @@
 {
   "id": "dataset-research-scoping",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "title": "Dataset Research Scoping",
   "description": "Start from a dataset the researcher already holds, profile it mechanically, map it against the published literature, and decide which research questions it can and cannot support — naming the missing field for every question it cannot.",
   "whenToUse": "研究者手上已经有数据、要从数据出发找选题时，委派给我——这与从文献出发的证据综述是两条不同的入口。",
@@ -8,8 +8,7 @@
   "skills": [
     "dataset-research-scoping",
     "deep-research",
-    "biomedical-database-search",
-    "research-topic-selection"
+    "biomedical-database-search"
   ],
   "tools": [
     "mcp__evimed__literature_search",
@@ -19,7 +18,6 @@
     "mcp__evimed__open_access_full_text",
     "mcp__evimed__data_source_catalog",
     "mcp__evimed__web_search",
-    "mcp__evimed__research_topic_selection",
     "mcp__evimed__bibliometric_analysis",
     "mcp__evimed__web_read",
     "mcp__evimed__guideline_search",

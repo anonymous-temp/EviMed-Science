@@ -35,11 +35,6 @@ inputs:
   required:
   - topic
   optional:
-  - population
-  - intervention
-  - comparator
-  - outcomes
-  - studyDesign
   - analysisType
   - uploadedFiles
   - ipdData
@@ -52,8 +47,8 @@ dataSources:
 - clinical-trials
 - uploaded-files
 starterPrompts:
-- Conduct a systematic review and meta-analysis for a clearly defined PICO question.
-- Resume an automated meta-analysis job and explain its release-gate status.
+- Conduct a systematic review and meta-analysis of randomized trials of SGLT2 inhibitors versus placebo for all-cause mortality in heart failure with reduced ejection fraction.
+- Conduct a systematic review and meta-analysis of tranexamic acid for blood loss in primary total knee arthroplasty.
 
 # What a researcher is shown, in Chinese: read by people, not by the
 # orchestrator (the fields above). The generator derives the shell's and the
@@ -62,15 +57,18 @@ display:
   title: "Meta 分析"
   category: "临床证据"
   description: "检索和筛选相关研究，合并适用数据并生成图表与分析报告。"
+  materials: "一个明确的研究问题（人群、干预、对照、结局和纳入的研究类型）；已有全文 PDF 或个体数据可上传"
   starterPrompts:
   - "氨甲环酸在初次全膝关节置换中减少失血的系统评价与 Meta 分析。"
-  - "围绕一个明确的 PICO 问题完成系统评价和 Meta 分析，并生成可追溯的完整研究包。"
+  - "SGLT2 抑制剂对比安慰剂用于射血分数降低的心衰，全因死亡的随机对照试验系统评价与 Meta 分析。"
   estimatedMinutes:
-    min: 60
-    max: 300
+    min: 30
+    max: 180
   outputs:
-  - "Meta 分析报告与论文初稿（含森林图与 GRADE 证据概要）"
+  - "Meta 分析报告与论文初稿（含森林图与 GRADE 证据概要，可合并时）"
   - "可复现的分析记录"
   knownLimits:
-  - "完整流程可能需要数小时；超过运行时限会中止，已写出的文件保留在工作区。"
+  - "最长约 3 小时，超时会中止并保留已写出的文件；纳入研究太少无法合并时，只交付叙述性证据缺口报告，没有森林图。"
+  - "后台运行时 GRADE 只评定程序能计算的领域，其余标为未评定、不降级；确定性是按已评定领域给出的部分评级。"
+  - "检索结果很多时只筛选相关度最高的一部分（最多 1000 条），范围写在 PRISMA 流程里。"
   - "统计合并由程序完成，但纳入研究的数据提取仍需人工抽查。"

@@ -28,7 +28,7 @@ decision-support reference, never as current label, guideline, pharmacopoeia,
 HTA, efficacy, or safety evidence. Verify any material rule against a current
 authoritative source and keep private rows labeled `user_provided_other`.
 
-Preserve the exact query, source identifier, URL, jurisdiction, version/date, retrieval time, and observed fields. Bibliographic metadata alone cannot establish study design, outcomes, effect size, certainty, or comparative benefit. The word "cohort" does not establish investigator-assigned treatment: call it interventional only when the preserved methods explicitly describe assignment; otherwise retain the reported cohort design and mark assignment as unknown. Read the abstract or full text required for every material conclusion. A source outage or empty retrieval is missing evidence, not evidence of no effect. Mark uploaded files as user-provided evidence.
+Preserve the exact query, source identifier, URL, jurisdiction, version/date, retrieval time, and observed fields. For every observed fact that carries a number, a label statement or a threshold, store in its snapshot entry the verbatim passage it rests on (`supportQuote`), copied from the text the tool returned and checked with `mcp__evimed__locate_quote`; a fact with no such passage is not stated as observed. Bibliographic metadata alone cannot establish study design, outcomes, effect size, certainty, or comparative benefit. The word "cohort" does not establish investigator-assigned treatment: call it interventional only when the preserved methods explicitly describe assignment; otherwise retain the reported cohort design and mark assignment as unknown. Read the abstract or full text required for every material conclusion. A source outage or empty retrieval is missing evidence, not evidence of no effect. Mark uploaded files as user-provided evidence.
 
 For every `sourceInventory` item passed to the compiler, declare `evidenceAccess`
 as `full_text`, `abstract`, `regulatory_record`, `registry_record`,
@@ -51,7 +51,9 @@ is read with `mcp__evimed__open_access_full_text` or `mcp__evimed__web_read` ins
 
 Assess `effectiveness`, `safety`, and `applicability` as mandatory core domains. Add `economics`, `hta`, `evidence_certainty`, `innovation`, `accessibility`, `equity`, or `other` only when supported and relevant. Each row must contain status, rationale, and `evidenceIds` that resolve to the snapshot.
 
-Evaluate the body of evidence, not the highest single study. Study design is only a starting point: do not call metadata a randomized trial, do not infer certainty from design alone, and do not map certainty directly to recommendation strength. Use `certainty: not_rated` unless a validated adapter or a user-supplied formal assessment provides a named framework, traceable full-text evidence, and explicit risk-of-bias, inconsistency, indirectness, imprecision, and publication-bias judgments. For a formal rating, send those as `certaintyOrigin`, `certaintyFramework`, `fullTextEvidenceIds`, `certaintyBasis`, and `certaintyJudgments`; a narrative impression or abstract-only review is not a formal certainty assessment.
+The national guidance (药品临床综合评价管理指南, 2021) evaluates six dimensions: safety, effectiveness, economics, innovation, suitability (适宜性) and accessibility. Report each of the six as assessed or as a named gap in the report, a gap and never a zero. `applicability` is how far the evidence applies to this population; 适宜性 is the medicine's technical suitability (dosage form, strength, storage, administration) and its suitability in use, recorded under `other` titled 适宜性.
+
+Evaluate the body of evidence, not the highest single study. A trial stopped early for benefit, or one with few events, tends to overstate its effect (Bassler et al., JAMA 2010): name the early stop where a pivotal trial had one and take the confidence from it, never calling such an estimate precise or settled. Study design is only a starting point: do not call metadata a randomized trial, do not infer certainty from design alone, and do not map certainty directly to recommendation strength. Use `certainty: not_rated` unless a validated adapter or a user-supplied formal assessment provides a named framework, traceable full-text evidence, and explicit risk-of-bias, inconsistency, indirectness, imprecision, and publication-bias judgments. For a formal rating, send those as `certaintyOrigin`, `certaintyFramework`, `fullTextEvidenceIds`, `certaintyBasis`, and `certaintyJudgments`; a narrative impression or abstract-only review is not a formal certainty assessment.
 
 Keep effectiveness, harms, applicability, certainty, economics/HTA, equity, values, and implementation separate. Resolve contradictions rather than averaging them away. Never invent an HTA conclusion, price, budget impact, cost-effectiveness result, composite score, threshold, or weight. Preserve currency, price date, jurisdiction, perspective, time horizon, discounting, and provenance when economics exist. A publication score is reproducible only for its reported product, regimen, price date, population, setting, rubric version, and evidence cutoff; use it as an external reference case, not a universal score.
 
@@ -62,7 +64,7 @@ explicit stratum counts before writing the claim.
 
 ## 4. Compile deterministically
 
-Call `mcp__evimed__comprehensive_drug_evaluation` with `action: compile`, `sourceInventory`, and all domain assessments. Preserve its core-domain coverage and audit hash. If quantitative scoring was requested, also supply the exact `evaluationDomains`, `scoringRubric`, `scoringPolicyVersion`, and item-derived score fields for every domain. The compiler computes a weighted normalized score only when the declared domains are complete, all rules use the supplied version, every value is finite and in range, and any economic context is complete. Otherwise it withholds the score and lists the reasons; missing evidence is never zero. If compilation returns an error, correct the evidence rows; do not bypass the gate. A computed score never determines recommendation strength automatically.
+Call `mcp__evimed__comprehensive_drug_evaluation` with `action: compile`, `sourceInventory`, and all domain assessments. Preserve its core-domain coverage and audit hash. If quantitative scoring was requested, also supply the exact `evaluationDomains`, `scoringRubric`, `scoringPolicyVersion`, and item-derived score fields for every domain. The compiler computes a weighted normalized score only when the declared domains are complete, all rules use the supplied version, every value is finite and in range, and any economic context is complete. Otherwise it withholds the score and lists the reasons; missing evidence is never zero. If compilation returns an error, correct the evidence rows; do not bypass the gate. A computed score never determines recommendation strength automatically. A figure derived from observed numbers (a number needed to treat, a risk under a rate or hazard ratio, an ICER and its direction) is computed by `derived_calc.py` of the `evidence-numbers` skill and carries the result with the assumptions it prints; a pooled estimate comes from `mcp__evimed__research_calculate`. Where no tool computes the figure it is not stated, and the report says why.
 
 The final narrative may describe benefit-harm and decision considerations, but must label uncertainty and leave clinical, HTA, reimbursement, and procurement conclusions to qualified reviewers.
 
@@ -75,6 +77,10 @@ Write:
 - `evaluation-summary.json`: the exact compiler result, domain coverage, audit hash, and human-review flag.
 - `evidence-snapshot.json`: the scope, and one entry per source you rely on: its `sourceId` as the retrieval tool returned it, `evidenceAccess`, and the fields you observed. Each submission writes `retrieved` into this file: the platform's record of every source this run's retrieval tools returned, with its identifier, title, address, tool, query and time. That key is the platform's; never type or script it. Every link in the report must be a source this run retrieved. A portal, home or search page is not a source: cite a label by its approval number and label id, and name a work you did not read as not read, without a link.
 
+Before the traceability review, list the report's numbers that no source row carries: run `numbers_not_in_evidence.py` of the `evidence-numbers` skill over the report, `evidence-table.csv` and `evidence-snapshot.json`. Each number it lists is bound to the evidence row it comes from, or removed from the report; the list goes to `revision-notes.md` as an advisory notice, and a number on it never withholds the delivery.
+
+If nothing could be analysed - the compiler returned an error that evidence cannot correct, or no source was retrieved - say so in the reply and in the report's first lines, hand over the files that exist, and do not write a report shaped like a finished evaluation around an absent result.
+
 Resolve every material citation. Completion means the assisted evidence and domain-assessment package is reproducible, not that an external approval workflow has finished.
 
 ## Before delivering: two fixed steps
@@ -84,15 +90,17 @@ of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, no number appears in prose without a source in the
+   artifacts, and every figure or table matches the code that produced it. The
+   reviewer returns the flagged sentences; the writer repairs each as an edit of
+   that sentence, and the report is not re-emitted. Findings are repaired before
+   the next step, not after: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index and claim marker
+   byte-identical. Load the language-matched upstream rules it names. It is the
+   last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

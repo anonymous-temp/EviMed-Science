@@ -14,15 +14,18 @@ IPD meta-analysis. The managed MetaAgent combines LLM-assisted evidence work wit
 deterministic statistical engines. Do not replace its calculated values with a
 language-model estimate.
 
-Unless the user requests another language, pass Simplified Chinese as the job
-language and write the EviMed navigation deliverables in Simplified Chinese.
-Preserve study titles, identifiers, and statistical notation.
+The language of the request decides the job's `outputLanguage` and every
+deliverable: Simplified Chinese when the request is in Chinese or names none,
+English for an English request. Preserve study titles, identifiers, and
+statistical notation.
 
 ## Scope the question
 
 Make the research question concrete enough to identify population, intervention
-or exposure, comparator, outcomes, and eligible study designs. State reasonable
-assumptions when they do not materially alter eligibility. If the requested
+or exposure, comparator, outcomes, and eligible study designs, and write all of
+them into `topic`: the engine reads that one string, so a comparator or design
+restriction stated anywhere else never reaches it. State reasonable assumptions
+when they do not materially alter eligibility. If the requested
 method is unsupported, preserve MetaAgent's fail-closed result instead of
 silently switching to an easier analysis.
 
@@ -35,7 +38,7 @@ full text.
 
 For managed jobs, send `action=start` with only the declared analysis inputs;
 omit `waitSeconds` on `start` and `capabilities`. Save the returned `jobId`,
-then use `action=status` with that exact id and `waitSeconds=45` for polling.
+then call `action=status` with that exact id and `waitSeconds=45`.
 
 Record only actual managed worker ids, terminal states and returned artifacts.
 If no managed worker ran, distinguish supported in-session interpretation from
@@ -59,13 +62,16 @@ bookkeeping notices never justify discarding supported work.
    you lose the job id, repeat the identical request rather than a reworded one.
    A finished job, whatever its release status, is returned and never run again.
    While a job runs, a different request is refused with the running job's id.
-3. Poll with `action=status`, that job id, and `waitSeconds=45`. A queued or
-   running response is not a completed review. Do not manufacture interim study counts,
-   effects, GRADE ratings, figures, or conclusions.
-   The job alone can take most of this capability's 30–180 minutes. Keep polling
-   while `updatedAt` advances (every 30 s); treat the job as failed only on a
-   terminal failure or when `updatedAt` has not moved for 10 minutes, and record
-   the state you observed either way.
+3. Call `action=status` with that job id and `waitSeconds=45`: the call returns
+   when the job's state changes or after 45 s, so it is the wait itself - add no
+   sleep or interval of your own. A queued or running response is not a completed
+   review. Do not manufacture interim study counts, effects, GRADE ratings,
+   figures, or conclusions.
+   The job runs up to its 180-minute wall clock, so it needs at most about 240
+   status calls; stop calling when that budget is spent and report the last state
+   observed. Treat the job as failed only on a terminal failure or when
+   `updatedAt` has not moved for 10 minutes, and record the state you observed
+   either way.
 4. At the terminal response, record the exact `releaseStatus`, artifact paths,
    warnings, blockers, and next actions in `meta-analysis-run.json`. The
    terminal response is the answer to this request. A job that wrote its
@@ -124,6 +130,32 @@ post-deduplication flow counts use different denominators; state each scope
 separately unless a recorded mapping establishes their overlap. Keep usable
 analyses while describing these limits, without inventing an adjudication step.
 
+**Certainty.** The unattended job rates only the GRADE domains code can compute
+(for instance inconsistency and imprecision) and records the rest as not
+assessed, with no downgrade applied. Read `method_certainty.json` in the
+project's analysis directory: where an outcome's `certainty_basis` is
+`assessed_domains_only`, state its certainty as a partial rating from the
+domains assessed, name each domain in `domains_not_assessed` in plain words, and
+say that no downgrade was applied for it. A judgement the person supplied
+(indirectness, a minimal important difference) is reported as theirs beside the
+engine's rating, never folded into it.
+
+**Search cut.** A very large search is screened up to a relevance cut that the
+PRISMA flow states as records not screened; say in the report that the review
+screened the most relevant records up to that cut, with its number from
+`prisma_flow.json`.
+
+**Figures and links.** The engine writes its figures under the project path.
+Link each one by its workspace path, or copy it into this deliverable's
+directory and link the copy; before delivering, run
+`python3 scripts/report_links.py meta-analysis-report.md` and resolve every
+target it lists as missing.
+
+**When nothing was analysed.** If the job did not start, failed, or pooled
+nothing, say so in the reply and in the report's first lines, hand over the
+files that exist (a narrative evidence-gap report is one), and do not write a
+report shaped like a finished meta-analysis around an absent result.
+
 Write `meta-analysis-run.json` with the job id, terminal job status, release
 status, project path, returned artifacts, warnings or blockers, and the retrieval
 time. Do not claim completion until both files exist and the managed job is
@@ -158,15 +190,17 @@ of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — run by a fresh reviewer, never the writer: every
+   citation resolves, no number appears in prose without a source in the
+   artifacts, and every figure or table matches the code that produced it. The
+   reviewer returns the flagged sentences; the writer repairs each as an edit of
+   that sentence, and the report is not re-emitted. Findings are repaired before
+   the next step, not after: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — register cleanup as edits of the flagged spans
+   only, with every quotation, number, citation index and claim marker
+   byte-identical. Load the language-matched upstream rules it names. It is the
+   last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a
@@ -190,5 +224,3 @@ reviewer, not by this platform.
   value, say so; never reconstruct the formula.
 - Reference entries — title, authors, journal, year, DOI, PMID — are copied
   from the record the retrieval tool returned, never typed from memory.
-- Write in the language of the user's request: a brief written in English gets
-  an English deliverable.

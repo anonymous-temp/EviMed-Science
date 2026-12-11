@@ -25,7 +25,6 @@ const EMITTER_TREES = [
   "packages/harness-port/src",
   "apps/server/src",
   "runtime/mcp",
-  "capabilities",
   "capability-skills",
 ];
 

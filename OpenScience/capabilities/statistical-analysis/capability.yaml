@@ -1,5 +1,5 @@
 id: statistical-analysis
-version: 1.5.1
+version: 1.6.0
 title: Statistical Analysis
 category: Research Planning
 description: Analyze supplied research data with executed Python or R, preserving reproducible code, numerical results, uncertainty and partial findings.
@@ -57,4 +57,6 @@ display:
   - "统计分析报告"
   - "可复现代码与计算结果"
   knownLimits:
-  - "结论取决于数据质量与研究设计；缺少有效输入的计算会注明限制。"
+  - "结论取决于数据质量与研究设计；缺少有效输入的计算会注明限制，其余分析照常交付。"
+  - "两组比较用秩和检验时，报告 Hodges-Lehmann 位置差、其不依赖分布的区间和秩双列相关；均值差只作描述。"
+  - "继续上次的分析需要工作区里有上次的分析记录或你指明的文件，没有时会先问你。"

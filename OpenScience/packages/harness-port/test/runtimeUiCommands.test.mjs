@@ -105,7 +105,8 @@ test('/工具 binds the conversation it was typed in, and writes nothing into th
     'the typed question travels with the choice: a binding may cost a fresh conversation');
   assert.deepEqual(f.drafts, [], 'the question stays the researcher\'s own words; the binding carries the tool');
   const notice = f.ctx.slots.registrations.find((/** @type {any} */ entry) => entry.name === 'conversation.input.dock' && entry.options.id === 'evimed-pending-tool');
-  assert.match(renderStatic(notice.component), /取消并新建对话/, 'an existing session can recover from a pending binding');
+  // UX-6: while the pick waits nothing is said (the chip is already drawn); the notice is for a pick that did not come back.
+  assert.equal(renderStatic(notice.component), '', 'a pick in flight says nothing');
   f.kit.hub.deliver('capability', { capabilityId: 'comprehensive-drug-evaluation', sessionId: 'session-a' });
   assert.equal(renderStatic(notice.component), '');
   assert.equal(BODY.name, 'commands');
@@ -163,9 +164,9 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   const workflowsSeat = toolbarWorkflows(f);
   assert.ok(workflowsSeat, 'workflow picker sits in the composer toolbar after the paperclip');
   assert.equal(workflowsSeat.options.order, 5);
-  assert.equal(new JSDOM(renderStatic(workflowsSeat.component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工作流');
+  assert.equal(new JSDOM(renderStatic(workflowsSeat.component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工具');
   assert.match(blankPills, /data-evimed-blank-examples/);
-  assert.doesNotMatch(blankPills, /data-evimed-tool-chip|移除/, 'no chip before a tool is chosen');
+  assert.doesNotMatch(blankPills, /data-evimed-tool-chip|不用“/, 'no chip before a tool is chosen');
   const labels = BLANK_EXAMPLES.map((example) => example.label);
   assert.deepEqual(labels.slice(0, 4).filter((label) => /临床|药/.test(label)), [], 'the first four are not medical');
   assert.deepEqual(labels.slice(4).filter((label) => /临床|药/.test(label)), labels.slice(4), 'the last two are');
@@ -186,7 +187,8 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   // The tool's name alone: its duration and summary were said on 科研工具.
   assert.doesNotMatch(drawn, /分钟|围绕一个临床问题|你会拿到|做不到/);
   // One click removes it; a native tooltip would be a second name for the same button.
-  assert.match(drawn, /aria-label="移除“临床证据深度分析”"/);
+  assert.match(drawn, /aria-label="不用“临床证据深度分析”，新开对话"/, 'no hero is mounted in a static render, so the label says it opens a new conversation (UX-12)');
+  assert.match(drawn, /data-evimed-chip-clear/);
   assert.doesNotMatch(drawn, /title=/);
   // A tool with no settings has no menu.
   assert.doesNotMatch(drawn, /aria-haspopup|<select/);
@@ -212,7 +214,7 @@ test('the blank conversation is the headline and the composer; a chosen tool is 
   // Moving to another conversation drops it until the shell says otherwise.
   f.kit.hub.deliver('session', { sessionId: 'session-b' });
   assert.equal(renderStatic(chip.component), '');
-  assert.match(renderStatic(workflowsSeat.component), /科研工作流/);
+  assert.match(renderStatic(workflowsSeat.component), /科研工具/);
 });
 
 test('the @ menu saves the selected scope before sending readable source titles', async () => {
@@ -311,7 +313,7 @@ test('ordinary projects show the same blank home as the default project', () => 
     const document = new JSDOM(markup).window.document;
     assert.ok(document.querySelector('[data-evimed-general-home]'));
     assert.deepEqual([...document.querySelectorAll('[data-evimed-blank-examples] > button')].map(button => button.textContent), BLANK_EXAMPLES.slice(0, 3).map(example => example.label));
-    assert.equal(new JSDOM(renderStatic(toolbarWorkflows(f).component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工作流');
+    assert.equal(new JSDOM(renderStatic(toolbarWorkflows(f).component)).window.document.querySelector('[data-evimed-workflow-trigger]')?.textContent, '科研工具');
   }
 });
 
@@ -352,7 +354,7 @@ test('an ordinary GEO primary shows six scoped starters that only fill its nativ
     await React.act(async () => { root.render(React.createElement(hero.component)); });
     const buttons = [...dom.window.document.querySelectorAll('button')];
     assert.deepEqual(buttons.map(button => button.textContent), GEO_OPTIONS.starters.map(starter => starter.label));
-    assert.doesNotMatch(dom.window.document.body.innerHTML, /data-evimed-tool-chip|移除|data-evimed-blank-examples/);
+    assert.doesNotMatch(dom.window.document.body.innerHTML, /data-evimed-tool-chip|不用“|data-evimed-blank-examples/);
     assert.equal(renderStatic(toolbarChip(f).component), '');
     for (const button of buttons) await React.act(async () => { button.click(); });
     assert.deepEqual(f.drafts, GEO_OPTIONS.starters.map(starter => ['session-a', starter.draft]));
@@ -381,7 +383,7 @@ test('a GEO conversation reads 「循证 GEO」 whichever of its capabilities it
   f.kit.hub.deliver('capability', { capabilityId: 'geo-insight', sessionId: 'session-a' });
   const drawn = renderStatic(chip.component);
   assert.match(drawn, /循证 GEO/);
-  assert.match(drawn, /aria-label="移除“循证 GEO”"/);
+  assert.match(drawn, /aria-label="不用“循证 GEO”，新开对话"/);
   assert.doesNotMatch(drawn, /覆盖周期|aria-haspopup/, 'no settings before the shell has found the project');
 });
 
@@ -492,7 +494,7 @@ test('a 虚拟临床研究 conversation reads 「虚拟临床研究」 whichever
   f.kit.hub.deliver('capability', { capabilityId: 'vcr-analysis', sessionId: 'session-a' });
   const drawn = renderStatic(chip.component);
   assert.match(drawn, /虚拟临床研究/);
-  assert.match(drawn, /aria-label="移除“虚拟临床研究”"/);
+  assert.match(drawn, /aria-label="不用“虚拟临床研究”，新开对话"/);
   assert.doesNotMatch(drawn, /起点|预期用途|aria-haspopup/, 'no settings before the shell has found the study');
 });
 
@@ -553,7 +555,7 @@ test('a GEO conversation offers its three ways to begin as small pills that fill
   const hero=f.ctx.slots.registrations.find((/** @type {any} */ entry)=>entry.name==='conversation.hero.agentPreset');
   const drawn=renderStatic(hero.component);
   assert.match(drawn,/修改已有稿件/);assert.match(drawn,/data-evimed-module-hero/);
-  assert.doesNotMatch(drawn,/先说明产品|Product and audience|data-evimed-tool-chip|textarea|contenteditable|移除/);
+  assert.doesNotMatch(drawn,/先说明产品|Product and audience|data-evimed-tool-chip|textarea|contenteditable|不用“/);
   assert.doesNotMatch(renderStatic(toolbarChip(f).component),/当前工作/);
   assert.equal(f.sent.filter(([type])=>type==='bind-capability').length,0);
 });

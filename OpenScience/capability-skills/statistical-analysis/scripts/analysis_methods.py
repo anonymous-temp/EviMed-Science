@@ -187,6 +187,57 @@ def _balance(groups: pd.Series, covariates: pd.DataFrame | None, levels: list) -
                         threshold=0.1)] if imbalanced else []
 
 
+#: Pairs (m*n) above which the Hodges-Lehmann shift is not computed: all pairwise differences are held in memory.
+HL_MAX_PAIRS = 4_000_000
+#: Both groups smaller than this: the exact null distribution of U; otherwise its normal approximation
+#: (R's wilcox.test uses the same cut for its exact interval).
+HL_EXACT_BELOW = 50
+
+
+def _mann_whitney_null_cdf(m: int, n: int) -> np.ndarray:
+    """P(U <= u), u = 0..m*n, for the Mann-Whitney U of two samples without ties (Mann & Whitney 1947).
+
+    The recurrence on the last observation: it is from the first sample (it beats every one of the j
+    second-sample values, adding j to U) with probability i/(i+j), otherwise from the second sample.
+    """
+    previous = [np.ones(1) for _ in range(n + 1)]  # i = 0: no first-sample value, U = 0 surely
+    for i in range(1, m + 1):
+        current = [np.ones(1)]  # j = 0
+        for j in range(1, n + 1):
+            probability = np.zeros(i * j + 1)
+            probability[j:] += previous[j] * (i / (i + j))
+            probability[: len(current[j - 1])] += current[j - 1] * (j / (i + j))
+            current.append(probability)
+        previous = current
+    return np.cumsum(previous[n])
+
+
+def _hodges_lehmann(first: np.ndarray, second: np.ndarray, alpha: float) -> tuple[float, tuple[float, float], float]:
+    """Hodges-Lehmann shift of the first sample over the second, its distribution-free interval and its level.
+
+    The shift is the median of all m*n differences first_i - second_j (Hodges & Lehmann 1963). The interval
+    runs between two order statistics of those differences (Bauer 1972; Hollander & Wolfe 1999, section 4.3), chosen as
+    R's wilcox.test(conf.int = TRUE) chooses them: the q-th smallest and q-th largest difference, q the smallest
+    integer with P(U < q) <= alpha/2 under the null distribution of U. The level actually reached,
+    1 - 2 P(U < q), is returned: it is at least 1 - alpha only up to the discreteness of U, and with tied
+    values the null distribution is that of the untied case, so it is approximate there.
+    """
+    m, n = len(first), len(second)
+    differences = np.sort(np.subtract.outer(first, second).ravel())
+    pairs = m * n
+    if max(m, n) < HL_EXACT_BELOW:
+        cdf = _mann_whitney_null_cdf(m, n)
+        q = int(np.searchsorted(cdf, alpha / 2 - 1e-12))
+        below = (lambda k: float(cdf[k - 1]) if k > 0 else 0.0)
+    else:
+        sigma = math.sqrt(pairs * (m + n + 1) / 12)
+        q = max(0, math.ceil(pairs / 2 + stats.norm.ppf(alpha / 2) * sigma - 0.5))
+        below = (lambda k: float(stats.norm.cdf((k - 0.5 - pairs / 2) / sigma)) if k > 0 else 0.0)
+    q = max(q, 1)
+    interval = (float(differences[q - 1]), float(differences[pairs - q]))
+    return float(np.median(differences)), interval, 1 - 2 * below(q)
+
+
 # -- two groups ---------------------------------------------------------------------------------------------------
 
 def compare_groups(values: Any, groups: Any, *, contrast: tuple[Any, Any] | None = None, test: str = "welch",
@@ -252,6 +303,7 @@ def compare_groups(values: Any, groups: Any, *, contrast: tuple[Any, Any] | None
     difference = float(np.mean(sample[first]) - np.mean(sample[second]))
     values_out: dict[str, Any] = {"means": means, "sds": sds, "difference": difference, "test": test}
     interval = None
+    reported = difference
     if test in {"welch", "student"}:
         result = stats.ttest_ind(sample[first], sample[second], equal_var=test == "student")
         ci = result.confidence_interval(confidence_level=level)
@@ -276,10 +328,24 @@ def compare_groups(values: Any, groups: Any, *, contrast: tuple[Any, Any] | None
         result = stats.mannwhitneyu(sample[first], sample[second], use_continuity=True, alternative="two-sided", method="auto")
         statistic, p_value = float(result.statistic), float(result.pvalue)
         values_out["U"] = statistic
+        pairs = n[str(first)] * n[str(second)]
+        # Kerby (2014): r = P(first > second) - P(first < second) = 2U/(mn) - 1, U counting ties as one half.
+        values_out["probabilityOfSuperiority"] = statistic / pairs
+        values_out["rankBiserial"] = 2 * statistic / pairs - 1
+        estimand = f"Hodges-Lehmann location shift (median of all pairwise differences) of the outcome, {first} - {second}"
         diagnostics.append(_diagnostic("mean_difference_is_descriptive", NOTICE))
+        if pairs > HL_MAX_PAIRS:
+            reported = None
+            diagnostics.append(_diagnostic("hodges_lehmann_not_computed", WARNING, pairs=pairs, limit=HL_MAX_PAIRS))
+        else:
+            shift, interval, achieved = _hodges_lehmann(sample[first], sample[second], 1 - level)
+            values_out.update(hodgesLehmann=shift, nominalLevel=level, intervalMethod="exact U distribution" if max(n.values()) < HL_EXACT_BELOW else "normal approximation to U")
+            level, reported = achieved, shift
+            if len(np.unique(np.concatenate([sample[first], sample[second]]))) < sum(n.values()):
+                diagnostics.append(_diagnostic("hodges_lehmann_ties", NOTICE))
     else:
         raise ValueError("test must be welch, student, paired or mann_whitney")
-    return _entry(method, label, estimand=estimand, n=n, estimate=difference, interval=interval, level=level, p_value=p_value,
+    return _entry(method, label, estimand=estimand, n=n, estimate=reported, interval=interval, level=level, p_value=p_value,
                   values=values_out, diagnostics=diagnostics)
 
 

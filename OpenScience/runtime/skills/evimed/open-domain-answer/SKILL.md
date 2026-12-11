@@ -22,9 +22,7 @@ How strong the evidence is belongs in the sentence it qualifies (「一项 60 �
 
 ## Iterative retrieval (synthesis tier)
 
-For a conversational evidence question, use `mcp__evimed__evidence_answer` first. This is EviMed's AI-ReAct service inside this conversation. Give it one self-contained research question with the relevant population, comparison and outcome. Omit personal identifiers, private files and conversation history. Also use it when the reader explicitly asks EviMed to answer with evidence or wants a source for a medical definition.
-
-Read the returned answer as a synthesis. Match its REF markers to their numbered source records and cite the public originals. Open the relevant primary source for safety-critical advice, disputed results or unsupported claims. When the evidence already supports the answer, give it directly. If the service is unavailable or a specific gap remains, use the sources below for that gap. Send each paid question once.
+For a conversational evidence question, work from the evidence tools the tool list actually offers: a tool that is not listed does not exist in this turn, and the searches below carry the question on their own. When `mcp__evimed__evidence_answer` (EviMed's AI-ReAct evidence service) is listed, it can be one lead: give it one self-contained research question with the relevant population, comparison and outcome, and omit personal identifiers, private files and conversation history. Read what it returns as leads, not as a conclusion: match its REF markers to their numbered source records, open the originals, and cite only what you read there. Send each paid question once.
 
 Literature, guidelines, trial registries and labels are the evidence. A web page is a lead to the primary record, not evidence for a clinical claim: follow it to the record and cite that.
 

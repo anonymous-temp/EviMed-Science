@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: research-topic-selection
-version: 1.5.0
+version: 1.6.0
 title: 科研选题
 category: 科研规划
 description: 梳理研究版图、矛盾、证据空白与可行性，把宽泛的生物医学方向转化为有证据依据且可检验的研究问题和优先议程。
@@ -29,6 +29,7 @@ tools:
 - mcp__evimed__bibliometric_analysis
 - mcp__evimed__clinical_trial_search
 - mcp__evimed__pharmacy_reference_search
+- mcp__evimed__research_calculate
 produces:
 - contractKind: research-topic-report
   outputs:
@@ -91,3 +92,5 @@ display:
   - "研究组合建议"
   knownLimits:
   - "可执行性按公开证据判断；你所在机构的资源、病例量与伦理条件需要你在问题里说明。"
+  - "新颖性只对本次实际检索过的来源成立：「未发现直接回答」不等于没人做过，报告会写明检索了哪些来源、各查到多少条。"
+  - "找 Meta 或系统综述选题时不启动面向原始研究的设计任务，直接核查已有综述、已注册综述和可合并的研究。"

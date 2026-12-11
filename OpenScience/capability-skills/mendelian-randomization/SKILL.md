@@ -13,28 +13,62 @@ exposure and outcome, and distinguish forward from bidirectional analysis.
 
 ## Execute the managed analysis
 
-For managed jobs, send `action=start` with only the declared analysis inputs;
-omit `waitSeconds` on `start` and `capabilities`. Save the returned `jobId`,
-then use `action=status` with that exact id and `waitSeconds=45` for polling.
+Send `action=start` with only the declared analysis inputs; omit `waitSeconds`
+on `start` and `capabilities`. Keep the returned `jobId`: it is the only job id
+you may write down. Do not substitute a platform run or session id, and do not
+claim results the managed worker did not compute.
 
-Record only actual managed worker ids, terminal states and returned artifacts.
-If no managed worker ran, distinguish supported in-session interpretation from
-managed execution that was not performed. Do not invent a job id, substitute
-a platform run/session id, or claim uncomputed managed results. Advisory
-bookkeeping notices never justify discarding supported work.
-
-
-1. Call `mcp__evimed__mendelian_randomization` with `action=capabilities`. Report missing R, model or Python runtime explicitly. Missing OpenGWAS credentials blocks OpenGWAS data, text-based GWAS selection and online LD clumping; it does not block open GWAS Catalog studies (below) or two supplied local files with declared preclumped instruments.
-2. Start the job with the normalized exposure, outcome, language, direction and the explicit source objects below when using uploaded files.
-   Record the job id and poll it with `waitSeconds=45` until terminal.
-   The job alone can take most of this capability's 30–180 minutes. Keep polling while `updatedAt` advances (every 30 s); treat the job as failed only on a terminal failure or when `updatedAt` has not moved for 10 minutes, and record the state you observed either way.
-3. Do not invent SNPs, instrument counts, F statistics, effect estimates,
+1. Call `mcp__evimed__mendelian_randomization` with `action=capabilities`. Report
+   missing R, model or Python runtime explicitly. Missing OpenGWAS credentials
+   blocks OpenGWAS data, text-based GWAS selection and online LD clumping; it
+   does not block open GWAS Catalog studies (below) or two supplied local files
+   with declared preclumped instruments.
+2. Start the job with the normalized exposure, outcome, language, direction and
+   the explicit source objects below when using uploaded files.
+3. Read the result with `action=status`, that `jobId` and `waitSeconds=45`. The
+   call returns as soon as the job's state changes, so there is nothing to poll
+   on a timer; call again only when one has returned with the job still running.
+   The card allows up to 150 minutes, so at most ⌈150 × 60 / 45⌉ calls are ever
+   useful: stop at a terminal state, or when `updatedAt` has not moved for 10
+   minutes, and write down the state you saw.
+4. **A source that cannot be reached ends the run's attempts on it.** When an
+   answer names `mr_open_source_unavailable` for a host, do not start another job
+   against that host in this run: a second attempt meets the same refusal and
+   costs the person the wait. Report what the engine said, what completed, and
+   the ways forward (another source: GWAS Catalog accessions, or two local files
+   with declared preclumped instruments; or later).
+5. Do not invent SNPs, instrument counts, F statistics, effect estimates,
    heterogeneity, pleiotropy, Steiger direction, or sensitivity results. Those
-   values must come from the deterministic MR engines and their files.
-4. Treat zero instruments, weak instruments, unresolved sample overlap,
-   harmonization failure, and missing sensitivity checks as limits on the
-   affected calculations; preserve available source rows and completed results. Statistical significance does not by itself establish a valid
-   causal interpretation.
+   values come from the deterministic MR engines and their files.
+
+## What the report says about the estimate
+
+The engine decides, in code, what each estimate lets a report say, and states
+it in its own conclusion: a direction is written only when the 95% interval
+excludes the null and p < 0.05; with several exposure-outcome pairs the
+threshold is 0.05 divided by the number of pairs, and a pair that passes only
+the nominal threshold is *nominally significant* and establishes nothing; an
+interval that contains the null is "no association detected, direction not
+established". Write the engine's verdict in its terms and add no causal
+sentence, direction word or mechanism it does not state. The primary estimate
+is the one the engine names as primary; the others are sensitivity analyses
+that agree or disagree with it, not alternatives to choose among.
+
+Report what the engine computed, estimator by estimator: each estimate with its
+interval and p value as displayed; an estimator the engine declined (too few
+instruments for Egger or MR-PRESSO, a variance that could not be estimated) is
+named with the reason the engine gave, and no number is written for it. Zero
+instruments, weak instruments, unresolved sample overlap, harmonization failure
+and missing sensitivity checks are limits on the affected calculations;
+preserve the available source rows and completed results. Statistical
+significance does not by itself establish a valid causal interpretation.
+
+**Nothing analysed is never a success.** If the job did not start, failed, or
+returned no estimate (no instruments, nothing harmonised), the first lines of
+the report and the reply say that no causal estimate was obtained and why, and
+the deliverable holds what exists: the instrument selection, the harmonisation
+record and the partial files the job returned. It is not written as a finished
+study around an empty result.
 
 ## Open GWAS Catalog sources (no OpenGWAS token)
 
@@ -204,22 +238,23 @@ traces every stated result to the job's own output files, so a number typed from
 memory comes back as a finding. Write each result from the display value the
 engine record gives; rounding is checked, not forbidden.
 
-## Before delivering: two fixed steps
+## Before delivering: two passes, applied as edits
 
-Both run on the finished deliverable, in this order, every time. They are steps
-of this capability, not options the run weighs — a pass that happens only when
-the model remembers it is a pass that happens on the easy runs and not the hard
-ones.
+Both run once on the finished deliverable, in this order. Each returns a list of
+flagged sentences, and each flagged sentence is changed in place with the edit
+tool: the file is not written out again, because re-emitting a whole report
+loses content and costs minutes. The reviewer is a fresh context, never the
+writer.
 
-1. **`traceability-review`** — every citation resolves, no number appears in
-   prose without a source in the artifacts, and every figure or table matches
-   the code that produced it. Findings are repaired before the next step, not
-   after: humanizing prose around a citation that does not resolve only makes
-   the defect read better.
-2. **`manuscript-humanize`** — register cleanup over the prose, with every
-   quotation, number, citation index and claim marker byte-identical. Load the
-   language-matched upstream rules it names. It is the last thing that touches
-   the document.
+1. **`traceability-review`** — flags every sentence whose citation does not
+   resolve, whose number has no source in the artifacts, or whose figure or
+   table does not match the code that produced it. Repair those sentences
+   before the next pass: humanizing prose around a citation that does not
+   resolve only makes the defect read better.
+2. **`manuscript-humanize`** — flags the sentences that read as machine-written
+   and rewrites only those, with every quotation, number, citation index and
+   claim marker byte-identical. Load the language-matched upstream rules it
+   names. It is the last thing that touches the document.
 
 Write what changed and why to `revision-notes.md` in this deliverable's
 directory. That file is the designated home for revision notes, replies to a

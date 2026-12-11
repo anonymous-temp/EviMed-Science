@@ -62,11 +62,22 @@ export const KERNEL_TOOL_VIEW_NAMES = /** @type {readonly string[]} */ (Object.f
  * @property {string} verb        the Chinese verb phrase, alone on the row when nothing names a subject
  * @property {readonly string[]} subject argument keys tried in order for the subject
  * @property {'text' | 'host'} [subjectKind] how the subject is read; `host` keeps only a URL's host
+ * @property {string} [startVerb]  a managed job's row when the call starts it (`action: "start"`): 「开始 Meta 分析」
+ * @property {string} [statusVerb] and when it asks after it (`action: "status"`): 「Meta 分析」 — the row keeps the job's own state (UX-1)
  */
 
 /** @param {string} verb @param {readonly string[]} [subject] @param {'text' | 'host'} [subjectKind] @returns {ToolViewPhrase} */
 function phrase(verb, subject = [], subjectKind = 'text') {
   return Object.freeze({ verb, subject: Object.freeze([...subject]), subjectKind })
+}
+
+/**
+ * A managed job's words (an engine that runs for minutes): the verb for the tool as a whole, for the call that starts a job and
+ * for the one that asks after it. The row then reads what the job is doing — 「进行中 · 已 37 分钟」 — and not what the poll returned.
+ * @param {string} verb @param {string} startVerb @param {string} statusVerb @returns {ToolViewPhrase}
+ */
+function managed(verb, startVerb, statusVerb) {
+  return Object.freeze({ verb, subject: Object.freeze([]), subjectKind: /** @type {'text'} */ ('text'), startVerb, statusVerb })
 }
 
 /**
@@ -112,12 +123,12 @@ const PHRASES = Object.freeze({
   comprehensive_drug_evaluation: phrase('编写药品综合评价'),
   drug_selection_evaluation: phrase('编写药品遴选评价'),
   // managed jobs (specialist engines)
-  meta_analysis: phrase('做 Meta 分析'),
-  mendelian_randomization: phrase('做孟德尔随机化分析'),
-  bibliometric_analysis: phrase('做文献计量分析'),
-  research_topic_selection: phrase('做科研选题分析'),
-  peer_review: phrase('做论文审稿'),
-  drug_safety_analysis: phrase('做药物安全分析'),
+  meta_analysis: managed('做 Meta 分析', '开始 Meta 分析', 'Meta 分析'),
+  mendelian_randomization: managed('做孟德尔随机化分析', '开始孟德尔随机化分析', '孟德尔随机化分析'),
+  bibliometric_analysis: managed('做文献计量分析', '开始文献计量分析', '文献计量分析'),
+  research_topic_selection: managed('做科研选题分析', '开始科研选题分析', '科研选题分析'),
+  peer_review: managed('做论文审稿', '开始论文审稿', '论文审稿'),
+  drug_safety_analysis: managed('做药物安全分析', '开始药物安全分析', '药物安全分析'),
   // first-party science connectors
   search_papers: phrase('检索论文', ['query']),
   search_biomedical_records: phrase('检索生物医学记录', ['query']),
@@ -186,5 +197,5 @@ export const TOOL_VIEW_PHRASE_NAMES = /** @type {readonly string[]} */ (Object.f
 export function toolViewPhrase(name) {
   const table = toolViewPhraseTable()
   const entry = table[String(name ?? '')]
-  return entry ? Object.freeze({ verb: entry.verb, subject: entry.subject, subjectKind: entry.subjectKind }) : null
+  return entry ? Object.freeze({ verb: entry.verb, subject: entry.subject, subjectKind: entry.subjectKind, ...(entry.startVerb ? { startVerb: entry.startVerb, statusVerb: entry.statusVerb } : {}) }) : null
 }

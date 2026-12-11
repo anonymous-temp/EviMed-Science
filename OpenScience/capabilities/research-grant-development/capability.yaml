@@ -5,7 +5,7 @@
 # was graded by nobody. A skill with no capability is a capability the catalogue
 # cannot offer.
 id: research-grant-development
-version: 1.1.0
+version: 1.2.0
 title: Research Grant Development
 category: Research Planning
 description: Turn a funding call and a research direction into specific aims, a proposal outline, a milestone
@@ -37,6 +37,7 @@ tools:
 - mcp__evimed__research_topic_selection
 - mcp__evimed__term_normalize
 - mcp__evimed__evidence_deduplicate
+- mcp__evimed__research_calculate
 produces:
 - contractKind: grant-proposal-package
   outputs:
@@ -111,10 +112,11 @@ display:
   - "按国自然面上项目指南，把我的研究方向写成立项依据和研究目标。"
   materials: "需要先把申报指南上传到知识库"
   estimatedMinutes:
-    min: 20
-    max: 45
+    min: 25
+    max: 90
   outputs:
   - "具体目标与申报书大纲"
   - "里程碑表与逐条对照指南的自查"
   knownLimits:
-  - "指南要求逐字引自你给的指南；指南没写到的要求不会补充，以官方最新版为准。"
+  - "指南要求逐字引自你给的指南文件；没有指南文件时会先向你要，指南没写到的要求不会补充，以官方最新版为准。"
+  - "申报书大纲按指南规定的章节模板（如国自然的立项依据、研究内容、研究方案）排布；预实验结果、单位条件等只有你能提供的内容写成〔待补〕，不会编造。"

@@ -10,12 +10,13 @@ id: off-label-analysis
 version: 2.5.0
 title: Off-label Use Analysis
 category: Evidence Synthesis
-description: Assist item-level label comparison and evidence-support scoring for a proposed use.
+description: Assist item-level label comparison and evidence-support assessment for a proposed use.
 whenToUse: 交付物是对某个超说明书用法的证据评估时，委派给我。
 persona: 你是超说明书用药评估分析师。你先核对说明书本身写了什么，再评估拟用用法的证据强度，并明确区分人群、剂量与给药途径。
 safetyClass: clinical
 skills:
 - off-label-analysis
+- evidence-numbers
 tools:
 - mcp__evimed__drug_term_normalize
 - mcp__evimed__drug_label_search
@@ -32,6 +33,10 @@ tools:
 - mcp__evimed__kb_search
 - mcp__evimed__kb_browse
 - mcp__evimed__pharmacy_reference_search
+- mcp__evimed__open_access_full_text
+- mcp__evimed__web_read
+- mcp__evimed__locate_quote
+- mcp__evimed__research_calculate
 produces:
 - contractKind: off-label-report
   outputs:
@@ -75,8 +80,8 @@ dataSources:
 - clinical-trials
 - literature
 starterPrompts:
-- Assess the evidence for an off-label indication in a defined population.
-- Compare a proposed dose and regimen with approved labels across jurisdictions.
+- Assess the evidence for metformin in insulin-resistant polycystic ovary syndrome against the Chinese label.
+- Compare a proposed dose and regimen of rituximab for refractory myasthenia gravis with the approved Chinese label.
 
 # What a researcher is shown, in Chinese: read by people, not by the
 # orchestrator (the fields above). The generator derives the shell's and the
@@ -85,10 +90,11 @@ display:
   title: "超说明书用药分析"
   category: "药学评价"
   description: "对照药品说明书，检索并评价特定超说明书用法的研究证据。"
+  materials: "药品和拟用用法（适应证、人群、剂量、途径）；一次对照一个属地的说明书，没有商业数据库评级时用院内通用方案标注证据等级"
   starterPrompts:
   - "评估二甲双胍用于胰岛素抵抗型多囊卵巢综合征的证据支持度（按国内说明书）。"
   - "评估利妥昔单抗用于难治性重症肌无力的超说明书证据。"
-  - "按适应证、人群、剂量和给药方案逐项比对属地说明书，并辅助评价证据支持度。"
+  - "评估利妥昔单抗用于难治性重症肌无力：按适应证、人群、剂量和给药方案逐项比对国内说明书，并辅助评价证据支持度。"
   estimatedMinutes:
     min: 15
     max: 35
@@ -97,3 +103,4 @@ display:
   - "证据表"
   knownLimits:
   - "给出的是证据支持度评价，不替代医疗机构的超说明书用药审批流程。"
+  - "一次只对照一个属地的说明书，其他国家的说明书作为证据支持；没有提供 Micromedex 等授权评级时，用 CEBM 证据等级加 GRADE 确定性标注，并注明是院内通用方案。"

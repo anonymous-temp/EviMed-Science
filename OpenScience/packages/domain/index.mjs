@@ -241,6 +241,8 @@ export {
 export {
   ALL_ERROR_CODES,
   ANALYSIS_ERROR_CODES,
+  ANALYSIS_NOT_RUN_CODE,
+  ANALYSIS_NOT_RUN_REASONS_ZH,
   BALANCE_REFUSAL_CODES,
   CAPSULE_SHARE_ERROR_CODES,
   CONTROL_PLANE_ERROR_CODES,
@@ -280,6 +282,7 @@ export {
   TURN_END_SUB_CODES,
   TURN_END_WIRE_ERROR_CODES,
   TURN_END_WIRE_STATUS_ERROR_CODES,
+  analysisNotRunMessage,
   classifyEvidenceSourceError,
   errorCodeAudience,
   errorCodeMessage,
@@ -289,6 +292,7 @@ export {
   recoverableEvidenceSourceErrorCodes,
   repairableEvidencePackageErrorCodes,
   runOutcomeKind,
+  runStatusWord,
   runtimeStartRecovery,
   terminalEvidenceSourceErrorCodes,
   turnEndErrorCode,
@@ -661,7 +665,7 @@ export {
   traceNumber,
 } from './src/numericTraceability.mjs'
 
-// citedSources — 22 exports
+// citedSources — 23 exports
 export {
   EMPTY_SNAPSHOT_MESSAGE,
   EVIDENCE_PUBLIC_BASE_PATHS,
@@ -676,6 +680,7 @@ export {
   citationUrlDefectsByLine,
   citedHttpUrls,
   isPlatformCardAddress,
+  listedNotReadCitationMessage,
   normalizedUrl,
   platformCardCitationMessage,
   platformCardCitations,
@@ -686,6 +691,11 @@ export {
   unretrievedCitationMessage,
   withRetrievedSources,
 } from './src/citedSources.mjs'
+
+// csvRecords — 1 export
+export {
+  csvRecords,
+} from './src/csvRecords.mjs'
 
 // statConsistency — 5 exports
 export {

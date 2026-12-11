@@ -34,8 +34,10 @@ worse, one that reads well and no longer matches its sources:
    clause changes what it is claimed to support.
 4. **Hidden claim markers** — `<!-- claim:CLM-014 -->`. They bind report prose
    to the evidence matrix. Keep each one attached to the sentence it marked.
-5. **Derivation marks** — `〔推导〕` — and the assumptions, method, and
-   sensitivity that accompany a derived result.
+5. **Derivation and to-be-supplied marks** — `〔推导〕` and `〔待补：…〕` — and the
+   assumptions, method, and sensitivity that accompany a derived result. A
+   `〔待补〕` is a place the author must fill in; it is never resolved by writing
+   a plausible value.
 6. **Section headings**, their order, and the reference list.
 7. **Hedging that reflects evidence strength.** "可能" in front of a claim
    supported by one low-quality trial is not weak writing; it is the finding.
@@ -63,17 +65,21 @@ the humanizer rules do not cover them:
 
 ## Procedure
 
-1. Read the whole document before editing anything. A pass that rewrites
-   paragraph by paragraph produces uniform paragraphs, which is the defect.
+1. Read the whole document before editing anything, and list the passages that
+   read as machine-written (uniform paragraph shapes, template transitions,
+   hedges that are tics rather than findings). Everything else stays as it is: a
+   pass that rewrites every paragraph produces uniform paragraphs, which is the
+   defect.
 2. Extract the protected set first: every `supportQuote` in the matrix, every
    number, every citation index, every claim marker. Keep it beside you.
-3. Edit **in place with the edit tool**, one passage at a time. Do not rewrite
-   the file with the write tool: a whole-file regeneration reconstructs the
-   document from what you still hold in context, and measured across this
-   project's repairs, every whole-file rewrite lost content — one shed 1,863
-   characters and the next 4,125.
+3. Edit **only the listed passages, in place, with the edit tool**, one at a
+   time. Do not rewrite the file with the write tool: a whole-file regeneration
+   reconstructs the document from what you still hold in context, and measured
+   across this project's repairs, every whole-file rewrite lost content — one
+   shed 1,863 characters and the next 4,125.
 4. After each passage, re-read it against the protected set.
-5. When the pass is done, verify mechanically before declaring it finished:
+5. When the pass is done, verify mechanically before declaring it finished (the
+   snapshot you took before step 3 is `<original>`):
 
 ```bash
 python "scripts/verify_preserved.py" \
@@ -82,8 +88,8 @@ python "scripts/verify_preserved.py" \
 
    It compares the two files on exactly the protected set and prints what moved.
    A non-empty report means the rewrite broke something; fix it and rerun.
-6. Then rerun the deliverable's own preflight, because prose edits can still
-   break section-level rules.
+6. Then run the deliverable's own check again (its preflight or submission),
+   because prose edits can still break section-level rules.
 
 ## When not to run this
 

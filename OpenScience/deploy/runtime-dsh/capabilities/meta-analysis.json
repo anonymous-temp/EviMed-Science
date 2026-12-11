@@ -37,11 +37,6 @@
       "topic"
     ],
     "optional": [
-      "population",
-      "intervention",
-      "comparator",
-      "outcomes",
-      "studyDesign",
       "analysisType",
       "uploadedFiles",
       "ipdData"
@@ -65,7 +60,7 @@
     "uploaded-files"
   ],
   "starterPrompts": [
-    "Conduct a systematic review and meta-analysis for a clearly defined PICO question.",
-    "Resume an automated meta-analysis job and explain its release-gate status."
+    "Conduct a systematic review and meta-analysis of randomized trials of SGLT2 inhibitors versus placebo for all-cause mortality in heart failure with reduced ejection fraction.",
+    "Conduct a systematic review and meta-analysis of tranexamic acid for blood loss in primary total knee arthroplasty."
   ]
 }

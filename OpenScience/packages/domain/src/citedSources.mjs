@@ -162,6 +162,7 @@ function recordedIdentifiers(snapshotText, retrieved) {
  * @property {'ok'|'missing'|'invalid'|'not-object'|'empty'|'unrecorded'} status
  * @property {{ path: string, line: number, url: string }[]} unrecorded  in neither the snapshot nor the platform's record
  * @property {{ path: string, line: number, url: string }[]} unretrieved in the run's own list only: no retrieval tool of this run returned it
+ * @property {{ path: string, line: number, url: string }[]} listedNotRead a search returned it and nothing of the run read its text: a label ("listed, not read"), never a verdict
  */
 
 /**
@@ -181,23 +182,28 @@ function recordedIdentifiers(snapshotText, retrieved) {
  * @returns {CitedSourceAudit}
  */
 export function auditCitedSources({ reports, snapshotText, retrieved = [] }) {
-  if (snapshotText == null) return { status: 'missing', unrecorded: [], unretrieved: [] }
+  if (snapshotText == null) return { status: 'missing', unrecorded: [], unretrieved: [], listedNotRead: [] }
   let snapshot
   try {
     snapshot = JSON.parse(snapshotText)
   } catch {
-    return { status: 'invalid', unrecorded: [], unretrieved: [] }
+    return { status: 'invalid', unrecorded: [], unretrieved: [], listedNotRead: [] }
   }
-  if (!snapshot || typeof snapshot !== 'object') return { status: 'not-object', unrecorded: [], unretrieved: [] }
+  if (!snapshot || typeof snapshot !== 'object') return { status: 'not-object', unrecorded: [], unretrieved: [], listedNotRead: [] }
   const platformRows = [
     ...(retrieved ?? []),
     ...(!Array.isArray(snapshot) && Array.isArray(snapshot[SNAPSHOT_RETRIEVED_KEY]) ? snapshot[SNAPSHOT_RETRIEVED_KEY] : []),
   ]
   const ownText = Array.isArray(snapshot) ? snapshotText : JSON.stringify({ ...snapshot, [SNAPSHOT_RETRIEVED_KEY]: undefined })
+  // A row is read when its text was preserved (`ready`, or a path); a search hit still `queued` or gone `stale` is a lead.
+  // A row that says nothing about it (an older snapshot) is not called unread: nothing is known.
+  const unreadRow = (/** @type {Record<string, any>} */ row) => row && typeof row === 'object'
+    && (row.status === 'queued' || row.status === 'stale') && !String(row.artifactPath ?? '').trim()
   const platform = recordedIdentifiers('', platformRows)
+  const platformRead = recordedIdentifiers('', platformRows.filter((row) => !unreadRow(row)))
   const own = recordedIdentifiers(ownText, [])
   const size = (/** @type {ReturnType<typeof recordedIdentifiers>} */ set) => set.urls.size + set.dois.size + set.pmids.size
-  if (!size(platform) && !size(own)) return { status: 'empty', unrecorded: [], unretrieved: [] }
+  if (!size(platform) && !size(own)) return { status: 'empty', unrecorded: [], unretrieved: [], listedNotRead: [] }
   /** @param {ReturnType<typeof recordedIdentifiers>} set @param {string} url */
   const holds = (set, url) => {
     const doi = doiOfUrl(url)
@@ -208,6 +214,8 @@ export function auditCitedSources({ reports, snapshotText, retrieved = [] }) {
   const unrecorded = []
   /** @type {{ path: string, line: number, url: string }[]} */
   const unretrieved = []
+  /** @type {{ path: string, line: number, url: string }[]} */
+  const listedNotRead = []
   const seen = new Set()
   for (const report of reports) {
     const lines = String(report.text ?? '').split('\n')
@@ -215,13 +223,16 @@ export function auditCitedSources({ reports, snapshotText, retrieved = [] }) {
       for (const url of citedHttpUrls(lines[index])) {
         if (seen.has(url)) continue
         seen.add(url)
-        if (holds(platform, url)) continue
+        if (holds(platform, url)) {
+          if (!holds(platformRead, url)) listedNotRead.push({ path: report.path, line: index + 1, url })
+          continue
+        }
         if (holds(own, url)) unretrieved.push({ path: report.path, line: index + 1, url })
         else unrecorded.push({ path: report.path, line: index + 1, url })
       }
     }
   }
-  return { status: unrecorded.length ? 'unrecorded' : 'ok', unrecorded, unretrieved }
+  return { status: unrecorded.length ? 'unrecorded' : 'ok', unrecorded, unretrieved, listedNotRead }
 }
 
 /**
@@ -243,6 +254,16 @@ export function unrecordedCitationMessage({ path, line, url }) {
 export function unretrievedCitationMessage({ path, line, url }) {
   return `${path} line ${line} links ${url}; ${EVIDENCE_SNAPSHOT_FILE} lists it, but no retrieval tool of this run returned it. `
     + 'If this run read it, read it through a tool so the platform records it; if it came from the user or an earlier run, say so in its snapshot entry.'
+}
+
+/**
+ * The label for a link whose only record is a search hit (D3-10, D4-2): the platform has it as a lead, and no tool of
+ * this run read its text, so nothing in the run bears out what the sentence takes from it.
+ * @param {{ path: string, line: number, url: string }} entry @returns {string}
+ */
+export function listedNotReadCitationMessage({ path, line, url }) {
+  return `${path} line ${line} links ${url}, which a search listed but no tool of this run read. `
+    + 'Read the page (web_read, or the full-text tool for a paper) before the sentence relies on it, or say in the report that it is listed only.'
 }
 
 /** What the run is told when neither the snapshot nor the platform recorded any source. */

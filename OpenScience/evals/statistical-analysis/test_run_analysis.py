@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-HELPER = Path(__file__).resolve().parents[2] / 'capabilities/statistical-analysis/scripts/run_analysis.py'
+HELPER = Path(__file__).resolve().parents[2] / 'capability-skills/statistical-analysis/scripts/run_analysis.py'
 
 
 class AnalysisExecutionTests(unittest.TestCase):

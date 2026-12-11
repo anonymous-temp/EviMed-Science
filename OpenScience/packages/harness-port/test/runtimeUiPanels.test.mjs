@@ -342,3 +342,57 @@ test('outside a frame nothing is taken over', () => {
   apply(ctx, {}, target, undefined, kitFor(ctx, target));
   assert.equal(ctx.slots.registrations.filter((/** @type {any} */ entry) => (entry.options.priority ?? 0) < 0).length, 0);
 });
+
+test('UX-21: a run recorded as no analysis hands its files over under 「已写出的文件」, and a delivery has no such title', () => {
+  const f = column();
+  f.kit.hub.deliver('run-state', { ...DELIVERED, didNotDeliver: true });
+  const { props } = answerProps();
+  const html = renderStatic(f.answerRow().component, props);
+  assert.match(html, /data-evimed-files-title/);
+  assert.match(html, />已写出的文件</);
+  assert.match(html, /data-evimed-files="run-1"/, 'the files are still handed over');
+  const delivered = column();
+  delivered.kit.hub.deliver('run-state', DELIVERED);
+  assert.doesNotMatch(renderStatic(delivered.answerRow().component, answerProps().props), /已写出的文件/);
+});
+
+test('UX-15: stopping says it is stopping, says how it ended, and a silence is a failure — never a stop', async () => {
+  const { JSDOM } = (await import('node:module')).createRequire(new URL('../../../apps/web/package.json', import.meta.url))('jsdom');
+  const webRequire = (await import('node:module')).createRequire(new URL('../../../apps/web/package.json', import.meta.url));
+  const React = webRequire('react');
+  const { createRoot } = webRequire('react-dom/client');
+  const timers = /** @type {any[]} */ ([]);
+  const f = column();
+  f.target.setTimeout = (/** @type {() => void} */ fn, /** @type {number} */ ms) => { timers.push({ fn, ms }); return timers.length; };
+  f.target.clearTimeout = (/** @type {number} */ id) => { if (timers[id - 1]) timers[id - 1].cleared = true; };
+  const sent = /** @type {any[]} */ ([]);
+  f.kit.hub.attach((/** @type {string} */ type, /** @type {any} */ fields) => sent.push([type, fields]));
+  const dock = f.ctx.slots.registrations.filter((/** @type {any} */ entry) => entry.name === 'conversation.input.dock')[0];
+  f.kit.hub.deliver('run-state', { ...DELIVERED, state: 'running', stalled: true, availableActions: [{ kind: 'stop', scope: 'run', targetId: 'run-1' }] });
+  const window = new JSDOM('<!doctype html><body><div id="root"></div></body>').window;
+  const previous = { window: /** @type {any} */ (globalThis).window, document: /** @type {any} */ (globalThis).document };
+  Object.assign(globalThis, { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(window.document.getElementById('root'));
+  const text = () => window.document.body.textContent ?? '';
+  try {
+    await React.act(async () => { root.render(React.createElement(dock.component)); });
+    await React.act(async () => { window.document.querySelector('[data-evimed-stop]').click(); });
+    assert.equal(sent.filter(([type]) => type === 'stop-run').length, 1);
+    assert.match(text(), /正在停止…/);
+    assert.equal(window.document.querySelector('[data-evimed-stop]').disabled, true);
+    // A silence reads as a failure and gives the button back.
+    await React.act(async () => { timers.at(-1).fn(); });
+    assert.match(text(), /没能停止，请重试/);
+    assert.equal(window.document.querySelector('[data-evimed-stop]').disabled, false);
+    // The shell's answers: stopped, and already over.
+    await React.act(async () => { window.document.querySelector('[data-evimed-stop]').click(); });
+    await React.act(async () => { f.kit.hub.deliver('stop-run-result', { ok: true }); });
+    assert.match(text(), /已停止，已完成的文件仍在对话里/);
+    await React.act(async () => { f.kit.hub.deliver('stop-run-result', { ok: false, reason: 'finished' }); });
+    assert.match(text(), /这项任务已经结束/);
+  } finally {
+    await React.act(async () => { root.unmount(); });
+    Object.assign(globalThis, previous);
+    window.close();
+  }
+});

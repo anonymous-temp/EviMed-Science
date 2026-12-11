@@ -7,7 +7,7 @@
 # child is) and `produces` (which contract validates the result) are
 # required. `tools` uses the model-visible names.
 id: mendelian-randomization
-version: 1.2.0
+version: 1.3.0
 title: 孟德尔随机化
 category: 因果推断
 description: 使用 GWAS 工具变量开展可追溯的孟德尔随机化、敏感性分析和 STROBE-MR 报告，并生成完整研究包。
@@ -49,7 +49,7 @@ inputs:
   - outcomeSource
 estimatedMinutes:
 - 30
-- 180
+- 150
 dataSources:
 - opengwas
 - gwas-catalog
@@ -71,10 +71,12 @@ display:
   - "LDL 胆固醇对阿尔茨海默病风险的因果效应。"
   estimatedMinutes:
     min: 30
-    max: 180
+    max: 150
   outputs:
   - "STROBE-MR 研究报告"
   - "分析记录与工具变量清单"
   knownLimits:
   - "GWAS Catalog 公开的汇总数据无需令牌即可使用；OpenGWAS 数据需要在「数据源」里配置令牌，令牌每 14 天过期。"
-  - "结论依赖工具变量假设；敏感性分析能检验部分假设，但不能替代随机对照试验。"
+  - "没有令牌时，双向分析拆成两次单向任务：两侧各给 GWAS Catalog 研究编号，或上传两份本地汇总统计。"
+  - "某个数据源连不上时任务会停在第一次失败并说明，不会反复重试同一个数据源；报告只写引擎实际算出的估计，某个估计方法被拒绝时会写明原因。"
+  - "结论依赖工具变量假设；区间包含零值时只写未检出关联，敏感性分析能检验部分假设，但不能替代随机对照试验。"
