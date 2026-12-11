@@ -12,7 +12,7 @@ import sys
 import traceback
 from pathlib import Path
 from types import SimpleNamespace
-from config.language import set_output_language
+from config.language import set_output_language, titles
 from core.research_context import CONTEXT_FIELDS, render_research_context, validate_research_context
 from core.research_portfolio import build_research_portfolio
 from services import llm_usage as provider_usage
@@ -102,8 +102,12 @@ def _module(status: str, reason: str = "", *, fatal: bool = False) -> dict:
     return entry
 
 
-def _module_ledger(completed, evidence_records) -> dict:
+def _module_ledger(completed, evidence_records, review: dict | None = None) -> dict:
     """Per-step ledger for the specialist-job receipt.
+
+    ``review`` (``_release_review``) adds the ``report`` entry: ``degraded`` with the
+    notices as its reasons when there are any; with only labels it stays ``ok`` and
+    says how many values are listed for verification.
 
     Evidence retrieval and the six analysis modules change what the portfolio
     means, so a failed one fails the job (see the invalid-module check above).
@@ -138,6 +142,16 @@ def _module_ledger(completed, evidence_records) -> dict:
         modules["evidenceRetrieval"] = _module("degraded", diagnostics.diagnosis)
     else:
         modules["evidenceRetrieval"] = _module("ok")
+    if review is not None:
+        notices = review["notices"]
+        listed = sum(len(items) for items in review["labels"].values())
+        if notices:
+            codes = list(dict.fromkeys(notice["code"] for notice in notices))
+            modules["report"] = _module("degraded", f"{len(notices)} notice(s): " + ", ".join(codes))
+        elif listed:
+            modules["report"] = _module("ok", f"{listed} item(s) listed for verification")
+        else:
+            modules["report"] = _module("ok")
     return modules
 
 
@@ -145,180 +159,164 @@ def _degraded(modules: dict) -> bool:
     return any(entry["status"] in {"degraded", "failed"} for entry in modules.values())
 
 
-def _normalize_report_certainty(content: str) -> str:
-    """Downgrade promotional certainty while preserving the scientific claim."""
-    replacements = (
-        (r"可首次", "拟"),
-        (r"(?:全球|国际|国内)首个", "拟验证的"),
-        (r"首次(?=为|将|在|提出|构建|开发|实现|验证|应用|揭示|证明|报道|建立)", "拟"),
-        (r"极大(?:地)?(?:增强|提高|改善)", "可能提高"),
-        (r"精准估计", "估计"),
-        (r"必然", "可能"),
-        (r"彻底改变", "可能改进"),
-        (r"颠覆(?:性)?(?:目前|传统|现有)?", "探索改进"),
-        (r"真正的?因果效应", "预先定义因果问题下的效应"),
-        (r"坚实的因果基础", "待验证的因果框架"),
-        (r"可直接提升", "可评估是否改善"),
-        (r"成功实施", "若按方案实施"),
-        (r"推动[^\n。；]{0,40}指南(?:的)?(?:更新|修订)", "为后续指南评估提供待验证证据"),
-        (r"改写指南", "为后续指南评估提供待验证证据"),
-        (r"开启[^\n。；]{0,24}新纪元", "形成可验证的新路径"),
-        (r"已充分揭示", "现有证据间接提示"),
-        (r"明确证实|充分证明|已经证明|已证实", "现有证据提示"),
-        (r"一致否定", "现有证据未形成一致支持"),
-        (r"根本性的断裂", "证据衔接不足"),
-        (r"新纪元", "可验证的新路径"),
-        (r"明确的临床指导", "待验证的临床评估依据"),
-        (r"全面接纳", "进一步评估"),
-        (r"金标准", "常用的因果效应评估设计之一"),
-        (r"最高级别的证据", "较高等级的干预证据"),
-        (r"近似因果级别的证据", "更贴近预先定义因果问题的估计"),
-        (r"最大限度控制混杂", "通过预先定义策略降低已测混杂的影响"),
-        (r"直接关联", "用于评估"),
-        (r"(?:尚无|没有)应用先例", "当前检索记录未提供直接应用证据（不等同于领域内无先例）"),
-        (r"符合伦理要求", "仍需完成伦理审查"),
-        (r"根本性突破", "待验证进展"),
-        (r"根本性变革", "可能改进"),
-        (r"首创", "拟探索"),
-        (r"全新方向", "待验证方向"),
-        (r"高级别临床证据", "经预先定义方法评价的临床证据"),
-        (r"有望显著提升", "需评估是否改善"),
-        (r"清晰的逻辑链", "待验证的逻辑链"),
-        (r"直接转化为不良的临床结局", "与不良临床结局的关系需独立验证"),
-        (r"推动([^\n。；]{0,36})范式(?:从|向|转变|升级)", r"评估\1路径由"),
-        (r"范式飞跃", "路径演进"),
-        (r"树立范例", "提供可复用的方法学线索"),
-        (r"亟需", "可优先考虑"),
-        (r"唯有如此", "若能落实上述条件"),
-    )
-    normalized = content
-    for pattern, replacement in replacements:
-        normalized = re.sub(pattern, replacement, normalized)
-    normalized = normalized.replace("能可能", "可能").replace("可可能", "可能")
-    normalized = re.sub(
-        r"(?:纳入|每组)?\s*\d+\s*[–—~-]\s*\d+\s*例",
-        "纳入先导样本（例数待基于预注册主要结局与可核对先导数据估算）",
-        normalized,
-    )
-    return normalized
+# --------------------------------------------------------------------------- release labels
+#
+# What the code can decide about generated prose is decided by format, and the
+# answer is a label on the result, never a rewrite of the prose and never a
+# reason to withhold it: how strongly a sentence claims something is the
+# model's judgement (the evidence-wording rule in config/language.py), and a
+# finished report is delivered with what could not be checked listed beside it.
 
+#: Marks the note the runner appends, so a revalidation replaces it instead of stacking a second one.
+NOTE_MARKER = "<!-- evimed:release-labels -->"
+NOTE_LIST_LIMIT = 40
+#: Artifact keys that hold source excerpts and metadata: never inspected, never touched.
+SOURCE_KEYS = frozenset({"supporting_evidence", "evidence_records"})
 
-_MEASUREMENT_PATTERN = re.compile(
-    r"(?:AUC\s*/\s*MIC|Cmin|fT\s*>\s*MIC)?\s*"
-    r"(?:[<>≤≥]\s*)?\d+(?:\.\d+)?"
-    r"(?:\s*[-–—~]\s*\d+(?:\.\d+)?)?\s*"
-    r"(?:mg\s*/\s*L|g\s*/\s*(?:d|day)|mL\s*/\s*min|ng\s*/\s*mL|[µμ]g\s*/\s*mL|mmol\s*/\s*L)",
-    flags=re.IGNORECASE,
+_NUMBER = r"\d+(?:[.,]\d+)?"
+_RANGE = rf"{_NUMBER}(?:\s*[-\u2013\u2014\u2212~]\s*{_NUMBER})?"
+_UNIT_WORD = "[A-Za-z\u00b5\u03bc\u00b0\u03a9]+"
+#: A ratio unit of any substance: mg/L, mL/min, g/day, mg/kg/day, events/100.
+_RATIO_UNIT = rf"{_UNIT_WORD}(?:\s*/\s*(?:{_UNIT_WORD}|\d+))+"
+_COMPARATOR = "(?:<=|>=|[<>\u2264\u2265])"
+_VALUE_PATTERNS = (
+    # A threshold: a comparator, a number or range, then a percent sign, a ratio unit or an attached symbol (>35mg).
+    re.compile(rf"{_COMPARATOR}\s*{_RANGE}\s*(?:%|{_RATIO_UNIT}|(?<=\d){_UNIT_WORD}(?![A-Za-z]))"),
+    # A dose, rate or concentration: a number or range and a ratio unit (6 g/day, 60-90 mL/min).
+    re.compile(rf"(?<![\d.]){_RANGE}\s*{_RATIO_UNIT}"),
+    # A ratio target: two names around a slash, a comparator, a number (AUC/MIC >= 400).
+    re.compile(rf"{_UNIT_WORD}\s*/\s*{_UNIT_WORD}\s*{_COMPARATOR}\s*{_RANGE}"),
+    # A sample size written as a count of cases.
+    re.compile(rf"(?<![\d.]){_RANGE}\s*\u4f8b"),
 )
-_RATIO_TARGET_PATTERN = re.compile(
-    r"(?:AUC\s*/\s*MIC|Cmin|fT\s*>\s*MIC)\s*(?:[<>≤≥]\s*)?"
-    r"\d+(?:\.\d+)?(?:\s*[-–—~]\s*\d+(?:\.\d+)?)?",
-    flags=re.IGNORECASE,
-)
-_PERCENT_THRESHOLD_PATTERN = re.compile(
-    r"[<>\u2264\u2265]\s*\d+(?:\.\d+)?\s*%",
+_PMID_TOKEN = re.compile(r"\bPMID\s*[:\uff1a]\s*([^\s,;\uff0c\uff1b\u3002)\uff09\]]+)", flags=re.IGNORECASE)
+_PLACEHOLDER = re.compile(r"\bTODO\b|\[[^\[\]\n]{0,40}\bURL\b[^\[\]\n]{0,40}\]")
+_SCORE_PHRASE = re.compile(
+    r"(?:\u4f18\u5148\u7ea7\u8bc4\u5206|(?:priority|feasibility|novelty|clinical_impact)[_ ]score)"
+    r"[^\n]{0,80}\d+(?:\.\d+)?",
     flags=re.IGNORECASE,
 )
 
 
-def _measurement_key(value: str) -> str:
-    return re.sub(
-        r"\s+",
-        "",
-        value.casefold().replace("–", "-").replace("—", "-").replace("~", "-"),
+def _value_key(value: str) -> str:
+    """A value with whitespace, dash, micro-sign and comparator variants folded together."""
+    key = value.casefold()
+    for variant, plain in (("\u2212", "-"), ("\u2013", "-"), ("\u2014", "-"), ("~", "-"),
+                           ("\u03bc", "\u00b5"), (">=", "\u2265"), ("<=", "\u2264")):
+        key = key.replace(variant, plain)
+    key = re.sub(r"\s+", "", key)
+    return re.sub(r"(?<=\d),(?=\d)", ".", key)
+
+
+class _EvidenceValues:
+    """The retrieved evidence text, normalised once and only when a value needs checking."""
+
+    def __init__(self, text: str):
+        self._text = text
+        self._key = None
+
+    def supports(self, value: str) -> bool:
+        if self._key is None:
+            self._key = _value_key(self._text)
+        key = _value_key(value)
+        start = 0
+        while True:
+            at = self._key.find(key, start)
+            if at < 0:
+                return False
+            # "5 mg/L" is not supported by "25 mg/L": the number must start where it starts.
+            if at == 0 or not (self._key[at - 1].isdigit() or self._key[at - 1] == "."):
+                return True
+            start = at + 1
+
+
+def _value_spans(text: str) -> list[tuple[int, int]]:
+    spans = sorted(
+        (match.start(), match.end()) for pattern in _VALUE_PATTERNS for match in pattern.finditer(text)
     )
+    kept: list[tuple[int, int]] = []
+    for start, end in spans:
+        if kept and start < kept[-1][1]:
+            if end > kept[-1][1]:
+                kept[-1] = (kept[-1][0], end)
+            continue
+        kept.append((start, end))
+    return kept
 
 
-def _unbound_measurements(content: str, evidence_text: str) -> list[str]:
-    # Most structured leaves are identifiers, prose or graph labels. Inspect
-    # the small leaf first so they do not repeatedly normalize the full corpus.
-    candidates = []
-    # Plain percentages may be derived; only inequality percentages are
-    # externally asserted thresholds.
-    for pattern in (_MEASUREMENT_PATTERN, _RATIO_TARGET_PATTERN, _PERCENT_THRESHOLD_PATTERN):
-        for match in pattern.finditer(content):
-            value = match.group(0).strip()
-            if value not in candidates:
-                candidates.append(value)
-    if not candidates:
-        return []
-    evidence_key = _measurement_key(evidence_text)
-    return [value for value in candidates if _measurement_key(value) not in evidence_key]
+def _unsupported_values(text: str, evidence: _EvidenceValues, where: str) -> list[dict]:
+    """Values in ``text`` that occur in no retrieved evidence text, each once per place, with its offset."""
+    found, seen = [], set()
+    for start, end in _value_spans(text):
+        value = text[start:end].strip()
+        if value in seen or evidence.supports(value):
+            continue
+        seen.add(value)
+        found.append({"value": value, "where": where, "offset": start})
+    return found
 
 
-def _normalize_unbound_measurements(content: str, evidence_text: str) -> str:
-    for value in sorted(_unbound_measurements(content, evidence_text), key=len, reverse=True):
-        content = content.replace(value, "数值阈值（须按原文和预注册方案复核）")
-    return content
-
-
-def _sanitize_module_artifact(value, *, _preserve_source: bool = False, _evidence_text: str = ""):
-    """Normalize generated narratives without altering source excerpts or metadata."""
-    if _preserve_source:
-        return value
+def _artifact_strings(value, path: str):
+    """Every generated string of a module artifact with its path; source excerpts and metadata are skipped."""
     if isinstance(value, dict):
-        return {
-            key: _sanitize_module_artifact(
-                item,
-                _preserve_source=key in {"supporting_evidence", "evidence_records"},
-                _evidence_text=_evidence_text,
-            )
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [_sanitize_module_artifact(item, _evidence_text=_evidence_text) for item in value]
-    if not isinstance(value, str):
-        return value
-    replacements = (
-        (r"(?:我们)?首次(?=为|将|在|提出|构建|开发|实现|验证|应用|揭示|证明|报道|建立)", "本研究拟"),
-        (r"(?:全球|国际|国内)首个", "拟验证的"),
-        (r"颠覆(?:性)?(?:目前|传统|现有)?", "探索改进"),
-        (r"彻底改变", "可能拓展"),
-        (r"真正的?因果效应", "预先定义因果问题下的效应"),
-        (r"坚实的因果基础", "待验证的因果框架"),
-        (r"可直接提升", "可评估是否改善"),
-        (r"开创", "探索"),
-        (r"零延迟", "低延迟"),
-        (r"(?:尚无|没有)应用先例", "当前检索记录未提供直接应用证据（不等同于领域内无先例）"),
-        (r"符合伦理要求", "仍需完成伦理审查"),
-        (r"一致否定", "现有证据未形成一致支持"),
-        (r"根本性的断裂", "证据衔接不足"),
-        (r"新纪元", "可验证的新路径"),
-        (r"全面的生存获益", "观察到的生存结局数值差异（统计学显著性须按原文复核）"),
-        (r"可显著降低([^,，。；;]*)", r"观察到\1数值较低，但统计学显著性须按原文复核"),
-        (r"显著降低([^,，。；;]*)", r"观察到\1数值较低，但统计学显著性须按原文复核"),
-        (r"可显著提高([^,，。；;]*)", r"观察到\1数值较高，但统计学显著性须按原文复核"),
-        (r"显著改善([^,，。；;]*)", r"观察到\1可能改善，但统计学显著性须按原文复核"),
-        (r"直接解决", "拟评估是否缓解"),
-        (r"泛化性能优异", "泛化性能待验证"),
-        (r"其方法论贡献高于具体药物", "其方法学价值需独立评估"),
-        (r"已充分缓解", "已制定缓解方案，实际风险仍需验证"),
-        (r"该议程一旦完成，将为", "若该议程完成，可为"),
-        (r"全新证据基础", "新的待验证证据基础"),
-        (r"提供为转化评估提供依据证据", "为转化评估提供依据"),
-        (r"根本性突破", "待验证进展"),
-        (r"根本性变革", "可能改进"),
-        (r"首创", "拟探索"),
-        (r"全新方向", "待验证方向"),
-        (r"高级别临床证据", "经预先定义方法评价的临床证据"),
-        (r"有望显著提升", "需评估是否改善"),
-        (r"清晰的逻辑链", "待验证的逻辑链"),
-        (r"直接转化为不良的临床结局", "与不良临床结局的关系需独立验证"),
-        (r"推动([^\n。；]{0,36})范式(?:从|向|转变|升级)", r"评估\1路径由"),
-        (r"范式飞跃", "路径演进"),
-        (r"树立范例", "提供可复用的方法学线索"),
-        (r"亟需", "可优先考虑"),
-        (r"唯有如此", "若能落实上述条件"),
+        for key, item in value.items():
+            if key not in SOURCE_KEYS:
+                yield from _artifact_strings(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _artifact_strings(item, f"{path}[{index}]")
+    elif isinstance(value, str):
+        yield path, value
+
+
+def release_labels(content: str, module_artifacts, evidence_text: str) -> dict:
+    """Label what code can decide about the generated text. Nothing is rewritten and nothing is refused.
+
+    ``unsupportedValues``: a value (number with unit, ratio, percent threshold, case count) that occurs in no
+    retrieved title or abstract. ``malformedPmids``: a PMID that is not all digits. ``placeholders``: TODO and
+    bracketed URL placeholders. ``uncalibratedScores``: a score phrase followed by a number.
+    """
+    evidence = _EvidenceValues(evidence_text)
+    texts = [("report", content), *_artifact_strings(module_artifacts or {}, "modules")]
+    labels: dict[str, list] = {
+        "unsupportedValues": [], "malformedPmids": [], "placeholders": [], "uncalibratedScores": [],
+    }
+    for where, text in texts:
+        labels["unsupportedValues"].extend(_unsupported_values(text, evidence, where))
+        for match in _PMID_TOKEN.finditer(text):
+            token = match.group(1).rstrip(".")
+            if not re.fullmatch(r"[0-9]+", token):
+                labels["malformedPmids"].append({"value": token, "where": where, "offset": match.start(1)})
+        for match in _PLACEHOLDER.finditer(text):
+            labels["placeholders"].append({"value": match.group(0), "where": where, "offset": match.start()})
+        for match in _SCORE_PHRASE.finditer(text):
+            labels["uncalibratedScores"].append({"value": match.group(0), "where": where, "offset": match.start()})
+    return labels
+
+
+def values_note(labels: dict) -> str:
+    """The short note at the end of the report that lists what could not be checked (empty when nothing)."""
+    words = titles()
+    groups = (
+        ("unsupportedValues", "label_value"), ("malformedPmids", "label_malformed_pmid"),
+        ("placeholders", "label_placeholder"), ("uncalibratedScores", "label_score"),
     )
-    normalized = value
-    for pattern, replacement in replacements:
-        normalized = re.sub(pattern, replacement, normalized)
-    normalized = re.sub(
-        r"至少\s*\d+(?:\s*[-–—~]\s*\d+)?\s*家(?:三甲医院|医院|中心)?",
-        "多家符合预设条件的中心",
-        normalized,
-    )
-    return _normalize_unbound_measurements(normalized, _evidence_text)
+    lines = []
+    for field, label in groups:
+        items = labels.get(field) or []
+        for item in items[:NOTE_LIST_LIMIT]:
+            lines.append(f"- {words[label]}: {item['value']} ({item['where']})")
+        if len(items) > NOTE_LIST_LIMIT:
+            lines.append("- " + words["label_more"].format(count=len(items) - NOTE_LIST_LIMIT))
+    if not lines:
+        return ""
+    return f"\n\n{NOTE_MARKER}\n## {words['values_to_check']}\n\n{words['values_to_check_note']}\n\n" + "\n".join(lines) + "\n"
+
+
+def strip_values_note(content: str) -> str:
+    """The report without the note a previous run appended."""
+    at = content.find(NOTE_MARKER)
+    return content[:at].rstrip("\n") if at >= 0 else content
 
 
 def _build_run_details(report, module_artifacts: dict) -> dict:
@@ -329,153 +327,112 @@ def _build_run_details(report, module_artifacts: dict) -> dict:
     return details
 
 
-def _validate_release(completed, content: str, direction: str = "", module_artifacts=None) -> None:
-    """Fail closed on identifiers, traceability, and broken prose."""
-    if re.search(r"PMID:\s*[^0-9\s]", content, flags=re.IGNORECASE) or re.search(
-        r"PMID:\s*[0-9]+[_-]", content, flags=re.IGNORECASE
-    ):
-        raise RuntimeError("research-topic report contains a non-PubMed identifier labeled as PMID")
-    broken_transitions = (
-        "模拟其三是", "构建其三是", "验证其三是", "评估其三是",
-        "the third is the third", "TODO", "[repository URL]",
-    )
-    if any(marker in content for marker in broken_transitions):
-        raise RuntimeError("research-topic report contains truncated or placeholder prose")
-    unsupported_certainty = (
-        "一致否定", "必然", "根本性的断裂", "改写指南",
-        "新纪元", "已充分揭示", "彻底改变", "颠覆", "成功实施",
-    )
-    certainty_marker = next((marker for marker in unsupported_certainty if marker in content), None)
-    first_claim = re.search(
-        r"可首次|(?:全球|国际|国内)首个|首次(?=为|将|在|提出|构建|开发|实现|验证|应用|揭示|证明|报道|建立)", content
-    )
-    guideline_claim = re.search(r"推动[^\n。；]{0,40}指南(?:的)?(?:更新|修订)", content)
-    if certainty_marker:
-        raise RuntimeError(f"research-topic report contains unsupported certainty class: {certainty_marker}")
-    if first_claim:
-        raise RuntimeError("research-topic report contains unsupported certainty class: novelty-first")
-    if guideline_claim:
-        raise RuntimeError("research-topic report contains unsupported certainty class: guideline-promotion")
-    uncalibrated_score = re.compile(
-        r"(?:优先级评分|(?:priority|feasibility|novelty|clinical_impact)[_ ]score)"
-        r"[^\n]{0,80}\d+(?:\.\d+)?",
-        flags=re.IGNORECASE,
-    )
-    if uncalibrated_score.search(content):
-        raise RuntimeError("research-topic report contains an uncalibrated priority score")
-    if module_artifacts is not None:
-        module_text = json.dumps(module_artifacts, ensure_ascii=False)
-        if uncalibrated_score.search(module_text):
-            raise RuntimeError("research-topic module artifact contains an uncalibrated priority score")
-        if re.search(
-            r"颠覆|彻底改变|真正的?因果效应|坚实的因果基础|可直接提升|"
-            r"(?:尚无|没有)应用先例|零延迟|符合伦理要求",
-            module_text,
-        ):
-            raise RuntimeError("research-topic module artifact contains unsupported promotional certainty")
+class ReleaseRefused(RuntimeError):
+    """The package has no substance to deliver. Only missing substance ends a run; wording never does."""
 
-    valid_pmids = {record.pmid for record in completed.evidence_records if record.pmid}
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _notice(code: str, detail: str) -> dict:
+    return {"code": code, "detail": detail}
+
+
+def _release_review(completed, content: str, direction: str = "", module_artifacts=None) -> dict:
+    """What a reader should know about this package: ``labels`` (see ``release_labels``) and ``notices``.
+
+    Notices are structural facts about the module outputs that code can decide (an identifier that names no
+    retrieved record, a missing label prefix, evidence that does not match the stated population). None of
+    them withholds the report. The review refuses only a package with nothing to deliver: no report text, or a
+    breakthrough module that kept no evidence-traceable opportunity.
+    """
+    if not content.strip():
+        raise ReleaseRefused("empty_report", "research-topic pipeline produced an empty report")
     evidence_text = "\n".join(
         (record.title or "") + "\n" + (record.abstract or "")
         for record in completed.evidence_records
     )
-    if _unbound_measurements(content, evidence_text):
-        raise RuntimeError("research-topic report contains an unbound numeric measurement")
-    if module_artifacts is not None and _unbound_measurements(
-        json.dumps(module_artifacts, ensure_ascii=False), evidence_text
-    ):
-        raise RuntimeError("research-topic module artifact contains an unbound numeric measurement")
+    labels = release_labels(content, module_artifacts, evidence_text)
+    notices: list[dict] = []
+    valid_pmids = {record.pmid for record in completed.evidence_records if record.pmid}
     m4 = completed.module_outputs.get("M4_SCIENTIFIC_CONTRADICTION")
     m5 = completed.module_outputs.get("M5_BREAKTHROUGH_OPPORTUNITY")
     m6 = completed.module_outputs.get("M6_RESEARCH_AGENDA")
-    contradictions = (m4.data.get("identified_contradictions", []) if m4 else [])
-    for contradiction in contradictions:
+    for contradiction in (m4.data.get("identified_contradictions", []) if m4 else []):
         side_a = contradiction.get("evidence_A_pmids", [])
         side_b = contradiction.get("evidence_B_pmids", [])
-        if (
-            not side_a or not side_b
-            or any(str(pmid) not in valid_pmids for pmid in [*side_a, *side_b])
-            or set(side_a).intersection(side_b)
-        ):
-            raise RuntimeError("research-topic contradiction lacks two disjoint traceable evidence sides")
+        label = contradiction.get("contradiction_id") or contradiction.get("title") or "contradiction"
+        if not side_a or not side_b:
+            notices.append(_notice("contradiction_side_missing", f"{label}: one side cites no evidence"))
+        elif any(str(pmid) not in valid_pmids for pmid in [*side_a, *side_b]):
+            notices.append(_notice("contradiction_pmid_not_retrieved", f"{label}: cites a PMID that was not retrieved"))
+        elif set(side_a).intersection(side_b):
+            notices.append(_notice("contradiction_sides_overlap", f"{label}: both sides cite the same record"))
         if not str(contradiction.get("title") or "").startswith("待复核证据冲突："):
-            raise RuntimeError("research-topic contradiction is not visibly labeled for full-text review")
+            notices.append(_notice("contradiction_unlabeled", f"{label}: not labelled for full-text review"))
     opportunities = (m5.data.get("opportunities", []) if m5 else [])
     if m5 and not opportunities:
-        raise RuntimeError("research-topic report has no evidence-traceable breakthrough opportunity")
-    opportunity_by_id = {}
+        raise ReleaseRefused(
+            "no_traceable_opportunity", "research-topic report has no evidence-traceable breakthrough opportunity"
+        )
+    opportunity_by_id: dict[str, dict] = {}
     for opportunity in opportunities:
+        label = str(opportunity.get("opportunity_id"))
         pmids = opportunity.get("evidence_pmids", [])
         if not pmids or any(str(pmid) not in valid_pmids for pmid in pmids):
-            raise RuntimeError("research-topic opportunity contains missing or unknown evidence PMID")
+            notices.append(_notice("opportunity_pmid_not_retrieved", f"{label}: missing or unretrieved evidence PMID"))
         level = opportunity.get("support_level")
         if level not in {"direct", "indirect", "speculative"}:
-            raise RuntimeError("research-topic opportunity has an invalid support level")
+            notices.append(_notice("opportunity_support_level_invalid", f"{label}: support level {level!r}"))
         if not opportunity.get("support_rationale"):
-            raise RuntimeError("research-topic opportunity omitted its support rationale")
+            notices.append(_notice("opportunity_rationale_missing", f"{label}: no support rationale"))
         if level == "speculative" and "待验证" not in str(opportunity.get("title") or ""):
-            raise RuntimeError("speculative research-topic opportunity is not visibly labeled")
-        opportunity_id = str(opportunity.get("opportunity_id"))
-        if opportunity_id in opportunity_by_id:
-            raise RuntimeError("research-topic opportunity ids are duplicated")
-        opportunity_by_id[opportunity_id] = opportunity
-
+            notices.append(_notice("opportunity_speculative_unlabeled", f"{label}: speculative but not labelled"))
+        if label in opportunity_by_id:
+            notices.append(_notice("opportunity_id_duplicated", label))
+        opportunity_by_id[label] = opportunity
     topics = (m6.data.get("research_topics", []) if m6 else [])
-    structured = json.dumps([*opportunities, *topics], ensure_ascii=False)
-    structured_match = re.search(
-        r"全球首个|国际首个|国内首个|里程碑式|高引用潜力|已完成|"
-        r"预计需\s*\d+|每组\s*\d+例|\d+\s*例|(?:纳入|每组)?\s*\d+\s*[–—~-]\s*\d+\s*例|"
-        r"至少\s*\d+\s*个(?:以上)?|能可能|可可能|金标准|最高级别的证据|近似因果级别的证据|明确的临床指导",
-        structured,
-    )
-    if structured_match:
-        marker = structured_match.group(0)
-        diagnostic_class = (
-            "sample-size"
-            if re.search(r"\d", marker) and ("例" in marker or "个" in marker or "预计需" in marker)
-            else "evidence-overstatement"
-            if marker in {"金标准", "最高级别的证据", "近似因果级别的证据", "明确的临床指导"}
-            else "promotion"
-        )
-        raise RuntimeError(
-            "research-topic structured plan contains unsupported claim class: "
-            + diagnostic_class
-        )
     if m6 and len(topics) != len(opportunity_by_id):
-        raise RuntimeError("research-topic agenda is not one-to-one with breakthrough opportunities")
-    topic_ids = set()
+        notices.append(_notice(
+            "agenda_not_one_to_one", f"{len(topics)} topics for {len(opportunity_by_id)} opportunities"
+        ))
+    topic_ids: set[str] = set()
     for topic in topics:
         topic_id = str(topic.get("topic_id") or "")
         if topic_id in topic_ids:
-            raise RuntimeError("research-topic candidate ids are duplicated")
+            notices.append(_notice("topic_id_duplicated", topic_id))
         topic_ids.add(topic_id)
         source = opportunity_by_id.get(str(topic.get("source_opportunity_id")))
         if not source:
-            raise RuntimeError("research topic has no valid source opportunity")
+            notices.append(_notice("topic_source_unknown", f"{topic_id}: no source opportunity"))
+            continue
         if topic.get("source_evidence_pmids") != source.get("evidence_pmids"):
-            raise RuntimeError("research topic did not inherit source evidence exactly")
+            notices.append(_notice("topic_evidence_not_inherited", topic_id))
         if topic.get("support_level") != source.get("support_level"):
-            raise RuntimeError("research topic did not inherit source support level exactly")
+            notices.append(_notice("topic_support_level_not_inherited", topic_id))
         if not str(topic.get("hypothesis") or "").startswith("待验证："):
-            raise RuntimeError("research topic hypothesis is not visibly labeled as unvalidated")
-        sample_size = topic.get("sample_size") or {}
-        if sample_size and not str(sample_size.get("estimated_n") or "").startswith("待基于先导数据"):
-            raise RuntimeError("research topic sample size is presented as an authoritative calculation")
-        publication = topic.get("publication_strategy") or {}
-        if publication and not str(publication.get("expected_impact_factor") or "").startswith("不预设"):
-            raise RuntimeError("research topic presents an unsupported impact-factor forecast")
-
+            notices.append(_notice("topic_hypothesis_unlabeled", topic_id))
     if re.search(r"\badults?\b", direction.casefold()) or any(
         marker in direction for marker in ("成人", "成年人", "老年")
     ):
         from services.task_service import TaskService
 
-        pediatric_only = []
-        for record in completed.evidence_records:
-            if TaskService._is_pediatric_dominant(record):
-                pediatric_only.append(record.pmid or record.doi or record.id)
-        if pediatric_only:
-            raise RuntimeError("adult-scoped research-topic evidence retained pediatric-only records")
+        pediatric = [
+            record.pmid or record.doi or record.id
+            for record in completed.evidence_records
+            if TaskService._is_pediatric_dominant(record)
+        ]
+        if pediatric:
+            notices.append(_notice(
+                "adult_scope_pediatric_records", "pediatric-dominant records kept: " + ", ".join(map(str, pediatric))
+            ))
+    return {"labels": labels, "notices": notices}
+
+
+def _release_fields(review: dict) -> dict:
+    """The review as fields of the result: every label list under its name, and the notices."""
+    return {**review["labels"], "notices": review["notices"]}
 
 
 class NoInput(Exception):
@@ -561,33 +518,20 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
         )
         failure.modules = _module_ledger(completed, completed.evidence_records)
         raise failure
-    evidence_text = "\n".join(
-        (record.title or "") + "\n" + (record.abstract or "")
-        for record in completed.evidence_records
-    )
+    # The model's text is delivered as written; the checks below only label it.
     module_artifacts = {
-        module_id: _sanitize_module_artifact(
-            _dump_model(value),
-            _evidence_text=evidence_text,
-        )
-        for module_id, value in completed.module_outputs.items()
+        module_id: _dump_model(value) for module_id, value in completed.module_outputs.items()
     }
     report = completed.report
     content = report.content if hasattr(report, "content") else str(report)
     context_section = render_research_context(context)
     if context_section:
         content = content.replace(context_section, "", 1)
-    content = _normalize_report_certainty(content)
-    content = _normalize_unbound_measurements(content, evidence_text)
-    if hasattr(report, "content"):
-        report.content = content
-    if len(content.strip()) < 100:
-        raise RuntimeError("research-topic pipeline produced an empty report")
-    _validate_release(completed, content, direction, module_artifacts)
-    # Keep user-supplied context outside legacy prose normalization. It is input,
-    # not a scientific finding to rewrite or validate against retrieved abstracts.
+    review = _release_review(completed, content, direction, module_artifacts)
+    # The user-supplied context is input, not a finding: it follows the report and is never labelled.
     if context_section and context_section not in content:
         content += "\n\n" + context_section
+    content += values_note(review["labels"])
     if hasattr(report, "content"):
         report.content = content
     opportunities = completed.module_outputs.get("M5_BREAKTHROUGH_OPPORTUNITY")
@@ -604,6 +548,7 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
     report_path.write_text(content, encoding="utf-8")
     details = _build_run_details(report, module_artifacts)
     details["researchContext"] = context
+    details["releaseReview"] = _release_fields(review)
     (output_dir / "research-topic-run.json").write_text(
         json.dumps(details, ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -627,7 +572,7 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
         ),
         encoding="utf-8",
     )
-    modules = _module_ledger(completed, completed.evidence_records)
+    modules = _module_ledger(completed, completed.evidence_records, review)
     return {
         "status": "succeeded",
         "taskId": task.task_id,
@@ -635,6 +580,7 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
         "evidenceCount": len(completed.evidence_records),
         "modules": modules,
         "degraded": _degraded(modules),
+        **_release_fields(review),
         "artifacts": [
             report_path.name,
             "research-topic-run.json",
@@ -647,7 +593,11 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
 
 
 def revalidate_existing(output_dir: Path, direction: str) -> dict:
-    """Reapply deterministic release rules to a completed, auditable job."""
+    """Review a completed, auditable job again under the same contract as a fresh run.
+
+    The report and module outputs are not rewritten; the labels are recomputed (the note a
+    previous run appended is replaced, never stacked) and the review is stored in the run file.
+    """
     from models.schemas import LiteratureRecord, ModuleOutput
 
     evidence_path = output_dir / "evidence-records.json"
@@ -661,24 +611,12 @@ def revalidate_existing(output_dir: Path, direction: str) -> dict:
         LiteratureRecord.model_validate(item)
         for item in json.loads(evidence_path.read_text(encoding="utf-8"))
     ]
-    raw_modules = json.loads(modules_path.read_text(encoding="utf-8"))
-    evidence_text = "\n".join(
-        (record.title or "") + "\n" + (record.abstract or "")
-        for record in evidence_records
-    )
-    module_artifacts = {
-        module_id: _sanitize_module_artifact(value, _evidence_text=evidence_text)
-        for module_id, value in raw_modules.items()
-    }
+    module_artifacts = json.loads(modules_path.read_text(encoding="utf-8"))
     details = json.loads(run_path.read_text(encoding="utf-8"))
     context_section = render_research_context(details.get("researchContext", {}))
-    original = report_path.read_text(encoding="utf-8")
+    content = strip_values_note(report_path.read_text(encoding="utf-8"))
     if context_section:
-        original = original.replace(context_section, "", 1)
-    content = _normalize_unbound_measurements(
-        _normalize_report_certainty(original),
-        evidence_text,
-    )
+        content = content.replace(context_section, "", 1)
     completed = SimpleNamespace(
         evidence_records=evidence_records,
         module_outputs={
@@ -686,22 +624,23 @@ def revalidate_existing(output_dir: Path, direction: str) -> dict:
             for module_id, value in module_artifacts.items()
         },
     )
-    _validate_release(completed, content, direction, module_artifacts)
+    review = _release_review(completed, content, direction, module_artifacts)
     if context_section:
         content += "\n\n" + context_section
+    content += values_note(review["labels"])
     details["content"] = content
-    details["module_outputs"] = module_artifacts
+    details["releaseReview"] = _release_fields(review)
     report_path.write_text(content, encoding="utf-8")
-    modules_path.write_text(
-        json.dumps(module_artifacts, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
     run_path.write_text(json.dumps(details, ensure_ascii=False, indent=2), encoding="utf-8")
+    modules = _module_ledger(completed, evidence_records, review)
     return {
         "status": "succeeded",
         "evidenceCount": len(evidence_records),
         "moduleCount": len(module_artifacts),
         "report": report_path.name,
+        "modules": modules,
+        "degraded": _degraded(modules),
+        **_release_fields(review),
     }
 
 

@@ -106,22 +106,22 @@ def test_W3_13_evidence_stats_carry_the_search_window(window, empty):
                                                 "content": _TEXT}), min_size=1, max_size=5),
        lang=st.sampled_from(["en", "EN", "en-US", "English", "zh", "zh-CN", "", None, "fr"]))
 @example(messages=[{"role": "system", "content": "请输出中文"}, {"role": "user", "content": "q"}], lang="en")
-def test_D2_9_the_output_language_rule_reaches_the_system_message_and_nothing_else_changes(messages, lang):
+def test_D2_9_the_generation_rules_reach_the_system_message_and_nothing_else_changes(messages, lang):
     language.set_output_language(lang)
-    original = json.loads(json.dumps(messages))
-    out = language.apply_output_language(messages)
-    assert messages == original                              # the caller's messages are not mutated
-    english = language.normalise_language(lang) == "en"
-    if not english:
-        assert out == messages
-        return
-    system = [m for m in out if m["role"] == "system"]
-    assert system and "English" in system[0]["content"]
-    if any(m["role"] == "system" for m in messages):
-        first = next(m for m in messages if m["role"] == "system")
-        assert system[0]["content"].startswith(first["content"])  # the original instruction is kept
-    assert [m["content"] for m in out if m["role"] != "system"] == [m["content"] for m in messages if m["role"] != "system"]
-    language.set_output_language("zh")
+    try:
+        original = json.loads(json.dumps(messages))
+        out = language.apply_generation_rules(messages)
+        assert messages == original                              # the caller's messages are not mutated
+        code = language.normalise_language(lang)
+        system = [m for m in out if m["role"] == "system"]
+        assert system and language._EVIDENCE_RULES[code] in system[0]["content"]   # T_REGEX: wording rule, every language
+        assert ("Output language" in system[0]["content"]) == (code == "en")
+        if any(m["role"] == "system" for m in messages):
+            first = next(m for m in messages if m["role"] == "system")
+            assert system[0]["content"].startswith(first["content"])  # the original instruction is kept
+        assert [m["content"] for m in out if m["role"] != "system"] == [m["content"] for m in messages if m["role"] != "system"]
+    finally:
+        language.set_output_language("zh")
 
 
 @SETTINGS
@@ -202,3 +202,84 @@ def test_B10_ready_modules_follow_the_plan_order_whatever_finishes_first(delays)
         return await asyncio.gather(*(one(m, delays[i % len(delays)]) for i, m in enumerate(ready)))
 
     assert asyncio.run(run()) == ready                           # gather keeps order, not completion order
+
+
+# ------------------------------------------------------------------ D2-9 the report's fixed words follow the language
+
+import re as _re
+from core.new_report_generator import ReportGenerator
+from models.schemas import ChartInfo, EvidenceStats, SearchDiagnostics
+
+_CJK = _re.compile(r"[\u3400-\u9fff\uff00-\uffef\u3000-\u303f]")
+
+#: The Chinese words the report carried before the table existed: `zh` must stay exactly these.
+_OLD_ZH = {
+    "M1_PROBLEM_LANDSCAPE": "研究问题结构与领域全景", "M2_RESEARCH_ECOSYSTEM": "研究生态与知识结构",
+    "M3_EVIDENCE_SYSTEM": "证据体系结构诊断", "M4_SCIENTIFIC_CONTRADICTION": "科学矛盾与知识断裂点",
+    "M5_BREAKTHROUGH_OPPORTUNITY": "跨领域突破机会挖掘", "M6_RESEARCH_AGENDA": "研究议程与选题生成",
+    "summary": "摘要", "methodology": "研究方法", "conclusion": "综合结论", "references": "参考文献",
+    "no_references": "暂无参考文献。", "chart_index": "图表索引", "chart_figure": "图",
+    "chart_col_label": "图号", "chart_col_title": "标题", "chart_col_type": "类型", "chart_col_chapter": "所属章节",
+    "key_findings": "关键发现", "limitations_label": "研究局限性", "cover_generated": "生成日期",
+    "cover_scope": "分析范围", "cover_evidence": "证据基础", "cover_method": "分析方法",
+    "report_title": "「{subject}」科研选题循证分析报告",
+}
+
+
+def test_D2_9_zh_titles_are_the_existing_chinese_ones():
+    assert {key: language.TITLES["zh"][key] for key in _OLD_ZH} == _OLD_ZH
+
+
+def test_D2_9_en_has_every_zh_key_and_no_fixed_title_contains_a_cjk_character():
+    assert set(language.TITLES["en"]) == set(language.TITLES["zh"])
+    assert [key for key, text in language.TITLES["en"].items() if _CJK.search(text)] == []
+
+
+@SETTINGS
+@given(subject=st.text(alphabet="abcdefg hijk", min_size=1, max_size=30), count=st.integers(0, 500),
+       first=st.integers(1990, 2026), designs=st.integers(0, 6), throttled=st.integers(0, 3),
+       charts=st.booleans(), lang=st.sampled_from(["en", "zh"]))
+def test_D2_9_the_rendered_fixed_parts_follow_the_language(subject, count, first, designs, throttled, charts, lang,
+                                                         tmp_path_factory):
+    language.set_output_language(lang)
+    try:
+        generator = ReportGenerator()
+        stats = EvidenceStats(evidence_count=count, earliest_year=first, latest_year=first + 1,
+                              design_distribution={f"design{i}": 1 for i in range(designs)})
+        diagnostics = SearchDiagnostics(status="success", pubmed_subqueries=4, pubmed_throttled=throttled, pubmed_failed=1)
+        chart_file = tmp_path_factory.mktemp("c") / "a.png"
+        chart_file.write_bytes(b"x")
+        outputs = {"M1_PROBLEM_LANDSCAPE": SimpleNamespace(
+            charts=[ChartInfo(title="Trend", path=str(chart_file), chart_type="line")] if charts else [])}
+        parts = [
+            generator._render_cover(generator._generate_title(subject, SimpleNamespace(
+                core_entities=SimpleNamespace(diseases=[], drugs=[], interventions=[]))),
+                stats, subject, None, diagnostics),
+            generator._render_references({}),
+            generator._render_limitations(),
+            generator._fallback_chapter(2, generator._module_name("M2_RESEARCH_ECOSYSTEM"), {}, ["insight"]),
+            generator._render_chart_index(outputs) or "",
+        ]
+        text = "\n".join(parts)
+        if lang == "en":
+            assert not _CJK.search(text)
+        else:
+            assert "科研选题循证分析报告" in text and "参考文献" in text and "研究局限性" in text
+    finally:
+        language.set_output_language("zh")
+
+
+def test_D2_9_the_zh_cover_is_what_it_was_before_the_table():
+    language.set_output_language("zh")
+    stats = EvidenceStats(evidence_count=3, earliest_year=2021, latest_year=2025, design_distribution={"RCT": 2, "Review": 1})
+    cover = ReportGenerator()._render_cover("「透析」科研选题循证分析报告", stats, "透析", None, None)
+    now = datetime.now().strftime("%Y年%m月%d日")
+    assert cover == (
+        "# 「透析」科研选题循证分析报告\n\n"
+        f"**生成日期**: {now}\n\n**分析范围**: 透析\n\n"
+        "**证据基础**: 系统检索并分析 **3** 篇相关文献（2021-2025），涵盖 2 种研究设计类型\n"
+        "\n> ⚠️ **证据基础薄弱**：本次仅有 3 篇文献同时涉及全部核心概念。"
+        "以下分析与选题建议都只建立在这 3 篇文献上，只能作为探索起点，需在扩大检索后复核。\n\n"
+        "**分析方法**: 基于循证医学框架，通过PICO结构化检索、多维度证据评估、研究生态分析、科学矛盾识别、"
+        "跨领域机会挖掘等6大分析模块，系统性评估该领域的研究现状与选题机会\n\n---\n"
+    )

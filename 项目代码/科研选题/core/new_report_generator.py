@@ -23,6 +23,7 @@ from services.llm_service import llm_service
 from utils import number_display as shown
 from utils import safe_parse_json
 from core.research_context import render_research_context
+from config.language import titles
 from config.prompts import SELECTED_EVIDENCE_SCOPE
 
 logger = logging.getLogger(__name__)
@@ -41,15 +42,10 @@ class ReportGenerator:
     6. 图表嵌入 - 在正文适当位置插入图表引用
     """
 
-    # 模块中文名映射
-    MODULE_NAMES = {
-        "M1_PROBLEM_LANDSCAPE": "研究问题结构与领域全景",
-        "M2_RESEARCH_ECOSYSTEM": "研究生态与知识结构",
-        "M3_EVIDENCE_SYSTEM": "证据体系结构诊断",
-        "M4_SCIENTIFIC_CONTRADICTION": "科学矛盾与知识断裂点",
-        "M5_BREAKTHROUGH_OPPORTUNITY": "跨领域突破机会挖掘",
-        "M6_RESEARCH_AGENDA": "研究议程与选题生成"
-    }
+    @staticmethod
+    def _module_name(module_id: str) -> str:
+        """The module's display name in the run's output language (``config.language.TITLES``)."""
+        return titles().get(module_id, module_id)
 
     MODULE_ORDER = [
         "M1_PROBLEM_LANDSCAPE",
@@ -138,7 +134,7 @@ class ReportGenerator:
             if output.status != "success":
                 continue
 
-            module_name = self.MODULE_NAMES.get(module_id, module_id)
+            module_name = self._module_name(module_id)
             chapter_outline = outline.get(module_id, {})
 
             logger.info(f"[报告生成] 生成第 {chapter_num} 章: {module_name}（调用LLM）")
@@ -271,7 +267,7 @@ class ReportGenerator:
         # 执行摘要
         logger.info(f"[流式报告] 流式生成执行摘要")
         es_prompt = self._build_executive_summary_prompt(query_context, materials, evidence_stats)
-        async for item in stream_section(es_prompt, "摘要", 1500, 0.25, "# 摘要\n\n"):
+        async for item in stream_section(es_prompt, "摘要", 1500, 0.25, f"# {titles()['summary']}\n\n"):
             yield item
         sections[-1] += "\n\n---\n"
         yield "摘要(完成)", "\n\n".join(sections)
@@ -289,7 +285,7 @@ class ReportGenerator:
             output = module_outputs[module_id]
             if output.status != "success":
                 continue
-            module_name = self.MODULE_NAMES.get(module_id, module_id)
+            module_name = self._module_name(module_id)
             chapter_outline = outline.get(module_id, {})
 
             logger.info(f"[流式报告] 流式生成第{chapter_num}章: {module_name}")
@@ -316,7 +312,7 @@ class ReportGenerator:
         # 综合结论
         logger.info(f"[流式报告] 流式生成综合结论")
         conclusion_prompt = self._build_conclusion_prompt(query_context, materials, evidence_stats, chapter_num=chapter_num)
-        async for item in stream_section(conclusion_prompt, "综合结论", 1200, 0.25, f"## {chapter_num}. 综合结论\n\n"):
+        async for item in stream_section(conclusion_prompt, "综合结论", 1200, 0.25, f"## {chapter_num}. {titles()['conclusion']}\n\n"):
             yield item
         sections[-1] += self._render_limitations()
         sections[-1] += "\n\n---\n"
@@ -613,10 +609,10 @@ class ReportGenerator:
    - **若上方"关键发现"列表不为空，子章节标题必须与关键发现列表中的条目一一对应，顺序和措辞保持完全一致，不得自行改写或新增**
    - 禁止在任何标题后添加·、-、：、—、•等符号，禁止标题末尾加句号
 7. 必须基于提供的分析素材撰写，不要编造数据
-8. 引用只能支持其标题/摘要明确包含的主张；不得用一篇仅讨论TDM的文献支持铁死亡、肠-肾轴、空间组学等未出现概念
+8. 引用只能支持其标题/摘要明确包含的主张；不得用只讨论某一主题的文献去支持摘要中未出现的概念
 9. 若分析素材的 support_level 为 speculative，每次描述都必须明示“待验证假说”，不得写成已有事实
 10. 深度来自清晰区分“直接证据”“间接推断”“待验证假说”，而不是增加无证据的机制细节
-11. 不得使用“首次”、“已证实”、“一致否定”、“必然”、“根本性断裂”、“改写指南”、“开启新纪元”等绝对或宣传措辞
+11. 新颖性、优先性、确定性与预期影响的表述，只到已检索证据所能支持的程度；证据不足处写明还需要证明什么
 12. 研究方案中的生物标志物、算法、样本量、效应量、发生率和数据库如非被引用摘要直接支持，必须表述为“拟设计/规划性假设/待校准”，不得声称已经完成
 
 请直接输出Markdown格式的章节内容，不要输出JSON。"""
@@ -803,7 +799,7 @@ class ReportGenerator:
             section += f"{deep_analysis}\n\n"
 
         if key_insights:
-            section += "### 关键发现\n\n"
+            section += f"### {titles()['key_findings']}\n\n"
             for insight in key_insights[:5]:
                 section += f"- {insight}\n"
 
@@ -846,7 +842,7 @@ class ReportGenerator:
                 m5_opportunity_list = module_insights
                 m5_raw_opportunities = mdata.get("raw_opportunities", [])
             if parts:
-                module_summaries.append(f"[{self.MODULE_NAMES.get(mid, mid)}] " + " | ".join(parts))
+                module_summaries.append(f"[{self._module_name(mid)}] " + " | ".join(parts))
 
         # 构建 M5 突破机会强调提示（含描述）
         m5_emphasis = ""
@@ -1000,7 +996,7 @@ class ReportGenerator:
         summary = "\n\n".join((p1, p2, p3, p4, p5))
         logger.info(f"[报告生成-摘要] 结构化执行摘要生成完成，长度: {len(summary)} 字符")
 
-        return f"""# 摘要
+        return f"""# {titles()['summary']}
 
 {summary}
 
@@ -1115,7 +1111,7 @@ class ReportGenerator:
             "可用资源与伦理条件共同校准的研究规划，不是已证实的临床结论。"
         )
 
-        return f"""## {chapter_num}. 综合结论
+        return f"""## {chapter_num}. {titles()['conclusion']}
 
 {conclusion}{self._render_limitations()}
 
@@ -1127,9 +1123,9 @@ class ReportGenerator:
     def _render_references(self, citation_pool: OrderedDict) -> str:
         """生成Vancouver格式参考文献列表"""
         if not citation_pool:
-            return "## 参考文献\n\n暂无参考文献。\n"
+            return f"## {titles()['references']}\n\n{titles()['no_references']}\n"
 
-        section = "## 参考文献\n\n"
+        section = f"## {titles()['references']}\n\n"
 
         for _, info in citation_pool.items():
             ref_num = info["ref_num"]
@@ -1199,7 +1195,7 @@ class ReportGenerator:
                 f"生成多个精度层级的并行子查询"
             )
 
-        return f"""## 1. 研究方法
+        return f"""## 1. {titles()['methodology']}
 
 ### 1.1 检索策略
 
@@ -1261,12 +1257,8 @@ LLM 对每组科学矛盾依据以下分级标准赋予 0–1 分值，该得分
 
     def _render_limitations(self) -> str:
         """生成局限性说明段落（置于综合结论末尾）"""
-        return (
-            f"\n\n**研究局限性**：本报告由人工智能辅助生成，检索范围限于 EviMed 文献索引与 PubMed 公开数据，"
-            f"未涵盖灰色文献及会议摘要。当前年份（{datetime.now().year}年）数据仅统计至检索时间点，"
-            f"发文量可能低于全年实际数量。证据质量评估基于研究设计类型分类，未进行逐篇偏倚风险系统评价。"
-            f"本报告分析结论供科研选题参考，建议结合所在领域专家意见综合判断。"
-        )
+        words = titles()
+        return f"\n\n**{words['limitations_label']}**{words['colon']}" + words["limitations"].format(year=datetime.now().year)
 
     def _render_chart_index(self, module_outputs: Dict[str, ModuleOutput]) -> Optional[str]:
         """生成图表索引（与正文章节式编号一致）"""
@@ -1279,13 +1271,14 @@ LLM 对每组科学矛盾依据以下分级标准赋予 0–1 分值，该得分
             if module_id in module_outputs:
                 for chart_idx, chart in enumerate(module_outputs[module_id].charts, 1):
                     if chart.path and os.path.exists(chart.path):
-                        all_charts.append((f"图{chapter_num}.{chart_idx}", chart, self.MODULE_NAMES.get(module_id, module_id)))
+                        all_charts.append((f"{titles()['chart_figure']}{chapter_num}.{chart_idx}", chart, self._module_name(module_id)))
 
         if not all_charts:
             return None
 
-        section = "## 图表索引\n\n"
-        section += "| 图号 | 标题 | 类型 | 所属章节 |\n"
+        words = titles()
+        section = f"## {words['chart_index']}\n\n"
+        section += f"| {words['chart_col_label']} | {words['chart_col_title']} | {words['chart_col_type']} | {words['chart_col_chapter']} |\n"
         section += "|------|------|------|----------|\n"
         for fig_label, chart, module_name in all_charts:
             section += f"| {fig_label} | {chart.title} | {chart.chart_type} | {module_name} |\n"
@@ -1347,29 +1340,23 @@ LLM 对每组科学矛盾依据以下分级标准赋予 0–1 分值，该得分
             interventions = list(dict.fromkeys(core.drugs or core.interventions))
             keywords.append(" / ".join(interventions[:2]))
 
-        if keywords:
-            return f"「{' × '.join(keywords)}」科研选题循证分析报告"
-
-        return f"「{query_context[:30]}」科研选题循证分析报告"
+        subject = " × ".join(keywords) if keywords else query_context[:30]
+        return titles()["report_title"].format(subject=subject)
 
     @staticmethod
     def _incomplete_retrieval_notice(search_diagnostics: Optional[SearchDiagnostics]) -> str:
         """Say on the cover when PubMed left sub-queries unanswered."""
         if search_diagnostics is None or not search_diagnostics.retrieval_incomplete:
             return ""
+        words = titles()
         parts = []
         if search_diagnostics.pubmed_throttled:
-            parts.append(
-                f"PubMed 限流 {search_diagnostics.pubmed_throttled}/{search_diagnostics.pubmed_subqueries} 个子查询"
-            )
+            parts.append(words["throttled"].format(
+                count=search_diagnostics.pubmed_throttled, total=search_diagnostics.pubmed_subqueries))
         if search_diagnostics.pubmed_failed:
-            parts.append(
-                f"PubMed 请求失败或超时 {search_diagnostics.pubmed_failed}/{search_diagnostics.pubmed_subqueries} 个子查询"
-            )
-        return (
-            f"\n> ⚠️ **检索不完整**：{'、'.join(parts)}，重试后仍未取回。"
-            "以下分析只基于已取回的文献，文献量与分布不代表该领域全貌。\n"
-        )
+            parts.append(words["failed"].format(
+                count=search_diagnostics.pubmed_failed, total=search_diagnostics.pubmed_subqueries))
+        return "\n> " + words["retrieval_incomplete"].format(parts=words["list_separator"].join(parts)) + "\n"
 
     @staticmethod
     def _thin_evidence_notice(evidence_stats: EvidenceStats) -> str:
@@ -1381,32 +1368,31 @@ LLM 对每组科学矛盾依据以下分级标准赋予 0–1 分值，该得分
         count = evidence_stats.evidence_count
         if count >= LOW_RECALL_BELOW:
             return ""
-        return (
-            f"\n> ⚠️ **证据基础薄弱**：本次仅有 {count} 篇文献同时涉及全部核心概念。"
-            f"以下分析与选题建议都只建立在这 {count} 篇文献上，只能作为探索起点，"
-            "需在扩大检索后复核。\n"
-        )
+        return "\n> " + titles()["thin_evidence"].format(count=count) + "\n"
 
     def _render_cover(self, title: str, evidence_stats: EvidenceStats, query_context: str, module_outputs: Dict = None, search_diagnostics: Optional[SearchDiagnostics] = None) -> str:
-        """渲染报告封面"""
-        now = datetime.now().strftime("%Y年%m月%d日")
-        cover = f"""# {title}
+        """渲染报告封面（固定用语取自 ``config.language.TITLES``）"""
+        words = titles()
+        now = datetime.now().strftime(words["date_format"])
+        evidence_line = words["cover_evidence_value"].format(
+            count=evidence_stats.evidence_count,
+            first=evidence_stats.earliest_year,
+            last=evidence_stats.latest_year,
+            designs=len(evidence_stats.design_distribution),
+        )
+        # 封面不再内嵌图表，图表统一在正文各章节渲染，避免重复和编号混乱
+        return f"""# {title}
 
-**生成日期**: {now}
+**{words['cover_generated']}**: {now}
 
-**分析范围**: {query_context}
+**{words['cover_scope']}**: {query_context}
 
-**证据基础**: 系统检索并分析 **{evidence_stats.evidence_count}** 篇相关文献（{evidence_stats.earliest_year}-{evidence_stats.latest_year}），涵盖 {len(evidence_stats.design_distribution)} 种研究设计类型
+**{words['cover_evidence']}**: {evidence_line}
 {self._thin_evidence_notice(evidence_stats)}{self._incomplete_retrieval_notice(search_diagnostics)}
-**分析方法**: 基于循证医学框架，通过PICO结构化检索、多维度证据评估、研究生态分析、科学矛盾识别、跨领域机会挖掘等6大分析模块，系统性评估该领域的研究现状与选题机会
+**{words['cover_method']}**: {words['cover_method_value']}
 
 ---
 """
-        if not module_outputs:
-            return cover
-
-        # 封面不再内嵌图表，图表统一在正文各章节渲染，避免重复和编号混乱
-        return cover
 
 
 # 全局报告生成器实例

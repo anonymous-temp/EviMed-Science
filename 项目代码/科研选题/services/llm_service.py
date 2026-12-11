@@ -16,7 +16,7 @@ import httpx
 from openai import AsyncOpenAI, AuthenticationError
 from tenacity import retry, stop_after_attempt, wait_exponential
 from config.settings import settings
-from config.language import apply_output_language
+from config.language import apply_generation_rules
 from services import llm_usage as provider_usage
 from utils import safe_parse_json
 
@@ -345,7 +345,7 @@ class LLMService:
         )
         kwargs: Dict[str, Any] = {
             "model": selected_model,
-            "messages": apply_output_language(messages),
+            "messages": apply_generation_rules(messages),
             "max_tokens": self._effective_max_tokens(tier, max_tokens),
             "stream": stream,
             "timeout": timeout,

@@ -1589,126 +1589,23 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
             supporting_evidence=supporting_evidence,
         )
 
-    @staticmethod
-    def _sanitize_generated_value(value):
-        """Remove publication-style certainty and marketing from generated plans."""
-        if isinstance(value, dict):
-            return {
-                key: M5_BreakthroughOpportunityModule._sanitize_generated_value(item)
-                for key, item in value.items()
-            }
-        if isinstance(value, list):
-            return [M5_BreakthroughOpportunityModule._sanitize_generated_value(item) for item in value]
-        if not isinstance(value, str):
-            return value
-        replacements = (
-            ("已充分揭示", "间接提示"),
-            ("已证明", "拟检验"),
-            ("已证实", "拟检验"),
-            ("首次", "拟探索"),
-            ("必然", "可能"),
-            ("彻底改变", "可能改进"),
-            ("颠覆性", "探索性"),
-            ("改写指南", "为指南更新提供证据"),
-            ("模型已利用", "模型拟利用"),
-            ("可直接生成高影响力", "可形成可复核"),
-            ("国际认可", "已有方法学应用"),
-            ("全球首个", "拟验证的"),
-            ("国际首个", "拟验证的"),
-            ("国内首个", "拟验证的"),
-            ("首创", "拟探索"),
-            ("里程碑式", "后续"),
-            ("高引用潜力", "可复核性"),
-            ("直接转化", "为转化评估提供依据"),
-            ("直接支持", "可为后续评估提供依据"),
-            ("直接指导", "为后续决策评估提供待验证依据"),
-            ("已完成", "尚待核实"),
-            ("证实", "评估"),
-            ("明确的临床指导", "待验证的临床评估依据"),
-            ("全面接纳", "进一步评估"),
-            ("金标准", "常用的因果效应评估设计之一"),
-            ("最高级别的证据", "较高等级的干预证据"),
-            ("近似因果级别的证据", "更贴近预先定义因果问题的估计"),
-            ("最大限度控制混杂", "通过预先定义策略降低已测混杂的影响"),
-            ("直接关联", "用于评估"),
-            ("开源发布", "在许可证与复现审查通过后考虑开源发布"),
-            ("范式飞跃", "路径演进"),
-            ("树立范例", "提供可复用的方法学线索"),
-            ("亟需", "可优先考虑"),
-            ("唯有如此", "若能落实上述条件"),
-        )
-        for source, target in replacements:
-            value = value.replace(source, target)
-        value = re.sub(r"显著(?=降低|提高|提升|改善|增加)", "可能", value)
-        value = value.replace("能可能", "可能").replace("可可能", "可能")
-        value = re.sub(
-            r"(?:纳入|每组)?\s*\d+\s*[–—~-]\s*\d+\s*例",
-            "纳入先导样本（例数待基于预注册主要结局与可核对先导数据估算）",
-            value,
-        )
-        value = re.sub(
-            r"[（(]\s*\d+\s*例\s*[）)]",
-            "（例数待基于预注册主要结局与可核对先导数据估算）",
-            value,
-        )
-        value = re.sub(
-            r"(?:纳入|招募|样本量(?:为)?|每组)\s*\d+\s*例",
-            "例数待基于预注册主要结局与可核对先导数据估算",
-            value,
-        )
-        value = re.sub(
-            r"\d+\s*例",
-            "例数待基于预注册主要结局与可核对先导数据估算",
-            value,
-        )
-        value = re.sub(r"至少\s*\d+\s*个(?:以上)?", "经预设标准筛选的多个", value)
-        value = re.sub(
-            r"至少\s*\d+(?:\s*[-–—~]\s*\d+)?\s*家(?:三甲医院|医院|中心)?",
-            "多家符合预设条件的中心",
-            value,
-        )
-        value = re.sub(r"开启[^，。；]{0,24}新纪元", "形成可验证的新路径", value)
-        return value
-
-    @staticmethod
-    def _concept_families(text):
-        text = str(text or "").casefold()
-        families = {
-            "reinforcement_learning": ("强化学习", "reinforcement learning", "deep q", "q网络", "policy gradient", "策略梯度"),
-            "machine_learning": ("机器学习", "machine learning", "xgboost", "neural network", "神经网络"),
-            "immune_biomarker": ("宿主生物标志", "免疫标志", "il-6", "hla-dr", "immune biomarker"),
-            "pathogen_genomics": ("病原体基因组", "全基因组测序", "耐药基因", "pathogen genom", "whole-genome"),
-            "multimodal": ("多模态", "multimodal", "多维特征"),
-            "target_trial": ("目标试验", "target trial"),
-            "precision_dosing": ("精准给药", "precision dosing", "model-informed precision dosing", "mipd"),
-            "tdm": ("治疗药物监测", "therapeutic drug monitoring", "tdm"),
-            "causal_forest": ("因果森林", "causal forest"),
-            "adaptive_dosing": ("自适应给药", "adaptive dosing", "闭环"),
-            "kidney_function": ("肾功能", "kidney function", "renal function", "ckrt", "crrt"),
-            "digital_twin": ("数字孪生", "digital twin"),
-            "pbpk": ("生理药动", "physiologically based pharmacokinetic", "pbpk"),
-            "biosensor": ("微流控", "电化学传感", "biosensor", "microfluidic"),
-            "model_predictive_control": ("模型预测控制", "model predictive control", "mpc"),
-            "neurologic_biomarker": ("nse", "s100b", "神经损伤标志", "neurologic biomarker"),
-        }
-        return {
-            name for name, aliases in families.items()
-            if any(alias.casefold() in text for alias in aliases)
-        }
+    #: How an opportunity's own words about its support are read: a closed vocabulary.
+    SUPPORT_LEVELS = ("direct", "indirect", "speculative")
+    _NARRATIVE_PMID = re.compile(r"PMID\s*[:：]?\s*(\d{6,9})", flags=re.IGNORECASE)
 
     @staticmethod
     def _validate_opportunities(opportunities, records):
-        """Keep only traceable opportunities and normalize their release fields."""
-        record_by_pmid = {record.pmid: record for record in records if record.pmid}
-        valid_pmids = set(record_by_pmid)
-        mechanism_terms = (
-            ("铁死亡", "ferroptosis"), ("铜死亡", "cuproptosis"),
-            ("泛凋亡", "panoptosis"), ("肠-肾轴", "gut-kidney"),
-            ("空间转录组", "spatial transcriptomics"),
-            ("空间代谢组", "spatial metabolomics"),
-            ("单细胞", "single-cell"), ("类器官", "organoid"),
-            ("昼夜节律", "circadian"),
-        )
+        """Keep the opportunities that cite retrieved evidence; label what the code can check.
+
+        Only identifiers and structure are decided here: an opportunity with no
+        retrieved PMID has no evidence base and is dropped (the module then fails
+        with ``insufficient_grounded_opportunities`` when too few remain); a PMID
+        written in its prose that was never retrieved is listed under
+        ``unknown_narrative_pmids`` and kept out of ``evidence_pmids``. How strongly
+        the cited abstracts support the proposal is the model's own judgement
+        (``support_level``, ``missing_evidence_concepts``); the text is not rewritten.
+        """
+        valid_pmids = {record.pmid for record in records if record.pmid}
         validated = []
         seen_opportunity_ids = set()
         for index, raw in enumerate(opportunities or []):
@@ -1721,76 +1618,46 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
                     pmids.append(pmid)
             if not pmids:
                 continue
-            narrative_pmids = re.findall(
-                r"PMID\s*[:：]?\s*(\d{6,9})",
-                json.dumps(raw, ensure_ascii=False),
-                flags=re.IGNORECASE,
-            )
-            if any(pmid not in valid_pmids for pmid in narrative_pmids):
-                continue
+            narrative_pmids = list(dict.fromkeys(
+                M5_BreakthroughOpportunityModule._NARRATIVE_PMID.findall(json.dumps(raw, ensure_ascii=False))
+            ))
             for pmid in narrative_pmids:
-                if pmid not in pmids:
+                if pmid in valid_pmids and pmid not in pmids:
                     pmids.append(pmid)
-            item = M5_BreakthroughOpportunityModule._sanitize_generated_value(dict(raw))
-            item_text = json.dumps(item, ensure_ascii=False).casefold()
-            evidence_texts = [
-                ((record_by_pmid[pmid].title or "") + " " + (record_by_pmid[pmid].abstract or "")).casefold()
-                for pmid in pmids
-            ]
-            evidence_text = " ".join(evidence_texts)
-            unsupported_mechanism = any(
-                any(term.casefold() in item_text for term in aliases)
-                and not any(term.casefold() in evidence_text for term in aliases)
-                for aliases in mechanism_terms
-            )
-            if unsupported_mechanism:
-                continue
+            item = dict(raw)
+            unknown = [pmid for pmid in narrative_pmids if pmid not in valid_pmids]
+            if unknown:
+                item["unknown_narrative_pmids"] = unknown
             item["opportunity_id"] = str(item.get("opportunity_id") or f"BOM{index + 1}")
             if item["opportunity_id"] in seen_opportunity_ids:
                 raise ValueError(f"duplicate opportunity id: {item['opportunity_id']}")
             seen_opportunity_ids.add(item["opportunity_id"])
             item["evidence_pmids"] = pmids
-            proposal_concepts = M5_BreakthroughOpportunityModule._concept_families(item_text)
-            evidence_concepts = M5_BreakthroughOpportunityModule._concept_families(evidence_text)
-            missing = sorted(proposal_concepts - evidence_concepts)
-            critical = {
-                "reinforcement_learning", "immune_biomarker", "pathogen_genomics",
-                "multimodal", "causal_forest", "adaptive_dosing",
-                "digital_twin", "biosensor", "model_predictive_control", "neurologic_biomarker",
-            }
-            directly_cooccurs = bool(proposal_concepts) and any(
-                proposal_concepts.issubset(M5_BreakthroughOpportunityModule._concept_families(text))
-                for text in evidence_texts
-            )
-            requested_level = str(item.get("support_level") or "indirect").casefold()
-            if requested_level == "speculative" or set(missing).intersection(critical):
-                level = "speculative"
-            elif requested_level == "direct" and directly_cooccurs:
-                level = "direct"
-            else:
-                level = "indirect"
-            item["support_level"] = level
+            missing = item.get("missing_evidence_concepts")
+            missing = [str(value).strip() for value in missing if str(value).strip()] if isinstance(missing, list) else []
             item["missing_evidence_concepts"] = missing
-            item["support_rationale"] = (
-                "候选方案含引用文献摘要未直接出现的关键概念，仅作为待验证假说。"
-                if level == "speculative" else
-                "引用文献为相邻方法或部分构件提供支持，尚不构成完整方案的直接验证。"
-                if level == "indirect" else
-                "至少一条引用文献的标题或摘要同时包含候选方案的核心方法概念。"
-            )
-            expected_impact = item.get("expected_impact")
-            if isinstance(expected_impact, dict):
-                expected_impact["clinical"] = (
-                    "潜在临床效应的方向和大小尚未知，须由预注册研究估计；"
-                    "当前证据不足以预设达标率、风险降低幅度或提前预警时间。"
+            level = str(item.get("support_level") or "indirect").strip().casefold()
+            if level not in M5_BreakthroughOpportunityModule.SUPPORT_LEVELS:
+                level = "indirect"
+            if missing:
+                # The model itself names parts of the proposal the cited abstracts do not cover.
+                level = "speculative"
+            item["support_level"] = level
+            if not str(item.get("support_rationale") or "").strip():
+                item["support_rationale"] = (
+                    "候选方案含引用文献摘要未覆盖的构件，仅作为待验证假说。"
+                    if level == "speculative" else
+                    "引用文献为相邻方法或部分构件提供支持，尚不构成完整方案的直接验证。"
+                    if level == "indirect" else
+                    "模型判定引用文献的标题或摘要直接覆盖候选方案的核心方法。"
                 )
-            if item["support_level"] == "speculative":
+            if level == "speculative":
                 validation_pathway = str(item.get("validation_pathway") or "").strip()
                 caution = "启动前须核对数据与样本可用性、使用授权和伦理条件。"
                 if validation_pathway and caution not in validation_pathway:
                     item["validation_pathway"] = validation_pathway + caution
-            if item["support_level"] == "speculative" and "待验证" not in str(item.get("title") or ""):
-                item["title"] = "待验证假说：" + str(item.get("title") or f"突破机会{index + 1}")
+                if "待验证" not in str(item.get("title") or ""):
+                    item["title"] = "待验证假说：" + str(item.get("title") or f"突破机会{index + 1}")
             for score_name in (
                 "priority_score", "feasibility_score", "novelty_score", "clinical_impact_score"
             ):
@@ -1954,7 +1821,7 @@ class M6_ResearchAgendaModule(BaseAnalysisModule):
             if not source or source_id in seen:
                 continue
             seen.add(source_id)
-            item = M5_BreakthroughOpportunityModule._sanitize_generated_value(dict(raw))
+            item = dict(raw)
             item["source_opportunity_title"] = source.get("title", "")
             item["design_gaps"] = [
                 field for field in DESIGN_FIELDS.values()

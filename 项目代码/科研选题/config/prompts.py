@@ -474,7 +474,7 @@ M4_SCIENTIFIC_CONTRADICTION_PROMPT = """你是一位循证医学批判性研究�
    - 0.2-0.5：间接冲突，证据有限
 5. **所有字段值必须使用中文输出，包括 deep_analysis 字段**
 6. evidence_A_pmids 和 evidence_B_pmids 必须各至少含1个不同的真实PMID，且文献摘要必须直接支持对应叙述
-7. 不得写证据库中未出现的试验名、数据库、生物标志物、机制或结局；不得使用“一致否定”、“已证实”等绝对措辞
+7. 不得写证据库中未出现的试验名、数据库、生物标志物、机制或结局；结论的确定程度与证据一致，证据不足处写明还需要证明什么
 """
 
 
@@ -568,6 +568,7 @@ M5_BREAKTHROUGH_OPPORTUNITY_PROMPT = """你是一位跨学科科研创新战略�
       "risk_assessment": "风险因素与应对",
       "evidence_pmids": ["必须来自上方证据库的PMID"],
       "support_level": "direct/indirect/speculative",
+      "missing_evidence_concepts": ["方案中引用文献的标题/摘要未涉及的关键方法、机制或构件；没有则为空数组"],
       "priority_basis": "基于证据支持、可证伪性、数据条件和资源限制的定性排序理由"
     }}
   ],
@@ -582,8 +583,9 @@ M5_BREAKTHROUGH_OPPORTUNITY_PROMPT = """你是一位跨学科科研创新战略�
 3. **必须**生成具体的、可验证的桥接假说
 4. **禁止**泛泛的"建议引入XX技术"而无具体假说
 5. 每个突破机会必须给出至少1个真实PMID；不得编造PMID，不得引用证据库以外的具体研究发现
-6. 间接或推测性证据必须显式标注为“待验证假说”，禁止使用“已证实”“最新研究表明”等措辞
+6. 间接或推测性证据必须显式标注为“待验证假说”，并按证据所能支持的程度措辞
 7. **所有字段值必须使用中文输出，包括 deep_analysis 字段**
+8. support_level：引用文献的标题或摘要直接覆盖方案的核心方法为 direct，只覆盖相邻方法为 indirect；方案含文献未涉及的关键方法、机制或构件时为 speculative，并逐项写入 missing_evidence_concepts
 """
 
 
@@ -765,7 +767,7 @@ M6_RESEARCH_AGENDA_PROMPT = """你是一位资深临床研究设计师和科研�
 4. source_evidence_pmids 和 support_level 必须从对应突破机会原样复制，不得编造新PMID
 5. support_level 为 speculative 时，标题和假说必须明示“待验证”，不得写成已被证实的机制
 6. **所有字段值必须使用中文输出，包括 deep_analysis 字段**
-7. 所有选题的 hypothesis 都必须以“待验证：”开头；不得使用“首次”、“改写指南”、“开启新纪元”、“必然”等宣传或绝对措辞
+7. 所有选题的 hypothesis 都必须以“待验证：”开头；新颖性、预期影响与确定性只按已检索证据所能支持的程度表述
 8. 不得声称尚未提供的模型“已训练”、数据共享“已完成”或伦理审批“已获得”
 
 ## Resource-aware design contract

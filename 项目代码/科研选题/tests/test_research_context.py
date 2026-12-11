@@ -305,12 +305,12 @@ def test_report_prompts_cannot_reintroduce_removed_topic_scores():
     "**优先级评分**：综合0.92",
     "priority_score: 0.92",
 ])
-def test_release_rejects_a_numeric_priority_score_reintroduced_in_report_prose(score_text):
-    from evimed_runner import _validate_release
+def test_T_REGEX_a_numeric_priority_score_in_report_prose_is_listed_not_refused(score_text):
+    from evimed_runner import _release_review
 
     completed = SimpleNamespace(evidence_records=[], module_outputs={})
-    with pytest.raises(RuntimeError, match="uncalibrated priority score"):
-        _validate_release(completed, "# Research agenda\n\n" + score_text)
+    review = _release_review(completed, "# Research agenda\n\n" + score_text)
+    assert [item["where"] for item in review["labels"]["uncalibratedScores"]] == ["report"]
 
 
 def test_duplicate_opportunity_and_candidate_ids_are_rejected():
