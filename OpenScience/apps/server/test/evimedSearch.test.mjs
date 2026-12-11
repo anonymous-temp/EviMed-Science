@@ -99,10 +99,9 @@ test("Postgres session ciphertext survives a new store instance and is removed w
     return { rows: valid ? [{ ...row, id: user.id, name: user.name, auth_type: "evimed" }] : [], rowCount: valid ? 1 : 0 };
   } };
   const config = configOf("/tmp/synthetic-search-store");
-  // A PostgreSQL store whose database is the fake above. Built through the base constructor, not from the bare prototype: the
-  // per-instance state a real store carries (the per-request session admission map of 2026-12-11 among it) is then present, and
-  // only the database connection is replaced.
-  const makeStore = () => Object.setPrototypeOf(Object.assign(new InMemoryStore(config), { database, stateStoreKind: "postgres", expiredSessionsPurged: 0 }), PostgresStore.prototype);
+  // Built from the prototype, so it carries what the constructor would have set and the session read uses: the per-request
+  // admission map (added with the HTTP session precheck; without it this test read `undefined.get`).
+  const makeStore = () => Object.assign(Object.create(PostgresStore.prototype), { config, database, admittedHttpSessions: new WeakMap() });
   const store = makeStore();
   const first = await signIn(store);
   const second = await signIn(store, `${credential}-second`);

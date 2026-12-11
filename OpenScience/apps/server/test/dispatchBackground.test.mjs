@@ -5,10 +5,17 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 
 import { AgentRunStore, orphanedNativeTurn } from "../src/agentRuns.mjs";
 import { HttpError } from "../src/security.mjs";
+
+// The deadlines under test are unreferenced timers (`deadline.mjs`: a pending deadline must not keep a stopping server alive), and a
+// test that waits only for one holds nothing else: on Node 22 the event loop then ends mid-test ("Promise resolution is still pending
+// but the event loop has already resolved", the whole file cancelled, CI 2026-12-11; Node 24's runner happened to hold the loop).
+// The file keeps one referenced handle for as long as its tests run.
+const eventLoopHold = setInterval(() => {}, 60_000);
+after(() => clearInterval(eventLoopHold));
 
 /** A small deterministic generator (mulberry32): the same seed, the same cases. @param {number} seed */
 function prng(seed) {
