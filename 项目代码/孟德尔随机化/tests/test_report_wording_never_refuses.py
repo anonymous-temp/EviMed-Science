@@ -241,24 +241,27 @@ SECTION_KEYS = ["introduction", "methods", "results", "discussion", "limitations
     issue=st.text(min_size=1, max_size=80).filter(lambda t: t.strip()),
 )
 @example(named=["results"], unknown=["结果部分"], issue="结果部分与摘要数字不一致")
-def test_CL_28_the_sections_named_by_key_are_revised_and_no_others(named, unknown, issue):
-    body = {key: f"original {key}" for key in SECTION_KEYS}
+def test_CL_28_the_review_changes_the_introduction_when_it_names_it_and_nothing_else(named, unknown, issue):
+    """MR-P1: code builds every other section, so the introduction is the only section a review can revise."""
+    paper = {key: f"original {key}" for key in SECTION_KEYS}
     review = {"issues": [{"section": key, "issue": issue} for key in named]
               + [{"section": key, "issue": issue} for key in unknown]}
     reviewer = _Reviewer(review)
     generator = PaperGenerator(llm=reviewer, state=SessionState(), language="en")
-    out = generator._review_coherence(dict(body))
-    assert sorted(reviewer.revised) == sorted(named)
-    for key in SECTION_KEYS:
-        assert out[key] == (f"REVISED {key}" if key in named else body[key])
+    introduction = generator._review_coherence(paper)
+    assert reviewer.revised == (["introduction"] if "introduction" in named else [])
+    assert introduction == ("REVISED introduction" if "introduction" in named else "original introduction")
+    assert paper["introduction"] == introduction
+    for key in SECTION_KEYS[1:]:
+        assert paper[key] == f"original {key}"
 
 
 def test_CL_28_a_consistent_draft_or_an_unreadable_review_changes_nothing():
-    body = {key: f"original {key}" for key in SECTION_KEYS}
+    paper = {key: f"original {key}" for key in SECTION_KEYS}
     for review in ({"issues": []}, {}, [], "no inconsistencies", {"issues": "results"}, {"issues": [None, 3]}):
         reviewer = _Reviewer(review)
         generator = PaperGenerator(llm=reviewer, state=SessionState(), language="en")
-        assert generator._review_coherence(dict(body)) == body
+        assert generator._review_coherence(dict(paper)) == "original introduction"
         assert reviewer.revised == []
 
 
@@ -268,9 +271,11 @@ def test_the_writing_instruction_states_each_requirement_as_something_to_write()
     from mr_agent.llm.prompts import LANGUAGE_INSTRUCTION
 
     zh, en = LANGUAGE_INSTRUCTION["zh"], LANGUAGE_INSTRUCTION["en"]
-    for needed in ("「提示」", "(Burgess, 2013)", "`背景：`", "`关键词：`", "`| 特征 | 暴露 | 结局 |`",
-                   "作者声明不存在任何竞争性利益", "`### 1. 研究设计`", "`### 7. 统计效能`", "全角标点"):
+    for needed in ("「提示」", "(Burgess, 2013)", "路线图", "`### 1. 小节名称`", "全角标点"):
         assert needed in zh
+    # Sections that code builds are no longer asked of the model (MR-P1): their instructions are gone.
+    for gone in ("`背景：`", "`关键词：`", "`| 特征 | 暴露 | 结局 |`", "作者声明不存在任何竞争性利益", "`### 1. 研究设计`"):
+        assert gone not in zh
     for needed in ("hedged causal language", "(Author, Year)", "ASCII punctuation", "### 1. Subsection Name",
                    "plain text"):
         assert needed in en

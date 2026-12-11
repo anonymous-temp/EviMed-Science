@@ -19,11 +19,6 @@ from mr_agent import number_display as shown
 
 # --- Enums ---
 
-class AnalysisMode(str, Enum):
-    DISCOVERY = "discovery"
-    VALIDATION = "validation"
-
-
 class DataSourceType(str, Enum):
     OPENGWAS = "opengwas"
     LOCAL_FILE = "local_file"
@@ -55,9 +50,6 @@ class SessionPhase(str, Enum):
 class ExposureOutcome(BaseModel):
     exposure: str
     outcome: str
-    source_paper: str | None = None
-    mr_exists: bool | None = None
-    mr_study_title: str | None = None
 
 
 class ColumnMapping(BaseModel):
@@ -481,7 +473,6 @@ class AnalysisSlots(BaseModel):
     exposure: str | None = None
     outcome: str | None = None
     additional_outcomes: list[str] = Field(default_factory=list)
-    mode: AnalysisMode = AnalysisMode.VALIDATION
     bidirectional: bool = False
     use_synonyms: bool = True
     population: str | None = None

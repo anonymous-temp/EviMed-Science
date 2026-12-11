@@ -96,9 +96,9 @@ def test_MR2_1_a_direction_and_a_causal_reading_need_an_interval_that_excludes_t
 @given(beta=st.floats(-3, 3, allow_nan=False), se=st.floats(0.01, 2.0, allow_nan=False))
 @example(beta=0.004, se=0.05)
 def test_MR2_1_the_facts_handed_to_the_model_carry_the_verdict_not_the_sign_of_beta(beta, se):
-    from mr_agent.paper.sections import _format_key_findings
+    from mr_agent.analysis.pipeline import _format_mr_for_prompt
     result = _result(beta, se)
-    facts = _format_key_findings([result])
+    facts = _format_mr_for_prompt(result)
     first = facts.splitlines()[0]
     excludes = (beta - Z95 * se) > 0 or (beta + Z95 * se) < 0
     if excludes:

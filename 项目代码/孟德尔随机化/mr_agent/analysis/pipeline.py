@@ -28,18 +28,13 @@ from mr_agent.core.state import save_session
 from mr_agent.analysis.delivery import EmptyInterpretationError, MRDeliveryError, require_report_ready
 from mr_agent.llm.client import LLMClient
 from mr_agent.llm.prompts import (
-    EXTRACT_EO_PAIRS,
-    EO_PAIRS_SCHEMA,
     GWAS_ID_SELECT,
     GWAS_ID_SCHEMA,
-    MR_EXISTS_CHECK,
-    MR_EXISTS_SCHEMA,
     MR_INTERPRET,
     SYSTEM_MR_SCIENTIST,
     TERM_TRANSLATE,
 )
 from mr_agent.models import (
-    AnalysisMode,
     AnalysisSlots,
     DataSource,
     DataSourceType,
@@ -50,7 +45,7 @@ from mr_agent.models import (
     SessionState,
 )
 from mr_agent import source_notes
-from mr_agent.tools import gwas, pubmed, umls
+from mr_agent.tools import gwas, umls
 from mr_agent.tools.gwas import sanitize_gwas_id
 from mr_agent.tools.mr_executor import (
     check_r_environment,
@@ -104,8 +99,9 @@ class MRPipeline:
     def run(self) -> list[MRAnalysisResult]:
         """Execute the full MR pipeline.
 
-        Steps: 1=identify_pairs, 2=check_existing, 3=data_retrieval,
-               4=build_and_execute, 5=complete
+        Steps: 1=identify_pairs, 3=data_retrieval, 4=build_and_execute,
+               5=complete (2 was the PubMed check for an existing MR study; its
+               answer only went to the log, so it was removed and the numbers kept)
         Completed step number is persisted so we can resume after crash.
         """
         slots = self.state.slots
@@ -134,14 +130,6 @@ class MRPipeline:
             eo_pairs = self._step1_identify_pairs(slots)
             self.state.eo_pairs = eo_pairs
             self.state.last_completed_step = 1
-            save_session(self.state)
-
-        # Step 2: check existing MR studies
-        if done < 2:
-            self.on_progress("检查已有MR研究...", 0.10)
-            eo_pairs = self._step2_check_existing(eo_pairs)
-            self._report_existing_studies(eo_pairs)
-            self.state.last_completed_step = 2
             save_session(self.state)
 
         # Step 3: data retrieval (synonyms, GWAS search, GWAS selection)
@@ -307,68 +295,11 @@ class MRPipeline:
         return tmp
 
     def _step1_identify_pairs(self, slots: AnalysisSlots) -> list[ExposureOutcome]:
-        """Step 1: Identify E-O pairs (validation or discovery mode)."""
-        if slots.mode == AnalysisMode.DISCOVERY:
-            return self._discover_pairs(slots)
-        # Generate pairs for all outcomes (primary + additional)
+        """Step 1: the exposure-outcome pairs asked for (the primary outcome and every additional one)."""
         return [
             ExposureOutcome(exposure=slots.exposure, outcome=outcome)
             for outcome in slots.all_outcomes()
         ]
-
-    def _discover_pairs(self, slots: AnalysisSlots) -> list[ExposureOutcome]:
-        """Discovery mode: mine literature for E-O pairs."""
-        keyword = slots.outcome or slots.exposure
-        papers = pubmed.search_papers(keyword, max_results=20)
-        pairs = []
-        for paper in papers:
-            prompt = EXTRACT_EO_PAIRS.format(title=paper.title, abstract=paper.abstract)
-            result = self.llm.chat_structured(
-                prompt=prompt, schema=EO_PAIRS_SCHEMA, system=SYSTEM_MR_SCIENTIST,
-                model_tier="flash",
-            )
-            for p in result.get("pairs", []):
-                pairs.append(ExposureOutcome(
-                    exposure=p.get("exposure", ""),
-                    outcome=p.get("outcome", ""),
-                    source_paper=paper.title,
-                ))
-        return pairs if pairs else [ExposureOutcome(exposure=slots.exposure, outcome=slots.outcome)]
-
-    def _step2_check_existing(self, pairs: list[ExposureOutcome]) -> list[ExposureOutcome]:
-        """Step 2: Check if MR studies already exist."""
-        for pair in pairs:
-            pair.mr_exists = self._check_mr_exists(pair)
-        return pairs
-
-    def _check_mr_exists(self, pair: ExposureOutcome) -> bool:
-        """Check PubMed for existing MR studies."""
-        papers = pubmed.search_mr_studies(pair.exposure, pair.outcome, 10)
-        if not papers:
-            return False
-        papers_text = "\n".join(f"- {p.title} ({p.year})" for p in papers)
-        prompt = MR_EXISTS_CHECK.format(
-            exposure=pair.exposure, outcome=pair.outcome, papers=papers_text,
-        )
-        result = self.llm.chat_structured(
-            prompt=prompt, schema=MR_EXISTS_SCHEMA, system=SYSTEM_MR_SCIENTIST,
-        )
-        pair.mr_exists = result.get("mr_exists", False)
-        pair.mr_study_title = result.get("study_title")
-        return pair.mr_exists
-
-    def _report_existing_studies(self, pairs: list[ExposureOutcome]) -> None:
-        """Report any existing MR studies found to user via on_progress."""
-        existing = [p for p in pairs if p.mr_exists and p.mr_study_title]
-        if not existing:
-            return
-        for p in existing:
-            msg = (
-                f"注意：已有MR研究：「{p.mr_study_title}」"
-                f"（{p.exposure} → {p.outcome}），分析仍将继续。"
-            )
-            logger.info(msg)
-            self.on_progress(msg, 0.10)
 
     def _step3_expand_synonyms(
         self, pairs: list[ExposureOutcome], slots: AnalysisSlots,

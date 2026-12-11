@@ -48,81 +48,42 @@ class PaperGenerator:
         self.strobe_report = None
 
     def generate(self) -> dict[str, str]:
-        """Generate all paper sections with multi-pass review."""
+        """The paper: every section from the structured results, the introduction from the model.
+
+        Methods, Results, Discussion, Limitations, Conclusion, the abstract, the
+        data and ethics statements and both tables state the analysis, so code
+        builds them from the results (``verdict.py`` decides what a finding
+        means) and the model is not asked for them. The introduction is the one
+        section that is not a statement of the analysis: the model writes it from
+        the literature, then reads it once against the sections that ship, and
+        the STROBE-MR checklist is read against the same paper. Both reads can
+        only change the introduction, because it is the only section they are
+        allowed to touch.
+        """
         from mr_agent.analysis.delivery import require_report_ready
         require_report_ready(self.state.analysis_results)
         self.on_progress("收集参考文献...", 0.0)
         refs = self._gather_references()
         self.state.references = refs
-        body = self._write_body_sections(refs)
-        tables = self._write_tables()
+        exp, out = self.state.slots.exposure, self.state.slots.outcome
+        self.on_progress("撰写引言...", 0.10)
+        introduction = self._safe_write(
+            sections.write_introduction, self.llm, exp, out, refs, language=self.language
+        )
+        self.on_progress("生成各部分...", 0.40)
+        paper = self._assemble_dict(introduction, refs)
         self.on_progress("一致性审查...", 0.82)
-        body = self._review_coherence(body)
+        paper["introduction"] = self._review_coherence(paper)
         self.on_progress("STROBE-MR合规检查...", 0.85)
-        body = self._fix_strobe_gaps(body)
-        abstract = self._write_connected_abstract(body)
-        extras = self._write_extra_sections()
-        paper = self._assemble_dict(abstract, body, tables, extras, refs)
-        paper = self._enforce_numerical_consistency(paper)
-        # The LLM is useful for narrative synthesis, but Methods, Results, core
-        # tables, and Limitations are release-critical factual surfaces.  Build
-        # those sections from the structured runtime result so a fluent rewrite
-        # cannot invent cohort overlap, intermediate SNP counts, sensitivity
-        # analyses, or metadata that the analysis did not produce.
-        paper = self._enforce_structured_grounding(paper)
-        paper = references.apply_citation_numbers(paper, refs)
-        # Fallback: if all LLM calls failed, generate deterministic report from data
-        non_empty = sum(1 for v in paper.values() if v and v.strip())
-        if non_empty <= 1:
-            logger.warning("所有 LLM 论文生成调用均失败，使用确定性数据回退报告")
+        paper["introduction"] = self._check_strobe(paper)
+        if not paper["introduction"].strip():
+            # The model wrote nothing (unreachable, or every call failed): the paper still ships.
+            logger.warning("引言生成失败，使用确定性数据回退报告")
             paper = self._deterministic_fallback_paper(paper)
+        paper = references.apply_citation_numbers(paper, refs)
         self.state.paper_sections = paper
         self.on_progress("论文撰写完成!", 1.0)
         return paper
-
-    def _write_body_sections(self, refs: list[PaperReference]) -> dict[str, str]:
-        """Write intro, methods, results, discussion, limitations, conclusion."""
-        exp, out = self.state.slots.exposure, self.state.slots.outcome
-        results = self.state.analysis_results
-        lang = self.language
-        self.on_progress("撰写引言...", 0.10)
-        intro = self._safe_write(
-            sections.write_introduction, self.llm, exp, out, refs, language=lang
-        )
-        self.on_progress("撰写方法...", 0.25)
-        methods = self._safe_write(
-            sections.write_methods, self.llm, results, exp, out, language=lang
-        )
-        self.on_progress("撰写结果...", 0.40)
-        results_text = self._safe_write(
-            sections.write_results, self.llm, results, language=lang
-        )
-        self.on_progress("撰写讨论...", 0.55)
-        discussion = self._safe_write(
-            sections.write_discussion, self.llm, exp, out, results, refs, language=lang,
-        )
-        self.on_progress("撰写局限性...", 0.65)
-        populations = list(dict.fromkeys(
-            str(result.exposure_metadata.get("population") or "").strip()
-            for result in results
-            if result.exposure_metadata.get("population")
-        ))
-        limitations = self._safe_write(
-            sections.write_limitations,
-            self.llm, exp, out, results,
-            bidirectional=self.state.slots.bidirectional,
-            population=self.state.slots.population or ", ".join(populations) or "N/A",
-            language=lang,
-        )
-        self.on_progress("撰写结论...", 0.72)
-        conclusion = self._safe_write(
-            sections.write_conclusion, self.llm, exp, out, results, language=lang,
-        )
-        return {
-            "introduction": intro, "methods": methods,
-            "results": results_text, "discussion": discussion,
-            "limitations": limitations, "conclusion": conclusion,
-        }
 
     def _zh_system(self) -> str:
         """Build system prompt with language requirement enforced."""
@@ -172,48 +133,21 @@ class PaperGenerator:
             logger.warning(f"Section write failed ({fn.__name__}): {e}")
             return ""
 
-    def _write_tables(self) -> dict[str, str]:
-        """Write Table 1 and Table 2."""
-        exp, out = self.state.slots.exposure, self.state.slots.outcome
-        results = self.state.analysis_results
-        lang = self.language
-        self.on_progress("生成表格...", 0.78)
-        table1 = self._safe_write(
-            sections.write_table1, self.llm, results, exp, out, language=lang,
-        )
-        table2 = self._safe_write(
-            sections.write_table2, self.llm, results, language=lang,
-        )
-        return {"table1": table1, "table2": table2}
+    #: The one section the reviews may change: every other section is built from the results.
+    _REVIEWABLE_SECTIONS = ("introduction",)
 
-    def _write_connected_abstract(self, body: dict[str, str]) -> str:
-        """Write abstract from actual section content (not hardcoded briefs)."""
-        self.on_progress("撰写摘要...", 0.88)
-        from mr_agent.paper.sections import _format_key_findings
-        results = self.state.analysis_results
-        key_data = _format_key_findings(results)
-        return self._safe_write(
-            sections.write_abstract_connected,
-            self.llm,
-            intro_text=body.get("introduction", "")[:500],
-            methods_text=body.get("methods", "")[:500],
-            results_text=body.get("results", "")[:500],
-            conclusion_text=body.get("conclusion", "")[:300],
-            key_data=key_data,
-            language=self.language,
-        )
+    #: What the coherence review reads of the paper, in the order it ships.
+    _REVIEW_CONTEXT = ("introduction", "methods", "results", "discussion", "limitations", "conclusion")
 
-    #: The sections the coherence review may name. A closed vocabulary: the
-    #: reviewer returns these keys, so the language of its feedback (Chinese
-    #: section names, "RESULTS" in passing) never decides what is revised.
-    _REVIEWABLE_SECTIONS = ("introduction", "methods", "results", "discussion", "limitations", "conclusion")
-
-    def _review_coherence(self, body: dict[str, str]) -> dict[str, str]:
-        """Multi-pass: the reviewer names the sections that contradict the data; each is revised once."""
+    def _review_coherence(self, paper: dict[str, str]) -> str:
+        """The introduction after one review against the sections that ship (unchanged when it is consistent)."""
         from mr_agent.llm.prompts import PAPER_COHERENCE_REVIEW
+        introduction = paper["introduction"]
+        if not introduction.strip():
+            return introduction
         try:
             sections_text = "\n\n".join(
-                f"## {k.upper()}\n{v[:800]}" for k, v in body.items() if v
+                f"## {k.upper()}\n{paper[k][:800]}" for k in self._REVIEW_CONTEXT if paper.get(k)
             )
             review = self.llm.chat_json(
                 [{"role": "user", "content": PAPER_COHERENCE_REVIEW.format(
@@ -221,13 +155,13 @@ class PaperGenerator:
                 system=self._zh_system(),
                 max_tokens=1000,
             )
-            issues = self._section_issues(review, body)
+            issues = self._section_issues(review, paper)
             logger.info("Coherence review: %d section(s) to revise", len(issues))
             for section_name, feedback in issues.items():
-                body[section_name] = self._revise_section(section_name, body[section_name], feedback)
+                paper[section_name] = introduction = self._revise_section(section_name, paper[section_name], feedback)
         except Exception as e:
             logger.warning(f"Coherence review failed, skipping: {e}")
-        return body
+        return introduction
 
     def _section_issues(self, review: object, body: dict[str, str]) -> dict[str, str]:
         """The reviewer's issues grouped by section key; a key outside the closed list is logged, not guessed at."""
@@ -243,11 +177,8 @@ class PaperGenerator:
                 logger.info("Coherence review named no revisable section (%r); issue not applied", key)
         return {key: "\n".join(f"- {line}" for line in lines) for key, lines in issues.items()}
 
-    # Sections that need numerical consistency checking (NOT results/table2)
-    _NUM_CHECK_SECTIONS = ("abstract", "discussion", "conclusion", "limitations")
-
     def _deterministic_fallback_paper(self, paper: dict[str, str]) -> dict[str, str]:
-        """The paper when every model call failed (e.g. the API is unreachable).
+        """The paper when the model wrote no introduction (e.g. the API is unreachable).
 
         Everything that states a method, a number, a population or a conclusion
         is rebuilt from the structured results by the grounded builders; the
@@ -274,42 +205,6 @@ class PaperGenerator:
             if not paper.get(key, "").strip():
                 paper[key] = value
         return self._enforce_structured_grounding(paper)
-
-    def _enforce_numerical_consistency(self, paper: dict[str, str]) -> dict[str, str]:
-        """Post-generation pass: force all numbers to match the Results section.
-
-        Uses the raw MR analysis data as the single source of truth.
-        For each section in _NUM_CHECK_SECTIONS, sends the text and canonical
-        data to the LLM and asks it to fix/delete any inconsistent values.
-        """
-        from mr_agent.llm.prompts import PAPER_NUMBER_CONSISTENCY
-        from mr_agent.paper.sections import _build_results_summary, _format_key_findings
-        results = self.state.analysis_results
-        if not results:
-            return paper
-        # Build canonical data: combine detailed summary + key findings
-        canonical = (
-            _build_results_summary(results)
-            + "\n\n---\n\n"
-            + _format_key_findings(results)
-        )
-        for sec_name in self._NUM_CHECK_SECTIONS:
-            text = paper.get(sec_name, "")
-            if not text or len(text) < 50:
-                continue
-            try:
-                prompt = PAPER_NUMBER_CONSISTENCY.format(
-                    canonical_data=canonical,
-                    section_name=sec_name,
-                    section_text=text,
-                )
-                revised = self._llm_chat(prompt, max_tokens=4000)
-                if revised and len(revised) > len(text) * 0.5:
-                    paper[sec_name] = revised
-                    logger.info(f"数值一致性修正: {sec_name}")
-            except Exception as e:
-                logger.warning(f"数值一致性修正失败 ({sec_name}): {e}")
-        return paper
 
     @staticmethod
     def _metadata_value(metadata: dict, key: str) -> str:
@@ -994,20 +889,27 @@ class PaperGenerator:
                 rows.append(row)
         return "\n".join(rows)
 
+    def _grounded_sections(self, results: list[MRAnalysisResult]) -> dict[str, str]:
+        """Every section that states the analysis, built from the structured results."""
+        return {
+            "abstract": self._grounded_abstract(results),
+            "methods": self._grounded_methods(results),
+            "results": self._grounded_results(results),
+            "discussion": self._grounded_discussion(results),
+            "limitations": self._grounded_limitations(results),
+            "conclusion": self._grounded_conclusion(results),
+            "data_availability": self._grounded_data_availability(results),
+            "ethics_statement": self._grounded_ethics_statement(),
+            "table1": self._grounded_table1(results),
+            "table2": self._grounded_table2(results),
+        }
+
     def _enforce_structured_grounding(self, paper: dict[str, str]) -> dict[str, str]:
+        """Put the built sections into ``paper`` (a parsed report is re-grounded this way)."""
         results = self.state.analysis_results
         if not results:
             return paper
-        paper["abstract"] = self._grounded_abstract(results)
-        paper["methods"] = self._grounded_methods(results)
-        paper["results"] = self._grounded_results(results)
-        paper["discussion"] = self._grounded_discussion(results)
-        paper["limitations"] = self._grounded_limitations(results)
-        paper["conclusion"] = self._grounded_conclusion(results)
-        paper["data_availability"] = self._grounded_data_availability(results)
-        paper["ethics_statement"] = self._grounded_ethics_statement()
-        paper["table1"] = self._grounded_table1(results)
-        paper["table2"] = self._grounded_table2(results)
+        paper.update(self._grounded_sections(results))
         return paper
 
     def _revise_section(
@@ -1022,70 +924,47 @@ class PaperGenerator:
         )
         return self._llm_chat(prompt, max_tokens=3000)
 
-    def _write_extra_sections(self) -> dict[str, str]:
-        """Write data availability and ethics statement."""
-        self.on_progress("撰写数据声明...", 0.92)
-        results = self.state.analysis_results
-        lang = self.language
-        data_avail = self._safe_write(
-            sections.write_data_availability,
-            self.llm, results, self.state.slots, language=lang,
-        )
-        ethics = self._safe_write(
-            sections.write_ethics_statement, self.llm, results, language=lang,
-        )
-        return {
-            "data_availability": data_avail,
-            "ethics_statement": ethics,
-        }
+    #: STROBE-MR items whose gap the introduction can close (2: background, 3: objectives); the
+    #: other items concern sections that code builds, so a gap there is a statement about the paper, not a draft to patch.
+    _STROBE_INTRODUCTION_ITEMS = ("2", "3")
 
-    def _fix_strobe_gaps(self, body: dict[str, str]) -> dict[str, str]:
-        """Check STROBE-MR compliance and fix unaddressed items."""
+    def _check_strobe(self, paper: dict[str, str]) -> str:
+        """Read the paper against the STROBE-MR checklist; the introduction is patched for its own gaps."""
+        introduction = paper["introduction"]
         try:
             from mr_agent.analysis.strobe_mr import check_strobe_compliance
-            report = check_strobe_compliance(body, self.llm)
+            report = check_strobe_compliance(paper, self.llm)
             self.strobe_report = report
-            unaddressed = [i for i in report.items if not i.addressed]
-            if not unaddressed:
-                return body
-            section_gaps = _group_strobe_by_section(unaddressed)
-            for section_name, items in section_gaps.items():
-                if section_name not in body or not body[section_name]:
-                    continue
-                body[section_name] = self._patch_section_strobe(
-                    section_name, body[section_name], items,
-                )
+            gaps = [i for i in report.items if not i.addressed and i.item_id in self._STROBE_INTRODUCTION_ITEMS]
+            if gaps and introduction.strip():
+                introduction = self._patch_strobe(introduction, gaps)
         except Exception as e:
             logger.warning(f"STROBE-MR check failed, skipping: {e}")
-        return body
+        return introduction
 
-    def _patch_section_strobe(
-        self, section_name: str, text: str, items: list,
-    ) -> str:
-        """Patch a section to address missing STROBE-MR items."""
+    def _patch_strobe(self, text: str, items: list) -> str:
+        """The introduction with the missing STROBE-MR items added."""
         from mr_agent.llm.prompts import STROBE_FIX_PROMPT
-        missing = "\n".join(
-            f"- [{i.item_id}] {i.description}" for i in items
-        )
+        missing = "\n".join(f"- [{i.item_id}] {i.description}" for i in items)
         prompt = STROBE_FIX_PROMPT.format(
-            section_name=section_name,
+            section_name="introduction",
             section_text=text[:2000],
             missing_items=missing,
         )
         return self._llm_chat(prompt, max_tokens=3000)
 
-    def _assemble_dict(
-        self, abstract: str, body: dict, tables: dict,
-        extras: dict, refs,
-    ) -> dict[str, str]:
-        """Combine all sections into paper dict."""
+    def _assemble_dict(self, introduction: str, refs) -> dict[str, str]:
+        """The paper in section order: built sections around the introduction."""
         exp, out = self.state.slots.exposure, self.state.slots.outcome
+        built = self._grounded_sections(self.state.analysis_results)
         return {
             "title": self._generate_title(exp, out),
-            "abstract": abstract,
-            **body,
-            **extras,
-            **tables,
+            "abstract": built["abstract"],
+            "introduction": introduction,
+            **{key: built[key] for key in (
+                "methods", "results", "discussion", "limitations", "conclusion",
+                "data_availability", "ethics_statement", "table1", "table2",
+            )},
             "references": references.format_numbered(refs),
         }
 
@@ -1164,30 +1043,6 @@ def _write_docx(paper: dict[str, str], filepath: Path) -> None:
     _add_docx_sections(doc, paper)
     doc.save(str(filepath))
     logger.info(f"DOCX saved to {filepath}")
-
-
-# STROBE-MR item → most relevant paper section mapping
-_STROBE_SECTION_MAP = {
-    "1a": "abstract", "1b": "abstract",
-    "2": "introduction", "3": "introduction",
-    "4": "methods", "5": "methods", "6a": "methods", "6b": "methods",
-    "7": "methods", "8": "methods", "9": "methods", "10": "methods",
-    "11": "methods",
-    "12a": "results", "12b": "results", "13a": "results",
-    "13b": "results", "14": "results",
-    "15": "discussion", "16": "discussion", "17": "limitations",
-    "18": "discussion", "19": "discussion",
-    "20": "conclusion", "21": "results",
-}
-
-
-def _group_strobe_by_section(items: list) -> dict[str, list]:
-    """Group unaddressed STROBE items by target section."""
-    groups: dict[str, list] = {}
-    for item in items:
-        section = _STROBE_SECTION_MAP.get(item.item_id, "methods")
-        groups.setdefault(section, []).append(item)
-    return groups
 
 
 def _init_docx_doc():

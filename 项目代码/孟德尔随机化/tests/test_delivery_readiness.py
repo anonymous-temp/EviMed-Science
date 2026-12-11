@@ -373,7 +373,6 @@ def test_skipped_diagnostic_cannot_promote_stale_figures(tmp_path, stale):
     from delivery_fixture import ready_delivery
     from mr_agent.analysis.delivery import MRDeliveryError, require_report_ready
     from mr_agent.paper.generator import PaperGenerator
-    from mr_agent.paper.sections import _describe_sensitivity
 
     raw = tmp_path / "analysis"
     result = ready_delivery(numeric_result(), raw)
@@ -389,8 +388,6 @@ def test_skipped_diagnostic_cannot_promote_stale_figures(tmp_path, stale):
             (raw / f"loo_plot.{ext}").unlink()
     with pytest.raises(MRDeliveryError):
         require_report_ready([result])
-    description = _describe_sensitivity(result).casefold()
-    assert "leave-one-out" not in description
     generator = PaperGenerator(object(), SessionState(analysis_results=[result]))
     assert "leave-one-out" not in generator._grounded_methods([result]).casefold()
     output = tmp_path / "diagnostics"
@@ -403,16 +400,17 @@ def test_skipped_diagnostic_cannot_promote_stale_figures(tmp_path, stale):
     assert any("forest_plot" in name for name in copied)
 
 
-def test_sensitivity_description_only_names_observed_methods_and_figures(tmp_path):
+def test_the_methods_sentence_only_names_observed_methods_and_figures(tmp_path):
     from delivery_fixture import ready_delivery
-    from mr_agent.paper.sections import _describe_sensitivity
+    from mr_agent.paper.generator import PaperGenerator
     result = numeric_result()
-    before = _describe_sensitivity(result).casefold()
-    assert "leave-one-out" not in before and "funnel" not in before
+    generator = PaperGenerator(object(), SessionState(analysis_results=[result]))
+    before = generator._grounded_methods([result]).casefold()
+    assert "leave-one-out" not in before
     assert "egger" not in before and "weighted median" not in before
     ready_delivery(result, tmp_path)
-    after = _describe_sensitivity(result).casefold()
-    assert "leave-one-out" in after and "funnel" in after
+    after = generator._grounded_methods([result]).casefold()
+    assert "leave-one-out" in after
 
 
 def test_report_entry_renders_validated_figures_and_rejects_failed_interpretation(tmp_path):

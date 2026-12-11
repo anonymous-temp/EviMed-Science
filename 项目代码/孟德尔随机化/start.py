@@ -85,8 +85,8 @@ if _env_gwas_token:
 # 一次会话可能跑 3+ GWAS 对外加双向分析与解读，预留足够 budget。
 _MR_PIPELINE_TIMEOUT_SEC = float(os.getenv("MR_PIPELINE_TIMEOUT_SEC", "3600"))
 
-# 论文生成阶段的超时（秒）。STROBE-MR 合规检查 + 数值一致性修正会触发多次 LLM 调用，
-# 整体常常 12–18 分钟，原 600s 远不够。env 可调。
+# 论文生成阶段的超时（秒）。引言、一致性审查和 STROBE-MR 合规检查各是一次 LLM 调用，
+# 其余章节由分析结果直接生成。env 可调。
 _MR_PAPER_TIMEOUT_SEC = float(os.getenv("MR_PAPER_TIMEOUT_SEC", "1800"))
 
 
@@ -1071,8 +1071,7 @@ async def _handle_session(
             await push_tool_call("正在撰写研究论文…", message_id, "正在写作")
 
             _PAPER_MILESTONES = (
-                "撰写引言", "撰写方法", "撰写结果", "撰写讨论",
-                "撰写结论", "撰写摘要", "一致性审查", "论文撰写完成",
+                "撰写引言", "一致性审查", "STROBE-MR合规检查", "论文撰写完成",
             )
 
             def _paper_progress_cb(msg: str):
@@ -1100,7 +1099,7 @@ async def _handle_session(
                 # 超时后尝试用确定性回退生成报告
                 try:
                     from mr_agent.paper.generator import PaperGenerator
-                    gen = PaperGenerator(agent.llm, agent.state, on_message=lambda *_: None, language=paper_lang)
+                    gen = PaperGenerator(agent.llm, agent.state, on_progress=lambda *_: None, language=paper_lang)
                     paper = gen._deterministic_fallback_paper(agent.state.paper_sections or {})
                     agent.state.paper_sections = paper
                 except Exception:

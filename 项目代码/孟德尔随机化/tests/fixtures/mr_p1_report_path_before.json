@@ -1,0 +1,2517 @@
+[
+{
+"seed": 0,
+"paper": "fc2cc39e988bb2ae048f6c348555b5f160148f22a89c7b07c030f15b4d2817a6",
+"assembled": "57ec97c3743ee9e104820e6cde5b230117a4ee0452df86cf955f0cfd74ac84b0",
+"markdown": "6ac4b5011125a9a517e4b658feb778245a0123b9a7c647dfd90de025cb2abdd6",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"3",
+"5",
+"6b",
+"7",
+"9",
+"12a",
+"12b",
+"14",
+"15",
+"16",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 64.0
+},
+"calls": 23
+},
+{
+"seed": 1,
+"paper": "303b844dc36e922c4929ab4f6c398dbeab311ec2169b1ce7eb7fa48ecadb6299",
+"assembled": "eeb9f0b112d3f0afdb4679d9c8f1cab16b0d04a01072064e1897b395beae4a11",
+"markdown": "389439bcbc6c122bddf28140c19df2fc70c776895f718d4e14602faf7b5f61a3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"3",
+"5",
+"6b",
+"10",
+"12a",
+"12b",
+"13b",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 60.0
+},
+"calls": 23
+},
+{
+"seed": 2,
+"paper": "0af2d984dc33780739e043160e329bcd2984edbf27cfbd1f25e0119446919253",
+"assembled": "655443cfb38ce03b9db9c0dc4c03c18cd519b8b31004537792b2c5ffb65b727a",
+"markdown": "12b5bef1bc8e298f5a63323fc5063d55cd7b37ca04653d85c07226d3601f99c4",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"4",
+"5",
+"6b",
+"9",
+"10",
+"11",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"20",
+"21"
+],
+"pct": 64.0
+},
+"calls": 24
+},
+{
+"seed": 3,
+"paper": "c50ff07d8dd98f6cfd1b3df598b3d34edd348143e604d775cd4796080946732e",
+"assembled": "0906ca282492e8412572cef49265cdee599f1dc94565aa24d17badabcdd6602f",
+"markdown": "6bf79a8f4d2a7e84403e25a46b4c345c57351352806b6896e83c026c681614d3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"4",
+"6b",
+"8",
+"11",
+"14"
+],
+"pct": 28.000000000000004
+},
+"calls": 28
+},
+{
+"seed": 4,
+"paper": "48783af6cff2ade116f688ae663562c0c348822dfcc9a8fac9133fe99fe96cf5",
+"assembled": "a6a960f9ed088b1e22eb0e3701230453d98c281f19b6c3ae95f8f3cab7c4bee6",
+"markdown": "be0225b0346c1bdad49abcf280fac4a28f46c6a4a247ac194930dcbe6acd5b05",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"4",
+"7",
+"8",
+"10",
+"12a",
+"15",
+"16",
+"17",
+"19"
+],
+"pct": 44.0
+},
+"calls": 25
+},
+{
+"seed": 5,
+"paper": "4ece851bca8a04be5b43245149e657c4d92041975dc61bbb4bf9b2d17a1f5585",
+"assembled": "7a8930036157ec8a642550e922e6a81d49dcf0d3c71f15b0c6a517f22795d505",
+"markdown": "9817cb6b5806d592cbf2ffdd1a7eea5bb29681253e4ef3e35cdeac885b606486",
+"notices": [],
+"strobe": {
+"addressed": [
+"5",
+"7",
+"8",
+"9",
+"10",
+"11",
+"12a",
+"12b",
+"13a",
+"14",
+"15",
+"16",
+"19",
+"20",
+"21"
+],
+"pct": 60.0
+},
+"calls": 26
+},
+{
+"seed": 6,
+"paper": "95679e2e93a3e77b1134a24d7ba097d9dcb568ace89dbde0fad05a206da138f4",
+"assembled": "911ad9b1b58217840131a03c30584d3ede98af486bf70b02c677b26991626dfc",
+"markdown": "2ce3ab3d9ed815f977cc452836f3b8493f593652627ddab1d44ca567b40c4ac1",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"6a",
+"8",
+"9",
+"10",
+"11",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"20"
+],
+"pct": 56.00000000000001
+},
+"calls": 24
+},
+{
+"seed": 7,
+"paper": "535f6149b05e80ae4c06aea0ce0192fdd6bf70cbf935fc22b7c451674995a262",
+"assembled": "ce6473a578cbbf7ca9a4bef9afa0131a8f3968ba4f69fff97323f8672d727bd5",
+"markdown": "1e54814f061746bf6e447e55f7825a14d4253c5e4a1ead2552741c3659d08f27",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"7",
+"9",
+"11",
+"12b",
+"13a",
+"13b",
+"14",
+"16",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 25
+},
+{
+"seed": 8,
+"paper": "842b2a6617ad00d13be011aea062880fb8748fc0697a6c3b01e245f50fba17ff",
+"assembled": "715551dec230cf9708035b992f8c6e41b4733a90330f330357028956ebacd447",
+"markdown": "28b2bae318a5bca025c840be32666b0d4202435717c3fece1165a4a856891fc2",
+"notices": [],
+"strobe": {
+"addressed": [
+"4",
+"11",
+"13a",
+"14",
+"15",
+"17",
+"18",
+"19"
+],
+"pct": 32.0
+},
+"calls": 25
+},
+{
+"seed": 9,
+"paper": "41fc9d795443a51a87e76a06501adb4d3c5965da3fbb5e58e716afd3d2148a24",
+"assembled": "06225db6b43f549f4e8e034da3043e95988b09722ae3d8463272f2f90f33ff41",
+"markdown": "19a93705e9e321487601a50cbf0f5d82feeae258be25e67db3ed4df591100c2f",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"4",
+"5",
+"6a",
+"6b",
+"11",
+"12a",
+"12b",
+"13a",
+"13b",
+"14",
+"16",
+"17",
+"20",
+"21"
+],
+"pct": 64.0
+},
+"calls": 23
+},
+{
+"seed": 10,
+"paper": "4008b250f7e052d87879da33740d6f4b23868ef5604de310ece271f44d0fc9e8",
+"assembled": "8b5f28d68396855a737c9357c66d0a200fe931c26204eba0dd79be25a345b1a4",
+"markdown": "fac2915a5141dbf903732223401545a117d02e0e645273929a43b119c24fddb3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"4",
+"5",
+"7",
+"13a",
+"14",
+"15",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 24
+},
+{
+"seed": 11,
+"paper": "b4e812aec0f48092695e0e4b059e64b38923ac0d514b23b1aa4325094c1ab6d7",
+"assembled": "e6240a8bbb16d0e73dc08dfbc024656f8befb74dd5c6eb7fedfb934374ea101d",
+"markdown": "97e3294f9f7848acf7d1fad07850ca99c010ba85814beddaf59beab94eb9f81d",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"4",
+"6a",
+"6b",
+"8",
+"13a",
+"13b",
+"15",
+"17",
+"20",
+"21"
+],
+"pct": 44.0
+},
+"calls": 24
+},
+{
+"seed": 12,
+"paper": "6c8647e6eaad3eaa62718e7dfdfb5fc6ec1c1623c2e54a7f9c46de2fa1ff2b03",
+"assembled": "725dd74aa8b860f1723e90dfb535889a26816b50e2a1030804d1d5866837acac",
+"markdown": "b4f6a7044f70584e2b8b0575c2e1fe8b09fefd0fa543b73df2d38e55d400b1c9",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"4",
+"6a",
+"6b",
+"7",
+"11",
+"12b",
+"13a",
+"14",
+"18",
+"19",
+"21"
+],
+"pct": 48.0
+},
+"calls": 27
+},
+{
+"seed": 13,
+"paper": "ef96e55935fe72154d83f66e9602ecf04326b0fa53403ff5fbb3e99d3fbd003d",
+"assembled": "e737fcdc77e746e289496ab7a7cdc36bc2df4dd4797907b3b8574b473829c165",
+"markdown": "1ea70459aadb11144d01109ca728e7fd72796d666dcaa3d2ed42708465f6a5cc",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"6a",
+"6b",
+"11",
+"12b",
+"13b",
+"15",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 25
+},
+{
+"seed": 14,
+"paper": "7b9ddcec95c215a5622da83f9b1e60a392dea09f4f9186c46b25bf1ecd66af54",
+"assembled": "0998f9575296415bcf6273daad8e952171629cd21566b697a40932ece851a5c5",
+"markdown": "e25b3bae980bc99391e763ef0f39550b9a608f2f170923a2913caefc094faae2",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"8",
+"11",
+"12b",
+"13a",
+"13b",
+"16",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 48.0
+},
+"calls": 25
+},
+{
+"seed": 15,
+"paper": "7c3bab62dd406d5ad39dd9f38c7abaa8cb3124f26f008e7a6bfb6c46898028b5",
+"assembled": "6ab0c6106f070824b981ce353e18fa4b82e4eece8b04193454eebce433a59583",
+"markdown": "3e1eb2679bb8afdef40db8ba86a08754bccca18c6a2f5742f4b320d40c026987",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"4",
+"6a",
+"6b",
+"8",
+"10",
+"11",
+"12b",
+"13a",
+"13b",
+"16",
+"17",
+"18",
+"19",
+"21"
+],
+"pct": 64.0
+},
+"calls": 24
+},
+{
+"seed": 16,
+"paper": "c16fe6e8ad6e727f37db871e2742791463eefd44aad12db48f2ba95230069fc2",
+"assembled": "c45953d355f70a266dbd5ace8bc343e69995dc613a4d8464d57ea897faf48b27",
+"markdown": "2ad965841a7cb6bf7fc48cec6756b2a28a4d3629d6bfa59d4bf7d74b22f874cd",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"3",
+"6b",
+"7",
+"8",
+"10",
+"12b",
+"13a",
+"16",
+"17"
+],
+"pct": 40.0
+},
+"calls": 25
+},
+{
+"seed": 17,
+"paper": "f816d7c172058fb0d789441a9d7784a26c78e5218e22f9e3b972062f3447ff7e",
+"assembled": "308bd7c214bb8744a9fb3b668b02c3f11712822703c18590a087bc998dda0ee5",
+"markdown": "99fd3529ba217d664e7a2a324be2e840f0910b88107c0ca73d750f83cb143acd",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"4",
+"5",
+"6a",
+"7",
+"8",
+"11",
+"12a",
+"13b",
+"14",
+"18",
+"20"
+],
+"pct": 56.00000000000001
+},
+"calls": 23
+},
+{
+"seed": 18,
+"paper": "c26d72fa9fe7ef0067875e6198ea4360abb1e91a7ff0658a9f2508ac4238c01b",
+"assembled": "49686bb86fb6dc4bcab8dfe0cc88888cbe9fa21eee820c9a459672e9494bfebc",
+"markdown": "4a5b704141b7fd2a119fdfdd71e0c34ee4f7ddd69fd9b074038a8024f7a2ea55",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"3",
+"6b",
+"8",
+"9",
+"13a",
+"14",
+"16",
+"17",
+"19"
+],
+"pct": 40.0
+},
+"calls": 26
+},
+{
+"seed": 19,
+"paper": "f2b200750513c53f0bfe617ab8b7b14e998f90398927c9d85f16d2d64fcc997a",
+"assembled": "c91359cb5bfdc08b3f1e8859052ef95d015503669ada7e2b717f88e80d82b9c3",
+"markdown": "554e964ca011e2f51303705f0a90a866298f1b8cebe0b2befd6fae435b926210",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"6a",
+"7",
+"12a",
+"14",
+"16",
+"17",
+"21"
+],
+"pct": 36.0
+},
+"calls": 25
+},
+{
+"seed": 20,
+"paper": "05a240dd274b16c4875688251b9a8a8cd4b28d5b5c97b705e379a2fb59cafde0",
+"assembled": "68817a21717b0182d5743e147f6a4f1d164c512f7b1a71a5f147f6d67a5a59af",
+"markdown": "f9608aa06a0533175a1497e35897f6e8a6d16c29f9f533e4cf94cbf9ea4d7c75",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"6b",
+"7",
+"10",
+"13a",
+"13b",
+"14",
+"16",
+"18",
+"19",
+"20"
+],
+"pct": 44.0
+},
+"calls": 27
+},
+{
+"seed": 21,
+"paper": "4abea2b50f7daee4d7b2ef80223a999f25cec50ec0e1903d67fe1286bf5b3a4b",
+"assembled": "baff57292b1a315dcc7ab539553e9758d40292654b187ce23fe0b878ad10b7a8",
+"markdown": "e37eea40beb348c0610e58be082806f07bd688922b562e7f30d0c0d00dc8714c",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"5",
+"6a",
+"8",
+"9",
+"10",
+"12b",
+"13a",
+"13b",
+"15",
+"16",
+"18",
+"20"
+],
+"pct": 56.00000000000001
+},
+"calls": 25
+},
+{
+"seed": 22,
+"paper": "8611e274ceb99e53dfd2ab51d1b86f424d33101eb7b31ac44071784d3974486b",
+"assembled": "1036711ae33303301201c1a7e822e97d5f9ef437f2a3023279ba28f5f1a59a38",
+"markdown": "b295ca12fa95805bea0b730e6e2f2af6af9958c723b97bf4f9f0a9ca1d049f98",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"6a",
+"10",
+"12a",
+"12b",
+"14",
+"16",
+"19",
+"20"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 23,
+"paper": "f86644e68cf19ff8344475f2eacc673f299551a069d3ce5b7c411f54f142856a",
+"assembled": "afb8887bb168cfae8adfda76630f7ffc7288771d613110fc1f4d8ddfd41a13a4",
+"markdown": "642f59305ffc2825de872e5cb1218fe653828dc0f241f458cf8c80275088c91a",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"5",
+"6b",
+"7",
+"8",
+"10",
+"12a",
+"16",
+"17",
+"21"
+],
+"pct": 48.0
+},
+"calls": 24
+},
+{
+"seed": 24,
+"paper": "ac104195d5fa38de22549b06a8ea8786173429ca865bd373466cba14c4e54314",
+"assembled": "f56b98267053942378ddeed16b3ce862f6b1ef700de8880a5674bf27329f1334",
+"markdown": "26ad6c01ce0218988396b822c3ac94f19bd6b2b9669e2a375f6dbb2eb56451f9",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"6a",
+"7",
+"8",
+"11",
+"12a",
+"12b",
+"14",
+"16",
+"17",
+"21"
+],
+"pct": 48.0
+},
+"calls": 27
+},
+{
+"seed": 25,
+"paper": "cf407aebbb2ba764fed0b8a0144e2a8157290ce88952761c4993df14e5e4bccc",
+"assembled": "f19153394197d7a36db2572179552297f61ce07fe27792fbfc97c4c01d436873",
+"markdown": "fb7784b3ffbf3a9dfb9db40a6a4e79d4b5fafa155e520481c34157f8e7d5d7ad",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"3",
+"4",
+"5",
+"6a",
+"6b",
+"9",
+"12b",
+"13a",
+"17",
+"19",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 20
+},
+{
+"seed": 26,
+"paper": "abae39b0c047a1c8b578f4884d7860437d0d1d0cdda32077e1185de11aa1824d",
+"assembled": "6db8cdf0c7824b45c6aec3df8c993093cc5bf2b83e61613a23809acb55198be2",
+"markdown": "b45b45f78eb3e4277083aecdf29c74226930d26ec548a2f2527aaf18bd3c2943",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"5",
+"10",
+"13a",
+"13b",
+"15",
+"16",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 22
+},
+{
+"seed": 27,
+"paper": "a15d820e2a7ca47c26107719bd4d379a4c46651ec8eaf60375beea180e37b2ab",
+"assembled": "359a4a274ba9d7dad7d1424bc5f9b0865ddabea9c3b81f59f35a8a0f17f420f8",
+"markdown": "58acf10ae0272f6975accf724a9242b4f1d752ded71b52060a4d7d106ccc251a",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"3",
+"4",
+"6a",
+"7",
+"9",
+"11",
+"12a",
+"12b",
+"13b",
+"14",
+"15",
+"18",
+"20"
+],
+"pct": 60.0
+},
+"calls": 25
+},
+{
+"seed": 28,
+"paper": "9025b085e353a5113e8d2027cc61a24079433b7dc327158593badf52726e94ac",
+"assembled": "15e09ef533e0db691ac69107cb3ebd0b76eac4bd3fe15bfbfd9fda062c3c7f9c",
+"markdown": "8efb03bcc55adaf40537e83b89a9c7cc721b986e5c1a455fc0b8e72c385ac6f4",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"4",
+"6a",
+"7",
+"10",
+"12b",
+"16",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 26
+},
+{
+"seed": 29,
+"paper": "b62e04a6425e3b15b3355117c34f3e884af2bdfde3fab69af4882770c65233b3",
+"assembled": "0ec8ac38a8f882d30ae53945cf7ec81b31926c8879de10177f71c19749c54725",
+"markdown": "41dc671b50e1457b5f2ac47e284341c0e15bdefe1b91ae22b321f93a872226d2",
+"notices": [],
+"strobe": {
+"addressed": [
+"3",
+"4",
+"6a",
+"9",
+"11",
+"12a",
+"14",
+"16",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 30,
+"paper": "c777aff270e3e9af611b71b5a5881e056bbb6131294c866b5e742a2b7b610e40",
+"assembled": "291b6a4076d17040e8f231bdfb3095b0bc78966da4a12e046890bfbe401a6585",
+"markdown": "706e4018a82ac9d0c7dc4ee3e1f2de4debf514568688e3843f2718e6f7448126",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"3",
+"5",
+"11",
+"13a",
+"13b",
+"16",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 31,
+"paper": "99947b0cc2da0db6909cf1d7f1a5e86cd37722b4efc6ee1b4792400db57715fc",
+"assembled": "455799490570be8dfe7a261985733e722ac55b1f322c8355af9db0cdb9d56321",
+"markdown": "508e4e7e24345458918839ea821547c7e5a69a255c1271c4ff0f88585d0a85cc",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"6a",
+"6b",
+"7",
+"8",
+"9",
+"10",
+"11",
+"12a",
+"12b",
+"13b",
+"14",
+"15"
+],
+"pct": 52.0
+},
+"calls": 27
+},
+{
+"seed": 32,
+"paper": "0da22ff5eee149caa9aebb5583a82942ae191109b858714314517ba254f91ad0",
+"assembled": "444003fa07a23b10d27354b96f16e9598498904e587dec4844f37dbd806ca2a4",
+"markdown": "36a810f47970ebd1aa5b57d37bb242950c90fa084ef0ddda44390224ce3e8132",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"5",
+"10",
+"11",
+"14",
+"16",
+"17",
+"18"
+],
+"pct": 36.0
+},
+"calls": 27
+},
+{
+"seed": 33,
+"paper": "4dc190b61949415a8f14cf5c3c46d8cf7c1f25eabc1dc46b070a522f34068809",
+"assembled": "32cb880fa96f0caaafee641846e8773f9cb7fdea1372545d5019a0505676f8df",
+"markdown": "ab912094c96dad2252cff4e2b6b264ef8ca5d28aa4bf1dcd2b07e6783623879e",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"5",
+"6a",
+"8",
+"10",
+"13b",
+"16",
+"17",
+"18",
+"20"
+],
+"pct": 48.0
+},
+"calls": 22
+},
+{
+"seed": 34,
+"paper": "0c3d975d840218de90092a6321bb08643af28c9d605d076eda4802f033a46697",
+"assembled": "94fc3692799842cf57e70fb3ea228c0884474354da6db14a5bde9539bc1c84e2",
+"markdown": "9cd74544729a5f727867585d2d746a79764bb75902be4c092486a7d99a9425b2",
+"notices": [],
+"strobe": {
+"addressed": [
+"3",
+"4",
+"6b",
+"8",
+"9",
+"11",
+"12a",
+"12b",
+"13a",
+"14",
+"15",
+"17",
+"19",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 24
+},
+{
+"seed": 35,
+"paper": "bab36467aaddf6463753258acf59033f5a2aebddcaa52d1f42a8f295cfd1d803",
+"assembled": "ce61985c3d9fa18d9dde305470350954f84071534300003c5cba3f8a7c2f1e1e",
+"markdown": "bdafdbf79948e7d8d5beb49a3b99bbac97bfd503aa4e3021a9eee5b466758134",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"3",
+"5",
+"9",
+"11",
+"12b",
+"15",
+"19",
+"20"
+],
+"pct": 40.0
+},
+"calls": 23
+},
+{
+"seed": 36,
+"paper": "feadb18986c090128f40c20d35ef5ff1546d31112a2c8bacd07c129bf41a4a8a",
+"assembled": "4f62fddf90ea630f8b502c3435ec2adb89073258f0c53182fc570e273d80a879",
+"markdown": "fead6d90c03e270529cb706c1b8ebb64f9c08360cb3f7ac4d116d035470898d0",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"4",
+"5",
+"6a",
+"12a",
+"12b",
+"13a",
+"14",
+"16",
+"17",
+"19",
+"20"
+],
+"pct": 48.0
+},
+"calls": 24
+},
+{
+"seed": 37,
+"paper": "df490a4ea11d3705366ab15aec1590fe9d910ce0c9ddeb5393bd5186e4b8bb6a",
+"assembled": "e15dec802d65178d73edea40c3fd9dad030a7e0d0d1dfc2b3de7899ce05a5a43",
+"markdown": "20ed1bdd10af94463f22b0255d70af423b5ca18aefbd1a2269f6e9ba6b9119c3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"9",
+"12a",
+"16",
+"19",
+"20",
+"21"
+],
+"pct": 32.0
+},
+"calls": 24
+},
+{
+"seed": 38,
+"paper": "7482c0a81d2b3795f10ffde6c27a996af38d7026c9208edd3d354c649f12077a",
+"assembled": "6d6f490474d11f5954a0a2df66e48634f4ca6fce54db2b338e15ef08dc902d3e",
+"markdown": "5cc2ee181c014fa01af93b8a6bb60701363e8e344793afde7a32a3d35e9f27d4",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"4",
+"6a",
+"7",
+"8",
+"9",
+"10",
+"12a",
+"12b",
+"13a",
+"14",
+"15",
+"16",
+"17",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 76.0
+},
+"calls": 24
+},
+{
+"seed": 39,
+"paper": "412cc4be3345c9c4e067799a3a337b11eda5cde3b77cb582aeb675893c440122",
+"assembled": "3cc79c98ddba3f89e06078fe44387002eb05abbd74a516c1c1afe30c2ddbc2e8",
+"markdown": "0a7181a1c9dcd6b9b4b4a3efe7b646704918d70bdb55b0af2592792af89b675f",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"5",
+"7",
+"8",
+"9",
+"10",
+"11",
+"12a",
+"12b",
+"15",
+"16",
+"17",
+"19"
+],
+"pct": 56.00000000000001
+},
+"calls": 27
+},
+{
+"seed": 40,
+"paper": "462a9ba49e59ed7830f6ac22e46cbb4b0a24b195c13ea6f2d2d3e5c3f9c02034",
+"assembled": "3b6b51ea380b5cf919c85cc778ea846e43a465cb34f92b1165222704f7404476",
+"markdown": "c692cc38d07a28ba8fe78b3be4a489b78eec9e1526dce420f62d3af10a7d7138",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"5",
+"6b",
+"8",
+"10",
+"11",
+"12a",
+"12b",
+"18",
+"19"
+],
+"pct": 40.0
+},
+"calls": 25
+},
+{
+"seed": 41,
+"paper": "cf4dbe0969fd7376a62fee07ccba56c50926018d9b4bc873ebaa3f41424a4de2",
+"assembled": "7c27e026b4d67a2dce4214891c6d9dbd58069fe1a0a875d867b4fdbcc0158642",
+"markdown": "625f3a9953865c3945b9b5cbf620b2b63eeb6289941548fd859c61bd8731624f",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"4",
+"5",
+"6b",
+"7",
+"10",
+"11",
+"16",
+"17",
+"18",
+"20"
+],
+"pct": 48.0
+},
+"calls": 26
+},
+{
+"seed": 42,
+"paper": "5bb0a40586c71f615cec0a66f94a1c1261235894debbf11e0c0af87b7da221ea",
+"assembled": "6520eef6f1d4bcc20566cc39ec7faaacbc58f40f30750fbb8420bd223bad0c9d",
+"markdown": "06ad3cbb806eb7923fb442754bd4534ac857c0307b4b4a8ba072cdce9dfabafa",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"5",
+"7",
+"8",
+"9",
+"10",
+"12a",
+"13a",
+"16",
+"18"
+],
+"pct": 44.0
+},
+"calls": 26
+},
+{
+"seed": 43,
+"paper": "c228a605f762ef3f224fd40c240e915bd1c87534a0bc3203a8bb64ebb9aa517d",
+"assembled": "8f1e1a77764aaa2865496e93405fa7022b8491a8722f0e15aad7825376436e04",
+"markdown": "82bf28095a3072b66399b792474082789a6eca33cdd473beaeb0a7d496f4771a",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"3",
+"6b",
+"8",
+"9",
+"10",
+"12b",
+"14",
+"15",
+"16",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 60.0
+},
+"calls": 27
+},
+{
+"seed": 44,
+"paper": "e3d65126119b99140b8ab61d85532078f6b7bc46a15954da01fb6754c1d195de",
+"assembled": "000037abb89d352391243d6eef361f0962a65c9fddd643884aaca2692c540cde",
+"markdown": "13752ba24fe6bb6767417bdeba636942ed9642b05899bd53145f6a6d4d80791f",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"6a",
+"8",
+"10",
+"12a",
+"14",
+"18",
+"21"
+],
+"pct": 36.0
+},
+"calls": 26
+},
+{
+"seed": 45,
+"paper": "ab7cb55fb49f56a653f6e3bf6a85a74f139f1fb2a3d1fbe99652ec5e66b4ca7d",
+"assembled": "d1c35df74884c656799ea623d5b87f3796d175fc0d6151f340fc0022440757e3",
+"markdown": "8b8b4a254e8a66ca37d6ac05f0c96d59835f8e6718ee81dab7d65717fafbf4e3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"6a",
+"6b",
+"7",
+"8",
+"10",
+"11",
+"12b",
+"14",
+"19",
+"20",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 25
+},
+{
+"seed": 46,
+"paper": "e27fdae0fcf96636da066c399697af5b9a168a0207c1ad383325ff39483320f9",
+"assembled": "fe3d98799b9393e1438be6a375638636ff1e8c73828acb2a1d0681d46caa8e8d",
+"markdown": "1fb9ccc8973e2dc32cbaeca5c805575476ac17f9789aaa37bc98f1dca40072e7",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"4",
+"5",
+"6a",
+"6b",
+"8",
+"9",
+"12a",
+"12b",
+"14",
+"17"
+],
+"pct": 52.0
+},
+"calls": 24
+},
+{
+"seed": 47,
+"paper": "a031a456c90ea6560326aee6ed48117282f1089bbd1b90cc1f349f257aac62e1",
+"assembled": "28a1c5beb22a0a7df864ef409f93cc71679d74f0a0f120724f0b1cbc698226e6",
+"markdown": "7c66398b8d438827409479f8277fdde7e6da7dcdceb74f6dc6236bda06562acd",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"5",
+"6a",
+"7",
+"9",
+"10",
+"12a",
+"12b",
+"13a",
+"13b",
+"14",
+"15",
+"17",
+"19"
+],
+"pct": 64.0
+},
+"calls": 22
+},
+{
+"seed": 48,
+"paper": "b0340cfaaa32d3cdc29828806fbd914587b51a76c782f390a9ebb92ec03db2fe",
+"assembled": "64a97f49a9e2793b76bb784a20b3461d5b9388ca5e3cf6f733c37b892f200ada",
+"markdown": "c220bd8128d69a23963c5424a526a9fed837eb45e013673f011dc391191c2a3e",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"4",
+"6a",
+"7",
+"9",
+"12a",
+"13a",
+"14",
+"17",
+"19",
+"21"
+],
+"pct": 44.0
+},
+"calls": 23
+},
+{
+"seed": 49,
+"paper": "884b0391115646319ee9777118367b8bd78f5b99083da860f9c67f527eeddb25",
+"assembled": "febef215d9c921dc16377a6ffe28d53d10cd01addf515432f157aeb27ec78f5b",
+"markdown": "b11b496fd09e381b490fd189ce4cbd193a766870199e11aa2b7683df42534850",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"4",
+"5",
+"6b",
+"8",
+"9",
+"12a",
+"17",
+"18",
+"20"
+],
+"pct": 40.0
+},
+"calls": 22
+},
+{
+"seed": 50,
+"paper": "7007eea924e5d7349b47343317876e2dc3567d9b13dd95c32dbf24c6408ea596",
+"assembled": "78fc12b6c9b15e06e2f60bf80f11c22d1b97f72eb99ae17c8421960522f8ccd1",
+"markdown": "4192531280fbade2ad6d8835dd81e0a817ead448af5a0463c2292c0468ec63a1",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"5",
+"7",
+"8",
+"9",
+"12a",
+"12b",
+"14",
+"17",
+"18",
+"21"
+],
+"pct": 44.0
+},
+"calls": 24
+},
+{
+"seed": 51,
+"paper": "5d85a85ed782d9817dea21d5afedd7f909e0a4ee08e005fc0cca5a55e77b66d4",
+"assembled": "806f3185469e66d709337903ecd243335120ff0f7f08617ea0743f4b4e1390b1",
+"markdown": "fd9db1d601881c5bb20d3803eaea8fcbf7044548284935bcf7d96aa9aa200557",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"4",
+"7",
+"10",
+"14",
+"17",
+"18",
+"20"
+],
+"pct": 40.0
+},
+"calls": 26
+},
+{
+"seed": 52,
+"paper": "d8e6de86d0b1d536284be30961ccebb75d270f7153710e044967c2e09df90cde",
+"assembled": "69e80d1400fbaf8b1bf217d29140bb4659f923eb266205bcec25cf94b7582705",
+"markdown": "62f74f2662fa6060cc2e841975b6f0f0a34ce1ad09748c576a46c577b33b4497",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"3",
+"5",
+"10",
+"12a",
+"13a",
+"17",
+"18"
+],
+"pct": 32.0
+},
+"calls": 25
+},
+{
+"seed": 53,
+"paper": "cc4c69eab25a40fb6020e1459fbba358898ac66e9308005c139e9c4e6d3bf2f2",
+"assembled": "108417172e66f3401bd6064779f831f152c86f601597d5103b30435bf9e61e5f",
+"markdown": "1f16cf0432ebb0d78b98d3b86ee2c4120d54e4cae1664dca17aa1136d6beec6e",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"3",
+"4",
+"6a",
+"8",
+"10",
+"11",
+"12b",
+"15",
+"16",
+"19",
+"20",
+"21"
+],
+"pct": 60.0
+},
+"calls": 26
+},
+{
+"seed": 54,
+"paper": "93ecd56e6a734d75de6b8fcf16c0fde0b1712421ea0fef34f702bf4d48677b94",
+"assembled": "db4c326c2754564d2d78b942fb4c2e3dbf7ab0f98e04ea276196b8f9676e64cd",
+"markdown": "7d7d15e7b632e7b9ce946375876344d38a77deb0fe449ec4186ffa016d31f316",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"4",
+"7",
+"8",
+"9",
+"11",
+"13b",
+"14",
+"18",
+"19",
+"20"
+],
+"pct": 48.0
+},
+"calls": 26
+},
+{
+"seed": 55,
+"paper": "720521f0c6342f682341fd4e1096c02d09ea3adc18da91f5c1ace1c35e4cf19e",
+"assembled": "a6c1e82fbd52b95f7921997f190e49f07e901474e8938b252a25e101e23739d8",
+"markdown": "c081a851e5a3dac22eae29224dc5a221c10614feac4a67f96ceabb0acac1fac3",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"6b",
+"7",
+"8",
+"9",
+"10",
+"13a",
+"13b",
+"15",
+"17",
+"19",
+"20",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 23
+},
+{
+"seed": 56,
+"paper": "0a5ae2721bd527fabbde660482af52ba49942bb986a04fd727be55df5897684a",
+"assembled": "ca53ca22c15d3d6654b07f8cd7e0b9e5c271464eb75876b8a031027f8e553a17",
+"markdown": "e334702955bb47cc040ace945d503c1ffd9866631100a5be82973f9fa59aa342",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"6a",
+"6b",
+"7",
+"8",
+"11",
+"12b",
+"15",
+"16",
+"17"
+],
+"pct": 44.0
+},
+"calls": 23
+},
+{
+"seed": 57,
+"paper": "94fe20d76d5a97419f691fc589e23cbcaad915a8285df4f59113e2c72422c0f4",
+"assembled": "b8341d34b0f65398ba9f08280a2f275b50424a1fbb1301e5ce27dd00e45bb6ca",
+"markdown": "cc7805fd0747e67919fcbc22d7664d9bfc3b1a9b8d5dac52685a87bb5a0fbf00",
+"notices": [],
+"strobe": {
+"addressed": [
+"5",
+"7",
+"9",
+"10",
+"11",
+"12a",
+"13a",
+"13b",
+"16",
+"17",
+"19",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 25
+},
+{
+"seed": 58,
+"paper": "42470d631cff92a102d4d1ca6754950fc1ebf9dafb1c73ef69f3355398c2f360",
+"assembled": "e50cb608d0f067c998de9a03b353bdd4285f0a74d3921ba7c8cce79a76023f6e",
+"markdown": "0ffb8ba7e2af85a9e5f0064b9ca578550ff709b69ad6ac81f91d3026d8fc06ce",
+"notices": [],
+"strobe": {
+"addressed": [
+"3",
+"7",
+"12a",
+"12b",
+"13a",
+"13b",
+"14",
+"16",
+"17",
+"18",
+"20",
+"21"
+],
+"pct": 48.0
+},
+"calls": 24
+},
+{
+"seed": 59,
+"paper": "58dc84211d1882cd596e73d1f2d6e137455dd6df709265decaa6ffad07c77f83",
+"assembled": "1e54983f7f80975dc116bda53fb1cb1d43f6950887868e51c0b1877d809ca13f",
+"markdown": "6ef9bfed86d750de488c8903c9954fef6c6c73631c50fe9207461c0134790eed",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"5",
+"6a",
+"8",
+"10",
+"11",
+"17",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 60,
+"paper": "0ded5c7b379d14c66eb677efc598e2e005c5f9df6a297e41559599e7a631f9e3",
+"assembled": "0ec58651c8d0920cdf752dc64ffadb142acedc36c84b57101df308517bdc95df",
+"markdown": "44c9b0be9fc3b47c0b6993b172d293987a68d1d0989e1cd92394173d4e2dbc7a",
+"notices": [],
+"strobe": {
+"addressed": [
+"3",
+"6a",
+"6b",
+"7",
+"10",
+"12b",
+"13a",
+"14"
+],
+"pct": 32.0
+},
+"calls": 26
+},
+{
+"seed": 61,
+"paper": "328f23a5eba5439dc1e6d7c0b87322a51e18a33ebd21840bb60bc03ca8b72f61",
+"assembled": "6ba9d16c3d5f15a71127cdcfcb1388e8e2812f764c94ebee44fe89a29b0b7aab",
+"markdown": "f983b97f7f669938732f152542430692478a0ad742f8d87489aef811ad1f6cab",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"4",
+"6b",
+"8",
+"9",
+"10",
+"11",
+"12b",
+"13a",
+"13b",
+"14",
+"19"
+],
+"pct": 52.0
+},
+"calls": 28
+},
+{
+"seed": 62,
+"paper": "62bb810374559761252564da8342a98aeb6506521322a88aff631d28bbffb7b2",
+"assembled": "57e7b6b3b2e99a0c82b7e2ad5123d11de61b287c7e8b5bd0496b9228980f6bf0",
+"markdown": "bb089e6094c1f5461e7d3860ed474bd1d3f5c6eb4bad32917f5d9cbf38a90739",
+"notices": [],
+"strobe": {
+"addressed": [
+"4",
+"5",
+"8",
+"9",
+"10",
+"13a",
+"13b",
+"15",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 25
+},
+{
+"seed": 63,
+"paper": "7a71d064795a5ac9d8a6a4b88078f95fb75b3db83072cca6fc78f3e0ca0acac6",
+"assembled": "43556eaae82d0425771d0695a442f8a8a6753355dea21b22095887c3d345cff1",
+"markdown": "c110c3e4024f1e276382e24489dcced7987201f2b5e2054f601a46e817d63738",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"3",
+"5",
+"6a",
+"6b",
+"7",
+"8",
+"11",
+"12a",
+"12b",
+"13a",
+"14",
+"15",
+"16",
+"21"
+],
+"pct": 64.0
+},
+"calls": 26
+},
+{
+"seed": 64,
+"paper": "0bb999ffa5cb5fe54dd6cbb4e03d72a59fa8c67cd3d91a1889c6433fc237d4b4",
+"assembled": "d3c2ed5d42328dab737c9bb93f29c3914ba22ec8ee9a69005ec5dbfb140dc42f",
+"markdown": "dbfec4ef0df3c2c6787ad546ea68cc1dcd154cd9ecebf942edbd8f9e040cc2e1",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"9",
+"11",
+"12a",
+"12b",
+"14",
+"16",
+"18",
+"20",
+"21"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 65,
+"paper": "a678e7ff0635b5cf56bb803d63cbc3611eaca59612a54855f73e239b8484a4ce",
+"assembled": "de24951920740e294f93f416a5a0c6235df1ab9aac810f43098953454c7f602b",
+"markdown": "83a3ab8b36caa4702f419a70cc32a481e2291757f130eb1a625dcc3d0d735b32",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"3",
+"4",
+"5",
+"6a",
+"6b",
+"8",
+"14",
+"16",
+"19"
+],
+"pct": 44.0
+},
+"calls": 27
+},
+{
+"seed": 66,
+"paper": "5fc7d4aa89fee25094ea5fe64839dccae96ce5bf78143c7fc5be70f1e25481f7",
+"assembled": "0b40fc8aeb0e420b46e1d665c72ed21efaa974fe3fa759cd02ea1688073db489",
+"markdown": "bc026491c1c72aafad9c7bc846e3f5be219a5716eb09744de47b5305715db7ef",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"5",
+"7",
+"9",
+"10",
+"11",
+"12b",
+"13b",
+"14",
+"16",
+"20",
+"21"
+],
+"pct": 48.0
+},
+"calls": 26
+},
+{
+"seed": 67,
+"paper": "0bbb63dd19b3c133242ab39af9168721432a0da4b123d363c0c1806c1dcac8ad",
+"assembled": "68fdd85fe77bb3a2f3b9f66386a65797fe7f486e584dc3861269638ef6198794",
+"markdown": "6466f57279af916a51397d0e2f3589086ad48a5fe43c2b60f9367296c5fe2339",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"6a",
+"7",
+"8",
+"10",
+"11",
+"12a",
+"12b",
+"13b",
+"14",
+"16",
+"17",
+"18",
+"19",
+"21"
+],
+"pct": 60.0
+},
+"calls": 25
+},
+{
+"seed": 68,
+"paper": "d7abbd83102930c3c7c37bb3b6bb0ab9b32e8b139c6a66e09459ba6a35143794",
+"assembled": "c4d96c014d99b955bd40c20ddd6c6b9c41baca4e9464b7d2edcc97251beb2840",
+"markdown": "46880314e96d2c10ff1553778add3155fe7249f37a17bd91c6af3380579bc786",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"5",
+"6a",
+"7",
+"8",
+"10",
+"11",
+"12a",
+"12b",
+"13b",
+"17",
+"18",
+"19",
+"21"
+],
+"pct": 60.0
+},
+"calls": 26
+},
+{
+"seed": 69,
+"paper": "52737eb2f745b1b4565e8de2a84cef11c6efb21ee869e4c5b886d92f0e19f3d5",
+"assembled": "5b0499cd4fe7aec4c2e35a199e5c4a23d552e8ae2d78a5fbc2ad8a4e906b4606",
+"markdown": "f188bacc849be7ae5bffaeefcfc5a6fe8d2c59dadfed796e81e0912012dbf6d3",
+"notices": [],
+"strobe": {
+"addressed": [
+"4",
+"5",
+"6a",
+"6b",
+"10",
+"11",
+"12b",
+"13a",
+"14",
+"16",
+"17",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 23
+},
+{
+"seed": 70,
+"paper": "cf2ca4a8ed0bf6a5d35c787c799d577e33dabd4bac3f214d3b0c9e8e1a08e5a0",
+"assembled": "d87e16f46a29bebd67d0c193e54ca9e15ef4a5a4137a0d316101218ca72fdd46",
+"markdown": "1113682f8a61d03f3fc4896d73aee7b3ddc3830f7298ff57a4eedd5644d49c66",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"3",
+"4",
+"5",
+"6b",
+"15",
+"16",
+"17",
+"18"
+],
+"pct": 40.0
+},
+"calls": 22
+},
+{
+"seed": 71,
+"paper": "dae45069af47eed1120346f15256ea2d284445b84501bf4c147f6adc8de5748b",
+"assembled": "3a984dc683b3c2079891605bac58ca77600b1053bc9560fa7c851da1d153950b",
+"markdown": "858600b9e5087670b3ca2f1246ad4e2763c3c5b50ca336624c2ec8c3d45d4e2a",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"6a",
+"9",
+"12a",
+"12b",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"20",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 23
+},
+{
+"seed": 72,
+"paper": "5bf81522572566eb6e7db3d70bb5ae6f5f45d0ee2359d9b40da4a99db9aec7b1",
+"assembled": "c0ba635190818248c854973b7d393a992fe7e871be21bb48119cae29f44fe722",
+"markdown": "88630b784fae8ffd610ee31165b48f16b949543a439d92d3590728e3306f2a71",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"7",
+"9",
+"10",
+"13a",
+"13b",
+"16",
+"17",
+"18",
+"20"
+],
+"pct": 48.0
+},
+"calls": 25
+},
+{
+"seed": 73,
+"paper": "c585a829b7e55fdb60c46905ee3b95784cce50fb7610ea50a8a7b1b1d7e3a891",
+"assembled": "14f711e827174c488fa9550d22f9820c83c163c994eb0f45fea5a77f2343c820",
+"markdown": "19086e33e6b3496bfef5565ef270bd37dcd54a51f1ff3bc13b99c276323fe09c",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"3",
+"6a",
+"7",
+"8",
+"9",
+"10",
+"12b",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"17",
+"19",
+"21"
+],
+"pct": 68.0
+},
+"calls": 25
+},
+{
+"seed": 74,
+"paper": "554c2b7c0b7f02a5954c73cfae21613e36d4b02b04d0705e13024aad396272b8",
+"assembled": "f0f9b4e27f853ac3ab4147af6705836d6825198c24ab71a06a841bc7173cdf83",
+"markdown": "633aea289e2da56ae4861363f252dd23ecaaa97212dfcbce81f1cf67d9464371",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"4",
+"5",
+"6b",
+"8",
+"9",
+"13b",
+"14",
+"18",
+"21"
+],
+"pct": 40.0
+},
+"calls": 28
+},
+{
+"seed": 75,
+"paper": "2fa9e789c8e737b0979b9bd2585212f5be6405e61222151d460101e724f14e9b",
+"assembled": "ea7ed9d56dd297c7cef7932ec530a130cfe928b7294097dc720827471f52596a",
+"markdown": "0df420385c31c73419699df1f65e2086bd4bf9f44dc22771524039e29ab9c54b",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"2",
+"4",
+"5",
+"6a",
+"9",
+"16",
+"17",
+"18",
+"20"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 76,
+"paper": "d02d48c892f7c72d254dd1970a14620522126c636527da4f281bb57db2d89076",
+"assembled": "c7e132d451bf3e5097a9f56a94129dc0dfba34ac2871312f37919e021d57ee37",
+"markdown": "0b261ee782406ffcb7a4fcf73236a42e10a01dc1d6f63681d7711bd782ea82c6",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"3",
+"5",
+"8",
+"9",
+"12a",
+"12b",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"19",
+"20",
+"21"
+],
+"pct": 64.0
+},
+"calls": 25
+},
+{
+"seed": 77,
+"paper": "384ccb636daced33c5696bad2dbae609ad23af993690cc63ad391c8283b572b5",
+"assembled": "20749a1679b20e52fee9b88676335b8b7496393bd7e08eb29a1b97ce1c6dcf4b",
+"markdown": "1f48c0580e008d3c4a2df832b255b281a8d8579237bf217e8b0b9a3776ad4953",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"6b",
+"9",
+"11",
+"12a",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"17",
+"20"
+],
+"pct": 52.0
+},
+"calls": 24
+},
+{
+"seed": 78,
+"paper": "8c440933b01d427806c7077df618cdccecd5c1d097b5e99a72835b0c832d1866",
+"assembled": "3dec45558538b621b1d4e185f05b71de9fd9100f00a23a55b8f45334a70cce68",
+"markdown": "b9bd2a15af4ebdf2f5a8f745a755d1c75ed54837f09476ee705f905f63f68515",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"4",
+"5",
+"6a",
+"6b",
+"8",
+"11",
+"12a",
+"12b",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"19",
+"20"
+],
+"pct": 68.0
+},
+"calls": 23
+},
+{
+"seed": 79,
+"paper": "a6bd4dd3a59f7b1112d36eff04d822555b92311dc2ca9dcfcb9b4cab19899450",
+"assembled": "124b8fdc8787ad41035f24bb56056c876a03454c95adef8e0ae130c0e8167424",
+"markdown": "80cd4b0c91f66e6fa53a84d006b6d9d3d5ab36187e9e7ecfc1aa3be0a974754c",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"3",
+"5",
+"8",
+"10",
+"11",
+"13a",
+"14",
+"18",
+"19",
+"20"
+],
+"pct": 44.0
+},
+"calls": 25
+},
+{
+"seed": 80,
+"paper": "09bd9828d7357571a802e853e951de641c5c9d2bd2a378d2770a888c379ef813",
+"assembled": "3d9d24512474f641f09c9d935fc42b057780879e51d162d806f8296fe730f7fa",
+"markdown": "ee64ec8e168d75d2a10d0240b6d398f65c67b50a097b49e6de2653c9efffc64a",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"6a",
+"6b",
+"8",
+"13b",
+"16",
+"18",
+"19",
+"21"
+],
+"pct": 40.0
+},
+"calls": 27
+},
+{
+"seed": 81,
+"paper": "5201d718361c8143d28a71cf66f6c41259279dd930318dae27edadca47abad29",
+"assembled": "c149b13ab07b50241b91fe30871a513d34c6cb83a308fda2031ba5e7b3bdefd6",
+"markdown": "c7e1cd1e246acc1d3c9a72c91f81ffaa6a4da2604ac824e3c7707b84ce5a5f08",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"6b",
+"8",
+"11",
+"12b",
+"13b",
+"21"
+],
+"pct": 28.000000000000004
+},
+"calls": 27
+},
+{
+"seed": 82,
+"paper": "fa2d2d8488f364f7a76c19278a491febe1d0cb0befdf9ede5d6d7e73a08b9b3f",
+"assembled": "4c66e58ecb4c37a2ba57e6f2ea51bd06b2115831f50c816744f4421d989ee098",
+"markdown": "10bbece4bb43d951f03c481101dd7eb97c6c45e5015f5b2bf20fbc71d3ce66ce",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"6b",
+"12b",
+"14",
+"15",
+"16",
+"18"
+],
+"pct": 36.0
+},
+"calls": 28
+},
+{
+"seed": 83,
+"paper": "1654fe14b40d534a80ad17dac8fa6163b05143260ba1f7218f54e01075ed0694",
+"assembled": "a05fed46fd38c891b41fc6e34e02c97447fd6dd7053b64b53b85d1fa4b4c9398",
+"markdown": "ada73a5b28e17feade090f8205a4446f6e7b6da5c55dc775d7472f7ffd5c8f09",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"6b",
+"7",
+"9",
+"10",
+"12b",
+"13a",
+"15",
+"20"
+],
+"pct": 40.0
+},
+"calls": 24
+},
+{
+"seed": 84,
+"paper": "8a625a98fce782e17e0437cb6ff7fc09c5c61c9fd6396f1e4b3e47b6433a2e5f",
+"assembled": "2a8b55d24f13a017fef70596de561a1d4d841a5ccb511c6d227ad40b5d05210b",
+"markdown": "6d04aa52c345c99da773517c3f7a332ddf7d260933aed108935f369038dd9ff5",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"6a",
+"6b",
+"7",
+"8",
+"11",
+"13a",
+"14",
+"15",
+"17",
+"19"
+],
+"pct": 52.0
+},
+"calls": 25
+},
+{
+"seed": 85,
+"paper": "d40f8c645628c532cddc49c70cf9e9990fbc791c1e38e840b70e74aacc4ab9ca",
+"assembled": "8b1155eaf3f26889c63a63b6fdd673c98ac8fd72fa4082e6261c822cd3f27841",
+"markdown": "5a1f3b5ddd109d88bcc6908745a4424b60b0d13ef33a8dec258324aeb6ff341f",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"2",
+"4",
+"5",
+"6a",
+"11",
+"13a",
+"13b",
+"15",
+"16",
+"19",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 25
+},
+{
+"seed": 86,
+"paper": "a1a4e4d5c30db4c1ba6329e4e33e6de4c92b199179e49dd239579ca83fefbadd",
+"assembled": "acad0cf5ef3d6b6d62f5e0afc4ca1002af2cb11dc5e5f6cbe2bc70d4d1d19ca4",
+"markdown": "0bc7461f166a64081a07dee6e732a502920c2f41e6bfe17c7e3226596d2e2e0f",
+"notices": [],
+"strobe": {
+"addressed": [
+"6a",
+"8",
+"9",
+"11",
+"12b",
+"13b",
+"15",
+"16",
+"17",
+"18",
+"19"
+],
+"pct": 44.0
+},
+"calls": 24
+},
+{
+"seed": 87,
+"paper": "bacb363c02ce79897526da706cedcfc74924b7694fbf47ee18a283cb45bc487b",
+"assembled": "23aa8416b5e5765a6441e597c85ea1c2ea77dd8d0b177574da22af658f11bb2d",
+"markdown": "d3ea4aba4e705caeb47afaac005de319e1236a57c1ce595dc4fb6e0db1f3d4d4",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"3",
+"4",
+"6a",
+"8",
+"9",
+"11",
+"12a",
+"12b",
+"13b",
+"17",
+"19",
+"20"
+],
+"pct": 52.0
+},
+"calls": 21
+},
+{
+"seed": 88,
+"paper": "4e174fe2ff63fc5118a5805ac682be2fe3bb8ca742f5099748d49e2c61441c71",
+"assembled": "a7c72c86b3c45d42f3c23e4efb0ca8d1c11919511de63dc01b8b07db206df0a7",
+"markdown": "a8137094d8144fd454041147c739ba7692892df32d1e6209f48bc4fd845bdab0",
+"notices": [],
+"strobe": {
+"addressed": [
+"2",
+"4",
+"5",
+"6a",
+"6b",
+"7",
+"11",
+"13a",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"19",
+"20"
+],
+"pct": 60.0
+},
+"calls": 24
+},
+{
+"seed": 89,
+"paper": "23b4ab637c89afac9c9fb62821b036dbdf36fad622604e68afbc3f8b41342d67",
+"assembled": "d92965dfa9a67583e061ccdab90a1d8d50a73697ab06604e0500146f085ab198",
+"markdown": "bfcfe4395308dd98d8b5fdb3b0ccfbfb0b22c90e61110645f6453591530e6b6c",
+"notices": [],
+"strobe": {
+"addressed": [
+"1b",
+"9",
+"11",
+"12a",
+"12b",
+"13b",
+"14",
+"15",
+"16",
+"18",
+"20",
+"21"
+],
+"pct": 48.0
+},
+"calls": 24
+},
+{
+"seed": 90,
+"paper": "42b15e96dcfecec841ad328408d0027ad9f96c8ff55031c4742d4297389456b7",
+"assembled": "fbbbc92cdda764313ce84a169a0eef105961f9da7464ee49caffacf41510fe7b",
+"markdown": "a570a55270684d5565dad01864f02f3a8e6dfed414d44bac50e725c148225165",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"3",
+"4",
+"6a",
+"7",
+"12b",
+"13a",
+"15",
+"17",
+"19",
+"20"
+],
+"pct": 52.0
+},
+"calls": 24
+},
+{
+"seed": 91,
+"paper": "ab380462c562c51ea325c0440c001b7046e85610ff586df146dbd95d9f446b27",
+"assembled": "554c1c61187db0899a0b9232f906cc4dc5fb8a81cc9e83fc59b5fc7e9b6d63ed",
+"markdown": "4c6c460960d99296070e915f9a6a94768a3fcdd6444ed5d6b2a40903be17b2a7",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"4",
+"5",
+"7",
+"9",
+"12a",
+"12b",
+"13b",
+"15",
+"18",
+"19",
+"20"
+],
+"pct": 56.00000000000001
+},
+"calls": 24
+},
+{
+"seed": 92,
+"paper": "b5848de887f9a0a5e83ab69de086d753a66b6a4b3dfd6ce6a4ac84e61408df36",
+"assembled": "3197a4ec6e22011f5ba81a5282ea0ed3357005db830737305576dba7192e5912",
+"markdown": "29558d9d70e587468e2d67c1f4918d845a348a4713ba1a2018fa0b41e6cccac2",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"3",
+"5",
+"7",
+"12a",
+"15",
+"16",
+"18"
+],
+"pct": 36.0
+},
+"calls": 25
+},
+{
+"seed": 93,
+"paper": "9d8d4761c04b5c2754ddfa2d146ef19a445f156f2894cca5ed96869626db7f98",
+"assembled": "0cc0b266abe708b28d1803b0b06fdf2888b880426b0e4e2509ccf5d3fb28b4c4",
+"markdown": "84197329f5396d5cb08fe4ccb4d232f24497919e6f22ea1dd6a2873ab7ed027b",
+"notices": [],
+"strobe": {
+"addressed": [
+"5",
+"6a",
+"6b",
+"8",
+"12a",
+"12b",
+"13a",
+"16",
+"17",
+"19",
+"20"
+],
+"pct": 44.0
+},
+"calls": 25
+},
+{
+"seed": 94,
+"paper": "b062b5cb8f9b1e8a5ef1862412d59f9f2f4e6ab7f7f756de7fb5f3199d838e23",
+"assembled": "66fd91b2a61654c5cc83ec87bd4099b1b182ee8386a049278d6654c0c591245d",
+"markdown": "ba90c3d58f9e51013b24fe3c2ec4f1331a50421cab9447354d630eb2cf0ee572",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"3",
+"4",
+"6a",
+"6b",
+"9",
+"11",
+"12b",
+"13a",
+"13b",
+"14",
+"17",
+"18",
+"19",
+"21"
+],
+"pct": 68.0
+},
+"calls": 24
+},
+{
+"seed": 95,
+"paper": "498b0885389384bed6ce402ca60179d18dc2471ceb2dd880f7ccd1ba50d51fc6",
+"assembled": "24cc99c4bf91755d6d811bb464e3d4770a02fab1128e4c35ca29eeb0348441b8",
+"markdown": "e0791ef58ccd07cf065395b9e929e5f2f13057008643fc020ce0e9f48033ccd2",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"3",
+"4",
+"5",
+"6a",
+"10",
+"12a",
+"12b",
+"14",
+"18",
+"19",
+"21"
+],
+"pct": 52.0
+},
+"calls": 25
+},
+{
+"seed": 96,
+"paper": "c4f0e214d63787732a753eb882475cea985db05d217805c37149042081fd0a41",
+"assembled": "cbe9f2b61a7c22a41aece5620d5ba56f120175327491dd07db8afaf705e130ce",
+"markdown": "c7e42efd90f49555c1811e6db6d052c7cc5b57f688d9fc6df0663cce426b91c0",
+"notices": [],
+"strobe": {
+"addressed": [
+"6a",
+"6b",
+"7",
+"8",
+"9",
+"12a",
+"15",
+"17",
+"19",
+"21"
+],
+"pct": 40.0
+},
+"calls": 25
+},
+{
+"seed": 97,
+"paper": "3d86bbd47bbb7f51fe4d53640c0729ebb813dc131a0047248df5fc789f672ce1",
+"assembled": "2d222987d418b3d0815110089594c033801671325c84543fc1ce2922e9b1e39f",
+"markdown": "ffcc0ffb279e7e5b6a8ff54aef6e1f7252eed1f244d40b0265713e89c7fb5a8a",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"2",
+"3",
+"6b",
+"8",
+"10",
+"12a",
+"15",
+"16",
+"17",
+"18",
+"19",
+"21"
+],
+"pct": 56.00000000000001
+},
+"calls": 24
+},
+{
+"seed": 98,
+"paper": "65499dac50ab32ee005c9ed42a107ed6a1a083070496c8ccfce6cefb945ca98a",
+"assembled": "e152910b473fac3738e0ff4d9392f3888c226d51a376583ad9ed8280b4787d01",
+"markdown": "0b900ed7dde5437d0105d981a00aa854d20a6ae2bbcaf71bb3a8d74f08891b6d",
+"notices": [],
+"strobe": {
+"addressed": [
+"5",
+"8",
+"9",
+"11",
+"12a",
+"13a",
+"13b"
+],
+"pct": 28.000000000000004
+},
+"calls": 25
+},
+{
+"seed": 99,
+"paper": "022b2076595ab8a5c6b1ecc5bccdf94842fd703eb9ee42a9cbe3c62a16e8c5ca",
+"assembled": "b9ee6f80c8f47060ac0f1d56fe82ba1f3f5cdbc964fcc9844e94eb7d70288272",
+"markdown": "e908c7b5bf505829dbaa3ef66266c53e36775a50dca68a380a144314c5a78dd8",
+"notices": [],
+"strobe": {
+"addressed": [
+"1a",
+"1b",
+"3",
+"6a",
+"6b",
+"10",
+"12b",
+"13a",
+"16",
+"17",
+"18",
+"20",
+"21"
+],
+"pct": 52.0
+},
+"calls": 23
+}
+]

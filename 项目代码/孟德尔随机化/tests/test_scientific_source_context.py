@@ -65,16 +65,6 @@ def test_catalogue_and_variant_n_are_distinct_observations():
     assert context["overlap"]["bias_direction"] == "unestablished"
 
 
-def test_limitations_prompt_does_not_require_unobserved_findings():
-    from mr_agent.llm.prompts import PAPER_LIMITATIONS
-    assert "F-statistic > 10 confirms" not in PAPER_LIMITATIONS
-    assert "MR-PRESSO showed no evidence" not in PAPER_LIMITATIONS
-    assert "GWAS data predominantly from European" not in PAPER_LIMITATIONS
-    assert "ideally separate" not in PAPER_LIMITATIONS
-    assert "extent and direction" in PAPER_LIMITATIONS
-    assert "skipped" in PAPER_LIMITATIONS
-
-
 def test_bound_local_declaration_reaches_result_and_native_report(tmp_path):
     import evimed_local_inputs as inputs
     from test_hosted_inputs import source
