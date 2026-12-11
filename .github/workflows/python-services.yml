@@ -61,7 +61,9 @@ jobs:
           else
             # The lock decides every version; the test tools and the kit add nothing it pins.
             python -m pip install -r requirements.lock
-            python -m pip install pytest pytest-asyncio httpx
+            # Hypothesis: every fixed defect is guarded by a property test (2026-12-10); a suite that cannot
+            # import it fails at collection instead of skipping its properties.
+            python -m pip install pytest pytest-asyncio httpx hypothesis==6.170.41 scipy==1.15.3
             python -m pip install --no-deps -e ../service-kit
           fi
       - name: Run tests

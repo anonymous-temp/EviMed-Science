@@ -41,7 +41,8 @@ def test_internal_compound_identifier_is_not_labeled_as_pmid():
     assert record.id == "internal_1_162_69aaa886c72273a2c4f23318"
 
 
-def test_review_discussing_animal_evidence_is_not_an_animal_study():
+def test_CL_16_a_review_discussing_animal_evidence_takes_the_judges_label_not_a_word_rule(monkeypatch):
+    monkeypatch.setattr("services.internal_db_service.judge_ask", lambda *args, **kwargs: {"studyType": "review"})
     design = _normalize_study_design(
         "",
         title="Current knowledge on precision dosing: a narrative review",
@@ -49,6 +50,13 @@ def test_review_discussing_animal_evidence_is_not_an_animal_study():
     )
 
     assert design == "Review"
+
+
+def test_CL_16_without_a_judge_label_the_design_stays_unknown_not_read_from_words(monkeypatch):
+    monkeypatch.setattr("services.internal_db_service.judge_ask", lambda *args, **kwargs: None)
+    assert _normalize_study_design(
+        "", title="Precision dosing", abstract="A previous meta-analysis suggested a benefit; mice were used.",
+    ) == "Other"
 
 
 def test_deduplication_keeps_doi_only_evidence_and_prefers_pubmed_metadata():
@@ -403,7 +411,7 @@ def _success(module_id, data):
 @given(prose=_PROSE)
 @example(prose="随机对照试验（RCT）是评估因果效应的金标准，必然优于观察性研究；该方案亟需推广。")
 @example(prose="Title: First successful implementation — 首次、颠覆、新纪元 (a quotation, not a claim).")
-def test_T_REGEX_a_correct_sentence_with_a_formerly_banned_word_is_delivered_byte_identical(prose, tmp_path_factory):
+def test_CL_1_CL_2_CL_7_a_correct_sentence_with_a_formerly_banned_word_is_delivered_byte_identical(prose, tmp_path_factory):
     root = tmp_path_factory.mktemp("prose")
     modules = {"M1_PROBLEM_LANDSCAPE": _success("M1_PROBLEM_LANDSCAPE", {"analysis": prose, "list": [prose]})}
     receipt, delivered = _report_files(root, prose, module_outputs=modules)
@@ -418,7 +426,7 @@ def test_T_REGEX_a_correct_sentence_with_a_formerly_banned_word_is_delivered_byt
 @given(text=st.text(max_size=200), artifact=st.text(max_size=80))
 @example(text="一致否定 必然 颠覆 新纪元 TODO [repository URL] PMID: abc 优先级评分 0.92 全球首个", artifact="新纪元")
 @example(text="   \n", artifact="")
-def test_T_REGEX_no_input_text_makes_the_release_review_raise_for_wording(text, artifact):
+def test_CL_4_CL_5_CL_6_no_input_text_makes_the_release_review_raise_for_wording(text, artifact):
     artifacts = {"M1": {"data": {"analysis": artifact}}}
     if not text.strip():
         with pytest.raises(evimed_runner.ReleaseRefused) as refused:
@@ -436,7 +444,7 @@ def test_T_REGEX_no_input_text_makes_the_release_review_raise_for_wording(text, 
 @example(value="\u2265 35 mg/L", before="threshold", after="stop", evidence="no number here")
 @example(value="6 g/day", before="dose", after="x", evidence="")
 @example(value="25\u20134 mm/h", before="", after="", evidence="x")
-def test_T_REGEX_a_value_absent_from_every_evidence_text_is_listed_with_its_position_and_the_prose_is_unchanged(
+def test_CL_3_a_value_absent_from_every_evidence_text_is_listed_with_its_position_and_the_prose_is_unchanged(
     value, before, after, evidence, tmp_path_factory
 ):
     value = value.strip()
@@ -460,26 +468,26 @@ def _variant(value: str, draw_dash: str, gap: str) -> str:
 @given(value=_values(), dash=_DASH, gap=_GAP, before=_FILLER, after=_FILLER)
 @example(value="6 g/day", dash="-", gap="", before="x", after="y")
 @example(value="60-90 mL/min", dash="\u2013", gap=" ", before="", after="")
-def test_T_REGEX_a_value_present_in_the_evidence_is_never_listed(value, dash, gap, before, after):
+def test_CL_3_a_value_present_in_the_evidence_is_never_listed(value, dash, gap, before, after):
     cited = _variant(value, dash, gap)
     evidence = f"{before} {cited} {after}"
     labels = evimed_runner.release_labels(f"The protocol uses {value}.", {}, evidence)
     assert not [item for item in labels["unsupportedValues"] if item["value"] == value.strip()]
 
 
-def test_T_REGEX_a_number_inside_a_longer_number_does_not_support_it():
+def test_CL_3_a_number_inside_a_longer_number_does_not_support_it():
     labels = evimed_runner.release_labels("Target 5 mg/L.", {}, "Observed 25 mg/L and 1.5 mg/L.")
     assert [item["value"] for item in labels["unsupportedValues"]] == ["5 mg/L"]
 
 
-def test_T_REGEX_derived_percentages_are_not_listed_but_percent_thresholds_are():
+def test_CL_3_derived_percentages_are_not_listed_but_percent_thresholds_are():
     labels = evimed_runner.release_labels(
         "The clinical share was 71.9%, while NSE >25% was required.", {}, "No percentage threshold was reported."
     )
     assert [item["value"] for item in labels["unsupportedValues"]] == [">25%"]
 
 
-def test_T_REGEX_source_excerpts_and_metadata_of_artifacts_are_never_inspected():
+def test_CL_3_source_excerpts_and_metadata_of_artifacts_are_never_inspected():
     artifacts = {"M1": {
         "plan": "use a trough above >35 mg/L",
         "supporting_evidence": [{"excerpt": "The source says >35 mg/L verbatim."}],
@@ -489,12 +497,12 @@ def test_T_REGEX_source_excerpts_and_metadata_of_artifacts_are_never_inspected()
     assert [(item["value"], item["where"]) for item in labels["unsupportedValues"]] == [(">35 mg/L", "modules.M1.plan")]
 
 
-def test_T_REGEX_a_repeated_value_is_listed_once_per_place():
+def test_CL_3_a_repeated_value_is_listed_once_per_place():
     labels = evimed_runner.release_labels("Cmin 2 mg/L; Cmin 2 mg/L", {}, "No concentration reported")
     assert [item["value"] for item in labels["unsupportedValues"]] == ["2 mg/L"]
 
 
-def test_T_REGEX_a_text_without_values_never_normalises_the_evidence(monkeypatch):
+def test_CL_3_a_text_without_values_never_normalises_the_evidence(monkeypatch):
     def unexpected(value):
         raise AssertionError("a text with no value normalised the evidence corpus")
 
@@ -520,7 +528,7 @@ def test_T_REGEX_a_pmid_that_is_not_all_digits_is_listed_and_the_prose_is_unchan
     ("**优先级评分**：综合0.92", "uncalibratedScores", "优先级评分**：综合0.92"),
     ("priority_score: 0.92", "uncalibratedScores", "priority_score: 0.92"),
 ])
-def test_T_REGEX_placeholders_and_uncalibrated_scores_are_listed_and_delivered(text, field, value, tmp_path):
+def test_CL_4_CL_5_placeholders_and_uncalibrated_scores_are_listed_and_delivered(text, field, value, tmp_path):
     receipt, delivered = _report_files(tmp_path, "# Research agenda\n\n" + text)
     assert [item["value"] for item in receipt[field]] == [value]
     assert text in delivered and receipt["status"] == "succeeded"
@@ -562,7 +570,7 @@ def test_T_REGEX_revalidation_does_not_rewrite_the_modules_or_the_prose(tmp_path
     assert result["status"] == "succeeded" and result["notices"] == []
 
 
-def test_T_REGEX_only_missing_substance_ends_the_run_and_it_has_a_code():
+def test_CL_4_CL_6_only_missing_substance_ends_the_run_and_it_has_a_code():
     with pytest.raises(evimed_runner.ReleaseRefused) as empty:
         evimed_runner._release_review(_completed(), "  ", "")
     assert empty.value.code == "empty_report"
@@ -574,7 +582,7 @@ def test_T_REGEX_only_missing_substance_ends_the_run_and_it_has_a_code():
     assert refused.value.code == "no_traceable_opportunity"
 
 
-def test_T_REGEX_structural_defects_are_notices_and_degrade_the_ledger_without_withholding():
+def test_CL_4_CL_6_structural_defects_are_notices_and_degrade_the_ledger_without_withholding():
     record = LiteratureRecord(id="p1", pmid="42", title="t", abstract="a")
     modules = {
         "M4_SCIENTIFIC_CONTRADICTION": _success("M4_SCIENTIFIC_CONTRADICTION", {"identified_contradictions": [
@@ -598,10 +606,11 @@ def test_T_REGEX_structural_defects_are_notices_and_degrade_the_ledger_without_w
     assert clean["report"]["status"] == "ok"
 
 
-def test_T_REGEX_adult_scope_with_pediatric_records_is_a_notice_not_a_refusal():
+def test_CL_10_the_release_review_does_not_read_populations_off_titles():
+    """Whether a record fits the population is the relevance judge's reading; the review has no word list for it."""
     child = LiteratureRecord(id="p1", pmid="7", title="Vancomycin in children", abstract="Pediatric patients were studied.")
     review = evimed_runner._release_review(_completed([child]), "A report.", "adults with sepsis")
-    assert [notice["code"] for notice in review["notices"]] == ["adult_scope_pediatric_records"]
+    assert review["notices"] == []
 
 
 # ---- the module validators keep the model's text
@@ -614,7 +623,7 @@ _OPPORTUNITY_TEXT = st.lists(
 @SETTINGS
 @given(innovation=_OPPORTUNITY_TEXT, pathway=_OPPORTUNITY_TEXT, clinical=_OPPORTUNITY_TEXT)
 @example(innovation="首次用deep Q网络改写指南", pathway="使用既有样本训练模型（120例）。", clinical="将风险降低30%，并提前48小时预警。")
-def test_T_REGEX_the_opportunity_validator_does_not_rewrite_the_models_text(innovation, pathway, clinical):
+def test_CL_7_the_opportunity_validator_does_not_rewrite_the_models_text(innovation, pathway, clinical):
     records = [_record("42", pmid="420001", source="pubmed")]
     raw = {
         "opportunity_id": "BOM1", "title": "强化学习闭环自适应给药", "evidence_pmids": ["420001"],
@@ -628,7 +637,7 @@ def test_T_REGEX_the_opportunity_validator_does_not_rewrite_the_models_text(inno
     assert item["support_level"] == "indirect"
 
 
-def test_T_REGEX_support_follows_the_models_own_declaration_and_speculation_is_labelled():
+def test_CL_8_CL_9_support_follows_the_models_own_declaration_and_speculation_is_labelled():
     records = [_record("42", pmid="420001", source="pubmed")]
     validated = M5_BreakthroughOpportunityModule._validate_opportunities(
         [
@@ -647,7 +656,7 @@ def test_T_REGEX_support_follows_the_models_own_declaration_and_speculation_is_l
     assert all("priority_score" not in item for item in validated)
 
 
-def test_T_REGEX_an_unknown_narrative_pmid_is_listed_and_the_opportunity_is_kept():
+def test_CL_9_an_unknown_narrative_pmid_is_listed_and_the_opportunity_is_kept():
     records = [_record("42", pmid="420001", source="pubmed"), _record("43", pmid="430001", source="pubmed")]
     [item] = M5_BreakthroughOpportunityModule._validate_opportunities(
         [{
@@ -670,7 +679,7 @@ def test_T_REGEX_an_opportunity_with_no_retrieved_evidence_is_still_dropped():
 
 @SETTINGS
 @given(innovation=_OPPORTUNITY_TEXT, title=_OPPORTUNITY_TEXT)
-def test_T_REGEX_the_topic_validator_does_not_rewrite_the_models_text(innovation, title):
+def test_CL_7_the_topic_validator_does_not_rewrite_the_models_text(innovation, title):
     [topic] = M6_ResearchAgendaModule._validate_topics(
         [{"title": title, "source_opportunity_id": "BOM1", "innovation_points": [innovation], "timeline": innovation}],
         [{"opportunity_id": "BOM1", "title": "t", "evidence_pmids": ["42"], "support_level": "indirect"}],

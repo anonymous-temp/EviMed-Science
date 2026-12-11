@@ -123,17 +123,6 @@ def template_results_institutions(stats: dict) -> str:
     top5_pct = top5_sum / total_pubs * 100 if total_pubs > 0 else 0
     n_inst = len(inst_df)
 
-    pharma = [r for _, r in top.iterrows()
-              if any(k in r["institutions"].lower() for k in
-                     ["novo nordisk", "pfizer", "lilly", "astrazeneca",
-                      "merck", "roche", "novartis", "sanofi", "inc", "a/s", "ltd"])]
-    academic = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["university", "school", "institute", "college"])]
-    clinical = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["hospital", "clinic", "medical center", "health"])]
-
     parts = [
         f"Institutional analysis reveals {name} as the leading contributor "
         f"with {count} publications, followed by "
@@ -141,23 +130,6 @@ def template_results_institutions(stats: dict) -> str:
         f"The top five institutions collectively account for {top5_sum} articles "
         f"({top5_pct:.1f}% of the {n_inst} contributing institutions)."
     ]
-
-    sector_parts = []
-    if pharma:
-        sector_parts.append(f"{len(pharma)} pharmaceutical/industry entities")
-    if academic:
-        sector_parts.append(f"{len(academic)} academic institutions")
-    if clinical:
-        sector_parts.append(f"{len(clinical)} clinical centers")
-    if sector_parts:
-        parts.append(
-            f"The top-5 composition includes {', '.join(sector_parts)}, "
-            f"reflecting the translational nature of this research area where "
-            f"industry-sponsored trials and academic investigation converge."
-            if pharma else
-            f"The top-5 composition includes {', '.join(sector_parts)}, "
-            f"suggesting a predominantly academic research landscape."
-        )
 
     return " ".join(parts)
 
@@ -505,35 +477,11 @@ def template_results_institutions_zh(stats: dict) -> str:
     top5_pct = top5_sum / total_pubs * 100 if total_pubs > 0 else 0
     n_inst = len(inst_df)
 
-    pharma = [r for _, r in top.iterrows()
-              if any(k in r["institutions"].lower() for k in
-                     ["novo nordisk", "pfizer", "lilly", "astrazeneca",
-                      "merck", "roche", "novartis", "sanofi", "inc", "a/s", "ltd"])]
-    academic = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["university", "school", "institute", "college"])]
-    clinical = [r for _, r in top.iterrows()
-                if any(k in r["institutions"].lower() for k in
-                       ["hospital", "clinic", "medical center", "health"])]
-
     parts = [
         f"机构分析显示，{name} 以 {count} 篇位居首位，"
         f"其后依次为 {', '.join(top.iloc[1:4]['institutions'].tolist())}。"
         f"前五位机构合计发表 {top5_sum} 篇（占 {n_inst} 家贡献机构总量的 {top5_pct:.1f}%）。"
     ]
-
-    sector_parts = []
-    if pharma:
-        sector_parts.append(f"{len(pharma)} 家制药/产业机构")
-    if academic:
-        sector_parts.append(f"{len(academic)} 家学术机构")
-    if clinical:
-        sector_parts.append(f"{len(clinical)} 家临床中心")
-    if sector_parts:
-        parts.append(
-            f"前五名机构涵盖{'、'.join(sector_parts)}，"
-            + ("反映出该研究领域产学研融合的转化医学特征。" if pharma else "提示该领域以学术研究为主导。")
-        )
 
     return "".join(parts)
 

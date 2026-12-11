@@ -125,6 +125,14 @@ from config.prompts import (
 )
 
 
+class ModuleAnalysisFailed(Exception):
+    """The model call or its reply failed; the engine records the module as ``failed`` with this message.
+
+    A module never returns a stand-in analysis with ``status: success``: the failure is
+    the module's status and its code (``llm_analysis_failed``), not a sentence in its data.
+    """
+
+
 class BaseAnalysisModule:
     """分析模块基类 V5.0 - 增加图表生成和论据支撑"""
 
@@ -133,28 +141,6 @@ class BaseAnalysisModule:
 
     # 图表输出目录
     CHARTS_DIR = "/tmp/research_topic_charts"
-
-    # 主题同义词映射表
-    THEME_SYNONYMS = {
-        'rituximab': ['rituximab', 'rituxan', '美罗华', '利妥昔单抗'],
-        'nephrotic syndrome': ['nephrotic syndrome', 'ns', '肾病综合征'],
-        'membranous nephropathy': ['membranous nephropathy', 'mn', '膜性肾病'],
-        'minimal change disease': ['minimal change disease', 'mcd', '微小病变'],
-        'fsgs': ['fsgs', 'focal segmental glomerulosclerosis', '局灶节段性肾小球硬化'],
-        'lupus nephritis': ['lupus nephritis', 'ln', '狼疮性肾炎'],
-        'iga nephropathy': ['iga nephropathy', 'igan', 'iga肾病'],
-        'anca vasculitis': ['anca vasculitis', 'anca相关性血管炎'],
-        'treatment': ['treatment', 'therapy', '治疗'],
-        'efficacy': ['efficacy', 'effectiveness', '疗效'],
-        'safety': ['safety', 'adverse effects', '安全性', '不良反应'],
-        'remission': ['remission', '缓解'],
-        'relapse': ['relapse', 'recurrence', '复发'],
-        'b cells': ['b cells', 'b lymphocytes', 'b细胞'],
-        'cd20': ['cd20', 'ms4a1'],
-        'immunosuppression': ['immunosuppression', '免疫抑制'],
-        'proteinuria': ['proteinuria', '蛋白尿'],
-        'mechanism': ['mechanism', 'pathway', '机制', '通路'],
-    }
 
     def __init__(self):
         # 确保图表目录存在
@@ -374,14 +360,7 @@ class BaseAnalysisModule:
 
         canonical_map = defaultdict(list)
         for original_kw, normalized_kw in normalized_keywords:
-            found_canonical = None
-            for canonical, synonyms in self.THEME_SYNONYMS.items():
-                if normalized_kw in [s.lower().strip() for s in synonyms]:
-                    found_canonical = canonical
-                    break
-            if not found_canonical:
-                found_canonical = normalized_kw
-            canonical_map[found_canonical].append(original_kw)
+            canonical_map[normalized_kw].append(original_kw)
 
         sorted_canonical = sorted(canonical_map.items(), key=lambda x: len(x[1]), reverse=True)[:max_themes]
         return {k: v for k, v in sorted_canonical}
@@ -583,14 +562,7 @@ class M1_ProblemLandscapeModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M1] 分析失败: {e}")
-            return {
-                "domain_stage": "分析失败",
-                "stage_reasoning": "",
-                "scientific_tensions": [],
-                "problem_space_tree": {},
-                "research_evolution": {},
-                "deep_analysis": "分析生成失败，使用默认输出。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M2_ResearchEcosystemModule(BaseAnalysisModule):
@@ -603,35 +575,13 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
     MODULE_ID = "M2_RESEARCH_ECOSYSTEM"
     MODULE_NAME = "研究生态结构分析"
 
-    # 研究热点分类关键词映射
-    _HOTSPOT_CATEGORIES = {
-        "治疗/干预":    ["treatment", "therapy", "therapeutic", "drug", "medication",
-                        "intervention", "regimen", "antibiotic", "inhibitor", "surgery",
-                        "management", "clinical trial", "randomized", "efficacy", "dose",
-                        "pharmacological", "surgical", "procedure", "protocol", "regimen",
-                        "acupuncture", "exercise", "rehabilitation", "analgesic", "pain relief"],
-        "诊断/检测":    ["diagnosis", "diagnostic", "detection", "biomarker", "test",
-                        "screening", "imaging", "assay", "sensitivity", "specificity",
-                        "ultrasound", "mri", "ct scan", "biopsy", "laboratory", "marker",
-                        "classification", "criteria", "score", "questionnaire", "assessment"],
-        "病理机制":     ["mechanism", "pathogenesis", "pathway", "signaling", "expression",
-                        "pathophysiology", "molecular", "inflammation", "immune", "receptor",
-                        "gene", "protein", "cytokine", "oxidative", "fibrosis", "apoptosis",
-                        "prostaglandin", "endometrium", "hormonal", "neurological", "central"],
-        "流行病学":     ["epidemiology", "prevalence", "incidence", "risk factor",
-                        "cohort", "population", "surveillance", "mortality", "morbidity",
-                        "cross-sectional", "survey", "demographic", "burden", "distribution",
-                        "adolescent", "women", "female", "age", "primary", "secondary"],
-        "预防/疫苗":    ["prevention", "vaccine", "prophylaxis", "protective",
-                        "vaccination", "immunization", "risk reduction", "lifestyle",
-                        "dietary", "physical activity", "behavioral", "education"],
-        "预后/结局":    ["prognosis", "outcome", "survival", "recurrence", "complication",
-                        "mortality", "follow-up", "long-term", "quality of life", "disability",
-                        "functional", "symptom", "relief", "remission", "response"],
-        "基础研究":     ["in vitro", "in vivo", "animal model", "mouse", "rat", "cell line",
-                        "culture", "experiment", "laboratory", "preclinical", "model",
-                        "study", "analysis", "investigation", "research", "effect"],
-    }
+    # The closed set of research-direction labels the chart uses; the model assigns each
+    # record to the labels that apply (a record may carry several), no word list does.
+    _HOTSPOT_CATEGORIES = (
+        "治疗/干预", "诊断/检测", "病理机制", "流行病学", "预防/疫苗", "预后/结局", "基础研究",
+    )
+    _HOTSPOT_BATCH = 40
+    _HOTSPOT_UNCLASSIFIED = "未分类"
 
     async def execute(
         self,
@@ -658,12 +608,12 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
         keyword_network = self._build_keyword_network(evidence_records)
 
         # 4. 研究热点分类统计
-        hotspot_counts, other_keywords = self._classify_research_hotspots(evidence_records)
+        hotspot_counts = await self._classify_research_hotspots(evidence_records)
         total_evidence = len(evidence_records)
 
         # 5. 生成图表：研究热点分布
         charts = []
-        hotspot_chart = await self._create_chart_safe(self._create_research_hotspots_chart, hotspot_counts, total_evidence, other_keywords)
+        hotspot_chart = await self._create_chart_safe(self._create_research_hotspots_chart, hotspot_counts, total_evidence)
         if hotspot_chart:
             charts.append(hotspot_chart)
 
@@ -704,87 +654,58 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             charts=charts
         )
 
-    def _classify_research_hotspots(self, records: List[LiteratureRecord]):
-        """按研究方向（治疗/诊断/病理机制等）统计论文分布，同时收集"其他"类的高频关键词"""
+    async def _classify_research_hotspots(self, records: List[LiteratureRecord]) -> Counter:
+        """Count records by research direction, the direction read by the model.
+
+        Each batch of records goes to the model with the closed label set; the labels it
+        returns are checked against that set, and a record it gave no valid label (or whose
+        batch failed, or when no model is configured) is counted under "未分类", so the
+        counts always add up to the records and nothing is classified by a word.
+        """
         counts: Counter = Counter()
-        other_word_counts: Counter = Counter()
-        for r in records:
-            text = (
-                (r.title or "") + " " +
-                " ".join(r.keywords or []) + " " +
-                " ".join(r.mesh_terms or [])
-            ).lower()
-            matched = False
-            for category, kws in self._HOTSPOT_CATEGORIES.items():
-                if any(kw in text for kw in kws):
-                    counts[category] += 1
-                    matched = True
-            if not matched:
-                counts["其他"] += 1
-                # 收集"其他"类文献的高频词（过滤停用词和过短词）
-                _stopwords = {"the", "and", "for", "with", "from", "this", "that",
-                              "are", "was", "were", "has", "have", "been", "not",
-                              "its", "our", "their", "also", "may", "can", "but"}
-                words = [w.strip("(),.:;") for w in text.split()
-                         if len(w) > 4 and w not in _stopwords]
-                other_word_counts.update(words)
+        allowed = set(self._HOTSPOT_CATEGORIES)
+        for start in range(0, len(records), self._HOTSPOT_BATCH):
+            batch = records[start:start + self._HOTSPOT_BATCH]
+            labels_by_index: Dict[int, List[str]] = {}
+            if llm_service.client:
+                lines = [
+                    f"{i}. {(r.title or '')[:200]} | {'; '.join((r.keywords or [])[:6])} | {'; '.join((r.mesh_terms or [])[:6])}"
+                    for i, r in enumerate(batch)
+                ]
+                prompt = (
+                    "按研究方向给下列文献分类。可用标签（可多选）：" + "、".join(self._HOTSPOT_CATEGORIES) + "。\n"
+                    "每行格式：序号. 标题 | 关键词 | MeSH。只输出 JSON："
+                    '{"items": [{"i": 序号, "categories": ["标签", ...]}]}；没有合适标签的文献给空列表。\n\n'
+                    + "\n".join(lines)
+                )
+                try:
+                    response = await llm_service.complete(
+                        prompt, json_mode=True, max_tokens=2500, temperature=0, model_tier="flash"
+                    )
+                    for item in (safe_parse_json(response) or {}).get("items", []):
+                        if isinstance(item, dict) and isinstance(item.get("i"), int):
+                            labels_by_index[item["i"]] = [
+                                c for c in item.get("categories") or [] if isinstance(c, str) and c in allowed
+                            ]
+                except Exception as e:
+                    logger.warning(f"[M2] 研究方向分类失败，本批 {len(batch)} 篇记为未分类: {e}")
+            for i, _record in enumerate(batch):
+                labels = labels_by_index.get(i)
+                if labels:
+                    counts.update(dict.fromkeys(labels, 1))
+                else:
+                    counts[self._HOTSPOT_UNCLASSIFIED] += 1
+        return counts
 
-        # 医学专业名词特征：常见医学后缀/前缀，用于判断是否为专业术语
-        _medical_suffixes = (
-            "itis", "osis", "emia", "uria", "pathy", "plasty", "ectomy",
-            "otomy", "oscopy", "graphy", "therapy", "toxin", "kinase",
-            "receptor", "inhibitor", "antibody", "antigen", "peptide",
-            "protein", "enzyme", "cytokine", "syndrome", "disorder",
-            "carcinoma", "lymphoma", "sarcoma", "adenoma", "fibroma",
-            "sclerosis", "stenosis", "necrosis", "fibrosis", "atrophy",
-            "hypertrophy", "dysplasia", "metastasis", "angiogenesis",
-        )
-        _medical_prefixes = (
-            "cardio", "neuro", "hepato", "nephro", "pulmo", "gastro",
-            "onco", "immuno", "hemato", "endo", "myelo", "osteo",
-            "arthro", "dermato", "ophthalmo", "rheumat",
-        )
-        # 非医学通用词黑名单（即使长度>4也排除）
-        _generic_blacklist = {
-            "study", "studies", "report", "reports", "review", "reviews",
-            "analysis", "results", "method", "methods", "effect", "effects",
-            "level", "levels", "group", "groups", "model", "models",
-            "based", "using", "among", "after", "before", "during",
-            "between", "within", "compared", "associated", "related",
-            "increased", "decreased", "higher", "lower", "significant",
-            "patients", "subjects", "controls", "follow", "years",
-            "months", "weeks", "acute", "chronic", "severe", "mild",
-            "primary", "secondary", "clinical", "medical", "health",
-            "disease", "factor", "factors", "index", "score", "rate",
-        }
-
-        def _is_medical_term(word: str) -> bool:
-            w = word.lower()
-            if w in _generic_blacklist:
-                return False
-            if any(w.endswith(s) for s in _medical_suffixes):
-                return True
-            if any(w.startswith(p) for p in _medical_prefixes):
-                return True
-            return False
-
-        # 取"其他"类高频词，只保留医学专业名词，过滤掉已在分类关键词中出现的词
-        all_category_kws = {kw for kws in self._HOTSPOT_CATEGORIES.values() for kw in kws}
-        other_top = [w for w, _ in other_word_counts.most_common(30)
-                     if w not in all_category_kws and _is_medical_term(w)][:5]
-
-        return counts, other_top
-
-    def _create_research_hotspots_chart(self, hotspot_counts: Counter, total_evidence: int = 0, other_keywords: list = None) -> Optional[ChartInfo]:
+    def _create_research_hotspots_chart(self, hotspot_counts: Counter, total_evidence: int = 0) -> Optional[ChartInfo]:
         """创建研究热点分布横条图"""
         if not MATPLOTLIB_AVAILABLE or not hotspot_counts:
             return None
-        active_categories = [v for v in hotspot_counts.values() if v > 0]
-        if sum(active_categories) < 2 or len(active_categories) < 1:
+        classified = {k: v for k, v in hotspot_counts.items() if k != self._HOTSPOT_UNCLASSIFIED and v > 0}
+        if sum(classified.values()) < 2:
             return None
         try:
-            items = hotspot_counts.most_common()
-            # "其他"类直接显示"其他"，不展示代表词
+            items = Counter(hotspot_counts).most_common()
             labels = [item[0] for item in items]
             values = [item[1] for item in items]
 
@@ -888,14 +809,7 @@ class M2_ResearchEcosystemModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M2] 分析失败: {e}")
-            return {
-                "research_structure": {"structure_type": "分析失败"},
-                "dominance_analysis": {},
-                "journal_structure": {},
-                "knowledge_network": {},
-                "ecological_bottlenecks": [],
-                "deep_analysis": "生态分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M3_EvidenceSystemModule(BaseAnalysisModule):
@@ -1237,13 +1151,7 @@ class M3_EvidenceSystemModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M3] 分析失败: {e}")
-            return {
-                "chain_completeness": 0,
-                "fracture_type": "",
-                "fracture_analysis": {},
-                "cross_domain_signals": [],
-                "deep_analysis": "证据体系分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M4_ScientificContradictionModule(BaseAnalysisModule):
@@ -1458,13 +1366,7 @@ class M4_ScientificContradictionModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M4] 分析失败: {e}")
-            return {
-                "contradictions": [],
-                "knowledge_fractures": [],
-                "paradigm_shift_signal": {},
-                "precision_medicine_opportunity": {},
-                "deep_analysis": "矛盾分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 # Fewer than this many evidence-traceable opportunities is a failed module,
@@ -1693,12 +1595,7 @@ class M5_BreakthroughOpportunityModule(BaseAnalysisModule):
             return safe_parse_json(response)
         except Exception as e:
             logger.error(f"[M5] 分析失败: {e}")
-            return {
-                "breakthrough_opportunities": [],
-                "bridge_hypotheses": [],
-                "cross_domain_mapping": {},
-                "deep_analysis": "跨域分析生成失败。",
-            }
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e
 
 
 class M6_ResearchAgendaModule(BaseAnalysisModule):
@@ -2011,11 +1908,5 @@ class M6_ResearchAgendaModule(BaseAnalysisModule):
             logger.info(f"[M6] JSON解析成功，生成了 {n_topics} 个研究选题")
             return result
         except Exception as e:
-            logger.error(f"[M6] 分析失败: {e}", exc_info=True)
-            return {
-                "research_topics": [],
-                "research_roadmap": {},
-                "resource_plan": {},
-                "risk_management": [],
-                "deep_analysis": "研究议程生成失败。",
-            }
+            logger.error(f"[M6] 分析失败: {e}")
+            raise ModuleAnalysisFailed(f"llm_analysis_failed: {e}") from e

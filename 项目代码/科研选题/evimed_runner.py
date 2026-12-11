@@ -413,20 +413,6 @@ def _release_review(completed, content: str, direction: str = "", module_artifac
             notices.append(_notice("topic_support_level_not_inherited", topic_id))
         if not str(topic.get("hypothesis") or "").startswith("待验证："):
             notices.append(_notice("topic_hypothesis_unlabeled", topic_id))
-    if re.search(r"\badults?\b", direction.casefold()) or any(
-        marker in direction for marker in ("成人", "成年人", "老年")
-    ):
-        from services.task_service import TaskService
-
-        pediatric = [
-            record.pmid or record.doi or record.id
-            for record in completed.evidence_records
-            if TaskService._is_pediatric_dominant(record)
-        ]
-        if pediatric:
-            notices.append(_notice(
-                "adult_scope_pediatric_records", "pediatric-dominant records kept: " + ", ".join(map(str, pediatric))
-            ))
     return {"labels": labels, "notices": notices}
 
 
@@ -491,10 +477,8 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
     invalid_modules = []
     module_codes = {}
     for module_id, module_output in completed.module_outputs.items():
-        serialized = json.dumps(module_output.data, ensure_ascii=False, default=str)
-        if module_output.status != "success" or any(
-            marker in serialized for marker in ("分析失败", "生成失败", "使用默认输出")
-        ):
+        # A module that failed says so by its status; what a module wrote is never scanned for words.
+        if module_output.status != "success":
             invalid_modules.append(module_id)
             code = str(module_output.error_message or "").split(":", 1)[0].strip()
             if code and re.fullmatch(r"[a-z0-9_]+", code):
@@ -573,11 +557,14 @@ async def _analyze_with_service(request: dict, output_dir: Path, service) -> dic
         encoding="utf-8",
     )
     modules = _module_ledger(completed, completed.evidence_records, review)
+    diagnostics = getattr(getattr(completed, "blueprint", None), "search_diagnostics", None)
     return {
         "status": "succeeded",
         "taskId": task.task_id,
         "report": report_path.name,
         "evidenceCount": len(completed.evidence_records),
+        "excludedRecords": getattr(diagnostics, "excluded_records", []) or [],
+        "relevanceUnjudged": getattr(diagnostics, "relevance_unjudged", 0) or 0,
         "modules": modules,
         "degraded": _degraded(modules),
         **_release_fields(review),

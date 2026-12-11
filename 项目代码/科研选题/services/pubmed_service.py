@@ -625,9 +625,6 @@ class PubMedSearchService:
         """识别研究设计类型"""
         type_texts = [pt.text.lower() if pt.text else "" for pt in pub_types]
         mesh_terms_lower = [m.lower() for m in (mesh_terms or [])]
-        abstract_lower = (abstract or "").lower()
-        title_lower = (title or "").lower()
-        combined = title_lower + " " + abstract_lower
 
         # 1. 基于PublicationTypeList识别
         if any('meta-analysis' in t for t in type_texts):
@@ -646,66 +643,21 @@ class PubMedSearchService:
             return 'Comparative Study'
 
         judgment = judge_ask("J19", {"title": title or "", "abstract": abstract or "", "publicationTypes": type_texts})
-        labels = {"RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review", "case-report": "Case Report"}
+        labels = {
+            "RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review",
+            "case-report": "Case Report", "observational": "Cohort", "other": "Other",
+        }
         if isinstance(judgment, dict) and isinstance(judgment.get("studyType"), str) and judgment.get("studyType") in labels:
             return labels[judgment["studyType"]]
 
-        # 2. 基于MeSH Terms识别
-        has_animals = 'animals' in mesh_terms_lower
-        has_humans = 'humans' in mesh_terms_lower
-
-        if has_animals and not has_humans:
+        # 2. MeSH check tags (a closed vocabulary): animals without humans.
+        if 'animals' in mesh_terms_lower and 'humans' not in mesh_terms_lower:
             return 'Animal Study'
 
-        # 3. 基于标题和摘要的明确设计 cue 识别。先识别协议和综述，
-        # 避免把协议误当已完成试验、把提到 in-vitro 的临床研究误当体外实验。
-        if 'protocol' in title_lower or 'study protocol' in abstract_lower:
-            return 'Protocol'
-        if 'meta-analysis' in combined:
-            return 'Meta-analysis'
-        if 'systematic review' in combined:
-            return 'Systematic Review'
-        if any(term in combined for term in ['randomized controlled', 'randomised controlled', 'randomized trial', 'randomised trial']):
-            return 'RCT'
-        if any(term in title_lower for term in ['cross-sectional', 'cross sectional', 'survey']):
-            return 'Cross-sectional'
-        if any(term in title_lower for term in ['before-after', 'before and after', 'pre-post', 'quality improvement']):
-            return 'Quasi-experimental'
-
-        if any(term in combined for term in ['cohort', 'registry', 'retrospective', 'prospective']):
-            if has_humans or not has_animals:
-                return 'Cohort'
-
-        if any(term in combined for term in ['case-control', 'case control']):
-            return 'Case-Control'
-
-        human_cues = any(term in combined for term in [
-            'patient', 'patients', 'participant', 'participants', 'intensive care',
-            'hospital', 'electronic health record', 'therapeutic drug monitoring',
-        ]) or has_humans
-        if (
-            any(term in title_lower for term in ['in vitro', 'cell line', 'cell culture'])
-            or (not human_cues and any(term in abstract_lower for term in ['in vitro study', 'cell line', 'cell culture']))
-        ):
-            return 'In Vitro'
-
-        if any(term in title_lower for term in [
-            'population pharmacokinetic', 'pharmacokinetic-pharmacodynamic',
-            'pharmacokinetic/pharmacodynamic', 'target attainment', 'monte carlo simulation',
-        ]):
-            return 'Pharmacometric Study'
-        if any(term in title_lower for term in [
-            'quantitative method', 'analytical method', 'assay', 'chromatography and mass spectrometry',
-        ]):
-            return 'Methods Study'
-
-        # 4. 默认分类
-        if human_cues:
-            return 'Clinical Study'
-        elif has_animals:
-            return 'Animal Study'
-        else:
-            return 'Other'
+        # 3. Nothing authoritative and the judge did not classify it: the design stays
+        # unknown. It is never read off words of the title or abstract ("a previous
+        # meta-analysis suggested..." is not a meta-analysis).
+        return 'Other'
 
     async def calculate_evidence_stats(
         self,

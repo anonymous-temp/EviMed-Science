@@ -70,7 +70,7 @@ TITLES: Dict[str, Dict[str, str]] = {
             "跨领域机会挖掘等6大分析模块，系统性评估该领域的研究现状与选题机会"
         ),
         "thin_evidence": (
-            "⚠️ **证据基础薄弱**：本次仅有 {count} 篇文献同时涉及全部核心概念。"
+            "⚠️ **证据基础薄弱**：本次仅纳入 {count} 篇相关文献。"
             "以下分析与选题建议都只建立在这 {count} 篇文献上，只能作为探索起点，需在扩大检索后复核。"
         ),
         "retrieval_incomplete": (
@@ -122,7 +122,7 @@ TITLES: Dict[str, Dict[str, str]] = {
             "across six analysis modules, assessing the state of the field and topic opportunities"
         ),
         "thin_evidence": (
-            "⚠️ **Thin evidence base**: only {count} records cover all core concepts. "
+            "⚠️ **Thin evidence base**: only {count} relevant records were included. "
             "The analysis and topic suggestions below rest on these {count} records only; "
             "treat them as a starting point and re-check after widening the search."
         ),

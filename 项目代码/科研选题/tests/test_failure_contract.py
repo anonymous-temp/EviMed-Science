@@ -24,23 +24,35 @@ def test_live_query_understanding_fails_closed_when_the_model_is_unavailable(mon
         asyncio.run(service.analyze_query_structure(SimpleNamespace(cleaned="test topic")))
 
 
-def test_report_finalization_rejects_default_failure_payloads():
-    service = TaskService()
-    task = SimpleNamespace(
+def _finalization_task(outputs):
+    return SimpleNamespace(
         task_id="test-task",
-        module_outputs={
-            "M1_PROBLEM_LANDSCAPE": ModuleOutput(
-                module_id="M1_PROBLEM_LANDSCAPE",
-                status="success",
-                data={"deep_analysis": "分析生成失败，使用默认输出。"},
-            )
-        },
+        module_outputs=outputs,
+        input_text="topic",
+        standardized_input=None,
+        execution_plan=None,
+        evidence_stats=None,
+        evidence_records=[],
+        blueprint=None,
         phase=None,
         current_phase="",
         status=TaskStatus.PROCESSING,
         error_message=None,
         updated_at=None,
+        report=None,
+        completed_at=None,
+        progress_percentage=0,
     )
+
+
+def test_CL_12_report_finalization_refuses_a_failed_module_by_status():
+    service = TaskService()
+    task = _finalization_task({
+        "M1_PROBLEM_LANDSCAPE": ModuleOutput(
+            module_id="M1_PROBLEM_LANDSCAPE", status="failed",
+            error_message="llm_analysis_failed: upstream unavailable",
+        )
+    })
 
     with pytest.raises(RuntimeError, match="核心分析模块未产生有效结果"):
         asyncio.run(service._finalize_analysis(task))
@@ -48,110 +60,75 @@ def test_report_finalization_rejects_default_failure_payloads():
     assert task.status == TaskStatus.FAILED
 
 
-def test_pico_relevance_gate_removes_broad_query_contamination():
+def test_CL_12_a_module_text_about_failure_never_fails_the_run():
+    """A contradiction module summarising why phase III trials failed is a finding, not a failure."""
+    service = TaskService()
+    delivered = []
+
+    async def generate(**kwargs):
+        delivered.append(kwargs["module_outputs"])
+        return "report"
+
+    service.report_generator = SimpleNamespace(generate=generate)
+    task = _finalization_task({
+        "M4_SCIENTIFIC_CONTRADICTION": ModuleOutput(
+            module_id="M4_SCIENTIFIC_CONTRADICTION", status="success",
+            data={"deep_analysis": "既往III期试验分析失败的原因、生成失败的细胞系与使用默认输出的方案。"},
+        )
+    })
+
+    result = asyncio.run(service._finalize_analysis(task))
+
+    assert result["status"] == "completed" and delivered
+    assert task.status == TaskStatus.COMPLETED
+
+
+def test_CL_10_CL_11_the_relevance_judge_not_a_word_decides(monkeypatch):
+    """Statins vs "statin", an adult/children record and a Chinese-only title are all read by the judge."""
     records = [
-        LiteratureRecord(
-            id="relevant",
-            pmid="1",
-            title="Model-informed precision dosing of beta-lactam antibiotics in critically ill adults",
-            abstract="Therapeutic drug monitoring of anti-bacterial agents in critical illness.",
-        ),
-        LiteratureRecord(
-            id="tacrolimus",
-            pmid="2",
-            title="Tacrolimus therapeutic drug monitoring in adult kidney transplantation",
-            abstract="Population pharmacokinetics after transplantation.",
-        ),
-        LiteratureRecord(
-            id="nutrition",
-            pmid="3",
-            title="Enteral nutrition in critically ill adults",
-            abstract="Phosphate monitoring in intensive care.",
-        ),
+        LiteratureRecord(id="1", pmid="1", title="Statins and outcomes in critically ill adults", abstract="Adult ICU cohort."),
+        LiteratureRecord(id="2", pmid="2", title="Sepsis outcomes from childhood to old age", abstract="Lifespan cohort including adults."),
+        LiteratureRecord(id="3", pmid="3", title="Anticoagulation in children", abstract="A pediatric cohort."),
+        LiteratureRecord(id="4", pmid="4", title="", title_zh="成人重症患者精准给药"),
     ]
-    query_structure = {
-        "pico_entities": {
-            "population": ["Critical Illness", "Adult"],
-            "intervention": ["Drug Monitoring", "Anti-Bacterial Agents"],
-        },
-        "synonyms": {
-            "Critical Illness": ["critically ill", "intensive care"],
-            "Drug Monitoring": ["therapeutic drug monitoring", "precision dosing"],
-            "Anti-Bacterial Agents": ["antibiotics", "beta-lactam"],
-        },
-    }
+    seen = []
 
-    filtered = TaskService._filter_relevant_records(records, query_structure)
+    def judge(site, state):
+        seen.append(state)
+        return {"relation": "unrelated" if "pediatric" in state["abstract"] else "related"}
 
-    assert [record.pmid for record in filtered] == ["1"]
-
-
-def test_adult_scope_excludes_pediatric_and_mixed_pediatric_records():
-    records = [
-        LiteratureRecord(
-            id="adult",
-            pmid="1",
-            title="Precision dosing in critically ill adult patients",
-            abstract="An adult intensive care cohort.",
-        ),
-        LiteratureRecord(
-            id="pediatric",
-            pmid="2",
-            title="Precision dosing in critically ill children",
-            abstract="A pediatric intensive care cohort.",
-        ),
-        LiteratureRecord(
-            id="mixed",
-            pmid="3",
-            title="Precision dosing in children and young adults",
-            abstract="A mixed pediatric and adult cohort.",
-        ),
-        LiteratureRecord(
-            id="hospital",
-            pmid="4",
-            title="Hospital-wide antimicrobial monitoring implementation",
-            abstract="Utilization was high in adult intensive care; Pediatrics: 0%.",
-        ),
-    ]
-
-    filtered = TaskService._filter_relevant_records(
-        records,
-        {"pico_entities": {}, "synonyms": {}},
-        raw_query="precision dosing in critically ill adults",
+    monkeypatch.setattr("services.task_service.judge_ask", judge)
+    screen = TaskService._screen_records(
+        records, {"concept_groups": [["statin"]]}, raw_query="statin therapy in critically ill adults"
     )
 
-    assert [record.pmid for record in filtered] == ["1", "4"]
-
-
-def test_chinese_adult_scope_excludes_chinese_pediatric_population():
-    records = [
-        LiteratureRecord(id="adult", pmid="1", title="Precision dosing", title_zh="成人重症患者精准给药"),
-        LiteratureRecord(id="child", pmid="2", title="Precision dosing", title_zh="儿童重症患者精准给药"),
-    ]
-
-    filtered = TaskService._filter_relevant_records(
-        records,
-        {"pico_entities": {}, "synonyms": {}},
-        raw_query="成人重症患者的抗菌药精准给药",
-    )
-
-    assert [record.pmid for record in filtered] == ["1"]
+    assert [record.pmid for record in screen.kept] == ["1", "2", "4"]
+    assert screen.excluded == [{"id": "3", "title": "Anticoagulation in children", "reason": "judged_unrelated"}]
+    # The judge read the question with its population scope, and the Chinese-only record by its Chinese title.
+    assert all(state["topic"] == "statin therapy in critically ill adults" for state in seen)
+    assert any(state["title"] == "成人重症患者精准给药" for state in seen)
 
 
 @pytest.mark.parametrize(
-    ("title", "abstract", "expected"),
+    ("title", "abstract"),
     [
-        ("Clinical trial protocol for beta-lactam monitoring", "Patients will be randomized.", "Protocol"),
-        ("International survey of antibiotic dosing", "Intensivists completed a questionnaire.", "Cross-sectional"),
-        ("A systematic review of population pharmacokinetic studies", "We systematically reviewed studies.", "Systematic Review"),
-        ("Target attainment analysis for meropenem dosing", "Monte Carlo simulations were conducted.", "Pharmacometric Study"),
-        ("Effectiveness and safety of beta-lactams", "Patients were followed prospectively; in vitro susceptibility was also measured.", "Cohort"),
+        ("Clinical trial protocol for beta-lactam monitoring", "Patients will be randomized."),
+        ("International survey of antibiotic dosing", "Intensivists completed a questionnaire."),
+        ("A systematic review of population pharmacokinetic studies", "We systematically reviewed studies."),
+        ("A randomized controlled trial of dosing", "A previous meta-analysis suggested a benefit."),
+        ("A prospective case-control study of exposure", "Cases and controls were compared."),
     ],
 )
-def test_pubmed_design_classifier_uses_explicit_design_cues(title, abstract, expected):
+def test_CL_16_the_design_is_never_read_off_words_of_the_text(title, abstract, monkeypatch):
+    monkeypatch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: None)
     assert PubMedSearchService()._identify_study_design(
         [], mesh_terms=["Humans"], abstract=abstract, title=title
-    ) == expected
+    ) == "Other"
+
+
+def test_CL_16_the_judge_names_the_design_when_the_publication_type_does_not(monkeypatch):
+    monkeypatch.setattr("services.pubmed_service.judge_ask", lambda *args, **kwargs: {"studyType": "observational"})
+    assert PubMedSearchService()._identify_study_design([], mesh_terms=["Humans"], abstract="x", title="y") == "Cohort"
 
 
 def test_report_outline_retries_truncated_json_and_filters_unknown_modules(monkeypatch):

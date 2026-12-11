@@ -636,20 +636,19 @@ IMPORTANT:
         )
 
     def _extract_subsection(self, text: str, keywords: List[str]) -> str:
-        """Extract subsection content based on keywords"""
+        """The section's paragraphs for a subsection slot: every paragraph, those mentioning a keyword first.
+
+        The keywords only order the paragraphs. No paragraph is withheld, so the reader of a
+        subsection (``methods.randomization``) always has the whole section: a paragraph that says
+        "allocated by a computer-generated sequence" is there although it lacks the word "random".
+        """
         if not text:
             return ""
 
-        # Find paragraphs containing keywords
         paragraphs = text.split('\n\n')
-        relevant = []
-
-        for para in paragraphs:
-            para_lower = para.lower()
-            if any(kw in para_lower for kw in keywords):
-                relevant.append(para)
-
-        return '\n\n'.join(relevant)
+        first = [para for para in paragraphs if any(kw in para.lower() for kw in keywords)]
+        rest = [para for para in paragraphs if not any(kw in para.lower() for kw in keywords)]
+        return '\n\n'.join(first + rest)
 
     def _build_study_profile(self, analysis: Dict[str, Any]) -> StudyProfile:
         """Build StudyProfile from LLM analysis"""

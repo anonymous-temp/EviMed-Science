@@ -85,7 +85,7 @@ _GREETING_PATTERNS = re.compile(
 
 async def _classify_intent(text: str, session_ctx: dict, model: str = "") -> str:
     """用 LLM 分类用户意图: new_topic / followup / greeting / other。
-    返回字符串标签。如果 LLM 不可用则降级为正则判断。"""
+    返回字符串标签。LLM 不可用时按新主题处理（并在日志中说明），不按措辞猜测。"""
     t = text.strip()
     if not t:
         return "other"
@@ -98,7 +98,8 @@ async def _classify_intent(text: str, session_ctx: dict, model: str = "") -> str
         return "new_topic"
 
     if not llm_service.client:
-        return _fallback_intent(t)
+        logger.warning("意图分类模型不可用，按新主题处理")
+        return "new_topic"
 
     try:
         response = await llm_service.complete_messages(
@@ -126,25 +127,8 @@ async def _classify_intent(text: str, session_ctx: dict, model: str = "") -> str
         if label in ("new_topic", "followup", "greeting", "other"):
             return label
     except Exception as e:
-        logger.warning(f"意图分类 LLM 调用失败: {e}")
+        logger.warning(f"意图分类 LLM 调用失败，按新主题处理: {e}")
 
-    return _fallback_intent(t)
-
-
-def _fallback_intent(text: str) -> str:
-    """LLM 不可用时的正则降级意图判断。"""
-    t = text.strip()
-    if len(t) > 30:
-        return "new_topic"
-    question_pats = [
-        r"[?？]\s*$",
-        r"(吗|么|呢|嘛|吧)\s*[?？。]?\s*$",
-        r"^(什么|如何|怎么|怎样|为什么|为何|是否|能否|可以|可否|请问|请帮|告诉我)",
-        r"^(what|how|why|when|where|which|who|is\s|are\s|can\s|does\s)",
-    ]
-    for pat in question_pats:
-        if re.search(pat, t, re.IGNORECASE):
-            return "followup"
     return "new_topic"
 
 

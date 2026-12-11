@@ -305,7 +305,7 @@ def test_report_prompts_cannot_reintroduce_removed_topic_scores():
     "**优先级评分**：综合0.92",
     "priority_score: 0.92",
 ])
-def test_T_REGEX_a_numeric_priority_score_in_report_prose_is_listed_not_refused(score_text):
+def test_CL_5_a_numeric_priority_score_in_report_prose_is_listed_not_refused(score_text):
     from evimed_runner import _release_review
 
     completed = SimpleNamespace(evidence_records=[], module_outputs={})

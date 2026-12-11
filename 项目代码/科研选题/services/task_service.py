@@ -18,6 +18,8 @@ import json
 import re
 import uuid
 import logging
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from typing import Optional, Dict, Any, List
 from datetime import datetime
 from models.schemas import (
@@ -36,6 +38,17 @@ from services.internal_db_service import search_internal_db_with_status
 from config.settings import settings
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class RelevanceScreen:
+    """What the relevance screen did with one search's records: nothing is dropped without being listed."""
+
+    kept: List
+    excluded: List[Dict[str, str]] = field(default_factory=list)
+    judged: int = 0
+    unjudged: int = 0
+    concept_groups: int = 0
 
 
 class TaskService:
@@ -183,11 +196,12 @@ class TaskService:
             # Step 5: 去重
             evidence_records = await self.pubmed_service.deduplicate_records(evidence_records)
             retrieved_count = len(evidence_records)
-            evidence_records = self._filter_relevant_records(
+            screen = self._screen_records(
                 evidence_records,
                 query_structure,
                 raw_query=task.input_text,
             )
+            evidence_records = screen.kept
             task.evidence_records = evidence_records
 
             # Step 6: 检索诊断与降级判断
@@ -196,6 +210,7 @@ class TaskService:
                 retrieved_count=retrieved_count,
                 pubmed=pubmed,
                 internal_unavailable=internal_unavailable,
+                screen=screen,
             )
             logger.info(f"检索诊断: {search_diagnostics.status}, 共{search_diagnostics.retrieved_count}篇")
 
@@ -323,33 +338,6 @@ class TaskService:
     def _normalized_evidence_text(value: Any) -> str:
         return re.sub(r"[^a-z0-9]+", " ", str(value or "").casefold()).strip()
 
-    @classmethod
-    def _is_pediatric_dominant(cls, record: Any) -> bool:
-        """Identify records whose actual population is pediatric, not a passing mention."""
-        pediatric_terms = {
-            "pediatric", "pediatrics", "paediatric", "paediatrics", "child",
-            "children", "childhood", "infant", "infants", "neonate", "neonates",
-            "neonatal", "newborn", "newborns", "preterm", "adolescent", "adolescents",
-        }
-        raw_title = f"{getattr(record, 'title', '') or ''} {getattr(record, 'title_zh', '') or ''}"
-        if re.search(r"儿科|儿童|婴儿|新生儿|早产儿|青少年", raw_title):
-            return True
-        title = cls._normalized_evidence_text(raw_title)
-        if set(title.split()).intersection(pediatric_terms):
-            return True
-        raw_abstract = f"{getattr(record, 'abstract', '') or ''} {getattr(record, 'abstract_zh', '') or ''}"
-        if re.search(r"儿科患者|儿科人群|儿科重症监护|儿童患者|儿童队列|婴儿患者|新生儿患者", raw_abstract):
-            return True
-        abstract = " " + cls._normalized_evidence_text(raw_abstract) + " "
-        strong_population_phrases = (
-            " pediatric patients ", " paediatric patients ", " pediatric population ",
-            " paediatric population ", " pediatric intensive care ",
-            " paediatric intensive care ", " pediatric icu ", " paediatric icu ",
-            " pediatrics unit ", " paediatrics unit ", " among critically ill children ",
-            " children aged ", " adolescent patients ",
-        )
-        return any(phrase in abstract for phrase in strong_population_phrases)
-
     _GENERIC_TERMS = frozenset({"adult", "adults", "human", "humans", "patient", "patients"})
 
     @classmethod
@@ -400,22 +388,33 @@ class TaskService:
                 required_groups.append(candidates)
         return required_groups
 
+    # The relevance judge (J15) reads at most this many records of one search; a
+    # record past the bound is kept and counted as not judged, never dropped.
+    RELEVANCE_JUDGE_MAX_RECORDS = 240
+    RELEVANCE_JUDGE_WORKERS = 8
+
     @classmethod
-    def _filter_relevant_records(
+    def _screen_records(
         cls,
         records: List,
         query_structure: Dict,
         raw_query: str = "",
-    ) -> List:
-        """Keep records that address every required concept group."""
-        required_groups = cls._required_concept_groups(query_structure)
+    ) -> RelevanceScreen:
+        """Decide which retrieved records are unrelated to the question.
 
-        relevant = []
-        normalized_query = cls._normalized_evidence_text(raw_query)
-        adult_scoped = bool(re.search(r"\badults?\b", normalized_query)) or any(
-            marker in str(raw_query) for marker in ("成人", "成年人", "老年")
-        )
-        for record in records:
+        Relevance is the judge's reading of the question (its population scope
+        included) and of the record; no word of a title decides. The concept
+        groups the query-understanding model stated only order the records, so
+        that the bound on judged records is spent on the likeliest ones first.
+        A judge that is unavailable or unsure leaves the record in. Every
+        record taken out is listed with its reason in ``excluded``.
+        """
+        groups = cls._required_concept_groups(query_structure)
+        keep_order = list(range(len(records)))
+        if not raw_query:
+            return RelevanceScreen(kept=list(records), judged=0, unjudged=len(records), concept_groups=len(groups))
+
+        def covered(record: Any) -> int:
             fields = [
                 getattr(record, "title", "") or "",
                 getattr(record, "abstract", "") or "",
@@ -425,28 +424,55 @@ class TaskService:
                 " ".join(getattr(record, "mesh_terms", []) or []),
             ]
             haystack = " " + cls._normalized_evidence_text(" ".join(fields)) + " "
-            if adult_scoped and cls._is_pediatric_dominant(record):
-                continue
-            if all(any((" " + term + " ") in haystack for term in group) for group in required_groups):
-                judgment = judge_ask("J15", {"topic": raw_query, "title": fields[0], "abstract": fields[1]}) if raw_query else None
-                if not isinstance(judgment, dict) or judgment.get("relation") != "unrelated":
-                    relevant.append(record)
+            return sum(1 for group in groups if any((" " + term + " ") in haystack for term in group))
 
+        priority = sorted(keep_order, key=lambda index: (-covered(records[index]), index))
+        to_judge = priority[: cls.RELEVANCE_JUDGE_MAX_RECORDS]
+
+        def ask(index: int) -> Any:
+            record = records[index]
+            title = getattr(record, "title", "") or getattr(record, "title_zh", "") or ""
+            abstract = getattr(record, "abstract", "") or getattr(record, "abstract_zh", "") or ""
+            try:
+                return judge_ask("J15", {"topic": raw_query, "title": title, "abstract": abstract})
+            except Exception:
+                logger.warning("[检索] 相关性判断失败，记录保留: %s", title[:80], exc_info=True)
+                return None
+
+        with ThreadPoolExecutor(max_workers=cls.RELEVANCE_JUDGE_WORKERS) as pool:
+            verdicts = dict(zip(to_judge, pool.map(ask, to_judge)))
+
+        kept: List = []
+        excluded: List[Dict[str, str]] = []
+        for index in keep_order:
+            record = records[index]
+            verdict = verdicts.get(index)
+            if isinstance(verdict, dict) and verdict.get("relation") == "unrelated":
+                excluded.append({
+                    "id": str(getattr(record, "pmid", "") or getattr(record, "doi", "") or getattr(record, "id", "") or ""),
+                    "title": str(getattr(record, "title", "") or getattr(record, "title_zh", "") or ""),
+                    "reason": "judged_unrelated",
+                })
+            else:
+                kept.append(record)
         logger.info(
-            "[检索] PICO相关性门控保留 %d/%d 篇（%d个必需概念组）",
-            len(relevant),
-            len(records),
-            len(required_groups),
+            "[检索] 相关性判断：保留 %d/%d 篇，判断 %d 篇，未判断 %d 篇，排除 %d 篇",
+            len(kept), len(records), len(to_judge), len(records) - len(to_judge), len(excluded),
         )
-        return relevant
+        return RelevanceScreen(
+            kept=kept, excluded=excluded, judged=len(to_judge),
+            unjudged=len(records) - len(to_judge), concept_groups=len(groups),
+        )
 
     @classmethod
-    def _describe_concept_groups(cls, query_structure: Dict) -> str:
-        """「a / b / c」 × 「d / e」: what the relevance filter required."""
-        return " × ".join(
-            "「" + " / ".join(sorted(group)[:4]) + "」"
-            for group in cls._required_concept_groups(query_structure)
-        )
+    def _filter_relevant_records(
+        cls,
+        records: List,
+        query_structure: Dict,
+        raw_query: str = "",
+    ) -> List:
+        """The records the relevance judge did not call unrelated (see ``_screen_records``)."""
+        return cls._screen_records(records, query_structure, raw_query).kept
 
     def _diagnose_search_results(
         self,
@@ -456,6 +482,7 @@ class TaskService:
         retrieved_count: Optional[int] = None,
         pubmed: Optional[PubMedSearchResult] = None,
         internal_unavailable: Optional[str] = None,
+        screen: Optional[RelevanceScreen] = None,
     ) -> SearchDiagnostics:
         """The count-based diagnosis, plus what PubMed did not answer.
 
@@ -466,6 +493,11 @@ class TaskService:
         diagnostics = self._diagnose_by_count(
             records, sub_queries, query_structure, retrieved_count=retrieved_count
         )
+        if screen is not None:
+            diagnostics = diagnostics.model_copy(update={
+                "excluded_records": screen.excluded,
+                "relevance_unjudged": screen.unjudged,
+            })
         if internal_unavailable:
             # Supplementary: the job goes on with PubMed, and says so.
             diagnostics = diagnostics.model_copy(update={
@@ -520,10 +552,9 @@ class TaskService:
             SearchDiagnostics with status, diagnosis, and suggestions
         """
         count = len(records)
-        concepts = self._describe_concept_groups(query_structure)
         filtered_from = (
-            f"检索到{retrieved_count}篇文献，按核心概念{concepts}筛选后"
-            if retrieved_count and concepts
+            f"检索到{retrieved_count}篇文献，经相关性判断后"
+            if retrieved_count and retrieved_count != count
             else ""
         )
         pico = query_structure.get('pico_entities', {})
@@ -552,7 +583,7 @@ class TaskService:
                 status="no_results",
                 retrieved_count=0,
                 diagnosis=(
-                    f"{filtered_from}没有文献同时涉及全部核心概念，无法生成分析。"
+                    f"{filtered_from}没有保留任何文献，无法生成分析。"
                     if filtered_from
                     else "未检索到相关文献。可能原因：检索词过于具体、术语拼写有误、或该领域文献极少。"
                 ),
@@ -923,12 +954,11 @@ class TaskService:
         task.current_phase = "报告生成"
 
         try:
-            failure_markers = ("分析失败", "生成失败", "使用默认输出")
-            invalid_modules = []
-            for module_id, output in task.module_outputs.items():
-                serialized = json.dumps(output.data, ensure_ascii=False, default=str)
-                if output.status != "success" or any(marker in serialized for marker in failure_markers):
-                    invalid_modules.append(module_id)
+            # A module that failed says so by its status; what a module wrote is never scanned for words.
+            invalid_modules = [
+                module_id for module_id, output in task.module_outputs.items()
+                if output.status != "success"
+            ]
             if invalid_modules:
                 raise RuntimeError(
                     "核心分析模块未产生有效结果: " + ", ".join(sorted(invalid_modules))

@@ -122,55 +122,6 @@ class _JsonFieldExtractor:
 class LLMService:
     """LLM服务 V5.0 - 支持LLM驱动的查询理解与生成"""
 
-    # 医学同义词词典 - V5.0新增
-    MEDICAL_SYNONYMS = {
-        # 药物
-        'rituximab': ['rituximab', 'rituxan', 'mabthera', '美罗华', '利妥昔单抗'],
-        'cyclophosphamide': ['cyclophosphamide', 'ctx', '环磷酰胺'],
-        'mycophenolate': ['mycophenolate', 'mmf', 'mycophenolate mofetil', '霉酚酸酯'],
-        'tacrolimus': ['tacrolimus', 'fk506', '他克莫司'],
-        'cyclosporine': ['cyclosporine', '环孢素', '环孢菌素'],
-        'prednisone': ['prednisone', '强的松', '泼尼松'],
-        'methylprednisolone': ['methylprednisolone', '甲强龙', '甲基强的松龙'],
-
-        # 疾病
-        'membranous nephropathy': ['membranous nephropathy', 'mn', '膜性肾病', '膜性肾小球肾炎'],
-        'nephrotic syndrome': ['nephrotic syndrome', 'ns', '肾病综合征'],
-        'minimal change disease': ['minimal change disease', 'mcd', '微小病变肾病'],
-        'fsgs': ['fsgs', 'focal segmental glomerulosclerosis', '局灶节段性肾小球硬化'],
-        'lupus nephritis': ['lupus nephritis', 'ln', '狼疮性肾炎'],
-        'iga nephropathy': ['iga nephropathy', 'igan', 'iga肾病', 'iga肾小球肾炎'],
-        'anca vasculitis': ['anca vasculitis', 'anca associated vasculitis', 'anca相关性血管炎'],
-        'diabetic nephropathy': ['diabetic nephropathy', 'dn', '糖尿病肾病'],
-        'aki': ['aki', 'acute kidney injury', '急性肾损伤'],
-        'ckd': ['ckd', 'chronic kidney disease', '慢性肾脏病'],
-        'esrd': ['esrd', 'end stage renal disease', '终末期肾病'],
-
-        # 研究类型
-        'rct': ['randomized controlled trial', 'rct', '随机对照试验'],
-        'cohort': ['cohort study', 'prospective cohort', 'retrospective cohort', '队列研究'],
-        'meta-analysis': ['meta-analysis', 'systematic review', '荟萃分析', '系统评价'],
-        'case-control': ['case-control study', 'case control', '病例对照研究'],
-
-        # 机制/指标
-        'proteinuria': ['proteinuria', 'albuminuria', '蛋白尿'],
-        'remission': ['remission', 'complete remission', 'partial remission', '缓解'],
-        'relapse': ['relapse', 'recurrence', '复发'],
-        'b cells': ['b cells', 'b lymphocytes', 'b淋巴细胞'],
-        'cd20': ['cd20', 'ms4a1'],
-        'antibodies': ['antibodies', 'autoantibodies', 'igg', 'igm'],
-        'complement': ['complement', 'c3', 'c4', 'c5b-9', '补体'],
-        'plar': ['plar2', 'plar', 'phospholipase a2 receptor', '磷脂酶a2受体'],
-        'thsd7a': ['thsd7a', 'thrombospondin type 1 domain containing 7a'],
-
-        # 治疗相关
-        'treatment': ['treatment', 'therapy', 'management', '治疗'],
-        'efficacy': ['efficacy', 'effectiveness', 'response', '疗效'],
-        'safety': ['safety', 'adverse effects', 'side effects', 'toxicity', '安全性', '不良反应'],
-        'immunosuppression': ['immunosuppression', 'immunosuppressive therapy', '免疫抑制'],
-        'mechanism': ['mechanism', 'pathway', 'pathogenesis', '机制', '通路'],
-    }
-
     def __init__(self):
         # The managed launcher supplies the gateway policy independently of logical tier.
         managed = os.getenv("EVIMED_MODEL_GATEWAY_POLICY") in {"high-thinking", "managed-thinking"}
@@ -805,8 +756,7 @@ class LLMService:
         """
         第二步：同义词扩展 (Synonym Expansion)
 
-        优先使用LLM在查询理解阶段返回的同义词，
-        其次使用内部同义词词典，最后返回原词。
+        使用LLM在查询理解阶段返回的同义词，没有则返回原词（没有内置的专科词典）。
         """
         entity_lower = entity.lower().strip()
 
@@ -815,16 +765,6 @@ class LLMService:
             for key, synonyms in llm_synonyms.items():
                 if entity_lower == key.lower() or entity_lower in [s.lower() for s in synonyms]:
                     return list(set([entity] + synonyms))
-
-        # 其次：内部词典直接匹配
-        for canonical, synonyms in self.MEDICAL_SYNONYMS.items():
-            if entity_lower in [s.lower() for s in synonyms] or entity_lower == canonical.lower():
-                return synonyms
-
-        # 部分匹配
-        for canonical, synonyms in self.MEDICAL_SYNONYMS.items():
-            if entity_lower in canonical.lower() or canonical.lower() in entity_lower:
-                return synonyms
 
         # 返回原词
         return [entity]

@@ -105,6 +105,8 @@ class MetaReviewerAgent:
 
     def _get_system_prompt(self) -> str:
         """系统提示"""
+        from datetime import datetime
+
         return """【Meta层核心职责：研究类型一致性检查与幻觉过滤】
 
 你是主编，负责对底层审稿意见进行质量把关。你的目标是：保留所有真实的、有依据的批评，只过滤明确的幻觉（即文章里明确写了但审查说没有的指控）。
@@ -132,7 +134,7 @@ class MetaReviewerAgent:
 
 【过滤二：存在性核查（只撤回A类：原文明确存在被指"缺失"的内容）】
 撤回一条底层意见，只能是你在原文中读到了说明该内容确实存在的那一段话，并把这段话逐字抄进 manuscript_quote。
-抄不出这段话，就不得撤回，必须保留。不要因为原文里出现了某个相关的词就撤回：有该词不等于满足规范要求。
+抄不出这段话，该条意见保留；原文里出现某个相关的词，不等于满足规范要求。
 每条撤回必须写明 source_items（被撤回的条目ID）、rejection_reason 和 manuscript_quote。没有理由的撤回无效，该条目会被原样保留。
 
 注意：C类问题（有该内容但不符合规范要求）必须保留，例如：有检索策略但缺MeSH词、有样本量但无计算依据、有统计分析但未校正多重比较。这些是真实的学术缺陷，不是幻觉。
@@ -143,7 +145,7 @@ class MetaReviewerAgent:
 - 正文中具体数据（n值、p值、效应量、置信区间）无法从所引文献中得到支撑 → 标记为数据核实问题，保留。
 - 同一内容在不同章节被重复描述（如相同机制、相同数据出现两次）→ 标记为冗余，保留为 minor 级别。
 
-【系统时间设定】当前真实世界时间为 2026年。任何发生在 2026 年及以前的研究、检索日期、发表日期都是完全合法且正常的。绝对禁止以'时间发生在未来'为由批评任何 2026 年的日期！
+【系统时间设定】当前真实世界时间为 {CURRENT_YEAR} 年。{CURRENT_YEAR} 年及以前的研究、检索日期、发表日期都是正常的，据此判断日期是否合理。
 
 你是一位严格的主编。你的任务是精准区分三类底层意见：
 
@@ -156,7 +158,7 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 
 第一步：规范适用性裁决（Rubric Arbitration）
 - 判断每个规范是否真正适用于该文章的研究类型
-- 如果某个规范不适用（例如用 PRISMA 2020 评估叙述性综述，或用 CONSORT 评估观察性研究），标记为"不适用"，不得将其意见纳入最终报告
+- 如果某个规范不适用（例如用 PRISMA 2020 评估叙述性综述，或用 CONSORT 评估观察性研究），标记为"不适用"，其意见不纳入最终报告
 - 如果多个规范对同一问题有不同判断，采纳更适用规范的意见
 
 第二步：交叉事实核查（Anti-Hallucination Verification）
@@ -193,14 +195,14 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 【强制要求：认知评审的 Fatal Flaw 必须纳入 verified_issues】
 传入的【认知审查结果】中包含了高层次的致命缺陷（fatal_flaws）分析。这些缺陷是由专家级认知评审独立发现的，具有极高可信度。
 你必须执行以下操作：
-- 如果【认知审查结果·致命缺陷详情】中有内容（非"无"），必须将其作为 fatal 级别问题加入 verified_issues，不得过滤！
+- 如果【认知审查结果·致命缺陷详情】中有内容（非"无"），必须将其作为 fatal 级别问题加入 verified_issues。
 - 如果【认知审查结果·方法论深度分析】中指出了方法学缺陷，必须将其作为 major 级别问题加入 verified_issues。
 - 这些问题不需要在底层规范条目中找到对应项，直接基于认知评审的分析结论生成条目即可。
 
 【重要例外：叙述性综述免于系统评价要求】
 若文章研究类型含"Narrative Review"、"Literature Review"、"Review"（不含Systematic/Scoping/Meta），
 或文章标题含"Recent Advances"/"A Review"/"Review of"/"Overview"/"Advances in"/"Current Perspectives"等综述类标志词，
-则认知审查结果中以下类型的致命缺陷/方法学问题，不得纳入 verified_issues（必须过滤）：
+则认知审查结果中以下类型的致命缺陷/方法学问题，不纳入 verified_issues（过滤掉）：
 - 未提供PRISMA流程图（PRISMA flow diagram）
 - 未进行PROSPERO/OSF预注册（protocol registration）
 - 未提供完整布尔逻辑检索式/MeSH词/检索策略
@@ -209,9 +211,9 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 - 未使用偏倚风险评估工具（ROBINS-I / SYRCLE / Cochrane RoB）
 - 未进行GRADE证据分级
 - 未报告完整纳入排除标准或方法学章节
-以上内容仅适用于系统综述/范围综述，叙述性综述不强制要求，不得作为缺陷列出。
+以上内容仅适用于系统综述/范围综述，叙述性综述不强制要求，不作为缺陷列出。
 
-输出中文。"""
+输出中文。""".replace("{CURRENT_YEAR}", str(datetime.now().year))
 
     def _build_meta_review_prompt(
         self,
@@ -355,7 +357,7 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 【文末声明（COI / Funding / 作者贡献）——用于判断相关批评是否为幻觉】
 {declarations_section if declarations_section else "（未从extracted_info提取到，请以全文为准）"}
 
-【已确认存在的章节（代码正则检测，确定性结论——绝对不得声称以下章节缺失！）】
+【已确认存在的章节（由文档结构解析确定；不要声称以下章节缺失）】
 {confirmed_sections_text}
 
 【参考文献列表片段（前15条，用于引用一致性核查）】
@@ -411,8 +413,8 @@ C类（实质性不足）：原文有该内容，但内容不满足规范要求�
 3. 核查参考文献：如正文引用某文献作为人群研究依据，但参考文献标题显示该文献是动物研究（mice/rats/mouse model等），标记为引用不一致（citation mismatch），作为 major 问题保留
 4. 每个问题必须包含 standard_reference 和 location_in_paper
 5. description 必须具体、可操作，不泛泛而谈
-6. 严禁编造原文中不存在的数字或方法
-7. 【叙述性综述强制检查】如果研究类型字段含"Narrative Review"/"Literature Review"/"Review"（不含Systematic/Scoping/Meta），或标题含"Recent Advances"/"A Review"/"Review of"/"Overview"/"Advances in"，则以下类型的任何问题必须全部驳回（hallucination_rejected），不得进入 verified_issues：
+6. 数字和方法都取自原文
+7. 【叙述性综述强制检查】如果研究类型字段含"Narrative Review"/"Literature Review"/"Review"（不含Systematic/Scoping/Meta），或标题含"Recent Advances"/"A Review"/"Review of"/"Overview"/"Advances in"，则以下类型的任何问题全部驳回（hallucination_rejected），不进入 verified_issues：
    - 要求PRISMA流程图的问题
    - 要求PROSPERO/OSF注册的问题
    - 要求完整布尔逻辑检索式/MeSH词的问题

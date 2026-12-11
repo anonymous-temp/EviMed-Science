@@ -49,7 +49,6 @@ class MaterialEngineAgent:
     def __init__(self, llm_gateway: LLMGateway):
         self.llm = llm_gateway
         self.evidence_retriever = EvidenceRetriever(llm_gateway)
-        self.synonym_map = self._build_synonym_map()
 
     async def gather_materials(
         self,
@@ -179,8 +178,10 @@ class MaterialEngineAgent:
             )
 
         else:
-            # No evidence found - need to confirm with full-text search
-            status = await self._confirm_not_found(item, document_ir)
+            # Nothing was retrieved by the structure, embedding and full-text model stages: the
+            # item is not reported where the retriever looked. With no text to look in (the
+            # manuscript did not parse) nothing can be said: the status is unclear.
+            status = MaterialStatus.NOT_FOUND if self._searched_text(document_ir) else MaterialStatus.UNCLEAR
 
             return MaterialSnippet(
                 material_id=material_id,
@@ -255,41 +256,15 @@ Return ONLY the summary sentence, nothing else.
             print(f"Neutral summary generation failed: {e}")
             return f"The manuscript contains content related to {item.item_id}."
 
-    async def _confirm_not_found(
-        self,
-        item: RubricItem,
-        document_ir: DocumentIR
-    ) -> MaterialStatus:
-        """
-        Confirm that evidence is truly not found by doing a thorough search.
-
-        Returns NOT_FOUND only if confident, otherwise UNCLEAR.
-        """
-        # Construct search context from full text
+    @staticmethod
+    def _searched_text(document_ir: DocumentIR) -> str:
+        """The manuscript text the retriever searched; empty when the document has none."""
         if document_ir.fulltext:
-            search_text = document_ir.fulltext.lower()
-        else:
-            # Construct from sections
-            parts = []
-            if document_ir.methods.full_text.text:
-                parts.extend(document_ir.methods.full_text.text)
-            if document_ir.results.full_text.text:
-                parts.extend(document_ir.results.full_text.text)
-            search_text = " ".join(parts).lower()
-
-        # Get keywords from item
-        keywords = self._get_search_keywords(item)
-
-        # Check if ANY keyword appears in the text
-        found_any = any(kw.lower() in search_text for kw in keywords)
-
-        if found_any:
-            # Some keywords found but structured search failed
-            # This suggests the information might be present but not structured
-            return MaterialStatus.UNCLEAR
-        else:
-            # No keywords found at all - confident NOT_FOUND
-            return MaterialStatus.NOT_FOUND
+            return document_ir.fulltext
+        parts = []
+        for section in (document_ir.methods, document_ir.results):
+            parts.extend(section.full_text.text or [])
+        return " ".join(parts)
 
     def _get_searched_sections(self, item: RubricItem, focus: ReviewFocus) -> List[str]:
         """Get list of sections that were searched"""
@@ -324,21 +299,6 @@ Return ONLY the summary sentence, nothing else.
         # Deduplicate and limit
         return list(set(keywords))[:15]
 
-    def _build_synonym_map(self) -> dict:
-        """Build a synonym mapping for common methodological terms."""
-        return {
-            "randomization": ["random assignment", "randomisation", "allocation", "randomized", "randomly assigned"],
-            "participants": ["subjects", "patients", "individuals", "participants", "cases"],
-            "blinding": ["masking", "concealment", "blinded", "masked"],
-            "sample": ["sample size", "participants", "subjects", "cohort"],
-            "intervention": ["treatment", "therapy", "procedure", "protocol"],
-            "outcome": ["endpoint", "result", "measure", "assessment"],
-            "statistical": ["analysis", "statistics", "statistical analysis", "statistical methods"],
-            "ethics": ["ethical approval", "irb", "ethics committee", "institutional review"],
-            "consent": ["informed consent", "consent form", "patient consent"],
-            "funding": ["financial support", "grant", "sponsor", "financial disclosure"],
-        }
-
 
 # =============================================================================
 # Legacy MethodologyReviewerAgent for backwards compatibility
@@ -357,7 +317,6 @@ class MethodologyReviewerAgent:
 
     def __init__(self, llm_gateway: LLMGateway):
         self.llm = llm_gateway
-        self.synonym_map = self._build_synonym_map()
         self.evidence_retriever = EvidenceRetriever(llm_gateway)
         # Also initialize the new material engine for hybrid use
         self.material_engine = MaterialEngineAgent(llm_gateway)
@@ -590,7 +549,7 @@ class MethodologyReviewerAgent:
         document_ir: DocumentIR,
         evidence_map: EvidenceMap
     ) -> tuple[str, str, str]:
-        """Extract relevant text context for evaluation with three-tier fallback mechanism."""
+        """Extract relevant text context for evaluation with a two-tier fallback (exact section, then the manuscript text)."""
         hint = item.evidence_location_hint
         context_parts = []
         context_quality = "exact"
@@ -624,15 +583,8 @@ class MethodologyReviewerAgent:
         except Exception:
             pass
 
-        # TIER 2: Fuzzy matching if exact match failed
-        if not context_parts or len("\n\n".join(context_parts)) < 100:
-            fuzzy_results = self._fuzzy_match_section(hint, document_ir)
-            if fuzzy_results:
-                context_parts = fuzzy_results
-                context_quality = "fuzzy"
-                search_strategy = "keyword_search"
-
-        # TIER 3: Full-text fallback
+        # TIER 2: Full-text fallback. The evaluator reads the manuscript itself (capped, in priority
+        # order of sections); no keyword picks which paragraphs it may see.
         if not context_parts or len("\n\n".join(context_parts)) < 100:
             full_text = self._extract_full_text(document_ir)
             if full_text:
@@ -646,62 +598,6 @@ class MethodologyReviewerAgent:
             context = context[:8000] + "... [truncated]"
 
         return context, context_quality, search_strategy
-
-    def _build_synonym_map(self) -> dict:
-        """Build a synonym mapping for common methodological terms."""
-        return {
-            "randomization": ["random assignment", "randomisation", "allocation", "randomized", "randomly assigned"],
-            "participants": ["subjects", "patients", "individuals", "participants", "cases"],
-            "blinding": ["masking", "concealment", "blinded", "masked"],
-            "sample": ["sample size", "participants", "subjects", "cohort"],
-            "intervention": ["treatment", "therapy", "procedure", "protocol"],
-            "outcome": ["endpoint", "result", "measure", "assessment"],
-            "statistical": ["analysis", "statistics", "statistical analysis", "statistical methods"],
-            "ethics": ["ethical approval", "irb", "ethics committee", "institutional review"],
-            "consent": ["informed consent", "consent form", "patient consent"],
-            "funding": ["financial support", "grant", "sponsor", "financial disclosure"],
-        }
-
-    def _extract_keywords(self, location_hint: str) -> list[str]:
-        """Extract keywords from location hint for fuzzy matching."""
-        hint = location_hint.replace("methods.", "").replace("results.", "").replace("discussion.", "")
-        hint = hint.replace("introduction.", "").replace("abstract.", "").replace("conclusion.", "")
-
-        base_keyword = hint.lower().strip()
-        keywords = [base_keyword]
-
-        if base_keyword in self.synonym_map:
-            keywords.extend(self.synonym_map[base_keyword])
-
-        return keywords
-
-    def _fuzzy_match_section(self, location_hint: str, document_ir: DocumentIR) -> list[str]:
-        """Perform fuzzy matching to find relevant sections."""
-        keywords = self._extract_keywords(location_hint)
-        matched_paragraphs = []
-
-        sections = []
-        if hasattr(document_ir, 'abstract') and document_ir.abstract:
-            sections.append(('abstract', document_ir.abstract))
-        if hasattr(document_ir, 'introduction') and document_ir.introduction:
-            sections.append(('introduction', document_ir.introduction))
-        if hasattr(document_ir, 'methods') and document_ir.methods:
-            sections.append(('methods', document_ir.methods))
-        if hasattr(document_ir, 'results') and document_ir.results:
-            sections.append(('results', document_ir.results))
-        if hasattr(document_ir, 'discussion') and document_ir.discussion:
-            sections.append(('discussion', document_ir.discussion))
-        if hasattr(document_ir, 'conclusion') and document_ir.conclusion:
-            sections.append(('conclusion', document_ir.conclusion))
-
-        for section_name, section in sections:
-            paragraphs = self._extract_section_text_list(section)
-            for paragraph in paragraphs:
-                paragraph_lower = paragraph.lower()
-                if any(keyword in paragraph_lower for keyword in keywords):
-                    matched_paragraphs.append(paragraph)
-
-        return matched_paragraphs
 
     def _extract_section_text_list(self, section) -> list[str]:
         """Extract text from a section as a list of paragraphs."""

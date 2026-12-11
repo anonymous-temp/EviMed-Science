@@ -110,10 +110,6 @@ class PreprocessedInput(BaseModel):
     language: str
     char_count: int
     word_count: int
-    preliminary_type: str = "general_query"
-    stage_intent_guess: str = "exploration"
-    question_structure_guess: str = "association_question"
-    confidence_guess: float = 0.5
 
 
 class StandardizedInput(BaseModel):
@@ -229,6 +225,10 @@ class SearchDiagnostics(BaseModel):
     pubmed_subqueries: int = 0
     pubmed_throttled: int = 0
     pubmed_failed: int = 0
+    # Records the relevance judge took out of the retrieved set, each with its
+    # id, title and reason, and how many were kept without being judged.
+    excluded_records: List[Dict[str, str]] = []
+    relevance_unjudged: int = 0
 
     @property
     def retrieval_incomplete(self) -> bool:

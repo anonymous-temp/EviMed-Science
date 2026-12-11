@@ -768,6 +768,20 @@ Summarize the key findings and why this recommendation was made. Be objective an
             warning_message=warning
         )
 
+    # The rubric's own vocabulary: a finding is reporting or methodological by its rubric category and
+    # item id (closed ids such as ``consort_item_8a_randomization``), never by the words of the
+    # model's prose about it (which may be in any language).
+    _REPORTING_IDS = ('reporting', 'description', 'clarity', 'documentation', 'presentation')
+    _METHODOLOGICAL_IDS = ('method', 'design', 'statistic', 'analysis', 'validation', 'bias', 'randomization')
+
+    @classmethod
+    def _issue_family(cls, finding: RubricItemOutputSchema) -> str:
+        category_lower = str(getattr(finding, 'category', '') or '').lower()
+        item_id_lower = finding.item_id.lower()
+        is_reporting = any(kw in category_lower or kw in item_id_lower for kw in cls._REPORTING_IDS)
+        is_methodological = any(kw in category_lower or kw in item_id_lower for kw in cls._METHODOLOGICAL_IDS)
+        return "reporting" if is_reporting and not is_methodological else "methodological"
+
     def _categorize_issues(
         self,
         findings: List[RubricItemOutputSchema]
@@ -777,20 +791,9 @@ Summarize the key findings and why this recommendation was made. Be objective an
         reporting_issues = []
         methodological_issues = []
 
-        reporting_keywords = ['reporting', 'description', 'clarity', 'documentation', 'presentation']
-        methodological_keywords = ['method', 'design', 'statistic', 'analysis', 'validation', 'bias', 'randomization']
-
         for finding in findings:
             issue = self._finding_to_issue(finding)
-
-            # Categorize based on category and item_id
-            category_lower = finding.category.lower() if hasattr(finding, 'category') else ""
-            item_id_lower = finding.item_id.lower()
-
-            is_reporting = any(kw in category_lower or kw in item_id_lower for kw in reporting_keywords)
-            is_methodological = any(kw in category_lower or kw in item_id_lower for kw in methodological_keywords)
-
-            if is_reporting and not is_methodological:
+            if self._issue_family(finding) == "reporting":
                 reporting_issues.append(issue)
             else:
                 methodological_issues.append(issue)
@@ -986,18 +989,11 @@ Summarize the key findings and why this recommendation was made. Be objective an
         # Collect method-related findings
         method_issues = []
         writing_issues = []
-        method_keywords = ["method", "statistic", "analysis", "design", "bias", "randomiz", "sample", "population"]
-        writing_keywords = ["report", "description", "clarity", "abstract", "title", "conclusion", "discussion"]
-
         for block in review_results:
             for item in block.results:
-                if item.severity in (SeverityLevel.CRITICAL, SeverityLevel.MAJOR):
-                    item_lower = item.item_id.lower()
-                    detail = item.missing_detail or ""
-                    if any(kw in item_lower or kw in detail.lower() for kw in method_keywords):
-                        method_issues.append(detail)
-                    elif any(kw in item_lower or kw in detail.lower() for kw in writing_keywords):
-                        writing_issues.append(detail)
+                detail = item.missing_detail or ""
+                if item.severity in (SeverityLevel.CRITICAL, SeverityLevel.MAJOR) and detail:
+                    (writing_issues if self._issue_family(item) == "reporting" else method_issues).append(detail)
 
         if zh:
             parts = []
@@ -1044,5 +1040,8 @@ Summarize the key findings and why this recommendation was made. Be objective an
                 parts.append("Writing standards need improvement; some sections are incomplete or unclear relative to reporting guidelines.")
             else:
                 parts.append("Writing standards are poor with multiple key sections missing; systematic revision against reporting guidelines is needed.")
+
+            if writing_issues:
+                parts.append(f"Key reporting concern: {writing_issues[0][:100]}{'...' if len(writing_issues[0]) > 100 else ''}")
 
             return "\n".join(parts)

@@ -91,9 +91,9 @@ def _normalize_study_design(
     """
     将原始 PublicationType 或 studyDesign 字段映射为标准研究设计类型。
     与 PubMed 的 _identify_study_design 保持一致：
-    1. 精确匹配
-    2. 模糊匹配
-    3. 基于摘要关键词推断（与 PubMed Abstract cue 一致）
+    1. 精确匹配（封闭的类型词表）
+    2. 判定模型读取标题、摘要和类型
+    3. 仍无法判断则为 "Other"（不按标题或摘要中的词推断）
     """
     if not raw:
         raw = ""
@@ -105,90 +105,20 @@ def _normalize_study_design(
     authoritative = _PUBTYPE_TO_DESIGN.get(key)
     if authoritative:
         return authoritative
+    # Fuzzy match on the publication-type vocabulary (a closed list of PubMed/Evimed type names).
+    for pattern, design in _PUBTYPE_TO_DESIGN.items():
+        if pattern and pattern in key and design:
+            return design
     judgment = judge_ask("J19", {"title": title, "abstract": abstract, "publicationTypes": [raw]})
-    labels = {"RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review", "case-report": "Case Report"}
+    labels = {
+        "RCT": "RCT", "meta-analysis": "Meta-analysis", "review": "Review",
+        "case-report": "Case Report", "observational": "Cohort", "other": "Other",
+    }
     if isinstance(judgment, dict) and isinstance(judgment.get("studyType"), str) and judgment.get("studyType") in labels:
         return labels[judgment["studyType"]]
-    key = raw.strip().lower()
 
-    # 精确匹配
-    if key in _PUBTYPE_TO_DESIGN:
-        result = _PUBTYPE_TO_DESIGN[key]
-        if result:
-            return result
-    else:
-        # 模糊匹配
-        for pattern, design in _PUBTYPE_TO_DESIGN.items():
-            if pattern and pattern in key and design:
-                return design
-
-    # 基于摘要推断（与 PubMed _identify_study_design Abstract cue 一致）
-    abstract_lower = (abstract or "").lower()
-    title_lower = (title or "").lower()
-    kw_text = " ".join(keywords or []).lower()
-    combined = title_lower + " " + abstract_lower + " " + kw_text
-
-    if "protocol" in title_lower or "study protocol" in abstract_lower:
-        return "Protocol"
-    if "meta-analysis" in combined:
-        return "Meta-analysis"
-    if "systematic review" in combined:
-        return "Systematic Review"
-    if any(t in title_lower for t in [
-        "systematic review", "narrative review", "scoping review", "review of",
-        "current knowledge", "expert statement", "what clinicians", "perspective",
-    ]) or re.search(r"\b(review|overview)\b", title_lower):
-        return "Review"
-    if any(t in title_lower for t in ["case report", "case series"]):
-        return "Case Report" if "case report" in title_lower else "Case Series"
-    if any(t in combined for t in ["randomized controlled", "randomised controlled", "randomized trial"]):
-        return "RCT"
-    if any(t in title_lower for t in ["cross-sectional", "cross sectional", "survey"]):
-        return "Cross-sectional"
-    if any(t in title_lower for t in ["before-after", "before and after", "pre-post", "quality improvement"]):
-        return "Quasi-experimental"
-    if any(t in combined for t in ["case-control", "case control"]):
-        return "Case-Control"
-    if any(t in combined for t in ["cohort", "registry", "retrospective", "prospective", "cross-sectional"]):
-        return "Cohort" if "cross-sectional" not in combined else "Cross-sectional"
-    human_cues = any(t in combined for t in [
-        "patient", "participant", "intensive care", "hospital", "clinical outcome",
-        "therapeutic drug monitoring", "electronic health record",
-    ])
-    if (
-        any(t in title_lower for t in ["in vitro", "cell line", "cell culture"])
-        or (not human_cues and any(t in abstract_lower for t in ["in vitro study", "cell line", "cell culture"]))
-    ):
-        return "In Vitro"
-    # Do not classify a clinical review as an animal experiment merely because
-    # its abstract discusses animal evidence.  Require an experimental cue.
-    animal_experiment = any(t in combined for t in [
-        "mice were", "rats were", "animals were", "murine model", "rat model",
-        "mouse model", "animal model", "in vivo experiment", "in vivo study",
-    ])
-    if animal_experiment and not any(t in combined for t in [
-        "patients were", "participants were", "intensive care unit", "critically ill patients",
-    ]):
-        return "Animal Study"
-
-    if any(t in title_lower for t in [
-        "population pharmacokinetic", "pharmacokinetic-pharmacodynamic",
-        "pharmacokinetic/pharmacodynamic", "target attainment", "monte carlo simulation",
-    ]):
-        return "Pharmacometric Study"
-    if any(t in title_lower for t in [
-        "quantitative method", "analytical method", "assay", "chromatography and mass spectrometry",
-    ]):
-        return "Methods Study"
-
-    # Ambiguous prose is not automatically a clinical study.  Only use the
-    # clinical label when the text contains an observable human-study cue.
-    if human_cues:
-        return "Clinical Study"
-    if abstract_lower:
-        return "Other"
-
-    return "Basic Research"
+    # The design is not read off words of the title, abstract or keywords: unknown stays unknown.
+    return "Other"
 
 
 def _map_record(item: dict, idx: int) -> Optional[LiteratureRecord]:
