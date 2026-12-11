@@ -347,7 +347,13 @@ export function createPublicSourceCache({ maxBytes, maxEntryBytes, ttlMs, now = 
     },
     /** @param {string} key @param {Buffer} body @param {string} contentType @param {string | null} [credentialMode] @returns {boolean} whether it was kept */
     put(key, body, contentType, credentialMode = null) {
-      if (!enabled || body.length > maxEntryBytes || body.length > maxBytes) return false;
+      if (!enabled) return false;
+      if (body.length > maxEntryBytes || body.length > maxBytes) {
+        // A newer answer for the address that cannot be kept takes the older one with it: serving the previous bytes for an
+        // address whose latest answer differs would be a stale read (found by E8-cache-9 on CI, 2026-12-11).
+        if (entries.has(key)) { drop(key, "evict_size"); publish(); }
+        return false;
+      }
       if (entries.has(key)) { const old = /** @type {any} */ (entries.get(key)); entries.delete(key); bytes -= old.bytes.length; }
       const at = now();
       for (const [candidate, entry] of entries) if (entry.expiresAt <= at) drop(candidate, "evict_ttl");

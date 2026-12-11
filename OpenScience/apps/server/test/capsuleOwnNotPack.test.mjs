@@ -42,7 +42,11 @@ test("R8 property (pure): for any list the person reaches, activating the own ca
       assert.ok(items.filter((item) => item.mode === "own").length <= 1);
       assert.ok(!nonOwn(items).some((item) => item.capsuleId === OWN), "the own capsule is never a guest");
     }
-  }), { numRuns: 200 });
+  }), {
+    numRuns: 200,
+    // The case the old answer broke, always among the runs: eight packs in force beside the own capsule, then the own capsule as a pack.
+    examples: [[[{ op: "own" }, ...Array.from({ length: 8 }, (_, index) => ({ op: "activate", pack: index + 1 })), { op: "own-as-pack" }]]],
+  });
   assert.ok(asked > 0, "the generator asked to activate the own capsule as a pack");
   assert.ok(besideEight > 0, "and did so beside eight packs, where the old answer broke the bound");
 });

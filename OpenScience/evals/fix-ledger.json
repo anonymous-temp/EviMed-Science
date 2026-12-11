@@ -3403,6 +3403,18 @@
    ],
    "kind": "property",
    "test": "apps/server/test/reconcileInvariants.integration.test.mjs::INV-E7-D2: the enforced row invariants are on their tables and validated on a fresh database; the watch-only ones are not"
+  },
+  {
+   "id": "RELEASE-cache-stale-on-refusal",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a newer answer the public cache cannot keep takes the older one with it",
+   "class": "cache",
+   "source": [
+    "PR #37 CI property counterexample, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/publicSourceCache.test.mjs::E8-cache-9 (property): the cache never holds more than its bound, never serves past an entry's time, and serves only bytes that hash to what it kept"
   }
  ]
 }
