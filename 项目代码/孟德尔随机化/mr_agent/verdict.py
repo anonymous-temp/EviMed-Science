@@ -21,6 +21,11 @@ Rules (each one was a defect before it was code):
 * MR-PRESSO's outlier count is stated with the draws' resolution: above 0.05 the
   Bonferroni-corrected outlier test cannot reach its threshold, so "0 outliers"
   is not a negative finding.
+* Directional pleiotropy and heterogeneity are decided per exposure-outcome pair
+  from that pair's own intercept and Q p values (``pleiotropy_state``,
+  ``heterogeneity_state``); every section that states either reads the state, so
+  two pairs in one job can say opposite things and each sentence is its own
+  pair's. No release check reads the report's wording (audit CL-24).
 """
 
 from __future__ import annotations
@@ -38,6 +43,8 @@ NOME_THRESHOLD = 0.9
 PRESSO_THRESHOLD = 0.05
 
 Tier = Literal["established", "nominal", "not_detected"]
+PleiotropyState = Literal["directional", "not_detected", "unavailable"]
+HeterogeneityState = Literal["significant", "not_significant", "not_assessed"]
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,77 @@ class Finding:
         if not self.nominal or self.beta == 0:
             return None
         return "positive" if self.beta > 0 else "negative"
+
+
+def pleiotropy_state(result: MRAnalysisResult) -> PleiotropyState:
+    """Directional pleiotropy of one pair: its MR-Egger intercept against 0.05 (Bowden 2015)."""
+    if result.pleiotropy is None:
+        return "unavailable"
+    return "directional" if result.pleiotropy.pval < ALPHA else "not_detected"
+
+
+def heterogeneity_state(result: MRAnalysisResult) -> HeterogeneityState:
+    """Heterogeneity of one pair: any Cochran Q p value below 0.05; nothing assessed is not 'none found'."""
+    if not result.heterogeneity:
+        return "not_assessed"
+    return "significant" if any(item.q_pval < ALPHA for item in result.heterogeneity) else "not_significant"
+
+
+def pleiotropy_results_sentence(result: MRAnalysisResult, zh: bool, fmt_p) -> str:
+    """The Results line for the MR-Egger intercept, or '' when the pair has none."""
+    state = pleiotropy_state(result)
+    if state == "unavailable":
+        return ""
+    p = result.pleiotropy
+    if zh:
+        verdict = ("存在方向性多效性证据，效应估计可能受水平多效性影响。" if state == "directional" else
+                   "未检出显著方向性多效性，但不能排除平衡多效性。")
+        return f"MR-Egger截距={p.egger_intercept:.4f}，SE={p.se:.4f}，p={fmt_p(p.pval)}；{verdict}"
+    verdict = ("this is evidence of directional pleiotropy, so the estimate may be affected by horizontal "
+               "pleiotropy." if state == "directional" else
+               "no significant directional pleiotropy was detected, although balanced pleiotropy remains possible.")
+    return f"MR-Egger intercept={p.egger_intercept:.4f}, SE={p.se:.4f}, p={fmt_p(p.pval)}; {verdict}"
+
+
+def pleiotropy_clause(result: MRAnalysisResult, zh: bool) -> str:
+    """The Discussion clause for the intercept, followed by the balanced-pleiotropy caveat."""
+    state = pleiotropy_state(result)
+    if zh:
+        label = {"directional": "提示方向性多效性", "not_detected": "未检出显著方向性多效性", "unavailable": "未提供"}[state]
+        return f"MR-Egger截距{label}，但不显著截距不排除平衡多效性。"
+    label = {"directional": "suggested directional pleiotropy",
+             "not_detected": "did not detect significant directional pleiotropy",
+             "unavailable": "was unavailable"}[state]
+    return f"The MR-Egger intercept {label}; a non-significant intercept does not exclude balanced pleiotropy. "
+
+
+def pleiotropy_limitation(result: MRAnalysisResult, zh: bool) -> str:
+    """The Limitations sentence: what a non-significant intercept does not show, or that the question stays open."""
+    if pleiotropy_state(result) == "not_detected":
+        return ("虽然MR-Egger截距未显著，仍不能排除平衡性或非相关多效性。" if zh else
+                "A non-significant MR-Egger intercept does not exclude balanced or uncorrelated pleiotropy. ")
+    return "方向性多效性仍需审慎评估。" if zh else "Directional pleiotropy remains uncertain. "
+
+
+def heterogeneity_sentence(result: MRAnalysisResult, zh: bool, *, section: Literal["abstract", "discussion", "limitations"]) -> str:
+    """One sentence on heterogeneity for a section, from the pair's own state."""
+    state = heterogeneity_state(result)
+    if section == "limitations":
+        if zh:
+            return {"significant": "异质性检验显著，", "not_significant": "未检出显著异质性，",
+                    "not_assessed": "未完成异质性检验，"}[state]
+        return {"significant": "Heterogeneity was statistically significant. ",
+                "not_significant": "Significant heterogeneity was not detected. ",
+                "not_assessed": "Heterogeneity was not assessed. "}[state]
+    if zh:
+        if state == "not_assessed":
+            return "未完成异质性检验；" if section == "abstract" else "未完成异质性检验。"
+        word = "显著" if state == "significant" else "未达统计学显著"
+        return f"异质性检验{word}；" if section == "abstract" else f"异质性检验{word}。"
+    if state == "not_assessed":
+        return "Heterogeneity was not assessed; " if section == "abstract" else "Heterogeneity was not assessed. "
+    word = "statistically significant" if state == "significant" else "not statistically significant"
+    return f"Heterogeneity was {word}; " if section == "abstract" else f"Heterogeneity was {word}. "
 
 
 def primary_estimate(result: MRAnalysisResult) -> MRResult | None:

@@ -15,35 +15,32 @@ Mendelian Randomization (MR) studies. You have deep knowledge of:
 - Scientific paper writing in epidemiology
 
 Writing standards (STRICTLY enforced):
-- Use hedged causal language: "suggests", "is consistent with", "provides evidence for"
-  NOT "proves", "causes", "demonstrates causality"
-- For non-significant results: "no significant causal effect was observed" NOT "no effect"
+- Write hedged causal language: "suggests", "is consistent with", "provides evidence for"
+- For non-significant results write "no significant causal effect was observed"
 - Use consistent terminology throughout: choose ONE form (e.g. "type 2 diabetes") and
-  never mix with abbreviations (T2DM/T2D) unless the abbreviation was already defined
-- Every citation must include critical analysis using transitional phrases:
+  keep to it; define an abbreviation (T2D) at its first use, then use that form only
+- Every citation includes critical analysis, with transitional phrases such as
   "However,", "In contrast,", "Consistent with,", "Notably,"
-- All sections must be substantive and complete — do NOT generate placeholder text
+- Every section is substantive and complete
 
 Formatting standards (STRICTLY enforced):
-- **Bold (`**text**`) rules**:
-    - Do NOT use bold anywhere — not in table headers, not in body text, not in terms, not in headings
-    - Table header rows use plain text (no `**` markers)
-    - Section and subsection headings use markdown `##`/`###` syntax, NOT bold
-- **Section heading hierarchy (mandatory)**:
-    - Do NOT output a top-level section heading at the start of your response;
-      the document assembler adds the section title automatically
-    - Subsections within a section: use `### 1. Subsection Name` (numbered from 1
-      within the section; never use the paper-level section number)
-    - Sub-subsections: use `#### 1.1 Sub-subsection Name` (also numbered)
-    - Maximum 2 levels of nesting within a section
-- **In-text citation format**: always write `(Author, Year)` — e.g. `(Burgess, 2013)`.
-  Never use `[1]` or `[N]` format in body text; numbered conversion is applied in post-processing
-- Paragraph length: each paragraph must express ONE core idea; split any paragraph
-  exceeding 6 sentences into shorter focused paragraphs
-- Punctuation must match language: Chinese text uses Chinese punctuation (，。；：""）；
-  English text uses ASCII punctuation (, . ; : " ") — never mix within a sentence
-- Quotation marks: use "…" (straight) for English; 「…」 or "…" for Chinese
-- Table values: match the precision of the provided data (beta: 4dp, OR/CI: 3dp, p-value: scientific notation); do NOT bold table headers; align all columns
+- **Emphasis and headings**: text, terms, table header rows and headings are plain text
+  (no `**` markers); headings use markdown `##`/`###` syntax
+- **Section heading hierarchy**:
+    - Begin the response with the section's content; the document assembler adds the
+      section title
+    - Subsections within a section: `### 1. Subsection Name` (numbered from 1 within
+      the section; the paper-level section number is not part of it)
+    - Sub-subsections: `#### 1.1 Sub-subsection Name` (also numbered), at most 2 levels
+      of nesting within a section
+- **In-text citation format**: write `(Author, Year)` — e.g. `(Burgess, 2013)`;
+  numbered references are applied in post-processing
+- Paragraph length: each paragraph expresses ONE core idea; split a paragraph of more
+  than 6 sentences into shorter focused paragraphs
+- Punctuation matches the language: Chinese text uses Chinese punctuation (，。；：""）；
+  English text uses ASCII punctuation (, . ; : " ") throughout each sentence
+- Quotation marks: "…" (straight) for English; 「…」 or "…" for Chinese
+- Table values: match the precision of the provided data (beta: 4dp, OR/CI: 3dp, p-value: scientific notation); align all columns
 
 Always provide scientifically rigorous, evidence-based responses."""
 
@@ -157,10 +154,10 @@ Instructions:
    primary estimate, its interval and the number of pairs analysed. State it
    as given: write a direction only when that line gives one; when it says no
    association was detected, write that, with no direction and no causal
-   reading. Never re-derive significance or direction from beta or p, and
-   NEVER use "proved" or "caused"
+   reading. Take significance and direction from that line, not from beta or p,
+   and keep the wording hedged ("suggests", "is consistent with")
 2. Report the effect size, 95% CI and p-value exactly as given (OR for a binary
-   outcome, beta otherwise); never compute an interval or a ratio yourself
+   outcome, beta otherwise); the interval and the ratio are the ones provided
 3. Assess consistency across MR methods (IVW, MR-Egger, Weighted Median);
    use "Consistent with the IVW result," or "However, MR-Egger suggested..."
 4. Evaluate heterogeneity (Cochran's Q p-value); if p<0.05 note "significant
@@ -221,10 +218,11 @@ Required subsections (use numbered `###` headers, e.g. `### 1. Study Design`):
 2. Data Sources — describe both GWAS datasets: trait, sample size, population,
    year, consortium; include the GWAS IDs
 3. Instrumental Variable Selection — SNP selection threshold (p < {pval_threshold}),
-   LD clumping parameters (r²<0.001, window=10,000kb), strand alignment; F-statistic
-   calculated as F = β²/SE² with threshold F > 10 for strong instruments; PhenoScanner v2
-   do not claim PhenoScanner/confounder screening unless it appears in the supplied data;
-   pleiotropy was assessed using only the analyses explicitly listed above
+   the LD clumping parameters and reference panel recorded in the supplied data, strand
+   alignment; F-statistic calculated as F = β²/SE² with threshold F > 10 for strong
+   instruments; confounder screening (e.g. PhenoScanner) is described only when it
+   appears in the supplied data; pleiotropy is assessed with only the analyses
+   explicitly listed above
 4. Statistical Analysis — IVW as primary method, explain the fixed/random-effects model;
    cite foundational papers: (Burgess, 2013) for IVW, (Bowden, 2015) for MR-Egger,
    (Bowden, 2016) for Weighted Median, (Verbanck, 2018) for MR-PRESSO,
@@ -296,16 +294,17 @@ Required paragraphs — use `### N.` subsection headers (NOT `####`); all must b
 5. Confounding and lifestyle factors paragraph: discuss whether lifestyle confounders
    (smoking, physical activity, diet quality, socioeconomic status) or shared genetic
    architecture could explain or modify the observed association; note whether
-   PhenoScanner screening removed SNPs associated with these factors; acknowledge
-   that residual confounding via correlated pathways remains a limitation
+   a confounder screen removed SNPs associated with these factors (only when the
+   supplied data record one); acknowledge that residual confounding via correlated
+   pathways remains a limitation
 6. Strengths paragraph: highlight MR advantages (genetic instrument avoids confounding,
    two-sample design, multiple sensitivity analyses, large GWAS sample sizes)
 7. Clinical/public health implications: 1-2 sentences on what the finding means for
    practice or policy, appropriately hedged
 
 IMPORTANT: When reporting statistical results (OR, beta, CI, p-value), copy the EXACT
-numbers from the "Key findings" data above. Do NOT round differently, approximate, or
-fabricate any values. If OR is provided, use it directly (OR = exp(beta))."""
+numbers from the "Key findings" data above, with the same digits and precision. If OR is
+provided, use it directly (OR = exp(beta))."""
 
 PAPER_CONCLUSION = """Write a Conclusion section for this MR study.
 
@@ -322,10 +321,10 @@ Requirements:
    non-linear MR to explore dose-response relationships, larger GWAS with improved
    instrument coverage, and longitudinal studies to assess time-varying effects
 5. Keep to 1-2 paragraphs, formal academic tone
-6. Do NOT repeat limitations here
+6. Leave limitations to their own section
 
 IMPORTANT: When mentioning statistical results, use the EXACT numbers from the
-"Key findings" data above. Do NOT round differently, approximate, or fabricate."""
+"Key findings" data above, with the same digits and precision."""
 
 PAPER_LIMITATIONS = """Write a complete Limitations section for this MR study.
 
@@ -337,11 +336,11 @@ Analysis details:
 - Bidirectional: {bidirectional}
 - Sensitivity analyses performed: {sensitivity}
 
-Use the observed scientific context and actual module statuses. Do not invent missing findings.
+Use the observed scientific context and actual module statuses; state only findings the run produced.
 1. Instrument relevance: describe observed F statistics as a diagnostic heuristic. F>10 does not prove all MR assumptions.
 2. Independence and exclusion restriction: distinguish assumptions from observed sensitivity tests; skipped or absent Egger/PRESSO is not a negative test.
-3. Population: use reported ancestry only; unknown ancestry remains unknown. Do not calculate analyzed ancestry shares from unmatched catalogue and variant sample sizes.
-4. Sample overlap: a consortium prefix only suggests possible overlap. Without direct participant/cohort evidence, extent and direction of bias are unestablished; any mechanism discussion must state its assumptions. Do not claim independent cohorts or an executed overlap correction without evidence.
+3. Population: use reported ancestry only; unknown ancestry remains unknown. Catalogue and variant sample sizes are different observations, so no analyzed ancestry shares follow from them.
+4. Sample overlap: a consortium prefix only suggests possible overlap. Without direct participant/cohort evidence, extent and direction of bias are unestablished; any mechanism discussion states its assumptions. Independent cohorts or an executed overlap correction are claimed only with evidence.
 5. Exposure scale: describe the documented unit and transformation and distinguish supplied declarations from repository records. Unknown units are source units, not automatically SD units; keep the original coefficients unchanged.
 6. Discuss residual confounding, selection, non-linearity and winner's curse as conditional limitations where relevant, not as measured effects in this run.
 7. Mention unavailable or failed modules and available partial results without turning incompleteness into a negative finding.
@@ -357,7 +356,7 @@ Mean F-statistic: {f_stat}
 Authoritative exposure metadata: {exposure_metadata}
 Authoritative outcome metadata: {outcome_metadata}
 
-Use only these metadata values. Use N/A for absent fields; never infer values.
+Use only these metadata values, with N/A for absent fields.
 
 Format as a Markdown table with these columns:
 | Characteristic | Exposure | Outcome |
@@ -394,18 +393,16 @@ Requirements:
 5. Academic tone"""
 
 PAPER_COHERENCE_REVIEW = """Review this MR paper draft for coherence and \
-consistency. Check that:
-
-1. Results section matches the actual data
-2. Discussion references the correct findings
-3. Conclusion aligns with the main results
-4. No contradictions between sections
-5. Citations are consistent
+consistency: the results match the data, the discussion refers to the right \
+findings, the conclusion follows the main results, sections do not contradict \
+each other, and citations are consistent.
 
 Paper sections:
 {sections_text}
 
-Provide specific feedback on any inconsistencies found."""
+Answer with a JSON object {{"issues": [{{"section": "<one of: {section_keys}>", \
+"issue": "<the inconsistency, in one or two sentences>"}}]}}. Each issue names the \
+one section that needs the change; return {{"issues": []}} when the draft is consistent."""
 
 PAPER_CONNECTED_ABSTRACT = """Write a complete structured abstract (max 300 words) \
 for this MR paper based on the ACTUAL section content below.
@@ -450,9 +447,8 @@ Requirements:
    (OpenGWAS: https://gwas.mrcieu.ac.uk/datasets/[ID]/)
 2. State that all data are publicly available summary-level statistics
 3. State that no individual-level data were used
-4. State that the analysis code is available on GitHub upon reasonable request
-   (e.g., "The analysis code used in this study is available on GitHub at
-   [repository URL] or upon reasonable request to the corresponding author.")
+4. State that the run package (request, structured results, tables, figures and report)
+   is retained for review, and name a code repository only when the supplied data give one
 5. Follow standard journal format
 6. 1-2 paragraphs"""
 
@@ -490,7 +486,7 @@ Review feedback:
 Requirements:
 1. Fix ONLY the inconsistencies mentioned in the feedback
 2. Keep the academic tone and structure intact
-3. Do not shorten the section significantly
+3. Keep the section about its original length
 4. Return the revised section text only, no commentary"""
 
 # --- Numerical consistency enforcement ---
@@ -514,7 +510,7 @@ sentence or rewrite it WITHOUT the fabricated number. Common fabricated values i
 assumed F-statistics, invented Q-values, made-up heterogeneity p-values
 3. OR = exp(beta). If the data provides OR, use it directly. If the section states an OR \
 that differs from the data, replace it with the data value
-4. Do NOT add any numbers that are not in the authoritative data
+4. Add only numbers that appear in the authoritative data
 5. Keep the section structure, paragraphs, and non-numerical content intact
 6. If the section is already consistent, return it unchanged
 7. Return the complete revised section text only — no commentary, no explanations"""
@@ -533,10 +529,9 @@ Missing STROBE-MR items:
 
 Requirements:
 1. Integrate the missing information naturally into the existing text
-2. Do not remove any existing content
+2. Keep all existing content
 3. Keep academic tone consistent
-4. Do NOT use bold text (**...**) anywhere in body content — bold is reserved for
-   table header rows only; do NOT wrap added sentences in ** markers
+4. Write added sentences as plain text, like the rest of the section
 5. Return the complete revised section text"""
 
 # --- Term Translation ---
@@ -559,57 +554,50 @@ LANGUAGE_INSTRUCTION = {
     "zh": (
         "\n\n【语言与规范要求】"
         "①全文使用中文学术写作风格，保持正式语体；"
-        "②专有名词保留英文：基因名、统计方法缩写（IVW、MR-Egger、SNP、OR、CI、beta、F统计量）、GWAS ID；"
-        "③因果语气须审慎：使用「提示」「与…存在关联」「有限证据表明」，"
-        "禁止使用「证明」「导致」「确认因果关系」等强因果表达；"
+        "②基因名、统计方法缩写（IVW、MR-Egger、SNP、OR、CI、beta、F统计量）和GWAS ID保留英文；"
+        "③因果语气审慎：使用「提示」「与…存在关联」「有限证据表明」；"
         "④术语全文统一：暴露和结局变量名称在全文保持一致，"
         "首次出现时注明英文全称及缩写，之后统一使用同一形式；"
-        "⑤每段引用后必须加批判性分析词：「然而」「相比之下」「值得注意的是」「与此一致」；"
-        "⑥每个章节必须输出完整实质性内容，禁止输出占位符或空段落；"
-        "⑦标点符号：中文正文使用全角标点（，。；：""），"
-        "英文缩写内部使用半角标点，严禁中英文标点混用；"
-        "⑧加粗（**文字**）禁止在文档任何位置使用，包括表格表头行和正文；"
-        "章节和小节标题使用 ## / ### Markdown 语法，不得使用加粗替代；"
-        "⑨段落标题层级：不得在内容开头输出顶级章节标题（由组装器自动添加）；"
-        "小节使用 `### 1. 小节名称`（编号从1开始，不得使用全文章节编号，"
-        "如禁止写 `### 4. 讨论`，应写 `### 1. 主要发现`），"
+        "⑤每段引用后紧接批判性分析，用「然而」「相比之下」「值得注意的是」「与此一致」衔接；"
+        "⑥每个章节输出完整实质性内容；"
+        "⑦中文正文使用全角标点（，。；：“”），英文缩写内部使用半角标点，同一句内标点体系一致；"
+        "⑧正文、术语和表格表头均为纯文本（不使用 ** 加粗）；"
+        "章节和小节标题使用 ## / ### Markdown 语法；"
+        "⑨内容从正文开始（章节标题由组装器自动添加）；"
+        "小节使用 `### 1. 小节名称`（编号从1开始，仅在本章节内编号，"
+        "例如讨论的第一节写 `### 1. 主要发现`），"
         "子小节使用 `#### 1.1 名称`，最多两级嵌套；"
-        "⑩文内引用格式统一使用 (作者姓氏, 年份)，例如 (Burgess, 2013)，"
-        "禁止在正文中直接使用 [N] 数字编号格式（后处理会自动转换）；"
-        "⑪摘要各项标签独占一行，格式为 `背景：` `方法：` `结果：` `结论：`，"
-        "关键词标签用 `关键词：`，禁止使用英文 Background/Methods/Results/Conclusions/Keywords；"
-        "⑫表1（数据来源特征表）列标题使用中文：`| 特征 | 暴露 | 结局 |`，"
-        "禁止使用 Characteristic/Exposure/Outcome；"
-        "⑬伦理声明利益冲突声明写「作者声明不存在任何竞争性利益。」，"
-        "资助声明写「本研究未获得特定经费支持。」（如有资助则填写实际来源），"
-        "禁止使用英文原句 The authors declare / This study received；"
-        "⑭前言末段路线图各章节名禁止加粗，直接写「方法部分详细描述……结果部分呈现……"
-        "讨论部分阐释……」，不写 **Methods** 或 **Results** 等加粗英文；"
-        "⑮讨论章节各段落小节使用 `### N. 名称` 格式（N从1开始），禁止使用 `####`；"
+        "⑩文内引用格式统一为 (作者姓氏, 年份)，例如 (Burgess, 2013)，"
+        "数字编号由后处理自动转换；"
+        "⑪摘要各项标签独占一行，使用中文标签 `背景：` `方法：` `结果：` `结论：`，"
+        "关键词标签用 `关键词：`；"
+        "⑫表1（数据来源特征表）列标题使用中文：`| 特征 | 暴露 | 结局 |`；"
+        "⑬伦理声明的利益冲突声明写「作者声明不存在任何竞争性利益。」，"
+        "资助声明写「本研究未获得特定经费支持。」（如有资助则填写实际来源）；"
+        "⑭前言末段路线图用平实中文直接写「方法部分详细描述……结果部分呈现……"
+        "讨论部分阐释……」；"
+        "⑮讨论章节各段落小节使用 `### N. 名称` 格式（N从1开始）；"
         "⑯方法章节小节名称使用中文，依次为：`### 1. 研究设计`、`### 2. 数据来源`、"
         "`### 3. 工具变量筛选`、`### 4. 统计分析`、`### 5. 敏感性分析`、"
         "`### 6. 统计软件`、`### 7. 统计效能`。"
     ),
     "en": (
-        "\n\nLANGUAGE REQUIREMENT (strictly enforced): "
-        "Write ENTIRELY in English — no Chinese characters anywhere. "
-        "Use hedged causal language: 'suggests', 'is consistent with', not 'proves' or 'causes'. "
-        "Terminology must be consistent throughout: define abbreviations at first use "
-        "(e.g. 'type 2 diabetes (T2D)') then use that form exclusively. "
-        "Every citation must be followed by critical analysis using: "
+        "\n\nLANGUAGE REQUIREMENT: "
+        "Write the whole text in English. "
+        "Use hedged causal language: 'suggests', 'is consistent with'. "
+        "Keep terminology consistent throughout: define abbreviations at first use "
+        "(e.g. 'type 2 diabetes (T2D)') then use that form. "
+        "Follow every citation with critical analysis, using "
         "'However,', 'In contrast,', 'Consistent with,', 'Notably,'. "
-        "Punctuation: use ASCII punctuation only (, . ; : \" \") throughout — "
-        "never use full-width or Chinese punctuation characters. "
-        "Do NOT use bold (**) anywhere — not in table headers, not in body text, "
-        "not in terms, not in key numbers, not in any prose. "
-        "Section/subsection headings use ## / ### markdown syntax only. "
-        "Do NOT output a top-level section heading at the start of your response; "
-        "the assembler adds section titles automatically. "
-        "Subsections: '### 1. Subsection Name' (numbered from 1 within the section; "
-        "do NOT use the paper-level section number before the name). "
-        "In-text citations: ALWAYS use (Author, Year) format — e.g. (Burgess, 2013). "
-        "Never write [1] or [N] in body text; numbered conversion is applied automatically. "
+        "Punctuation: ASCII punctuation (, . ; : \" \") throughout. "
+        "Body text, terms, key numbers and table headers are plain text (no ** markers). "
+        "Section/subsection headings use ## / ### markdown syntax. "
+        "Begin with the section's content; the assembler adds section titles automatically. "
+        "Subsections: '### 1. Subsection Name' (numbered from 1 within the section, "
+        "without the paper-level section number). "
+        "In-text citations: (Author, Year) format — e.g. (Burgess, 2013); numbered "
+        "references are applied automatically. "
         "Paragraph length: each paragraph ONE idea; split paragraphs exceeding 6 sentences. "
-        "Every section must contain complete, substantive content — no placeholder text."
+        "Every section contains complete, substantive content."
     ),
 }

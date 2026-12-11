@@ -10,6 +10,7 @@ import math
 from dataclasses import dataclass, field
 from statistics import NormalDist
 
+from mr_agent import verdict
 from mr_agent.models import MRAnalysisResult
 
 logger = logging.getLogger(__name__)
@@ -95,7 +96,7 @@ def _check_pleiotropy(result: MRAnalysisResult, report: ValidationReport) -> Non
         return
     p = result.pleiotropy
     report.metrics["egger_intercept_pval"] = p.pval
-    if p.pval < 0.05:
+    if verdict.pleiotropy_state(result) == "directional":
         report.warnings.append(
             f"Potential horizontal pleiotropy detected "
             f"(MR-Egger intercept p={p.pval:.4f})"
@@ -106,7 +107,7 @@ def _check_heterogeneity(result: MRAnalysisResult, report: ValidationReport) -> 
     """Check for heterogeneity in effects."""
     for h in result.heterogeneity:
         report.metrics[f"het_q_pval_{h.method}"] = h.q_pval
-        if h.q_pval < 0.05:
+        if h.q_pval < verdict.ALPHA:
             report.warnings.append(
                 f"Significant heterogeneity ({h.method}: Q p={h.q_pval:.4f})"
             )

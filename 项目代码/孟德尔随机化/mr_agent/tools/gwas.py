@@ -249,6 +249,15 @@ def _parse_dict_response(
 
     Matches meaningful query terms and ranks exact traits before larger, newer studies.
     Generic words such as "disease" cannot match a dataset on their own.
+
+    This is candidate retrieval over a database of thousands of traits, not a
+    judgement: it only narrows the list the trait-selection model reads
+    (``_step5_select_gwas``), which chooses among the hits with each trait name
+    in front of it. Synonyms and the English term come from the search-term
+    step upstream (UMLS or the model), so a phrase in another language or an
+    abbreviation reaches the database as its English forms. The number of
+    traits the database held and the number kept are logged by the caller
+    (``search_gwas_api``).
     """
     normalized_query = _normalize_trait(keyword)
     query_words = _meaningful_words(normalized_query)
@@ -288,29 +297,6 @@ def _meaningful_words(value: str) -> list[str]:
         word for word in value.split()
         if len(word) >= 3 and word not in _SEARCH_STOP_WORDS
     ]
-
-
-def _filter_and_parse(
-    data: list[dict], keyword: str, max_results: int,
-) -> list[GWASEntry]:
-    """Filter API results by keyword match (word-level)."""
-    if not isinstance(data, list):
-        logger.warning(f"Unexpected API response type: {type(data)}, value[:100]={str(data)[:100]}")
-        return []
-    keyword_lower = keyword.lower()
-    kw_words = [w for w in re.split(r'[\s\-_/,()\[\]]+', keyword_lower) if len(w) >= 5]
-    matched = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        trait = str(item.get("trait", "")).lower()
-        if keyword_lower in trait or (kw_words and any(w in trait for w in kw_words)):
-            entry = _dict_to_gwas_entry(item)
-            if entry:
-                matched.append(entry)
-            if len(matched) >= max_results:
-                break
-    return matched
 
 
 def _parse_api_results(data: list[dict], max_results: int) -> list[GWASEntry]:

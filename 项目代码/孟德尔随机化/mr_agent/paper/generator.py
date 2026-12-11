@@ -23,11 +23,6 @@ logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[[str, float], None]
 
-# Significance level for the MR-Egger intercept. The results section used to
-# write "no significant directional pleiotropy" whenever a pleiotropy row
-# existed at all, including for p < 0.05.
-_PLEIOTROPY_ALPHA = 0.05
-
 SECTION_ORDER = [
     "title", "abstract", "introduction", "methods", "results",
     "discussion", "limitations", "conclusion",
@@ -208,28 +203,45 @@ class PaperGenerator:
             language=self.language,
         )
 
+    #: The sections the coherence review may name. A closed vocabulary: the
+    #: reviewer returns these keys, so the language of its feedback (Chinese
+    #: section names, "RESULTS" in passing) never decides what is revised.
+    _REVIEWABLE_SECTIONS = ("introduction", "methods", "results", "discussion", "limitations", "conclusion")
+
     def _review_coherence(self, body: dict[str, str]) -> dict[str, str]:
-        """Multi-pass: review paper for coherence, apply feedback."""
+        """Multi-pass: the reviewer names the sections that contradict the data; each is revised once."""
         from mr_agent.llm.prompts import PAPER_COHERENCE_REVIEW
         try:
             sections_text = "\n\n".join(
                 f"## {k.upper()}\n{v[:800]}" for k, v in body.items() if v
             )
-            feedback = self._llm_chat(
-                PAPER_COHERENCE_REVIEW.format(sections_text=sections_text),
+            review = self.llm.chat_json(
+                [{"role": "user", "content": PAPER_COHERENCE_REVIEW.format(
+                    sections_text=sections_text, section_keys=", ".join(self._REVIEWABLE_SECTIONS))}],
+                system=self._zh_system(),
                 max_tokens=1000,
             )
-            if "no inconsistencies" in feedback.lower():
-                return body
-            logger.info(f"Coherence review feedback: {feedback[:300]}")
-            affected = self._detect_affected_sections(feedback, body)
-            for section_name in affected:
-                body[section_name] = self._revise_section(
-                    section_name, body[section_name], feedback,
-                )
+            issues = self._section_issues(review, body)
+            logger.info("Coherence review: %d section(s) to revise", len(issues))
+            for section_name, feedback in issues.items():
+                body[section_name] = self._revise_section(section_name, body[section_name], feedback)
         except Exception as e:
             logger.warning(f"Coherence review failed, skipping: {e}")
         return body
+
+    def _section_issues(self, review: object, body: dict[str, str]) -> dict[str, str]:
+        """The reviewer's issues grouped by section key; a key outside the closed list is logged, not guessed at."""
+        rows = review.get("issues") if isinstance(review, dict) else review
+        issues: dict[str, list[str]] = {}
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict):
+                continue
+            key, text = str(row.get("section") or "").strip().lower(), str(row.get("issue") or "").strip()
+            if key in self._REVIEWABLE_SECTIONS and body.get(key) and text:
+                issues.setdefault(key, []).append(text)
+            elif text:
+                logger.info("Coherence review named no revisable section (%r); issue not applied", key)
+        return {key: "\n".join(f"- {line}" for line in lines) for key, lines in issues.items()}
 
     # Sections that need numerical consistency checking (NOT results/table2)
     _NUM_CHECK_SECTIONS = ("abstract", "discussion", "conclusion", "limitations")
@@ -535,31 +547,9 @@ class PaperGenerator:
                         if zh else
                         f"- {item.method}: Q={item.q:.2f}, df={item.q_df}, p={self._fmt_p(item.q_pval)}"
                     )
-            if result.pleiotropy:
-                p = result.pleiotropy
-                directional = p.pval < _PLEIOTROPY_ALPHA
-                if zh:
-                    verdict = (
-                        "存在方向性多效性证据，效应估计可能受水平多效性影响。"
-                        if directional else
-                        "未检出显著方向性多效性，但不能排除平衡多效性。"
-                    )
-                    lines.append(
-                        f"MR-Egger截距={p.egger_intercept:.4f}，SE={p.se:.4f}，"
-                        f"p={self._fmt_p(p.pval)}；{verdict}"
-                    )
-                else:
-                    verdict = (
-                        "this is evidence of directional pleiotropy, so the estimate may be "
-                        "affected by horizontal pleiotropy."
-                        if directional else
-                        "no significant directional pleiotropy was detected, although balanced "
-                        "pleiotropy remains possible."
-                    )
-                    lines.append(
-                        f"MR-Egger intercept={p.egger_intercept:.4f}, SE={p.se:.4f}, "
-                        f"p={self._fmt_p(p.pval)}; {verdict}"
-                    )
+            pleiotropy_line = rules.pleiotropy_results_sentence(result, zh, self._fmt_p)
+            if pleiotropy_line:
+                lines.append(pleiotropy_line)
             lines.extend(self._steiger_lines(result, zh))
             nome = rules.i2gx_sentence(result, zh)
             if nome:
@@ -652,7 +642,6 @@ class PaperGenerator:
                     )
                     estimate = f"beta={ivw.beta:.4f}, {ci}, SE={ivw.se:.4f}, p={self._fmt_p(ivw.pval)}"
             method = ivw.method if ivw else "IVW"
-            heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
             pleiotropy = (
                 f"MR-Egger intercept p={self._fmt_p(result.pleiotropy.pval)}"
                 if result.pleiotropy else "MR-Egger intercept=N/A"
@@ -667,7 +656,6 @@ class PaperGenerator:
             mean_f = f"{result.f_statistic_mean:.3f}" if result.f_statistic_mean is not None else "N/A"
             conclusion = rules.abstract_conclusion(primary, zh)
             if zh:
-                heterogeneity_label = "显著" if heterogeneity else "未达统计学显著"
                 blocks.append(
                     f"背景：本分析评估遗传预测的{exp}与{out}之间的关联。\n"
                     f"方法：采用两样本孟德尔随机化；暴露GWAS {result.exposure_id}"
@@ -675,7 +663,7 @@ class PaperGenerator:
                     f"（n={self._metadata_value(result.outcome_metadata, 'sample_size')}）经等位基因协调后保留"
                     f"{result.n_instruments}个工具变量，以{method}为主分析。\n"
                     f"结果：{method}估计为{estimate}；平均F统计量为{mean_f}。"
-                    + (f"异质性检验{heterogeneity_label}；" if result.heterogeneity else "未完成异质性检验；")
+                    + rules.heterogeneity_sentence(result, zh, section="abstract")
                     + f"{pleiotropy}；{presso}。\n"
                     + conclusion
                 )
@@ -687,8 +675,7 @@ class PaperGenerator:
                     f"{result.outcome_id} (n={self._metadata_value(result.outcome_metadata, 'sample_size')}); "
                     f"{result.n_instruments} harmonized instruments entered the primary analysis ({method}).\n"
                     f"Results: The {method} estimate was {estimate}; the mean F-statistic was {mean_f}. "
-                    + (f"Heterogeneity was {'statistically significant' if heterogeneity else 'not statistically significant'}; "
-                       if result.heterogeneity else "Heterogeneity was not assessed; ")
+                    + rules.heterogeneity_sentence(result, zh, section="abstract")
                     + f"{pleiotropy}; {presso}.\n"
                     + conclusion
                 )
@@ -707,16 +694,8 @@ class PaperGenerator:
             primary = rules.finding(result, rules.pair_count(results))
             sensitivity = [item for item in result.mr_results if item is not ivw and not item.method.startswith("Wald ratio (")]
             same_direction = bool(sensitivity) and all(item.beta * ivw.beta > 0 for item in sensitivity)
-            significant_heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
-            directional = result.pleiotropy is not None and result.pleiotropy.pval < 0.05
             if zh:
                 concordance = "方向一致" if same_direction else "未全部呈一致方向"
-                heterogeneity_label = "显著" if significant_heterogeneity else "未达统计学显著"
-                pleiotropy_label = (
-                    "提示方向性多效性" if directional else
-                    "未检出显著方向性多效性" if result.pleiotropy else
-                    "未提供"
-                )
                 paragraphs.append(
                     rules.discussion_lead(primary, zh, exposure=exp, outcome=out)
                     + (
@@ -726,9 +705,8 @@ class PaperGenerator:
                     )
                 )
                 paragraphs.append(
-                    (f"异质性检验{heterogeneity_label}。" if result.heterogeneity else "未完成异质性检验。")
-                    + f"MR-Egger截距{pleiotropy_label}，"
-                    "但不显著截距不排除平衡多效性。"
+                    rules.heterogeneity_sentence(result, zh, section="discussion")
+                    + rules.pleiotropy_clause(result, zh)
                     + (f"MR-PRESSO记录{result.presso_n_outliers}个候选离群值，但全局p值不可用，因此不作阴性结论。"
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -750,10 +728,8 @@ class PaperGenerator:
                     )
                 )
                 paragraphs.append(
-                    (f"Heterogeneity was {'statistically significant' if significant_heterogeneity else 'not statistically significant'}. "
-                     if result.heterogeneity else "Heterogeneity was not assessed. ")
-                    + f"The MR-Egger intercept {'suggested directional pleiotropy' if directional else 'did not detect significant directional pleiotropy' if result.pleiotropy else 'was unavailable'}; "
-                    "a non-significant intercept does not exclude balanced pleiotropy. "
+                    rules.heterogeneity_sentence(result, zh, section="discussion")
+                    + rules.pleiotropy_clause(result, zh)
                     + (f"MR-PRESSO recorded {result.presso_n_outliers} candidate outliers, but its global p-value was unavailable and no negative conclusion is drawn. "
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -910,7 +886,6 @@ class PaperGenerator:
             paragraphs.append("目录样本量与逐变异样本量属于不同观测，不能推算实际分析人群的精确血统比例。" if zh else "Catalogue and per-variant sample sizes are distinct observations; they do not establish exact analyzed ancestry proportions.")
             exp_pop = self._metadata_value(result.exposure_metadata, "population")
             out_pop = self._metadata_value(result.outcome_metadata, "population")
-            heterogeneity = any(item.q_pval < 0.05 for item in result.heterogeneity)
             paragraphs.append(self._ancestry_sentence(result, zh))
             if zh:
                 paragraphs.append(
@@ -921,10 +896,8 @@ class PaperGenerator:
                     "对未报告的结局人群不作欧洲血统推断，跨人群外推性需另行验证。"
                 )
                 paragraphs.append(
-                    ("异质性检验显著，" if heterogeneity else "未检出显著异质性，" if result.heterogeneity else "未完成异质性检验，")
-                    + ("虽然MR-Egger截距未显著，仍不能排除平衡性或非相关多效性。"
-                       if result.pleiotropy and result.pleiotropy.pval >= 0.05 else
-                       "方向性多效性仍需审慎评估。")
+                    rules.heterogeneity_sentence(result, zh, section="limitations")
+                    + rules.pleiotropy_limitation(result, zh)
                     + (f"MR-PRESSO记录了{result.presso_n_outliers}个候选离群值，但全局p值不可用，因此不将其解读为“无多效性”。"
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -944,10 +917,8 @@ class PaperGenerator:
                     "unreported ancestry is not inferred, and transportability requires external validation."
                 )
                 paragraphs.append(
-                    ("Heterogeneity was statistically significant. " if heterogeneity else "Significant heterogeneity was not detected. " if result.heterogeneity else "Heterogeneity was not assessed. ")
-                    + ("A non-significant MR-Egger intercept does not exclude balanced or uncorrelated pleiotropy. "
-                       if result.pleiotropy and result.pleiotropy.pval >= 0.05 else
-                       "Directional pleiotropy remains uncertain. ")
+                    rules.heterogeneity_sentence(result, zh, section="limitations")
+                    + rules.pleiotropy_limitation(result, zh)
                     + (f"MR-PRESSO recorded {result.presso_n_outliers} candidate outliers, but its global p-value was unavailable and is not interpreted as a negative test. "
                        if result.presso_n_outliers is not None and result.presso_global_pval is None else "")
                 )
@@ -1038,27 +1009,6 @@ class PaperGenerator:
         paper["table1"] = self._grounded_table1(results)
         paper["table2"] = self._grounded_table2(results)
         return paper
-
-    def _detect_affected_sections(
-        self, feedback: str, body: dict[str, str],
-    ) -> list[str]:
-        """Identify which sections are explicitly mentioned in the feedback."""
-        import re
-        feedback_lower = feedback.lower()
-        affected = []
-        for k in body:
-            if not body[k]:
-                continue
-            # Match section name as a whole word to avoid false positives
-            # e.g. "results" won't match "the introduction presents results"
-            pattern = rf'\b{re.escape(k.lower())}\s+(section|部分)'
-            if re.search(pattern, feedback_lower):
-                affected.append(k)
-                continue
-            # Also match capitalized section headers like "Results:" or "RESULTS"
-            if k.upper() in feedback or k.capitalize() + ":" in feedback:
-                affected.append(k)
-        return affected
 
     def _revise_section(
         self, section_name: str, original: str, feedback: str,
