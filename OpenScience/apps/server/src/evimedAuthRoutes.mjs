@@ -31,6 +31,31 @@ export function evimedAuthRoutePattern(pathname) {
   return "/api/auth/evimed/:action";
 }
 
+const SLOW_SESSION_MS = 5000;
+
+/** Monotonic intervals through the handoff to the existing security audit write.
+ * @param {bigint} startedAt @param {() => bigint} now */
+function sessionTiming(startedAt, now) {
+  const elapsed = { entry: 0, introspect: 0, upsert: 0, create: 0 };
+  let current = "entry", since = startedAt;
+  /** @param {bigint} start @param {bigint} end */
+  const milliseconds = (start, end) => Number((end - start) / 1_000_000n);
+  return {
+    enter(next) {
+      const at = now();
+      elapsed[current] = milliseconds(since, at);
+      current = next;
+      since = at;
+    },
+    auditFields() {
+      const at = now(), total = milliseconds(startedAt, at);
+      if (total < SLOW_SESSION_MS) return {};
+      elapsed[current] = milliseconds(since, at);
+      return { detail: `preAuditMs=${total} entryMs=${elapsed.entry} introspectMs=${elapsed.introspect} upsertMs=${elapsed.upsert} createMs=${elapsed.create}` };
+    },
+  };
+}
+
 /**
  * @param {{
  *   store: any,
@@ -39,16 +64,17 @@ export function evimedAuthRoutePattern(pathname) {
  *   maxJsonBytes: number,
  *   audit?: (action: string, status: string, details: Record<string, any>) => Promise<any>,
  *   onSignIn?: (userId: string) => void,
+ *   now?: () => bigint,
  * }} dependencies
  */
-export function createEvimedAuthRoutes({ store, service, accountService, maxJsonBytes, audit, onSignIn }) {
+export function createEvimedAuthRoutes({ store, service, accountService, maxJsonBytes, audit, onSignIn, now = process.hrtime.bigint }) {
   /** @param {string} action @param {string} status @param {Record<string, any>} details */
   const record = (action, status, details) => audit ? audit(action, status, details) : Promise.resolve();
   /** @param {unknown} error */
   const codeOf = (error) => error instanceof HttpError ? error.code : "internal_error";
 
-  /** @param {any} req @param {any} res @returns {Promise<boolean>} */
-  return async (req, res) => {
+  /** @param {any} req @param {any} res @param {bigint} [requestStartedAt] @returns {Promise<boolean>} */
+  return async (req, res, requestStartedAt) => {
     const url = new URL(req.url ?? "/", "http://evimed.local");
     if (url.pathname !== "/api/auth/evimed" && !url.pathname.startsWith("/api/auth/evimed/")) return false;
     if (!service?.enabled) {
@@ -79,6 +105,7 @@ export function createEvimedAuthRoutes({ store, service, accountService, maxJson
     }
 
     if (url.pathname === EVIMED_SESSION_PATH) {
+      const timing = sessionTiming(requestStartedAt ?? now(), now);
       // A body is optional — an empty one reads as `{}` — because the
       // credential may be the platform's session cookie, which the browser
       // attached instead.
@@ -91,12 +118,12 @@ export function createEvimedAuthRoutes({ store, service, accountService, maxJson
         if (bytes > 0 && !/^application\/json(?:\s*;|$)/i.test(String(req.headers["content-type"] ?? ""))) {
           throw new HttpError(400, "invalid_json", "Session requests require a JSON object.");
         }
-        const session = await service.createSession(req, res, body);
-        await record("auth.evimed.session", "completed", { userId: session.user.id });
+        const session = await service.createSession(req, res, body, timing.enter);
+        await record("auth.evimed.session", "completed", { userId: session.user.id, ...timing.auditFields() });
         sendJson(res, 200, { data: session });
         onSignIn?.(session.user.id);
       } catch (error) {
-        await record("auth.evimed.session", "failed", { code: codeOf(error) });
+        await record("auth.evimed.session", "failed", { code: codeOf(error), ...timing.auditFields() });
         throw error;
       }
       return true;

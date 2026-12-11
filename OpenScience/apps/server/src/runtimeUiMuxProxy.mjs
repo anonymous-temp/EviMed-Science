@@ -5,9 +5,11 @@ import { connect } from "node:net";
 import { HttpError } from "./security.mjs";
 
 const MAX_STREAMS = 256;
-// A single follow may replay hundreds of small messages. Bound retained frame
-// objects independently of active operations and the 32 MiB wire-byte budget.
-const MAX_RESPONSE_QUEUE_FRAMES = 1024;
+// Reserve space for each queued Buffer, its record and its queue slot. The
+// active record is accounted separately so one full-size native frame fits.
+const RESPONSE_RECORD_BYTES = 512;
+const RESPONSE_STALL_MS = 60_000;
+const DIAGNOSTIC_METHODS = new Set(['$events', 'session/follow', 'session/control', 'session/prompt', 'session/page']);
 const RESPONSE_HIGH_WATER_FRAMES = 128;
 const RESPONSE_LOW_WATER_FRAMES = 64;
 // The kernel pings every two seconds on the same socket as data. A reader
@@ -61,7 +63,7 @@ function send(peer, data) {
  * @param {{ req: any, socket: any, head: Buffer, runtime: any, maxPayload: number,
  * onDisconnect?: (info:{source:string,code:number,reason:string,peerCode:number|null,durationMs:number,
  * queue?:{direction:string,limit:string,bytes:number,frames:number}})=>void,
- * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number,
+ * heartbeat?: { intervalMs: number, timeoutMs: number }, acceptanceTimeoutMs?: number, responseStallMs?: number,
  * admit?: (endpoint:string,operation:()=>Promise<void>,payload?:any) => Promise<void>,
  * submit?: (endpoint:string,operation:(signal?:AbortSignal)=>Promise<void>,payload?:any) => Promise<void>,
  * observe?: (endpoint: string, payload?: any) => Promise<void>,
@@ -90,7 +92,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   onDisconnect,
   lifetimeStreams = MAX_LIFETIME_STREAMS,
   unavailableRechecks = REVALIDATE_UNAVAILABLE_LIMIT,
-  heartbeat = { intervalMs: 15_000, timeoutMs: 10_000 }, acceptanceTimeoutMs = 30000 }) {
+  heartbeat = { intervalMs: 15_000, timeoutMs: 10_000 }, acceptanceTimeoutMs = 30000, responseStallMs = RESPONSE_STALL_MS }) {
   const target = new URL("/api/remote.mux", runtime.url);
   target.protocol = target.protocol === "https:" ? "wss:" : "ws:";
   const headers = { host: runtime.authority || target.host, ...(runtime.cookie ? { cookie: runtime.cookie } : {}) };
@@ -107,7 +109,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   const startedAt = Date.now();
   let closed = false;
   const streams = new Map();
-  const retiring = new Set();
+  const retiring = new Map();
   const authorizing = new Set();
   // Native cancellation has no terminal response; failure has only an error.
   // Keep small tombstones for in-flight late frames, never payloads or active
@@ -122,7 +124,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     if (!operation || operation.finished) return;
     operation.finished = true;
     operation.controller?.abort();
-    retiring.delete(operation);
+    retiring.delete(operation.streamId);
     authorizing.delete(operation);
     try { onStreamClosed?.(operation.endpoint, operation.streamId); } catch { /* Closing must still release both peers. */ }
   };
@@ -136,6 +138,13 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   /** @type {NodeJS.Timeout | undefined} */
   let responseResumeTimer;
   /** @type {NodeJS.Timeout | undefined} */
+  let responseStallTimer;
+  // Only the head owns a running Promise or a decoded response. Release all
+  // other references even if that policy check never honours cancellation.
+  const responseRecords = [];
+  let responseHead = 0;
+  let activeStage = '', activeMethod = '', activeItem = '', activeSince = 0, forwarded = 0, textForwarded = 0;
+  /** @type {NodeJS.Timeout | undefined} */
   let closeTimer;
   const terminate = () => { browser?.terminate(); upstream.terminate(); };
   /** @type {{direction:string,limit:string,bytes:number,frames:number}|undefined} */
@@ -144,9 +153,15 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
     if (closed) return;
     closed = true;
     // Report only this proxy's fixed reasons and numeric close codes. Peer-supplied text may contain private data.
-    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt, ...(overflow ? { queue: overflow } : {}) }); } catch { /* Diagnostics cannot hold a connection open. */ }
+    const delivery = activeStage ? { stage: activeStage, method: activeMethod, item: activeItem,
+      stageMs: Math.round(performance.now() - activeSince), forwarded, textForwarded, pendingAcks: acknowledgements.size } : null;
+    try { onDisconnect?.({ source, code, reason, peerCode, durationMs: Date.now() - startedAt,
+      ...(overflow ? { queue: overflow } : {}), ...(delivery ? { delivery } : {}) }); } catch { /* Diagnostics cannot hold a connection open. */ }
+    responseRecords.length = 0;
+    responseHead = 0;
+    clearTimeout(responseStallTimer);
     for (const operation of streams.values()) finishStream(operation);
-    for (const operation of retiring) finishStream(operation);
+    for (const operation of retiring.values()) finishStream(operation);
     for (const operation of authorizing) finishStream(operation);
     streams.clear();
     closedStreams.clear();
@@ -215,7 +230,19 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
   let responseQueuedBytes = 0;
   let responseQueuedFrames = 0;
   let queue = Promise.resolve();
-  let responseQueue = Promise.resolve();
+  let draining = false, lastResponseProgress = 0;
+  function checkResponseProgress() {
+    responseStallTimer = undefined;
+    if (closed || !responseQueuedFrames) return;
+    const remaining = Math.ceil(responseStallMs - (performance.now() - lastResponseProgress));
+    if (remaining <= 0) {
+      overflow = { direction: 'to-browser', limit: 'no-progress', bytes: responseQueuedBytes, frames: responseQueuedFrames };
+      shutdown(1011, 'runtime_ui_response_stalled');
+      return;
+    }
+    responseStallTimer = setTimeout(checkResponseProgress, remaining);
+    responseStallTimer.unref();
+  }
   let validating = false;
   let responseProbeFramesLeft = 0;
   function applyResponseBackpressure() {
@@ -377,7 +404,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       else await forward();
     }
     if (frame.type === "cancel") {
-      const operation = streams.get(frame.streamId);
+      const operation = streams.get(frame.streamId) ?? retiring.get(frame.streamId);
       finishStream(operation);
       if (projectItem && operation) { operation.cancelled = true; rememberClosed(frame.streamId, true); }
       streams.delete(frame.streamId);
@@ -402,6 +429,77 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       if (!closed && queuedFrames === 0) client.resume();
     });
   });
+  function fitsResponseBudget(bytes, frames, projected = false) {
+    const wireOverflow = bytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES;
+    if (!wireOverflow && bytes + (frames - 1) * RESPONSE_RECORD_BYTES <= RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) return true;
+    overflow = { direction: 'to-browser', limit: wireOverflow ? (projected ? 'projected-bytes' : 'bytes') : 'queue-memory', bytes, frames };
+    shutdown(1009, 'runtime_ui_queue_limit');
+    return false;
+  }
+  async function drainResponses(entry, decoded) {
+    while (entry) {
+      if (closed) return;
+      const { data, operation } = entry;
+      const frame = decoded ?? JSON.parse(data.toString());
+      decoded = undefined;
+      let charge = data.length;
+      activeMethod = DIAGNOSTIC_METHODS.has(operation?.endpoint) ? operation.endpoint : 'other';
+      const chunk = frame.value?.type === 'assistant-stream' && frame.value.frame?.type === 'chunk' ? frame.value.frame.chunk?.type : null;
+      activeItem = chunk === 'text-delta' || chunk === 'reasoning-delta' ? chunk
+        : frame.type !== 'item' ? 'terminal' : frame.value?.type === 'snapshot' ? 'snapshot' : 'other';
+      let output = data;
+      if (operation?.cancelled && frame.type === 'item') output = null;
+      else if (projectItem && frame.type === 'item') {
+        activeStage = 'project'; activeSince = performance.now();
+        let projected;
+        try {
+          projected = await projectItem(operation.endpoint, operation.payload, frame.value,
+            { streamId: frame.streamId, signal: operation.controller.signal });
+        } finally {
+          if (closed || operation.cancelled) {
+            try { (onProjectionDiscarded ?? onStreamClosed)?.(operation.endpoint, operation.streamId); } catch { /* Cleanup only. */ }
+          }
+        }
+        if (closed) return;
+        output = null;
+        if (!operation.cancelled && projected?.forward) {
+          output = Buffer.from(JSON.stringify({ type: 'item', streamId: frame.streamId, ...('value' in projected ? { value: projected.value } : {}) }));
+          const bytes = responseQueuedBytes - charge + output.length;
+          if (!fitsResponseBudget(bytes, responseQueuedFrames, true)) return;
+          responseQueuedBytes = bytes;
+          charge = output.length;
+        }
+      } else if (frame.type !== 'item') finishStream(operation);
+      if (output) {
+        activeStage = 'send'; activeSince = performance.now();
+        await send(client, output);
+        forwarded++;
+        if (activeMethod === 'session/follow' && activeItem === 'text-delta') textForwarded++;
+      }
+      activeStage = '';
+      lastResponseProgress = performance.now();
+      responseQueuedBytes -= charge;
+      responseQueuedFrames--;
+      if (!closed && (responseResumeTimer || responseProbeFramesLeft) && responseQueuedFrames <= RESPONSE_LOW_WATER_FRAMES
+        && responseQueuedBytes <= RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 4) {
+        clearTimeout(responseResumeTimer);
+        responseResumeTimer = undefined;
+        responseProbeFramesLeft = 0;
+        upstream.resume();
+      }
+      entry = responseRecords[responseHead];
+      if (entry) {
+        responseRecords[responseHead++] = undefined;
+        if (responseHead >= 256 && responseHead * 2 >= responseRecords.length) {
+          responseRecords.splice(0, responseHead);
+          responseHead = 0;
+        }
+      }
+    }
+    responseRecords.length = 0;
+    responseHead = 0;
+    draining = false;
+  }
   upstream.on("message", (raw, binary) => {
     if (closed) return;
     if (binary) { shutdown(1003, "runtime_ui_frame_invalid"); return; }
@@ -418,7 +516,7 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
         if (pending) pending.accepted = { state: 'accepted', authority: 'native-mux' };
       }
       if (frame.type === "end" || frame.type === "error") {
-        if (projectItem && !operation.finished) retiring.add(operation);
+        if (projectItem && !operation.finished) retiring.set(frame.streamId, operation);
         if (projectItem) rememberClosed(frame.streamId, operation.cancelled);
         if (projectItem && frame.type === 'error') {
           operation.terminalError = true;
@@ -431,55 +529,26 @@ export async function proxyRuntimeUiMux({ req, socket, head, runtime, maxPayload
       }
     } catch { shutdown(1008, "runtime_ui_frame_invalid"); return; }
     const data = Buffer.isBuffer(raw) ? raw : Buffer.from(/** @type {ArrayBuffer} */ (raw));
-    // Include the current frame and every outstanding send, not just the
-    // socket's last bufferedAmount. Messages can already have been parsed from
-    // the current TCP chunk when the carrier pauses.
-    if (responseQueuedBytes + data.length > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES || responseQueuedFrames >= MAX_RESPONSE_QUEUE_FRAMES) {
-      const bytes = responseQueuedBytes + data.length;
-      overflow = { direction: "to-browser", limit: bytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES ? "bytes" : "frames", bytes, frames: responseQueuedFrames + 1 };
-      shutdown(1009, "runtime_ui_queue_limit"); return;
-    }
+    if (!fitsResponseBudget(responseQueuedBytes + data.length, responseQueuedFrames + 1)) return;
     responseQueuedBytes += data.length;
-    let charge = data.length;
     responseQueuedFrames++;
+    if (responseQueuedFrames === 1) {
+      lastResponseProgress = performance.now();
+      // Keep a single timer through live token gaps. Its next tick becomes
+      // idle if the carrier stays drained, and the next arrival restarts it.
+      if (!responseStallTimer) checkResponseProgress();
+    }
     applyResponseBackpressure();
-    responseQueue = responseQueue.then(async () => {
-      if (closed || operation?.cancelled && frame.type === 'item') return;
-      if (projectItem && frame.type === 'item') {
-        let projected;
-        try {
-          projected = await projectItem(operation.endpoint, operation.payload, frame.value,
-            { streamId: frame.streamId, signal: operation.controller.signal });
-        } finally {
-          if (closed || operation.cancelled) {
-            // Separate post-await reconciliation from the once-only lifecycle
-            // event. Legacy cleanup-only callbacks remain fail-closed too.
-            try { (onProjectionDiscarded ?? onStreamClosed)?.(operation.endpoint, operation.streamId); } catch { /* Peers are already closing or cancelled. */ }
-          }
-        }
-        if (closed || operation.cancelled) return;
-        if (!projected?.forward) return;
-        const projectedFrame = Buffer.from(JSON.stringify({ type: 'item', streamId: frame.streamId, ...('value' in projected ? { value: projected.value } : {}) }));
-        const projectedBytes = responseQueuedBytes - charge + projectedFrame.length;
-        if (projectedBytes > RUNTIME_UI_MUX_RESPONSE_MAX_BYTES) {
-          overflow = { direction: "to-browser", limit: "projected-bytes", bytes: projectedBytes, frames: responseQueuedFrames };
-          shutdown(1009, 'runtime_ui_queue_limit'); return;
-        }
-        responseQueuedBytes += projectedFrame.length - charge;
-        charge = projectedFrame.length;
-        await send(client, projectedFrame);
-      } else { if (frame.type !== 'item') finishStream(operation); await send(client, data); }
-    }).catch(() => shutdown(1011, "runtime_ui_proxy_failed")).finally(() => {
-      responseQueuedBytes -= charge;
-      responseQueuedFrames--;
-      if (!closed && (responseResumeTimer || responseProbeFramesLeft) && responseQueuedFrames <= RESPONSE_LOW_WATER_FRAMES
-        && responseQueuedBytes <= RUNTIME_UI_MUX_RESPONSE_MAX_BYTES / 4) {
-        clearTimeout(responseResumeTimer);
-        responseResumeTimer = undefined;
-        responseProbeFramesLeft = 0;
-        upstream.resume();
-      }
-    });
+    if (draining) {
+      // ws may return a small slice of a much larger network allocation. An
+      // outstanding slice must not pin uncharged backing bytes for the backlog.
+      const owned = data.buffer.byteLength === data.length ? data : Buffer.allocUnsafeSlow(data.length);
+      if (owned !== data) data.copy(owned);
+      responseRecords.push({ data: owned, operation });
+    } else {
+      draining = true;
+      void drainResponses({ data, operation }, frame).catch(() => shutdown(1011, "runtime_ui_proxy_failed"));
+    }
   });
   client.on("error", () => shutdown(1008, "runtime_ui_frame_invalid"));
   client.on("close", (peerCode) => shutdown(1001, "runtime_ui_closed", "browser", peerCode));
