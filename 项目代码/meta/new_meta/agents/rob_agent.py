@@ -79,17 +79,6 @@ def budgeted_rob_text(parsed: dict, budget: int = ROB_TEXT_BUDGET) -> tuple[str,
     return full_text[:cut], [f"[text beyond {cut} characters]"]
 
 
-class RoBQuoteRepairSelection(BaseModel):
-    domain: str
-    candidate_index: int = Field(ge=-1)
-    revised_judgment: str = ""
-    revised_support: str = ""
-
-
-class RoBQuoteRepairPlan(BaseModel):
-    selections: list[RoBQuoteRepairSelection] = Field(default_factory=list)
-
-
 class RoBAgent(BaseAgent):
     def __init__(self, model: str = None):
         super().__init__("risk_of_bias", rob_prompts.SYSTEM_PROMPT, model=model)
@@ -680,77 +669,6 @@ class RoBAgent(BaseAgent):
         audit["assessment"] = grounded.model_dump()
         self._persist_result_rob_observations(project)
         return grounded
-
-    def _repair_rob_quotes_from_verified_candidates(
-        self,
-        assessment: StudyRoB,
-        full_text: str,
-    ) -> StudyRoB | None:
-        """Let the model select among exact, pre-verified report excerpts."""
-        failed_rows: list[dict] = []
-        candidate_map: dict[str, list[str]] = {}
-        for domain in assessment.domains:
-            quote = str(domain.source_quote or "").strip()
-            if quote and self._quote_occurs(quote, full_text):
-                continue
-            candidates = self._verified_quote_candidates(full_text, domain)
-            if not candidates:
-                return None
-            key = self._normalized_text(domain.domain)
-            candidate_map[key] = candidates
-            failed_rows.append({
-                "domain": domain.domain,
-                "current_judgment": domain.judgment,
-                "current_support": domain.support,
-                "rejected_quote": quote,
-                "verified_candidates": [
-                    {"candidate_index": index, "source_quote": candidate}
-                    for index, candidate in enumerate(candidates, start=1)
-                ],
-            })
-        if not failed_rows:
-            return assessment
-        prompt = (
-            "Repair only the source quotations for failed risk-of-bias domains. Every candidate below has already "
-            "been verified as a literal excerpt from the report. For each domain, choose the candidate_index that "
-            "actually supports the judgment. If the current judgment is too strong for every candidate, choose the "
-            "closest candidate and provide a more conservative revised_judgment and revised_support. Do not combine, "
-            "rewrite, or paraphrase candidate quotations. Use candidate_index=-1 only when no candidate is relevant. "
-            "Return one selection for every failed domain.\n\n"
-            f"FAILED DOMAINS AND VERIFIED CANDIDATES:\n{json.dumps(failed_rows, ensure_ascii=False, indent=2)}"
-        )
-        try:
-            plan = self.call_llm_structured(
-                prompt,
-                RoBQuoteRepairPlan,
-                temperature=0.0,
-                max_tokens=2500,
-            )
-        except Exception:
-            return None
-        selections = {
-            self._normalized_text(item.domain): item
-            for item in plan.selections
-        }
-        repaired_domains: list[RoBDomain] = []
-        for domain in assessment.domains:
-            quote = str(domain.source_quote or "").strip()
-            if quote and self._quote_occurs(quote, full_text):
-                repaired_domains.append(domain)
-                continue
-            key = self._normalized_text(domain.domain)
-            selection = selections.get(key)
-            candidates = candidate_map.get(key) or []
-            if selection is None or not 1 <= selection.candidate_index <= len(candidates):
-                return None
-            update = {"source_quote": candidates[selection.candidate_index - 1]}
-            if str(selection.revised_judgment or "").strip():
-                update["judgment"] = str(selection.revised_judgment).strip()
-            if str(selection.revised_support or "").strip():
-                update["support"] = str(selection.revised_support).strip()
-            repaired_domains.append(domain.model_copy(update=update))
-        repaired = assessment.model_copy(update={"domains": repaired_domains})
-        return self._grounded_study_rob(repaired, full_text)
 
     @classmethod
     def _rob_grounding_feedback(cls, assessment: StudyRoB, full_text: str) -> str:

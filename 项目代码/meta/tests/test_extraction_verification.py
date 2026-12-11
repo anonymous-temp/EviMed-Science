@@ -262,20 +262,21 @@ def test_extraction_prompt_receives_exact_prespecified_result_scope(tmp_path, mo
     current.pico.outcomes_secondary = secondary
     fixture = study()
     agent = DataExtractionAgent()
-    prompts = []
+    prompts = {}
     def extract(prompt, schema, _identity):
-        prompts.append(prompt)
+        prompts[schema] = prompt  # the two reads run together: keyed by schema, never by arrival order
         return OutcomeList(outcomes=[item.model_dump(mode="json") for item in fixture.outcomes]) if schema is OutcomeList else fixture.characteristics
     monkeypatch.setattr(agent, "_extract_with_retry", extract)
     agent._extract_single({"pmid": "trial-paper"}, {"full_text": SOURCE}, current,
                           Project("scope extraction", output_dir=tmp_path))
-    assert "- Prespecified Subgroup Analyses: " + json.dumps(subgroups) in prompts[1]
+    outcome_prompt = prompts[OutcomeList]
+    assert "- Prespecified Subgroup Analyses: " + json.dumps(subgroups) in outcome_prompt
     expected_secondary = (
         {f"secondary_{index}": name for index, name in enumerate(secondary, start=1)} if secondary else secondary
     )
-    assert "- Secondary Outcomes: " + json.dumps(expected_secondary) in prompts[1]
-    assert "extract overall and per-subgroup data" not in prompts[1]
-    assert "only if the paper explicitly reports that SE" in prompts[1]
+    assert "- Secondary Outcomes: " + json.dumps(expected_secondary) in outcome_prompt
+    assert "extract overall and per-subgroup data" not in outcome_prompt
+    assert "only if the paper explicitly reports that SE" in outcome_prompt
 
 
 def test_exhausted_incomplete_verification_has_precise_runtime_reasons(tmp_path, monkeypatch):

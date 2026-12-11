@@ -1,19 +1,9 @@
-"""Multi-source academic search — Semantic Scholar, OpenAlex, citation chaining.
+"""Multi-source academic search — Semantic Scholar and OpenAlex.
 
 Provides additional search sources beyond PubMed to satisfy PRISMA requirements
 for searching multiple databases. Uses free APIs (no subscription needed).
 """
 from __future__ import annotations
-
-try:
-    from evimed_judge import ask as judge_ask, ask_async as judge_ask_async
-except ImportError:
-    def judge_ask(*args, **kwargs):
-        return None
-
-    async def judge_ask_async(*args, **kwargs):
-        return None
-
 
 import logging
 import os
@@ -166,104 +156,6 @@ def search_openalex(
 
 
 # =============================================================================
-# Backward/Forward Citation Chaining (Snowball Search)
-# =============================================================================
-
-def citation_chain(
-    seed_dois: list[str],
-    direction: str = "both",
-    max_results: int = 50,
-) -> list[dict]:
-    """Perform backward and/or forward citation chaining via Semantic Scholar.
-
-    Args:
-        seed_dois: DOIs of included studies to start from.
-        direction: "backward" (references), "forward" (citations), or "both".
-        max_results: Max papers to return.
-
-    Returns:
-        list of paper dicts from citation chains.
-    """
-    seen_ids: set[str] = set()
-    chain_papers: list[dict] = []
-
-    for doi in seed_dois:
-        if len(chain_papers) >= max_results:
-            break
-
-        paper_id = f"DOI:{doi}" if doi else None
-        if not paper_id:
-            continue
-
-        # Backward: get references
-        if direction in ("backward", "both"):
-            refs = _get_s2_connections(paper_id, "references")
-            for r in refs:
-                pid = r.get("paperId", "")
-                if pid and pid not in seen_ids:
-                    seen_ids.add(pid)
-                    chain_papers.append(_s2_to_paper_dict(r, "citation_backward"))
-                    if len(chain_papers) >= max_results:
-                        break
-
-        # Forward: get citations
-        if direction in ("forward", "both"):
-            cits = _get_s2_connections(paper_id, "citations")
-            for c in cits:
-                pid = c.get("paperId", "")
-                if pid and pid not in seen_ids:
-                    seen_ids.add(pid)
-                    chain_papers.append(_s2_to_paper_dict(c, "citation_forward"))
-                    if len(chain_papers) >= max_results:
-                        break
-
-        time.sleep(1)  # Rate limiting
-
-    logger.info(f"Citation chaining found {len(chain_papers)} papers from {len(seed_dois)} seeds")
-    return chain_papers[:max_results]
-
-
-def _get_s2_connections(paper_id: str, connection_type: str) -> list[dict]:
-    """Get references or citations for a paper from Semantic Scholar."""
-    url = f"https://api.semanticscholar.org/graph/v1/paper/{paper_id}/{connection_type}"
-    params = {
-        "fields": "title,authors,year,externalIds,abstract",
-        "limit": 50,
-    }
-    try:
-        resp = requests.get(url, params=params, headers=HEADERS, timeout=MULTI_SEARCH_TIMEOUT)
-        if resp.status_code != 200:
-            return []
-        data = resp.json().get("data", [])
-        # Each entry has a nested "citedPaper" or "citingPaper"
-        papers = []
-        for entry in data:
-            p = entry.get("citedPaper") or entry.get("citingPaper") or entry
-            if p and p.get("title"):
-                papers.append(p)
-        return papers
-    except Exception as e:
-        logger.debug(f"S2 {connection_type} fetch error for {paper_id}: {e}")
-        return []
-
-
-def _s2_to_paper_dict(p: dict, source: str) -> dict:
-    """Convert Semantic Scholar paper object to our standard dict."""
-    ext_ids = p.get("externalIds", {}) or {}
-    authors = [a.get("name", "") for a in (p.get("authors") or [])]
-    return {
-        "title": p.get("title", ""),
-        "authors": authors,
-        "year": p.get("year", 0),
-        "doi": ext_ids.get("DOI", ""),
-        "pmid": ext_ids.get("PubMed", ""),
-        "abstract": p.get("abstract", "") or "",
-        "source": source,
-        "s2_paper_id": p.get("paperId", ""),
-    }
-
-
-# =============================================================================
 # Aggregate Search — combine multiple sources
 # =============================================================================
 
@@ -309,39 +201,7 @@ def aggregate_search(
         f"Aggregate search: {len(unique)} unique papers from "
         f"{len(all_papers)} raw records across {len(source_counts)} sources"
     )
-    _annotate_trial_pairs(unique)
     return unique, source_counts
-
-
-def _annotate_trial_pairs(papers: list[dict]) -> None:
-    """Bounded candidate annotations only; a judge never merges publications."""
-    checked = 0
-    stop_words = {"a", "an", "the", "of", "in", "and", "or", "for", "with", "to", "from", "by", "on",
-                  "trial", "study", "randomized", "randomised", "controlled", "patients", "results", "analysis"}
-    def title_words(paper):
-        return {word.strip(".,:;()[]") for word in str(paper.get("title") or "").casefold().split()} - stop_words
-    for index, left in enumerate(papers):
-        words = title_words(left)
-        if len(words) < 2:
-            continue
-        for right in papers[index + 1:]:
-            other = title_words(right)
-            if len(words & other) < 2:
-                continue
-            if checked >= 40:
-                for paper in papers:
-                    paper["trial_linkage_review"] = {
-                        "status": "incomplete", "candidate_pairs_reviewed": checked,
-                        "notice": "同一试验关联核对已达到40对上限，剩余候选未核对；记录均保留，不应据此认定试验相互独立。",
-                    }
-                logger.warning("Trial linkage annotation stopped at the 40-pair limit; all publications retained")
-                return
-            checked += 1
-            judgment = judge_ask("J18", {"left": {"title": left.get("title") or "", "abstract": left.get("abstract") or ""},
-                                        "right": {"title": right.get("title") or "", "abstract": right.get("abstract") or ""}})
-            if isinstance(judgment, dict) and judgment.get("relation") == "same_trial":
-                left.setdefault("suspected_same_trial", []).append(right.get("doi") or right.get("pmid") or right.get("title"))
-                right.setdefault("suspected_same_trial", []).append(left.get("doi") or left.get("pmid") or left.get("title"))
 
 
 def _deduplicate_by_doi_pmid_title(papers: list[dict]) -> list[dict]:

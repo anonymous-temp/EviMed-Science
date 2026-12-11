@@ -52,8 +52,6 @@ from new_meta.agents.writing.contracts import (
     ClaimSourceAlignmentReview,
     ClinicalManuscriptReview,
     ClinicalManuscriptReviewIssue,
-    FinalManuscriptReadinessIssue,
-    FinalManuscriptReadinessReview,
     ManuscriptClaimItem,
     ManuscriptClaimMap,
     ManuscriptTitleCandidate,

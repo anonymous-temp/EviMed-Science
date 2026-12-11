@@ -684,17 +684,6 @@ def mock_writer_call_llm_structured(self, query, response_model, **kwargs):
             sections=[],
             unsupported_claims_not_used=[],
         )
-    if name == "FinalManuscriptReadinessReview":
-        return writing_module.FinalManuscriptReadinessReview(
-            decision="ready",
-            score=90,
-            summary="Offline E2E readiness mock.",
-            strengths=["Pipeline completed with required manuscript sections."],
-            issues=[],
-            required_user_inputs=[],
-            citation_or_provenance_concerns=[],
-            safe_to_submit_without_human_review=False,
-        )
     return response_model()
 
 with patch.object(WritingAgent, 'call_llm', mock_writer_call_llm), \

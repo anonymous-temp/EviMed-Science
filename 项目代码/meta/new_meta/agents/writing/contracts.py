@@ -51,34 +51,9 @@ class ClinicalManuscriptReview(BaseModel):
     citation_or_source_concerns: list[str] = Field(default_factory=list)
 
 
-class FinalManuscriptReadinessIssue(BaseModel):
-    severity: str = Field(default="minor", description="minor, major, or critical.")
-    section: str = Field(default="", description="Manuscript section or artifact affected.")
-    problem: str = Field(default="", description="Concrete peer-review concern.")
-    evidence: str = Field(default="", description="Current manuscript/facts evidence supporting the concern.")
-    action: str = Field(default="", description="Specific next action needed.")
-    requires_new_source: bool = Field(default=False, description="Whether the issue needs additional full text or references.")
-
-
-class FinalManuscriptReadinessReview(BaseModel):
-    decision: str = Field(default="minor_revision", description="ready, minor_revision, major_revision, or not_ready.")
-    score: int = Field(default=0, description="0-100 readiness score for journal-style submission.")
-    summary: str = Field(default="", description="Brief editor-style overall assessment.")
-    strengths: list[str] = Field(default_factory=list)
-    issues: list[FinalManuscriptReadinessIssue] = Field(default_factory=list)
-    required_user_inputs: list[str] = Field(default_factory=list)
-    citation_or_provenance_concerns: list[str] = Field(default_factory=list)
-    safe_to_submit_without_human_review: bool = Field(default=False)
-
-
 class ManuscriptTitleCandidate(BaseModel):
     title: str = Field(default="", description="Publication-style manuscript title.")
     rationale: str = Field(default="", description="Brief explanation of why the title fits the structured facts.")
-
-
-class SentenceSplitRewrite(BaseModel):
-    index: int = Field(description="Index of the overlong sentence in the request list.")
-    replacement: str = Field(description="The same content written as two or more shorter consecutive sentences.")
 
 
 class SemanticParagraphPatch(BaseModel):

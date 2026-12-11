@@ -54,11 +54,6 @@ TERM_WEIGHT_LLM_EXTRA = 0.70
 
 # PubMed query character limit
 _PUBMED_MAX_CHARS = 4000
-ENABLE_LLM_QUERY_REVIEW = os.getenv("ENABLE_LLM_QUERY_REVIEW", "0").lower() in {
-    "1",
-    "true",
-    "yes",
-}
 
 
 @dataclass
@@ -306,31 +301,6 @@ Return a JSON object with these fields:
 ```
 
 Return ONLY the JSON. No markdown fences, no explanation."""
-
-QUERY_REVIEW_PROMPT = """Review the following PubMed search query built from a Structured Query Plan.
-
-## Research Protocol
-- Research Question: {research_question}
-- Population: {population}
-- Intervention: {intervention}
-- Comparator: {comparator}
-- Primary Outcome: {outcome}
-
-## Compiled Query ({query_length} chars)
-{compiled_query}
-
-## SQP Summary
-{sqp_summary}
-
-## Instructions
-1. Check syntax validity for PubMed E-utilities.
-2. If important synonyms are MISSING, add them as "[tiab]" terms in the appropriate block.
-3. Remove clearly irrelevant or overly broad terms.
-4. Do NOT change MeSH field tags ([mh], [mh:noexp], [pt]) — they were set by explode rules.
-5. Ensure the query remains HIGH RECALL.
-6. Keep the query under {max_chars} characters.
-
-Return ONLY the final query string. No explanation."""
 
 FALLBACK_QUERY_PROMPT = """Build a PubMed search query for this meta-analysis protocol.
 
@@ -600,61 +570,6 @@ def _high_recall_logic_expression(sqp: StructuredQueryPlan) -> str:
     )
 
 
-def _review_preserves_high_recall_contract(
-    *,
-    reviewed: str,
-    compiled_query: str,
-    sqp: StructuredQueryPlan,
-) -> bool:
-    """Reject an LLM rewrite that narrows or changes the reviewed search plan."""
-    candidate = str(reviewed or "").strip()
-    if not candidate or candidate.count("(") != candidate.count(")"):
-        return False
-
-    candidate_folded = candidate.casefold()
-    compiled_folded = str(compiled_query or "").casefold()
-    if "[la]" in candidate_folded and "[la]" not in compiled_folded:
-        return False
-
-    def quoted(term: str, text: str) -> bool:
-        normalized = str(term or "").strip().casefold()
-        return bool(normalized) and f'"{normalized}"' in text
-
-    # Comparator/outcome blocks are eligibility concepts, not mandatory
-    # database concepts. The reviewer must not silently add them back.
-    for block in sqp.blocks:
-        terms = [
-            block.canonical_label,
-            *(item.term for item in block.free_terms),
-            *(item.descriptor_name for item in block.mesh_candidates),
-        ]
-        if block.pico_type in {"C", "O"} and any(
-            quoted(term, candidate_folded) and not quoted(term, compiled_folded)
-            for term in terms
-        ):
-            return False
-
-    # Population and intervention must each retain at least one compiled term.
-    for pico_type in ("P", "I"):
-        blocks = [block for block in sqp.blocks if block.pico_type == pico_type]
-        if not blocks:
-            continue
-        terms = [
-            term
-            for block in blocks
-            for term in (
-                block.canonical_label,
-                *(item.term for item in block.free_terms),
-                *(item.descriptor_name for item in block.mesh_candidates),
-            )
-            if quoted(term, compiled_folded)
-        ]
-        if terms and not any(quoted(term, candidate_folded) for term in terms):
-            return False
-
-    return True
-
-
 # =============================================================================
 # QueryBuilder Agent
 # =============================================================================
@@ -728,15 +643,11 @@ class QueryBuilder(BaseAgent):
         # Step 6: Apply filters (date, language, study design)
         filtered_query = self._apply_filters(compiled_query, protocol)
 
-        # Step 7: optional LLM review. The deterministic SQP compiler is the
-        # release default because free-form rewrites repeatedly reintroduced
-        # comparator/outcome/language restrictions and consumed large thinking
-        # budgets without improving recall.
-        if ENABLE_LLM_QUERY_REVIEW:
-            final_query = self._review_query(protocol, filtered_query, sqp)
-        else:
-            self.log("Step 7: Using deterministic high-recall query (LLM rewrite disabled).")
-            final_query = filtered_query
+        # Step 7: the deterministic SQP compiler's query is the final query. An LLM rewrite of it
+        # (ENABLE_LLM_QUERY_REVIEW, off in every deployment) repeatedly reintroduced comparator/outcome/language
+        # restrictions and consumed large thinking budgets without improving recall; it was deleted.
+        self.log("Step 7: Using deterministic high-recall query.")
+        final_query = filtered_query
 
         # Step 8: Generate strategy report
         report = self._generate_report(protocol, sqp, compiled_query, final_query)
@@ -999,62 +910,6 @@ class QueryBuilder(BaseAgent):
     # Step 7 — LLM Review
     # ------------------------------------------------------------------
 
-    def _review_query(
-        self,
-        protocol: ResearchProtocol,
-        compiled_query: str,
-        sqp: StructuredQueryPlan,
-    ) -> str:
-        """Have the LLM review and optimize the compiled query."""
-        self.log("Step 7: LLM reviewing compiled query...")
-
-        # Build SQP summary for the reviewer
-        summary_lines = []
-        for block in sqp.blocks:
-            n_mesh = sum(1 for mc in block.mesh_candidates if mc.validated)
-            n_free = len(block.free_terms)
-            tag = _mesh_field_tag(block, sqp.use_explode)
-            summary_lines.append(
-                f"  {block.block_id} ({block.canonical_label}): "
-                f"{n_mesh} MeSH{tag}, {n_free} free terms, "
-                f"explode={'ON' if block.explode else 'OFF'}"
-            )
-        sqp_summary = "\n".join(summary_lines)
-
-        prompt = QUERY_REVIEW_PROMPT.format(
-            research_question=protocol.research_question,
-            population=protocol.pico.population,
-            intervention=protocol.pico.intervention,
-            comparator=protocol.pico.comparator,
-            outcome=protocol.pico.outcome_primary,
-            compiled_query=compiled_query,
-            query_length=len(compiled_query),
-            sqp_summary=sqp_summary,
-            max_chars=_PUBMED_MAX_CHARS,
-        )
-
-        reviewed = self.call_llm(prompt, max_tokens=8192)
-        reviewed = reviewed.strip().strip("`").strip()
-
-        # Strip leading language labels
-        if reviewed.lower().startswith(("sql", "pubmed", "query")):
-            reviewed = "\n".join(reviewed.split("\n")[1:]).strip()
-
-        if not _review_preserves_high_recall_contract(
-            reviewed=reviewed,
-            compiled_query=compiled_query,
-            sqp=sqp,
-        ):
-            self.log(
-                "LLM query review violated the high-recall P/I contract; "
-                "retaining the deterministic compiled query.",
-                level="warning",
-            )
-            return compiled_query
-
-        self.log(f"  Reviewed query ({len(reviewed)} chars)")
-        return reviewed
-
     # ------------------------------------------------------------------
     # Step 8 — Strategy Report
     # ------------------------------------------------------------------
@@ -1145,11 +1000,7 @@ class QueryBuilder(BaseAgent):
         lines.append("\n## Compiled Query (Deterministic)")
         lines.append(compiled_query)
 
-        query_label = (
-            "LLM-Reviewed with deterministic recall gate"
-            if ENABLE_LLM_QUERY_REVIEW
-            else "Deterministic high-recall query"
-        )
+        query_label = "Deterministic high-recall query"
         lines.append(f"\n## Final Query ({query_label})")
         lines.append(final_query)
 

@@ -321,7 +321,7 @@ def test_all_cached_routes_complete_selected_rob_before_grade_and_writer(tmp_pat
     monkeypatch.setattr(main, "_run_meta_analysis_from_effects", lambda *_args, **_kwargs: meta)
     monkeypatch.setattr(main, "_generate_figures_from_cached_meta", lambda *_args, **_kwargs: None)
     for name in ("_add_evidence_context_references", "_add_methodology_references",
-                 "_run_final_manuscript_llm_readiness_review", "_finalize_cli_release"):
+                 "_save_final_citation_audit", "_finalize_cli_release"):
         monkeypatch.setattr(main, name, lambda *_args, **_kwargs: None)
     monkeypatch.setattr(main, "_evaluate_evidence_gate_for_report", lambda *_args: (SimpleNamespace(evidence_classes=[]), {}))
     monkeypatch.setattr(main, "ensure_review_positioning", lambda **_kwargs: {"category": "fixture"})

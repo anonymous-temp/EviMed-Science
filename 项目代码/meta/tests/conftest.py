@@ -28,6 +28,17 @@ def patch_writing_helper(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def scope_batches_run_one_after_another(monkeypatch):
+    """Tests that count or order the scope-check calls see them one after another, as they always did.
+
+    Production runs the batches together (PLANNER_WORKERS); test_audit_1210_planning_calls.py proves
+    that every worker count gives the same receipt, diagnostics and error.
+    """
+    from new_meta import config
+    monkeypatch.setattr(config, "PLANNER_WORKERS", 1)
+
+
+@pytest.fixture(autouse=True)
 def forbid_unmocked_protocol_scope_calls(monkeypatch):
     """A new scope precondition must never turn an offline fixture into a live call."""
     from new_meta.agents.research_planner import ResearchPlanner

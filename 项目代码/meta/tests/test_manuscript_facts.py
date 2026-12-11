@@ -2462,64 +2462,6 @@ def test_writing_agent_semantic_editor_uses_llm_clinical_review_brief(tmp_path: 
     assert any("Make the limitation concrete" in prompt for prompt in prompts)
 
 
-def test_final_manuscript_readiness_prompt_is_peer_review_not_rewrite() -> None:
-    writer = WritingAgent()
-    prompt = writer._final_manuscript_readiness_prompt(
-        "# Title\n\n## Abstract\n\n**Results:** HR 0.81.\n\n## Discussion\n\nClinical interpretation.",
-        {
-            "report_type": "meta",
-            "manuscript_mode": "clinical_meta_analysis",
-            "primary_effect": {"n_studies": 2, "effect_measure": "HR", "pooled_effect": 0.81},
-            "source_provenance": {"counts": {"primary_report": 2}, "publication_blocking_count": 0},
-            "grade": {"outcomes": [{"certainty": "High"}]},
-            "evidence_readiness": {"status": "ready", "blocker_codes": [], "warnings": []},
-        },
-        validation={"passed": True, "issues": []},
-        quality_gate={"passed": True, "summary": {"issue_count": 0}, "issues": []},
-        submission_quality_gate={"status": "pass", "failed_count": 0, "warning_count": 0, "checks": []},
-    )
-
-    assert "final senior peer reviewer" in prompt
-    assert "not a rewrite task" in prompt
-    assert "primary-source provenance" in prompt
-    assert "citation support" in prompt
-    assert "Do NOT mention AI, automation, pipelines" in prompt
-    assert "If fewer than three studies contribute" in prompt
-    assert "DECISION DEFINITIONS" in prompt
-    assert "major_revision" in prompt
-    assert "not_ready" in prompt
-    assert "submission_quality_gate" in prompt
-    assert "do not mark the manuscript ready" in prompt
-
-
-def test_final_readiness_sanitizer_blocks_ready_when_submission_gate_fails() -> None:
-    review = {
-        "decision": "ready",
-        "safe_to_submit_without_human_review": True,
-        "issues": [],
-    }
-    sanitized = WritingAgent._sanitize_final_readiness_review_payload(
-        review,
-        validation={"passed": True},
-        quality_gate={"passed": True},
-        submission_quality_gate={
-            "status": "fail",
-            "checks": [
-                {
-                    "name": "claim_map_authoring",
-                    "status": "fail",
-                    "message": "claim_map_authoring_audit.json is required.",
-                }
-            ],
-        },
-        citation_audit={"passed": True},
-    )
-
-    assert sanitized["decision"] == "not_ready"
-    assert sanitized["safe_to_submit_without_human_review"] is False
-    assert any(issue.get("code") == "submission_quality_gate_failed" for issue in sanitized["issues"])
-
-
 def test_semantic_paragraph_targets_low_k_heterogeneity_overinterpretation() -> None:
     paragraph = (
         "No formal small-study-effect inference is appropriate from such a sparse set of contributing trials. "

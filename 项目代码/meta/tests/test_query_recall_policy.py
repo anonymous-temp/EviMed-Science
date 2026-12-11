@@ -8,7 +8,6 @@ from new_meta.agents.query_builder import (
     StructuredQueryPlan,
     _high_recall_logic_expression,
     _normalized_pubmed_language_filter,
-    _review_preserves_high_recall_contract,
     _study_design_filter,
 )
 from new_meta.agents.research_planner import ResearchPlanner
@@ -87,54 +86,6 @@ def test_specific_language_is_still_emitted() -> None:
     query = builder._apply_filters('"kidney disease"[tiab]', protocol)
 
     assert query.endswith('AND "English"[la]')
-
-
-def test_llm_review_cannot_reintroduce_comparator_outcome_or_language_blocks() -> None:
-    sqp = StructuredQueryPlan(
-        blocks=[
-            _block("P1", "chronic kidney disease"),
-            _block("I1", "SGLT2 inhibitor"),
-            _block("C1", "placebo"),
-            _block("O1", "kidney disease progression"),
-            _block("S1", "randomized controlled trial"),
-        ]
-    )
-    sqp.logic_expression = _high_recall_logic_expression(sqp)
-    compiled = QueryCompiler(sqp).compile()
-
-    assert _review_preserves_high_recall_contract(
-        reviewed=compiled,
-        compiled_query=compiled,
-        sqp=sqp,
-    )
-    assert not _review_preserves_high_recall_contract(
-        reviewed=f'({compiled}) AND ("placebo"[tiab])',
-        compiled_query=compiled,
-        sqp=sqp,
-    )
-    assert not _review_preserves_high_recall_contract(
-        reviewed=f'({compiled}) AND "English"[la]',
-        compiled_query=compiled,
-        sqp=sqp,
-    )
-
-
-def test_llm_review_must_retain_population_and_intervention() -> None:
-    sqp = StructuredQueryPlan(
-        blocks=[
-            _block("P1", "chronic kidney disease"),
-            _block("I1", "SGLT2 inhibitor"),
-            _block("S1", "randomized controlled trial"),
-        ]
-    )
-    sqp.logic_expression = _high_recall_logic_expression(sqp)
-    compiled = QueryCompiler(sqp).compile()
-
-    assert not _review_preserves_high_recall_contract(
-        reviewed='"randomized controlled trial"[tiab]',
-        compiled_query=compiled,
-        sqp=sqp,
-    )
 
 
 def test_natural_language_rct_design_emits_canonical_pubmed_filter() -> None:

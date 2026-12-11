@@ -177,6 +177,8 @@ TOP_K_PAPERS = int(os.getenv("TOP_K_PAPERS", "30"))
 SCREENING_WORKERS = max(1, int(os.getenv("SCREENING_WORKERS", "12")))
 EXTRACTION_WORKERS = max(1, int(os.getenv("EXTRACTION_WORKERS", "8")))
 ROB_WORKERS = max(1, int(os.getenv("ROB_WORKERS", "8")))
+# The independent scope-check batches of one planning attempt (about seven) run together (audit-1210 F-META-P).
+PLANNER_WORKERS = max(1, int(os.getenv("PLANNER_WORKERS", "8")))
 # Planning proposals per review, each checked by the compiler and by an
 # independent scope assessment before any search. Was a fixed 3: on 2026-09-28
 # a ma-001 run spent two on scope corrections and its third on a design label

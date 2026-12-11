@@ -412,7 +412,9 @@ class DataExtractionAgent(BaseAgent):
             error.failure.update({"source_chars": len(paper_content), "source_char_limit": VERIFICATION_SOURCE_CHAR_LIMIT})
             raise error
 
-        # Step 1: Extract characteristics (with retry)
+        # Steps 1 and 2: the characteristics and the outcomes are two independent reads of the same paper
+        # (neither prompt contains the other's answer), so they are asked together. A failed
+        # characteristics read is the study's failure, as when it was asked first and alone.
         char_prompt = extraction_prompts.CHARACTERISTICS_EXTRACTION_PROMPT.format(
             population=protocol.pico.population,
             intervention=protocol.pico.intervention,
@@ -420,12 +422,6 @@ class DataExtractionAgent(BaseAgent):
             study_design=protocol.study_design,
             paper_content=paper_content,
         )
-        characteristics = self._extract_with_retry(char_prompt, StudyCharacteristics, paper_id)
-        self._apply_paper_metadata(characteristics, paper, paper_id)
-        # The population / intervention judgement is the model's; only its quoted passage is checked here.
-        verify_pico_judgements(characteristics, paper_content, self._find_quote)
-
-        # Step 2: Extract outcomes (with retry)
         secondary_str = json.dumps(
             {f"secondary_{index}": name for index, name in enumerate(protocol.pico.outcomes_secondary, start=1)}
             if protocol.pico.outcomes_secondary else [],
@@ -443,8 +439,14 @@ class DataExtractionAgent(BaseAgent):
             outcome_types=json.dumps(CANONICAL_EXTRACTION_OUTCOME_TYPES),
             paper_content=paper_content,
         )
-
-        outcome_data = self._extract_with_retry(outcome_prompt, OutcomeList, paper_id)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            characteristics_call = executor.submit(self._extract_with_retry, char_prompt, StudyCharacteristics, paper_id)
+            outcome_call = executor.submit(self._extract_with_retry, outcome_prompt, OutcomeList, paper_id)
+            characteristics = characteristics_call.result()
+            outcome_data = outcome_call.result()
+        self._apply_paper_metadata(characteristics, paper, paper_id)
+        # The population / intervention judgement is the model's; only its quoted passage is checked here.
+        verify_pico_judgements(characteristics, paper_content, self._find_quote)
 
         extracted = ExtractedStudy(
             characteristics=characteristics,

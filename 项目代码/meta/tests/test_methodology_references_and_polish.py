@@ -202,57 +202,6 @@ def test_project_polish_rejects_post_processing_that_strengthens_clinical_claim(
     } & set(audit["final_preservation_guard"]["issue_codes"])
 
 
-def test_final_llm_readiness_review_is_saved_after_final_draft(tmp_path, monkeypatch) -> None:
-    project = Project("final readiness", output_dir=tmp_path / uuid4().hex)
-    project.save_text(
-        "draft.md",
-        "# Title\n\n## Abstract\n\n**Results:** HR 0.81.\n\n## Discussion\n\nClinical interpretation.\n",
-        subdir="manuscript",
-    )
-    project.save_json(
-        "manuscript_facts.json",
-        {
-            "report_type": "meta",
-            "manuscript_mode": "clinical_meta_analysis",
-            "primary_effect": {"n_studies": 2, "effect_measure": "HR", "pooled_effect": 0.81},
-            "source_provenance": {"counts": {"primary_report": 2}, "publication_blocking_count": 0},
-            "evidence_readiness": {"status": "ready", "blocker_codes": [], "warnings": []},
-        },
-        subdir="manuscript",
-    )
-    project.save_json("manuscript_validation.json", {"passed": True, "issues": []}, subdir="manuscript")
-    project.save_json("manuscript_quality_gate.json", {"passed": True, "summary": {"issue_count": 0}}, subdir="manuscript")
-    project.save_json("submission_quality_gate.json", {"status": "pass", "failed_count": 0, "checks": []}, subdir="manuscript")
-    monkeypatch.setattr(main_module, "LLM_API_KEY", "test-key")
-
-    def fake_review(self, manuscript, facts, **kwargs):
-        assert "Clinical interpretation" in manuscript
-        assert facts["source_provenance"]["counts"]["primary_report"] == 2
-        assert "citation_audit" in kwargs
-        assert kwargs["submission_quality_gate"]["status"] == "pass"
-        return {
-            "schema_version": 1,
-            "enabled": True,
-            "status": "ok",
-            "decision": "minor_revision",
-            "score": 86,
-            "summary": "Clinically coherent with ordinary author checks remaining.",
-            "issues": [],
-            "required_user_inputs": [],
-            "citation_or_provenance_concerns": [],
-            "safe_to_submit_without_human_review": False,
-        }
-
-    monkeypatch.setattr(WritingAgent, "_llm_final_manuscript_readiness_review", fake_review)
-
-    review = main_module._run_final_manuscript_llm_readiness_review(project, model=None, lang="en")
-
-    saved = project.load_json("manuscript_llm_readiness_review.json", subdir="manuscript")
-    assert review["status"] == "ok"
-    assert saved["decision"] == "minor_revision"
-    assert saved["score"] == 86
-
-
 def test_discussion_prompt_prioritizes_clinical_interpretation_over_process_commentary() -> None:
     from new_meta.prompts.writing_prompts import DISCUSSION_PROMPT
 

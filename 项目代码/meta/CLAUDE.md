@@ -78,7 +78,7 @@ All settings via `.env` file or environment variables (`config.py`). Key variabl
 - `core/manuscript_polish.py`: Conservative fact-preserving post-write copyedit
 - `engines/meta_engine.py`: Core pooling functions (`fixed_effect`, `random_effects_dl/reml/hksj`)
 - `engines/influence.py`: Cook's D, DFBETAS, p-curve, Paule-Mandel τ²
-- `tools/multi_search.py`: Semantic Scholar, OpenAlex, citation chaining (not yet wired into main pipeline)
+- `tools/multi_search.py`: Semantic Scholar and OpenAlex search
 
 
 ## Autonomous partial delivery (2026-09-29)

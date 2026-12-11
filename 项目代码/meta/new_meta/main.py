@@ -936,67 +936,27 @@ def _finalize_manuscript_after_postprocessing(project: Project, manuscript: str,
     return finalized, validation
 
 
-def _run_final_manuscript_llm_readiness_review(
-    project: Project,
-    *,
-    model: str | None,
-    lang: str,
-) -> dict:
-    """Persist a non-blocking LLM peer-review audit of the final saved manuscript.
+def _save_final_citation_audit(project: Project) -> dict | None:
+    """Refresh ``manuscript/citation_audit_review.json`` against the final saved draft.
 
-    The review is a notice and nothing more: it no longer drives revision
-    rounds. Until 2026-09-29 a "minor_revision" verdict (which an advisory
-    submission-gate warning could force) started up to two model rewrites of
-    the saved draft plus a citation-grounding rewrite - on ma-001's replay two
-    rounds that accepted nothing - and a model judge driving a rewrite loop is
-    what the platform's principle 13 rules out.
+    A deterministic audit of the draft's citations (no model call); the export package lists the file.
+    A final model peer review of the whole manuscript used to run here too (audit-1210 MC-25): its answer
+    went only into an archive entry that no decision, label or report read, one thinking call of 1-3 minutes
+    at the job's tail, so it was deleted.
     """
     draft_path = project.base_dir / "manuscript" / "draft.md"
     facts = project.load_json("manuscript_facts.json", subdir="manuscript")
     if not draft_path.exists() or not isinstance(facts, dict) or not facts:
-        review = {
-            "schema_version": 1,
-            "enabled": True,
-            "status": "skipped",
-            "reason": "missing_final_draft_or_facts",
-        }
-        project.save_json("manuscript_llm_readiness_review.json", review, subdir="manuscript")
-        return review
-    if not LLM_API_KEY:
-        review = {
-            "schema_version": 1,
-            "enabled": True,
-            "status": "skipped",
-            "reason": "missing_llm_api_key",
-        }
-        project.save_json("manuscript_llm_readiness_review.json", review, subdir="manuscript")
-        return review
-    manuscript = draft_path.read_text(encoding="utf-8", errors="replace")
-    validation = project.load_json("manuscript_validation.json", subdir="manuscript")
-    quality_gate = project.load_json("manuscript_quality_gate.json", subdir="manuscript")
-    submission_quality_gate = project.load_json("submission_quality_gate.json", subdir="manuscript")
-    citation_audit = None
+        return None
     try:
         from new_meta.core.artifact_package import _build_citation_audit_review
-        citation_audit = _build_citation_audit_review(project)
-        if isinstance(citation_audit, dict):
-            project.save_json("citation_audit_review.json", citation_audit, subdir="manuscript")
+        audit = _build_citation_audit_review(project)
+        if isinstance(audit, dict):
+            project.save_json("citation_audit_review.json", audit, subdir="manuscript")
+        return audit
     except Exception as exc:
-        citation_audit = {
-            "schema_version": 1,
-            "status": "failed",
-            "error": str(exc)[:500],
-        }
-    review = WritingAgent(model=model, lang=lang)._llm_final_manuscript_readiness_review(
-        manuscript,
-        facts,
-        validation=validation if isinstance(validation, dict) else None,
-        quality_gate=quality_gate if isinstance(quality_gate, dict) else None,
-        submission_quality_gate=submission_quality_gate if isinstance(submission_quality_gate, dict) else None,
-        citation_audit=citation_audit if isinstance(citation_audit, dict) else None,
-    )
-    project.save_json("manuscript_llm_readiness_review.json", review, subdir="manuscript")
-    return review
+        logger.warning("Could not refresh the final citation audit: %s", exc)
+        return None
 
 
 def _polish_project_manuscript(
@@ -1865,7 +1825,7 @@ def _write_manuscript_from_artifacts(
     )
     project.save_text("references.bib", ref_manager.to_bibtex())
     manuscript = _polish_project_manuscript(project, args, model=model, lang=lang) or manuscript
-    _run_final_manuscript_llm_readiness_review(project, model=model, lang=lang)
+    _save_final_citation_audit(project)
     project.save_checkpoint("manuscript")
     write_llm_usage_manifest(project)
     package_path = create_artifact_package(project)
@@ -1977,7 +1937,7 @@ def _write_narrative_manuscript_from_artifacts(
     )
     project.save_text("references.bib", ref_manager.to_bibtex())
     manuscript = _polish_project_manuscript(project, args, model=model, lang=lang) or manuscript
-    _run_final_manuscript_llm_readiness_review(project, model=model, lang=lang)
+    _save_final_citation_audit(project)
     project.save_checkpoint("manuscript")
     write_llm_usage_manifest(project)
     package_path = create_artifact_package(project)
@@ -2756,85 +2716,6 @@ def _resume_direct_to_narrative_manuscript(project: Project, args, model: str | 
         lang=lang,
         force_figures=True,
     )
-
-
-def _get_advisory(planner: ResearchPlanner, stage: str, count: int,
-                  protocol: ResearchProtocol,
-                  project: Project | None = None) -> str:
-    """Get LLM-powered advice when results are few at a pipeline checkpoint."""
-    try:
-        return planner.get_advice(stage, count, protocol)
-    except Exception as exc:
-        logger.exception("LLM advisory failed at %s checkpoint", stage)
-        raw_message = str(exc) or exc.__class__.__name__
-        safe_message = re.sub(r"sk-[A-Za-z0-9_-]{12,}", "sk-***", raw_message)[:400]
-        if project is not None:
-            project.add_warning(
-                "decision_point",
-                f"LLM advisory failed at {stage}: {safe_message}",
-                code="advisory_llm_failed",
-                severity="error",
-                context={
-                    "stage": stage,
-                    "count": count,
-                    "exception_type": exc.__class__.__name__,
-                },
-            )
-        return (
-            f"LLM advisory failed at {stage}: {safe_message}. "
-            "This decision point is missing model-generated advice; review the current counts and sources before continuing."
-        )
-
-
-def _interactive_checkpoint(planner: ResearchPlanner, stage: str, count: int,
-                            protocol: ResearchProtocol,
-                            skip_confirm: bool,
-                            project: Project | None = None) -> str:
-    """Pause pipeline and let user decide how to proceed when results are few.
-
-    Returns: "adjust", "continue", or "abort".
-    """
-    if skip_confirm:
-        return "continue"
-
-    stage_labels = {
-        "search": "Literature Search",
-        "ta_screening": "Title/Abstract Screening",
-        "ft_screening": "Full-Text Screening",
-    }
-    label = stage_labels.get(stage, stage)
-
-    print(f"\n{'─' * 60}")
-    print(f"  ⚠ Low result count at {label}: {count} result(s)")
-    print(f"{'─' * 60}")
-
-    advice = _get_advisory(planner, stage, count, protocol, project=project)
-    print(f"\n  LLM Advisory:\n  {advice}\n")
-
-    if count == 0:
-        # No results — only adjust or abort
-        print("  [1] Adjust research topic/scope (refine PICO)")
-        print("  [2] Abort pipeline")
-        while True:
-            choice = input("\n  Choose [1/2]: ").strip()
-            if choice == "1":
-                return "adjust"
-            if choice == "2":
-                return "abort"
-            print("  Please enter 1 or 2.")
-    else:
-        print("  [1] Adjust research topic/scope (refine PICO)")
-        print("  [2] Continue with current results")
-        print("  [3] Abort pipeline")
-        while True:
-            choice = input("\n  Choose [1/2/3]: ").strip()
-            if choice == "1":
-                return "adjust"
-            if choice == "2":
-                return "continue"
-            if choice == "3":
-                return "abort"
-            print("  Please enter 1, 2, or 3.")
 
 
 def _require_full_text_sources(
@@ -4014,7 +3895,7 @@ def main():
         )
         project.save_text("references.bib", ref_manager.to_bibtex())
         manuscript = _polish_project_manuscript(project, args, model=model, lang=_lang) or manuscript
-        _run_final_manuscript_llm_readiness_review(project, model=model, lang=_lang)
+        _save_final_citation_audit(project)
         manuscript = project.load_text("draft.md", subdir="manuscript") or manuscript
         merge_method_manuscript_validation(
             project=project,
@@ -4108,7 +3989,7 @@ def main():
         )
         project.save_text("references.bib", ref_manager.to_bibtex())
         manuscript = _polish_project_manuscript(project, args, model=model, lang=_lang) or manuscript
-        _run_final_manuscript_llm_readiness_review(project, model=model, lang=_lang)
+        _save_final_citation_audit(project)
 
         project.save_checkpoint("manuscript")
         write_llm_usage_manifest(project)
@@ -4206,7 +4087,7 @@ def main():
     )
     project.save_text("references.bib", ref_manager.to_bibtex())
     manuscript = _polish_project_manuscript(project, args, model=model, lang=_lang) or manuscript
-    _run_final_manuscript_llm_readiness_review(project, model=model, lang=_lang)
+    _save_final_citation_audit(project)
 
     project.save_checkpoint("manuscript")
     write_llm_usage_manifest(project)
