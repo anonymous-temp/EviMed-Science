@@ -4049,7 +4049,7 @@ export function renameVcrStudy(studyId: string, name: string) {
   return patchVcrStudy(studyId, { name });
 }
 
-/** One step the programme ran in the study's project, as 「AI 运行」 lists it: the shared record shape (`ProgrammeRun`). */
+/** One step the programme ran in the study's project, as 「后台步骤记录」 lists it: the shared record shape (`ProgrammeRun`). */
 export type VcrBackgroundRun = ProgrammeRun;
 
 export async function getVcrBackgroundRuns(studyId: string): Promise<VcrBackgroundRun[]> {
