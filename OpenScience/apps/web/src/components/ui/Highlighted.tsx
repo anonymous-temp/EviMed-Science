@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { highlightParts } from "@/components/sources/sourceView";
 
 /**
@@ -14,5 +15,7 @@ import { highlightParts } from "@/components/sources/sourceView";
  */
 export function Highlighted({ text, query }: { text: string; query?: string | null }) {
   const parts = highlightParts(text, query ?? "");
-  return <>{parts.map((part, index) => (part.match ? <mark key={index} className="bg-highlight text-text">{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
+  // The unmarked text stays text: an element around each piece would change nothing on screen, and a link or button whose name
+  // is computed from its content would be read with the pieces apart.
+  return <>{parts.map((part, index) => (part.match ? <mark key={index} className="bg-highlight text-text">{part.text}</mark> : <Fragment key={index}>{part.text}</Fragment>))}</>;
 }

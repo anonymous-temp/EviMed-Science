@@ -3427,6 +3427,18 @@
    ],
    "kind": "property",
    "test": "apps/server/test/releaseRetention.test.mjs::PROP-release-retention: whatever the trees, links and mounts, the plan removes exactly what no rule keeps"
+  },
+  {
+   "id": "WEB-adopt-copy-and-marked-names",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the round's new copy follows the writing rules, and a marked search title keeps its name whole",
+   "class": "ui-copy",
+   "source": [
+    "PR #37 CI web step 36 (frontend tests), run 48848174519, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/app/copyRules.test.ts::writes status as 正在 + a verb, without an ellipsis, and never 加载中"
   }
  ]
 }

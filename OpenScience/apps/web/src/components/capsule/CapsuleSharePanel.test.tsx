@@ -143,7 +143,7 @@ describe("分享给平台里的人", () => {
     render(<CapsuleSharePanel capsuleId="cap-1" />);
     await userEvent.type(screen.getByLabelText("发给平台内的账号"), "Alice");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
-    expect(await screen.findByText("没有收到发送的结果；再按「发送」只会发出一次。")).toBeInTheDocument();
+    expect(await screen.findByText("没有收到发送的结果；再按“发送”只会发出一次。")).toBeInTheDocument();
     expect(screen.getByLabelText("发给平台内的账号")).toHaveValue("Alice");
     await userEvent.click(screen.getByRole("button", { name: "发送" }));
     await screen.findByText("已发给 1 位。");

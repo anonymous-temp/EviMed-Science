@@ -104,7 +104,7 @@ export function CapsuleSharePanel({ capsuleId, card, scopes, excludeEntryIds, in
         });
         sendKey.settle(outcome);
         if (!mounted.current) return;
-        if (outcome.kind === "unknown") { setNotice("没有收到发送的结果；再按「发送」只会发出一次。"); setRefresh((value) => value + 1); return; }
+        if (outcome.kind === "unknown") { setNotice("没有收到发送的结果；再按“发送”只会发出一次。"); setRefresh((value) => value + 1); return; }
         if (outcome.kind === "refused") throw outcome.error;
         const result = outcome.value;
         if (result.delivered > 0) onShared?.();

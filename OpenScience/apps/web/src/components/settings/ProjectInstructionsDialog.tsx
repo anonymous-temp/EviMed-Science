@@ -65,7 +65,7 @@ export function ProjectInstructionsDialog({ projectId, projectLabel, onClose }: 
     >
       {(requestClose, markSaved) => (
         <div className="space-y-3">
-          {state.kind === "loading" && <p className="text-ui text-text-muted">正在读取…</p>}
+          {state.kind === "loading" && <p className="text-ui text-text-2">正在读取</p>}
           {state.kind === "failed" && (
             <div className="space-y-2">
               <p role="alert" className="text-ui text-error">{state.message}</p>

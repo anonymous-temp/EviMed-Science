@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyCheckReport, applySemanticsPatch, summarizeSemantics } from "@evimed/domain";
+import { applyCheckReport, applySemanticsPatch, statementTraceable, summarizeSemantics } from "@evimed/domain";
 import type { DatasetMeaning } from "@/lib/dataSemanticsClient";
 import { DatasetMeaningPanel } from "./DatasetMeaningPanel";
 
@@ -26,7 +26,9 @@ function meaning(): DatasetMeaning {
     joins: [{ left: { table: "visits.csv", columns: ["patient_id"] }, right: { table: "patients.csv", columns: ["patient_id"] }, cardinality: "many_to_one" }],
     bindings: [{ table: "visits.csv", path: "knowledge-base/visits.csv", sha256: SHA_A, bytes: 1, rows: 180, columns: [] }],
   }, { now: NOW, via: "conversation" });
-  asset = applySemanticsPatch(asset, { basis: "researcher_confirmed", statement: "这一列的单位是 mmol/L", variables: [{ table: "visits.csv", name: "creatinine", unit: "mmol/L" }] }, { now: NOW, via: "conversation" }).asset;
+  // The researcher typed it in the conversation; a conversation write is researcher-confirmed only when its words are in what they typed (C-07).
+  const said = (statement: string) => statementTraceable(statement, ["肌酐，这一列的单位是 mmol/L。"]);
+  asset = applySemanticsPatch(asset, { basis: "researcher_confirmed", statement: "这一列的单位是 mmol/L", variables: [{ table: "visits.csv", name: "creatinine", unit: "mmol/L" }] }, { now: NOW, via: "conversation", humanSaid: said }).asset;
   asset = applySemanticsPatch(asset, { ...inferred, variables: [{ table: "visits.csv", name: "creatinine", unit: "mg/dL" }] }, { now: NOW, via: "conversation" }).asset;
   asset = applySemanticsPatch(asset, { basis: "dictionary_stated", statedIn: "data/dictionary.csv", variables: [{ table: "visits.csv", name: "sex", definition: "出生性别" }] }, { now: NOW, via: "conversation" }).asset;
   applyCheckReport(asset, {
