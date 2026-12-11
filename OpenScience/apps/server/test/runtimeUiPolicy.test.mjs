@@ -1796,6 +1796,8 @@ test("strict PostgreSQL session lookup rejects missing sessions while preserving
   const store = Object.create(PostgresStore.prototype);
   store.config = { devAuth: true, production: false, sessionCookieName: "session" };
   store.database = { async query() { return { rowCount: 0, rows: [] }; } };
+  // The constructor's per-request admission map (2026-12-11): a store built from the prototype has to carry it too.
+  store.admittedHttpSessions = new WeakMap();
   let minted = 0;
   store.devUser = async () => ({ id: "dev" });
   store.createSession = async () => { minted++; return { userId: "dev" }; };
