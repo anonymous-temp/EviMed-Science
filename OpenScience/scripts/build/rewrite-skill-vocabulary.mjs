@@ -53,21 +53,18 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * whether a model reads it.
  *
  * `modelFacing` trees are the ones the runtime image ships, so their tool names
- * must be spelled the way the model is shown them. The rest are read only by
- * the server, where a tool is the bare name the MCP server publishes — the
- * split is stated and pinned in `apps/server/test/agentRegistry.test.mjs`, and
- * sweeping the two together writes a spelling into a tree that never refers to
- * it. The skill-resource-path rule applies to every tree either way: a body
+ * must be spelled the way the model is shown them. A tree marked otherwise is
+ * read only by the server, where a tool is the bare name the MCP server
+ * publishes — sweeping the two together writes a spelling into a tree that
+ * never refers to it. Every tree below is model-facing today. The skill-resource-path rule applies to every tree either way: a body
  * that names a deployment path is wrong where it ships and false where it is
  * only read.
  *
- * `runtime/skills/evimed` appears twice on purpose. `deploy/runtime-dsh/
- * Dockerfile` copies exactly one package out of it — `open-domain-answer`, the
- * default line for an unrouted question — while the eleven specialists reach a
- * run as capability bodies under `capability-skills/` instead. Naming the
- * package rather than the directory is what keeps the two halves apart. The
- * more specific entry is listed first and a file is rewritten under the first
- * entry that contains it.
+ * `runtime/skills/evimed` is named by its one package, `open-domain-answer`,
+ * which `deploy/runtime-dsh/Dockerfile` copies — the default line for an
+ * unrouted question; the specialists reach a run as capability bodies under
+ * `capability-skills/`, the one place their bodies are written
+ * (`capabilities/<id>/` holds the manifest only).
  *
  * `runtime/skills/community` and `runtime/skills/external` are deliberately
  * absent. They are vendored verbatim at a pinned upstream commit, and the point
@@ -80,13 +77,11 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
  * @type {readonly { root: string, modelFacing: boolean }[]}
  */
 const SKILL_TREES = Object.freeze([
-  { root: "capabilities", modelFacing: true },
   { root: "capability-skills", modelFacing: true },
   { root: "runtime/skills/core", modelFacing: true },
   { root: "runtime/skills/curated-scientific", modelFacing: true },
   { root: "runtime/skills/office", modelFacing: true },
   { root: "runtime/skills/evimed/open-domain-answer", modelFacing: true },
-  { root: "runtime/skills/evimed", modelFacing: false },
 ]);
 
 /**

@@ -10,7 +10,7 @@ Hidden knowledge
   about fill rates, inferred types, sentinel dates, code shapes, join
   reachability and identifier masking already exists, has been reproduced on
   real hospital extracts, and carries the scars in its own comments
-  (``capabilities/dataset-research-scoping/scripts/profile_dataset.py``). A
+  (``capability-skills/dataset-research-scoping/scripts/profile_dataset.py``). A
   second copy would drift, and the copy that drifts is the one that prints
   eighteen-digit identity numbers into a deliverable again. This script loads
   that file by path and adds the six things the inventory says it lacks: the
@@ -95,7 +95,7 @@ SCHEMA_VERSION = 1
 # nothing.
 DEFAULT_PROFILER = (
     Path(__file__).resolve().parents[2]
-    / "capabilities"
+    / "capability-skills"
     / "dataset-research-scoping"
     / "scripts"
     / "profile_dataset.py"

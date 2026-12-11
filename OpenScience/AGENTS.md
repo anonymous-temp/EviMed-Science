@@ -50,10 +50,11 @@ per-project workspace + JSONL provenance.
   `cordis.patch.yml` inserts, listed in `HOST_PLUGIN_IDS` / `AGENT_PLUGIN_IDS`,
   plus the scoped Cowork bridge), `contracts` (one directory per tracked
   upstream pin).
-- `capabilities/` — one directory per professional workflow: `capability.yaml` (the only
-  definition of a capability) plus its SKILL.md and scripts. An ordinary task
+- `capabilities/` — one directory per professional workflow, holding `capability.yaml` (the only
+  definition of a capability) and nothing else. An ordinary task
   needs none; its units are a skill, a tool and the general `file-deliverable` contract. `capability-skills/`
-  holds the shared skill bodies delegation pre-injects.
+  holds each capability's SKILL.md, scripts and references — written once, never copied into another tracked tree — and the shared skill bodies
+  several capabilities name; delegation pre-injects them and the control plane reads them from there.
 - `deploy/runtime-dsh/` — the runtime image: Node, the pinned kernel, the socket
   bundle, the capability manifests and a profile pre-initialized at build time.
 - `deps-version.json` — the one place a tracked upstream pin is written
@@ -65,10 +66,8 @@ per-project workspace + JSONL provenance.
   `apps/server/test/evimedMcp.test.mjs` holds equal to what the server publishes, so no count
   is written here to go stale), `skills` (the
   general skill libraries the image ships: `core`, `community`,
-  `curated-scientific`, `office`; `evimed` and `external`
-  predate `capabilities/` — the image takes only `open-domain-answer` out of
-  `evimed`, and the rest of that tree survives as one of the four places a
-  capability's `preflight.py` is copied to).
+  `curated-scientific`, `office`; `evimed` holds only the agent package
+  `open-domain-answer`, which the image takes whole; `external` predates `capabilities/`).
 - `docs/` — product and technical specs. `docs/REQUEST_PATH.md` traces one request
   end to end (HTTP boundary → routing → run ledger → runtime → MCP → external
   gateways → delivery gate → artifact retrieval) with each segment's timeout

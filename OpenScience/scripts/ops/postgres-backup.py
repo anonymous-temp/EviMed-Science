@@ -467,6 +467,26 @@ def clear_drill(base: list[str], role: str, database: str, drill: str, identity:
         raise BackupError("postgres_restore_cleanup_failed")
 
 
+def settle_previous_drill(base: list[str], role: str, database: str, previous: dict, identity: dict) -> dict:
+    """Close the restore-drill database an interrupted earlier run left behind (B1-2b).
+
+    A drill database recorded under this cluster's identity is dropped. One recorded under another identity belongs to
+    a cluster this host no longer serves (a dump/restore move, a re-created data directory): it cannot be dropped from
+    here, and refusing every later run over it wedged the timer for ever (2026-12-10). It is foreign: say so once on
+    stderr with its name, forget it in the state, and carry on. Returns the state with the drill cleared.
+    """
+    drill = previous.get("drillDatabase")
+    if not drill:
+        return previous
+    if previous.get("sourceIdentity") == identity:
+        clear_drill(base, role, database, drill, identity)
+    else:
+        print(json.dumps({"notice": "postgres_restore_drill_foreign", "drillDatabase": drill,
+                          "recordedIdentity": previous.get("sourceIdentity"), "currentIdentity": identity}),
+              file=sys.stderr)
+    return {**previous, "drillDatabase": None, "cleanupFailed": False, "sourceIdentity": identity}
+
+
 def long_command_seconds() -> int:
     """The bound on one dump, restore or cipher pass.
 
@@ -1277,10 +1297,7 @@ def backup(backups: Path, state_file: Path, previous: dict) -> dict:
                 identity = source_identity(session.query(SOURCE_IDENTITY_SQL)[0], database)
                 if previous.get("drillDatabase"):
                     stage = "previous-cleanup"
-                    if previous.get("sourceIdentity") != identity:
-                        raise BackupError("postgres_restore_cleanup_identity_mismatch")
-                    clear_drill(base, role, database, previous["drillDatabase"], identity)
-                    previous = {**previous, "drillDatabase": None, "cleanupFailed": False}
+                    previous = settle_previous_drill(base, role, database, previous, identity)
                 snapshot = session.query("SELECT pg_export_snapshot();")[0]
                 if not re.fullmatch(r"[0-9A-Fa-f]+-[0-9A-Fa-f]+-\d+", snapshot):
                     raise BackupError("postgres_snapshot_invalid")

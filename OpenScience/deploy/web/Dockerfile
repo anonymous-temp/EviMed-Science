@@ -98,6 +98,8 @@ COPY --from=build /server ./apps/server
 COPY --from=build /app/deps-version.json ./deps-version.json
 COPY --from=build /app/plugin-availability.json ./plugin-availability.json
 COPY --from=build /app/capabilities ./capabilities
+# A capability's skill body, scripts and references live once, here; the registry reads each `SKILL.md` from this tree (agentRegistry.mjs).
+COPY --from=build /app/capability-skills ./capability-skills
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 COPY --from=build /app/runtime/skills/core ./runtime/skills/core
 COPY --from=build /app/runtime/skills/external/ai4s-skills ./runtime/skills/external/ai4s-skills

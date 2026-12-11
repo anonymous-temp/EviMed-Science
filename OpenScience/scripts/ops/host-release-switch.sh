@@ -76,6 +76,20 @@
 #      runtimes stop the switch with their counts. `--allow-active` switches
 #      anyway. An unanswered question is a warning, not a stop: a release must
 #      still be possible when the old one is the thing that is broken.
+#  12. A release tree is its own (2026-12-11, B1-5b). The release cut by hand on 2026-12-10 held its monitoring, SearXNG
+#      and memory-template files as links into the previous release's directory; retention holds a release only when a
+#      container's mount names it, so the next switch would have pruned the target and the next recreate mounted a path
+#      that is not there. Before anything moves, a tree with a link that points out of it (the host's shared directory
+#      aside, which is never pruned) stops the switch, naming each link; release-tree-links.mjs materialize replaces
+#      them by copies, and host-delta-release.sh does it before its overlay.
+#  13. What composes is printed, and the host may add to it (2026-12-11). The standard files are followed by the tree's
+#      own optional overlays when `.env` switches them on (docker-compose.evimed-auth.yml for
+#      OPEN_SCIENCE_AUTH_MODE=evimed, docker-compose.adaptive-capacity.yml for OPEN_SCIENCE_RUNTIME_CAPACITY_MODE=adaptive,
+#      docker-compose.evidence-cards.yml for an external evidence-card supplier with a credentials file), then the release's
+#      private override, then — only on a host that has one — shared/ops-source-<NEW>/compose.host.override.yml, composed
+#      last so the host has the final word (this host's external volumes and main-site sign-in environment: the release
+#      cut by hand on 2026-12-10 ran through such an override the standard switch did not know). `--plan` prints the whole
+#      list and the services it would recreate; a normal run prints the list too.
 set -euo pipefail
 NEW="${1:?usage: host-release-switch.sh <NEW_SHORT> [--no-prune | --plan | --allow-active] [--maintenance-request-id=ID]}"
 PRUNE=1; [ "${2:-}" = "--no-prune" ] && PRUNE=0
@@ -93,6 +107,11 @@ ROOT="${EVIMED_ROOT:-/srv/evimed-science}"
 PROJECT="${EVIMED_COMPOSE_PROJECT:-web}"
 REL="${ROOT}/releases/${NEW}"
 OVERRIDE="${ROOT}/shared/ops-source-${NEW}/compose.builtin.override.yml"
+HOST_OVERRIDE="${ROOT}/shared/ops-source-${NEW}/compose.host.override.yml"
+OPS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Every call to the docker daemon is bounded: a hung daemon or container stops the switch with a name, not the operator's patience.
+EXEC_TIMEOUT="${EVIMED_SWITCH_EXEC_TIMEOUT:-60}" RESTART_TIMEOUT="${EVIMED_SWITCH_RESTART_TIMEOUT:-300}"
+UP_TIMEOUT="${EVIMED_SWITCH_UP_TIMEOUT:-1800}" WALK_TIMEOUT="${EVIMED_SWITCH_WALK_TIMEOUT:-3600}"
 WEB_CONTAINER="${PROJECT}-open-science-web-1"
 RECEIPT_CONTAINER="${PROJECT}-open-science-release-receipt-1"
 BACKUP_CONTAINER="${PROJECT}-open-science-backup-1"
@@ -133,6 +152,10 @@ finish() {
 # Git-archive releases have no package installation. Prepare only the owned,
 # same-release domain resolver before any host CLI imports server vocabulary.
 node "${REL}/OpenScience/scripts/ops/prepare-host-ops-dependencies.mjs" --source-root "${REL}/OpenScience"
+
+# Item 12: a release that links into another release's directory is refused before shared state changes.
+node "${OPS_DIR}/release-tree-links.mjs" check "$REL" --allow "${ROOT}/shared" \
+  || { echo "release ${NEW} links out of its own directory (above); replace each link by a copy: node ${OPS_DIR}/release-tree-links.mjs materialize ${REL} --allow ${ROOT}/shared"; exit 1; }
 
 # A prepared artifact's immutable release identity need not name its staging
 # directory. Refuse disagreement before shared configuration or current moves.
@@ -177,7 +200,7 @@ alert_config_changed=0
 if printf '%s' "$ALERT_RECEIVER_RESULT" | grep -q '"changed":\[".*alertmanager\.json'; then alert_config_changed=1; fi
 
 echo "=== work in flight (item 11) ==="
-ACTIVITY=$(docker exec "$WEB_CONTAINER" node -e '
+ACTIVITY=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
   const fs = require("node:fs");
   const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
   const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
@@ -269,6 +292,19 @@ COMPOSE=(docker compose -p "$PROJECT"
 # its image. Read off `.env` with grep for the reason given above; before the
 # private override; the keyless security overlay must follow that override.
 if grep -qE '^EVIMED_KNOWLEDGE_PLUGIN_IMAGE=.+' .env; then COMPOSE+=(-f docker-compose.knowledge.yml); fi
+# The tree's own optional overlays, when `.env` switches them on (item 13). The EviMed sign-in overlay follows local-auth,
+# whose mode it replaces (WEB_DEPLOYMENT.md: apply it last of the standard files); a switch that composes it says so.
+# `.env` is the source: `node --env-file` never overrides a variable the caller already exports, so it is unset for the read.
+env_true() { env -u "$1" node --env-file=.env -e 'process.exit(["1","true","yes"].includes(String(process.env[process.argv[1]] || "").trim().toLowerCase()) ? 0 : 1)' "$1"; }
+env_is() { env -u "$1" node --env-file=.env -e 'process.exit(String(process.env[process.argv[1]] || "").trim().toLowerCase() === process.argv[2] ? 0 : 1)' "$1" "$2"; }
+env_set() { env -u "$1" node --env-file=.env -e 'process.exit(String(process.env[process.argv[1]] || "").trim() ? 0 : 1)' "$1"; }
+# The overlay REPLACES the sign-in mode (EviMed accounts only, no self-registration, no bootstrap account), so it follows the
+# mode the deployment chose and nothing else. The main-site sign-in offered beside local accounts
+# (OPEN_SCIENCE_EVIMED_AUTH_ENABLED=true with OPEN_SCIENCE_AUTH_MODE=local, production since 2026-12-10) composes nothing:
+# keyed on that switch, the first standard release would have locked every local account out.
+if env_is OPEN_SCIENCE_AUTH_MODE evimed; then COMPOSE+=(-f docker-compose.evimed-auth.yml); fi
+if env_is OPEN_SCIENCE_RUNTIME_CAPACITY_MODE adaptive; then COMPOSE+=(-f docker-compose.adaptive-capacity.yml); fi
+if env_is OPEN_SCIENCE_EVIDENCE_CARD_PROVIDER external && env_set OPEN_SCIENCE_EVIDENCE_CARD_MYSQL_CREDENTIALS_FILE; then COMPOSE+=(-f docker-compose.evidence-cards.yml); fi
 COMPOSE+=(-f "$OVERRIDE")
 if [ "$RESULT_REPLAY" = enabled ]; then COMPOSE+=(-f docker-compose.result-replay.yml); fi
 if node --env-file=.env -e 'process.exit(["1","true","yes"].includes(String(process.env.OPEN_SCIENCE_MANAGED_BROWSER_ENABLED || "").toLowerCase()) ? 0 : 1)'; then
@@ -283,12 +319,18 @@ if grep -qE '^PATIENT_MATCHING_WORKER_IMAGE=.+' .env; then COMPOSE+=(-f docker-c
 if node --env-file=.env -e 'process.exit(["1","true","yes"].includes(String(process.env.OPEN_SCIENCE_ENGINE_MODEL_GATEWAY_ENABLED || "").toLowerCase()) ? 0 : 1)'; then
   COMPOSE+=(-f docker-compose.engine-keyless.yml)
 fi
+# This host's own override, last: present on a host that needs one (external volumes, sign-in environment), absent elsewhere.
+if [ -f "$HOST_OVERRIDE" ]; then COMPOSE+=(-f "$HOST_OVERRIDE"); fi
+echo "=== compose files, in order ==="
+for ((index = 0; index < ${#COMPOSE[@]}; index++)); do
+  [ "${COMPOSE[$index]}" = "-f" ] && echo "  ${COMPOSE[$((index + 1))]}"
+done
 
 echo "=== which services differ from what is running ==="
 # Captured first: a composition that does not resolve must stop the switch
 # here, not read as "nothing changed" and wait five minutes for a web
 # container nobody recreated.
-hashes=$("${COMPOSE[@]}" config --hash '*')
+hashes=$(timeout "$EXEC_TIMEOUT" "${COMPOSE[@]}" config --hash '*')
 [ -n "$hashes" ] || { echo "compose resolved no services; refusing"; exit 1; }
 changed=()
 receipt_changed=0
@@ -308,7 +350,9 @@ while read -r service hash; do
   fi
 done <<< "$hashes"
 echo "  ${#changed[@]} service(s) to recreate"
+echo "  $(printf '%s\n' "$hashes" | grep -c .) service(s) resolved from the files above"
 if [ "$PLAN" -eq 1 ]; then
+  echo "=== services that would be recreated: ${changed[*]:-none} ==="
   echo "=== running containers that bind through current (restarted unless recreated above) ==="
   stale_binders | sed 's/^/  /'
   echo "=== plan only: nothing recreated; current now names ${NEW} ==="
@@ -317,14 +361,14 @@ fi
 
 if [ "${#changed[@]}" -gt 0 ]; then
   echo "=== recreate them ==="
-  "${COMPOSE[@]}" up -d --no-build --pull never --no-deps "${changed[@]}"
+  timeout "$UP_TIMEOUT" "${COMPOSE[@]}" up -d --no-build --pull never --no-deps "${changed[@]}"
 fi
 
 echo "=== restart what still reads the previous release through current ==="
 restarted=()
 while read -r container; do
   [ -n "$container" ] || continue
-  docker restart "$container" >/dev/null
+  timeout "$RESTART_TIMEOUT" docker restart "$container" >/dev/null
   restarted+=("$container")
   echo "  restarted: ${container}"
 done < <(stale_binders)
@@ -336,7 +380,7 @@ echo "  ${#restarted[@]} container(s) restarted"
 if [ "$alert_config_changed" -eq 1 ] && ! printf '%s\n' "${changed[@]:-}" | grep -qx alertmanager; then
   alertmanager_container=$(docker ps --filter "label=com.docker.compose.project=${PROJECT}" --filter "label=com.docker.compose.service=alertmanager" --format '{{.Names}}' | head -1)
   if [ -n "$alertmanager_container" ]; then
-    docker restart "$alertmanager_container" >/dev/null
+    timeout "$RESTART_TIMEOUT" docker restart "$alertmanager_container" >/dev/null
     restarted+=("$alertmanager_container")
     echo "  restarted: ${alertmanager_container} (its configuration changed)"
   fi
@@ -345,7 +389,7 @@ fi
 echo "=== mint the release receipt once web serves ${EXPECTED_RELEASE_ID} ==="
 web_healthy=0
 for _ in $(seq 1 60); do
-  if docker exec "$WEB_CONTAINER" node -e 'fetch("http://127.0.0.1:8787/api/health").then(r=>r.ok?r.json():Promise.reject()).then(j=>process.exit(j.data&&j.data.releaseId===process.argv[1]?0:1)).catch(()=>process.exit(1))' "$EXPECTED_RELEASE_ID"; then web_healthy=1; break; fi
+  if timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e 'fetch("http://127.0.0.1:8787/api/health").then(r=>r.ok?r.json():Promise.reject()).then(j=>process.exit(j.data&&j.data.releaseId===process.argv[1]?0:1)).catch(()=>process.exit(1))' "$EXPECTED_RELEASE_ID"; then web_healthy=1; break; fi
   sleep 5
 done
 [ "$web_healthy" = 1 ] || { echo "new release did not become healthy; keeping maintenance and old releases"; exit 1; }
@@ -364,7 +408,7 @@ fi
 # so the live model receipt and page walk can use normal task admission.
 if [ -n "$MAINTENANCE_REQUEST_ID" ]; then
   echo "=== resume admission after the drained switch ==="
-  docker exec "$WEB_CONTAINER" node -e '
+  timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e '
     const fs = require("node:fs");
     const file = process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN_FILE;
     const token = (file ? fs.readFileSync(file, "utf8") : process.env.OPEN_SCIENCE_OPERATOR_METRICS_TOKEN || "").trim();
@@ -388,7 +432,7 @@ fi
 # The receipt scheduler mints immediately when it starts. Recreate it only
 # after admission resumes, not with the initial batch of changed services.
 if [ "$receipt_changed" = 1 ]; then
-  "${COMPOSE[@]}" up -d --no-build --pull never --no-deps open-science-release-receipt
+  timeout "$UP_TIMEOUT" "${COMPOSE[@]}" up -d --no-build --pull never --no-deps open-science-release-receipt
 fi
 # Two mints at most. The receipt is a live kernel chain against the provider,
 # and one chain can fail for a reason that is not the release: on 2026-09-21
@@ -398,13 +442,13 @@ fi
 # fixed in modelGateway.mjs). A second mint is what a person did then; a
 # second failure is a real one and stops the switch before retention.
 for mint in 1 2; do
-  if [ "$mint" != 1 ] || [ "$receipt_changed" != 1 ]; then docker restart "$RECEIPT_CONTAINER" >/dev/null; fi
+  if [ "$mint" != 1 ] || [ "$receipt_changed" != 1 ]; then timeout "$RESTART_TIMEOUT" docker restart "$RECEIPT_CONTAINER" >/dev/null; fi
   # Eight minutes: long enough for the backup scheduler's own five-minute retry,
   # should its start-up cycle have failed on the first mint attempt after all.
   # The line reads `<ok|notok> <checks> <failing checks but backup, or -> backup=<ok|code>`:
   # `ok` is every check but the backup (item 10), which is read on its own.
   for _ in $(seq 1 80); do
-    ready=$(docker exec "$WEB_CONTAINER" node -e "fetch('http://127.0.0.1:8787/api/ready').then(r=>r.json()).then(j=>{const c=j.data.checks;const bad=Object.keys(c).filter(k=>k!=='backup'&&c[k]&&c[k].ok===false);const b=c.backup&&c.backup.ok===false?(c.backup.code||'failed'):'ok';console.log([bad.length?'notok':'ok',Object.keys(c).length,bad.join(',')||'-','backup='+b].join(' '))}).catch(()=>console.log('unreachable'))" 2>/dev/null || echo unreachable)
+    ready=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" node -e "fetch('http://127.0.0.1:8787/api/ready').then(r=>r.json()).then(j=>{const c=j.data.checks;const bad=Object.keys(c).filter(k=>k!=='backup'&&c[k]&&c[k].ok===false);const b=c.backup&&c.backup.ok===false?(c.backup.code||'failed'):'ok';console.log([bad.length?'notok':'ok',Object.keys(c).length,bad.join(',')||'-','backup='+b].join(' '))}).catch(()=>console.log('unreachable'))" 2>/dev/null || echo unreachable)
     case "$ready" in "ok "*" backup=ok") break ;; esac
     sleep 6
   done
@@ -443,7 +487,7 @@ deleted=0; verified=0; unverified=0
 for container in $(docker ps --filter "label=com.docker.compose.project=${PROJECT}" --format '{{.Names}}'); do
   while IFS= read -r destination; do
     [ -n "$destination" ] || continue
-    links=$(docker exec "$container" stat -c %h "$destination" 2>/dev/null || true)
+    links=$(timeout "$EXEC_TIMEOUT" docker exec "$container" stat -c %h "$destination" 2>/dev/null || true)
     case "$links" in
       0) echo "  DELETED ${container}: ${destination} (link count 0 — it still reads a release that is gone; restart it)"; deleted=$((deleted + 1)) ;;
       ''|*[!0-9]*) echo "  unverified ${container}: ${destination} (no stat in the container)"; unverified=$((unverified + 1)) ;;
@@ -452,6 +496,8 @@ for container in $(docker ps --filter "label=com.docker.compose.project=${PROJEC
   done < <(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Destination}}{{println}}{{end}}{{end}}' "$container")
 done
 [ "$deleted" -eq 0 ] || { echo "${deleted} bind(s) read a deleted file; the switch is not done until those containers are restarted"; exit 1; }
+# Nothing to verify is not "verified": no running container of the project means the release is not serving.
+[ $((verified + unverified)) -gt 0 ] || { echo "no bind of any running container of project ${PROJECT} was found; nothing is serving ${EXPECTED_RELEASE_ID}"; exit 1; }
 echo "  ${verified} bind(s) verified live inside their containers, ${unverified} unverified"
 
 # `ok` here is every check but the backup (item 10): a failing backup is
@@ -499,11 +545,11 @@ if [ ! -f "$WALK_ENV" ]; then
   finish 0
 fi
 echo "=== walk the live pages ==="
-walk_image=$(docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)
+walk_image=$(timeout "$EXEC_TIMEOUT" docker exec "$WEB_CONTAINER" printenv OPEN_SCIENCE_RUNTIME_CONTAINER_IMAGE)
 walk_out="${ROOT}/shared/ui-walk/${NEW}"
 mkdir -p "$walk_out"
 set +e
-docker run --rm --env-file "$WALK_ENV" \
+timeout "$WALK_TIMEOUT" docker run --rm --env-file "$WALK_ENV" \
   -e OPEN_SCIENCE_WALK_OUT=/walk-out -e OPEN_SCIENCE_WALK_USER= -e OPEN_SCIENCE_WALK_PASSWORD_FILE= \
   -e OPEN_SCIENCE_WALK_CHROMIUM=/usr/bin/chromium -e OPEN_SCIENCE_WALK_ONLY= \
   -v "${walk_out}:/walk-out" \

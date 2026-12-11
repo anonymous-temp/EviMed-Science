@@ -44,7 +44,6 @@
  *   node scripts/build/generate-capability-manifests.mjs [--source dir] [--out dir] [--check]
  */
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,9 +116,7 @@ async function main() {
     // a capability the orchestrator can delegate to and the delegate tool
     // cannot assemble — the failure would surface as an empty child.
     for (const skill of result.manifest.skills) {
-      const body = path.join(sourceDir, name, "SKILL.md");
-      const shared = path.join(repoRoot, "capability-skills", skill, "SKILL.md");
-      const own = skill === name ? body : shared;
+      const own = path.join(repoRoot, "capability-skills", skill, "SKILL.md");
       const exists = await fs.stat(own).then(() => true).catch(() => false);
       if (!exists) failures.push(`${name}: skill "${skill}" has no SKILL.md at ${path.relative(repoRoot, own)}`);
     }
@@ -147,7 +144,7 @@ async function main() {
   }
 
   const contractsJson = renderContractsTable(generated.map((entry) => entry.manifest));
-  const displayJson = renderDisplayTable(generated, await readEvaluations(repoRoot));
+  const displayJson = renderDisplayTable(generated);
 
   if (check) {
     let drifted = false;
@@ -221,132 +218,21 @@ function renderContractsTable(manifests) {
 }
 
 /**
- * What `evals/` holds about each capability's real deliveries.
- *
- * Two sources, both already maintained for their own reasons: the acceptance
- * ledger (`evals/acceptance-ledger.json`, checked on every commit) says whether
- * the latest real delivery was accepted, failed, or never happened; each
- * harness's `results/<observation>/run.json` records an observation of a
- * dispatch. Reattached observations count once per scoped execution. Nothing is estimated: a capability with no recorded run gets
- * no run counts, and one the ledger does not list gets no evaluation at all.
- * @param {string} root
- * @returns {Promise<Map<string, Record<string, any>>>}
- */
-export async function readEvaluations(root) {
-  /** @type {Map<string, Record<string, any>>} */
-  const evaluations = new Map();
-  const ledger = JSON.parse(await fs.readFile(path.join(root, "evals/acceptance-ledger.json"), "utf8").catch(() => "null"));
-  for (const row of ledger?.capabilities ?? []) {
-    const status = row?.realDelivery?.status;
-    if (typeof row?.id !== "string" || !["accepted", "failed", "not-run"].includes(status)) continue;
-    const at = typeof row.realDelivery.at === "string" ? row.realDelivery.at.slice(0, 10) : null;
-    evaluations.set(row.id, { lastStatus: status, lastRunAt: status === "not-run" ? null : at });
-  }
-  /** @type {Map<string, Map<string, any>>} */
-  const runs = new Map();
-  // A result recorded on this machine but not committed is counted here and
-  // absent in CI, so the committed table fails `--check` there and passes
-  // here (2026-09-28: five red CI runs from one uncommitted run.json).
-  const untracked = new Set(untrackedEvalFiles(root));
-  const harnesses = await fs.readdir(path.join(root, "evals"), { withFileTypes: true }).catch(() => []);
-  for (const harness of harnesses.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
-    const resultsDir = path.join(root, "evals", harness, "results");
-    const results = await fs.readdir(resultsDir, { withFileTypes: true }).catch(() => []);
-    for (const result of results.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) {
-      const record = JSON.parse(await fs.readFile(path.join(resultsDir, result, "run.json"), "utf8").catch(() => "null"));
-      if (typeof record?.capability !== "string" || typeof record.runId !== "string" || !record.runId.trim()
-        || !record.outcome || typeof record.outcome.status !== "string") continue;
-      const relative = path.posix.join("evals", harness, "results", result, "run.json");
-      if (untracked.has(relative)) {
-        process.stderr.write(`counted but not committed: ${relative} (commit it, or CI will read a different table)\n`);
-      }
-      const durationMs = Number(record.outcome.durationMs);
-      const executions = runs.get(record.capability) ?? new Map();
-      // One execution may have many watcher files or carrier brief labels.
-      // Different cases count separately only when they actually ran again.
-      const identity = JSON.stringify([record.capability,
-        String(record.base ?? "").replace(/\/+$/, ""), record.project ?? "", record.runId]);
-      const observed = evaluationTime(record.observedAt ?? record.dispatchedAt);
-      const completed = evaluationTime(record.outcome.finishedAt ?? record.finishedAt);
-      const observation = {
-        terminal: ["succeeded", "failed", "canceled"].includes(record.outcome.status),
-        succeeded: record.outcome.status === "succeeded", completed, observed,
-        minutes: Number.isFinite(durationMs) && durationMs > 0 ? durationMs / 60_000 : null,
-      };
-      executions.set(identity, preferEvaluationObservation(executions.get(identity), observation));
-      runs.set(record.capability, executions);
-    }
-  }
-  for (const [id, executions] of runs) {
-    const list = [...executions.values()];
-    const delivered = list.filter((run) => run.succeeded);
-    const minutes = delivered.map((run) => run.minutes).filter((value) => value != null).sort((a, b) => a - b);
-    const middle = Math.floor(minutes.length / 2);
-    const median = minutes.length === 0 ? null
-      : minutes.length % 2 ? minutes[middle] : (minutes[middle - 1] + minutes[middle]) / 2;
-    evaluations.set(id, {
-      ...(evaluations.get(id) ?? {}),
-      runs: list.length,
-      delivered: delivered.length,
-      typicalMinutes: median == null ? null : Math.round(median),
-    });
-  }
-  return evaluations;
-}
-
-/** @param {unknown} value */
-function evaluationTime(value) {
-  const parsed = typeof value === "string" ? Date.parse(value) : NaN;
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-/** Terminal evidence outranks a pending snapshot. Server completion time
- * outranks watcher time; legacy dispatchedAt was written at observation time.
- * A tie cannot manufacture success or pick a duration by directory name.
- * @param {any} previous @param {any} current */
-function preferEvaluationObservation(previous, current) {
-  if (!previous) return current;
-  for (const [left, right] of [[Number(previous.terminal), Number(current.terminal)],
-    [Number(previous.completed !== null), Number(current.completed !== null)],
-    [previous.completed ?? 0, current.completed ?? 0], [previous.observed ?? 0, current.observed ?? 0]]) {
-    if (left !== right) return right > left ? current : previous;
-  }
-  return { ...previous, succeeded: previous.succeeded && current.succeeded,
-    minutes: previous.minutes === current.minutes ? previous.minutes : null };
-}
-
-/**
- * Eval files git does not track, relative to `root`; empty outside a checkout.
- * @param {string} root
- * @returns {string[]}
- */
-function untrackedEvalFiles(root) {
-  try {
-    return execFileSync("git", ["ls-files", "--others", "--exclude-standard", "--", "evals"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
-      .split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-/**
  * The reader's capability table the domain imports as content.
  * @param {{ id: string, display?: Record<string, any> }[]} generated
- * @param {Map<string, Record<string, any>>} evaluations
  * @returns {string}
  */
-function renderDisplayTable(generated, evaluations) {
+function renderDisplayTable(generated) {
   /** @type {Record<string, any>} */
   const capabilities = {};
   for (const entry of [...generated].sort((left, right) => left.id.localeCompare(right.id))) {
     if (!entry.display) continue;
-    const evaluation = evaluations.get(entry.id);
-    capabilities[entry.id] = { ...entry.display, ...(evaluation ? { evaluation } : {}) };
+    capabilities[entry.id] = { ...entry.display };
   }
   return `${JSON.stringify({
     schemaVersion: 1,
     description:
-      "Generated by scripts/build/generate-capability-manifests.mjs from the display: block of capabilities/*/capability.yaml, with evaluation facts read from evals/acceptance-ledger.json and evals/*/results/*/run.json. Do not edit by hand: edit the manifest (or record the eval) and re-run the generator.",
+      "Generated by scripts/build/generate-capability-manifests.mjs from the display: block of capabilities/*/capability.yaml, Do not edit by hand: edit the manifest and re-run the generator.",
     capabilities,
   }, null, 2)}\n`;
 }

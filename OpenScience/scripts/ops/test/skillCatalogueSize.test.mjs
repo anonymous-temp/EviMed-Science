@@ -219,7 +219,7 @@ test("every SKILL.md the image carries or delegation injects has frontmatter the
     return entry.name === "SKILL.md" ? [target] : [];
   });
   const roots = ["core", "evimed", "curated-scientific", "office", "community"].map((root) => path.join(repoRoot, "runtime/skills", root))
-    .concat([path.join(repoRoot, "..", "capability-skills"), path.join(repoRoot, "..", "capabilities")]);
+    .concat([path.join(repoRoot, "..", "capability-skills")]);
   const files = roots.flatMap(skillFiles);
   assert.ok(files.length > 60, `found only ${files.length} SKILL.md files`);
   const unreadable = files.filter((file) => readSkillFrontmatter(readFileSync(file, "utf8")) === null).map((file) => path.relative(repoRoot, file));

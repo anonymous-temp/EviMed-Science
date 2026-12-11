@@ -6,3 +6,7 @@ OpenScience/evals/statistical-analysis/live/fixtures/*.csv whitespace=cr-at-eol
 项目代码/knowledge-plugin/tests/fixtures/** -text
 # Manifest URLs include a hash of the exact file bytes; keep it stable across hosts.
 OpenScience/apps/web/public/manifest.json text eol=lf
+# Shell scripts and Dockerfiles run on Linux hosts and in images: a carriage return breaks the shebang line and ends up inside RUN lines.
+*.sh text eol=lf
+Dockerfile text eol=lf
+Dockerfile.* text eol=lf
