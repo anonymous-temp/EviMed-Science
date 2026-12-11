@@ -27,6 +27,7 @@ import { learnedMethodDirectoryName, learnedMethodFamilyForRuntime, runScopeOf }
 import { KNOWLEDGE_BASE_DIR } from "./researchContext.mjs";
 import { supportedDeepSeekModels } from "./modelGateway.mjs";
 import { webSearchHasEngine } from "./webSearchGateway.mjs";
+import { evidenceAnswerOffered } from "./publicSourceGateway.mjs";
 import { startMockDshRuntime } from "./mockDshRuntime.mjs";
 import { proxyRuntimeUiMux } from "./runtimeUiMuxProxy.mjs";
 import { rebaseRuntimeUiDocument } from "./runtimeUiDocument.mjs";
@@ -1931,6 +1932,11 @@ function evimedMcpEnvironment(config, project, plan, { workloadTokenPath } = {})
   // (plan §3.5): the gateway refuses the mode, and the tool is not offered.
   if (config.webReadEnabled === false) {
     environment.EVIMED_DISABLED_TOOLS = [...new Set([...environment.EVIMED_DISABLED_TOOLS.split(",").filter(Boolean), "web_read"])].join(",");
+  }
+  // The managed evidence answer is offered only where the gateway will serve it (switch on and credential held): listed
+  // otherwise, its first call answered 503 `ai_react_unconfigured` (B2-1, the same shape as `research_calculate` above).
+  if (!evidenceAnswerOffered(config)) {
+    environment.EVIMED_DISABLED_TOOLS = [...new Set([...environment.EVIMED_DISABLED_TOOLS.split(",").filter(Boolean), "evidence_answer"])].join(",");
   }
   // 「前沿动态」 search is offered only where its gateway address was given
   // above: the module on and the account in its audience. Listed anyway, its

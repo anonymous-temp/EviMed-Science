@@ -17,6 +17,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../.
 const registry = await loadAgentRegistry({
   packageDirs: [path.join(root, "runtime/skills/evimed")],
   capabilityDirs: [path.join(root, "capabilities")],
+  capabilitySkillsDir: path.join(root, "capability-skills"),
 });
 const agents = registry.list().filter((agent) => agent.id !== "open-domain-answer");
 const { cases } = JSON.parse(await readFile(path.join(root, "evals/routing/cases.json"), "utf8"));

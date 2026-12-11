@@ -390,7 +390,8 @@ export async function sendSmtpMessage({
 
 /**
  * High-level mailer that forwards submitted user feedback to the configured
- * recipient mailbox (default `liupeng@sentumhealth.com`).
+ * recipient mailbox. There is no built-in recipient (B2-9): with none set the mailer is unconfigured and the feedback is
+ * only kept.
  */
 export class UserFeedbackMailer {
   /**
@@ -407,7 +408,7 @@ export class UserFeedbackMailer {
    * }} [options]
    */
   constructor(options = {}) {
-    this.toEmail = extractEmailAddress(options.toEmail || "liupeng@sentumhealth.com") || "liupeng@sentumhealth.com";
+    this.toEmail = extractEmailAddress(options.toEmail ?? "") || "";
     this.smtpHost = safeHeader(options.smtpHost ?? "");
     this.smtpSecure = options.smtpSecure !== undefined ? Boolean(options.smtpSecure) : Number(options.smtpPort ?? 465) === 465;
     this.smtpPort = Number.isSafeInteger(options.smtpPort) && Number(options.smtpPort) > 0
@@ -435,7 +436,7 @@ export class UserFeedbackMailer {
       return {
         status: "unconfigured",
         to: this.toEmail,
-        error: "SMTP is not configured (set OPEN_SCIENCE_SMTP_HOST, OPEN_SCIENCE_SMTP_USER, OPEN_SCIENCE_SMTP_PASS).",
+        error: "Feedback mail is not configured (set OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL, OPEN_SCIENCE_SMTP_HOST, OPEN_SCIENCE_SMTP_USER, OPEN_SCIENCE_SMTP_PASS).",
       };
     }
     const { header: fromHeader, envelopeFrom } = formatFrom(this.from, this.smtpUser);

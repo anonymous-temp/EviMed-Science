@@ -590,6 +590,19 @@ export class PluginService {
    *  their previous response/error policy.
    * @param {any} project @param {() => Promise<any>} operation
    * @param {{prompt?:boolean,promptDisposition?:(() => unknown)|null,waitForSummaries?:boolean,waitMs?:number,onWait?:(reason:"memory_source_cleanup_busy"|"plugin_apply_in_progress")=>void}} options */
+  /**
+   * An admission of its own, independent of any the caller is inside: for work that outlives the request that began it (a dispatch
+   * answered before its prompt is sent). Inside the caller's admission it would be a nested borrower the caller's admission waits for,
+   * which is the wait this exists to end; so it leaves the caller's admission and database transaction scope first, and takes the
+   * project's lock again like any other start.
+   * @param {any} project @param {() => Promise<any>} operation @param {Parameters<PluginService["withAdmission"]>[2]} [options]
+   */
+  withDetachedAdmission(project, operation, options = {}) {
+    const admit = () => this.withAdmission(project, operation, options);
+    return this.admission.exit(() => (typeof this.database.withoutTransactionClient === "function"
+      ? this.database.withoutTransactionClient(admit) : admit()));
+  }
+
   async withAdmission(project, operation, options = {}) {
     const { prompt = false, promptDisposition, waitForSummaries = false, onWait } = options;
     const explicitDisposition = Object.hasOwn(options, "promptDisposition");

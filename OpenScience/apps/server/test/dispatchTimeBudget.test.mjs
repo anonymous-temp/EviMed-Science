@@ -47,6 +47,12 @@ async function withApp(fn) {
   }
 }
 
+/** The prompt reaches the runtime manager in the run's own task, after the dispatch has been answered (R-PERF A1). @param {any[]} prompts @param {number} count */
+async function promptsAt(prompts, count) {
+  for (let attempt = 0; attempt < 400 && prompts.length < count; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.ok(prompts.length >= count, `${count} prompt(s) reached the runtime manager`);
+}
+
 /** @param {string} base @param {string} sessionId @param {Record<string, any>} [extra] */
 async function dispatch(base, sessionId, extra = {}) {
   const bound = await fetch(`${base}/api/research-sessions/${encodeURIComponent(sessionId)}`, { method: "PUT", headers, body: JSON.stringify({ mode: "open-domain" }) });
@@ -62,22 +68,27 @@ test("a dispatch's timeBudgetMinutes reaches the runtime manager's dispatch, and
   await withApp(async ({ base, prompts }) => {
     const budgeted = await dispatch(base, "ses_budgeted", { automated: true, timeBudgetMinutes: 60 });
     assert.equal(budgeted.response.status, 202, JSON.stringify(budgeted.body));
+    await promptsAt(prompts, 1);
     assert.equal(prompts.length, 1, "the dispatch reached the runtime manager");
     assert.equal(prompts[0].timeBudgetMinutes, 60);
 
     const plain = await dispatch(base, "ses_plain");
     assert.equal(plain.response.status, 202, JSON.stringify(plain.body));
+    await promptsAt(prompts, 2);
     assert.equal("timeBudgetMinutes" in prompts[1], false, "a dispatch that asked for no budget sends no field at all");
 
     const nulled = await dispatch(base, "ses_null", { timeBudgetMinutes: null });
     assert.equal(nulled.response.status, 202, JSON.stringify(nulled.body));
+    await promptsAt(prompts, 3);
     assert.equal("timeBudgetMinutes" in prompts[2], false, "null is no budget, as it is for `automated`");
 
     const ends = await dispatch(base, "ses_ends", { timeBudgetMinutes: RUN_TIME_BUDGET_MINUTES.max });
     assert.equal(ends.response.status, 202);
+    await promptsAt(prompts, 4);
     assert.equal(prompts[3].timeBudgetMinutes, 1440);
     const first = await dispatch(base, "ses_first", { timeBudgetMinutes: RUN_TIME_BUDGET_MINUTES.min });
     assert.equal(first.response.status, 202);
+    await promptsAt(prompts, 5);
     assert.equal(prompts[4].timeBudgetMinutes, 1);
   });
 });
@@ -94,6 +105,7 @@ test("a timeBudgetMinutes that is not a whole number of minutes from 1 to 1440 i
     // The refusal is that request's: the same session dispatches again with a valid budget.
     const retried = await dispatch(base, "ses_refused", { timeBudgetMinutes: 30 });
     assert.equal(retried.response.status, 202, JSON.stringify(retried.body));
+    await promptsAt(prompts, 1);
     assert.equal(prompts[0].timeBudgetMinutes, 30);
   });
 });

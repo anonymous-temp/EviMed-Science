@@ -70,7 +70,7 @@ test("only a 「循证 GEO」 capability may declare a GEO tool; clinical eviden
     if (tools.some((tool) => GEO_TOOLS.includes(tool))) declaring.push(String(manifest.id));
     // A capability's own method may not reach for them either.
     if (!String(manifest.id).startsWith("geo-")) {
-      const skill = await readFile(path.join(directory, entry.name, "SKILL.md"), "utf8").catch(() => "");
+      const skill = await readFile(path.join(root, "capability-skills", entry.name, "SKILL.md"), "utf8").catch(() => "");
       assert.deepEqual(geoToolsIn(skill), [], `${manifest.id}'s SKILL.md`);
     }
   }

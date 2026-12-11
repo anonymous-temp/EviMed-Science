@@ -13,8 +13,7 @@ import { LearningTriggers } from "../src/learningTriggers.mjs";
 import { DISTILLATION_EXTRACTOR_VERSION } from "../src/methodDistillationRuns.mjs";
 
 const incident = JSON.parse(await readFile(new URL("../../../evals/method-quality/incidents/2026-10-13-learning-ignored-ordinary-work.json", import.meta.url), "utf8"));
-const skill = await readFile(new URL("../../../capabilities/method-distillation/SKILL.md", import.meta.url), "utf8");
-const copy = await readFile(new URL("../../../capability-skills/method-distillation/SKILL.md", import.meta.url), "utf8");
+const skill = await readFile(new URL("../../../capability-skills/method-distillation/SKILL.md", import.meta.url), "utf8");
 
 const manifest = await readFile(new URL("../../../capabilities/method-distillation/capability.yaml", import.meta.url), "utf8");
 
@@ -52,8 +51,7 @@ test("the distillation scenarios are well formed and cover what the capability i
   assert.ok(scenarios.some((/** @type {any} */ item) => item.expect.operation === "no_change" && /bookkeeping/.test(item.expect.reason)), "the gate's bookkeeping");
 });
 
-test("the skill says what the case says it must, in the capability and in its copy, and a lesson read under the old definition is a new dispatch", () => {
-  assert.equal(copy, skill, "capability-skills/ carries the same bytes");
+test("the skill says what the case says it must, and a lesson read under the old definition is a new dispatch", () => {
   assert.match(skill, /how this\s+person does this kind of work/);
   assert.match(skill, /weekly report/);
   assert.match(skill, /conventions a\s+script is held to/);

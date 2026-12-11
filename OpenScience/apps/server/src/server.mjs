@@ -1185,7 +1185,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // the person's account for their own data). Not `internalFor`: an analysis's runs are the person's, charged and counted like any other.
   const hiddenFor = (/** @type {unknown} */ userId, /** @type {unknown} */ projectId) => internalFor(userId, projectId) || isDataAnalysisProject(String(projectId));
   const managedBrowser = overrides.managedBrowserService ?? createManagedBrowserService(config);
-  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs });
+  const agentRegistry = loadAgentRegistry({ packageDirs: config.agentPackageDirs, capabilityDirs: config.capabilityDirs, capabilitySkillsDir: config.capabilitySkillsDir });
   const store = createStore(config, { databasePool: overrides.databasePool });
   const productDatabase = "database" in store ? store.database : null;
   // One sign-in, one token, one permission policy and one audit trail for the
@@ -4591,6 +4591,10 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // passed, so the stall threshold silently meant a different amount of time
     // than its name suggested.
     monitorIntervalMs: AGENT_RUN_MONITOR_INTERVAL_MS,
+    dispatchStepTimeoutMs: config.agentRunDispatchStepTimeoutMs,
+    unseenDispatchGraceMs: config.agentRunUnseenDispatchGraceMs,
+    // A run cancelled while its prompt was in flight: the turn the prompt began is stopped (the cancel route cannot reach what had not started).
+    stopKernelTurn: (project, sessionId) => runtimeManager.cancelRuntimeSession(project, sessionId),
     monitorMaxPolls: Math.max(1, Math.ceil(config.agentRunMonitorTimeoutMs / AGENT_RUN_MONITOR_INTERVAL_MS)),
     monitorStallPolls: Math.max(
       0,
@@ -7993,6 +7997,64 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         return;
       }
 
+      // One conversation's binding (UX-8): `{ data: session }`, or `{ data: null }` for a conversation that is not bound. A request
+      // that could not be answered is an error status, never a `null`: "not bound" and "could not read" are different facts, and the
+      // page used to draw the second as the first when it read the whole list to find one row.
+      const sessionRoute = /^\/api\/research-sessions\/([^/]+)$/.exec(pathname);
+      if (sessionRoute && req.method === "GET") {
+        const ctx = await context(req, res);
+        const sessionId = decodeRouteComponent(sessionRoute[1], "research session id");
+        sendJson(res, 200, { data: (await researchSessions.get(ctx.project, sessionId)) ?? null });
+        return;
+      }
+
+      // One run by its id (UX-11): the run, or a named 404 `agent_run_not_found` - a run that is not in this project is an answer,
+      // not an empty list a page has to guess the meaning of. A ledger that cannot be read is the 5xx it already raises.
+      const runRoute = /^\/api\/agent-runs\/([^/]+)$/.exec(pathname);
+      if (runRoute && req.method === "GET") {
+        const ctx = await context(req, res);
+        const runId = decodeRouteComponent(runRoute[1], "agent run id");
+        const run = (await agentRuns.list(ctx.project)).find((item) => item.id === runId && !item.deleted);
+        if (!run) throw new HttpError(404, "agent_run_not_found", "The run is unavailable.");
+        const role = runRoleOf(run);
+        sendJson(res, 200, { data: role ? { ...run, role } : run });
+        return;
+      }
+
+      // A researcher renames, shelves or removes a whole conversation in one request (UX-14): the same one-field body as the run
+      // route below, applied to every run of the session. Idempotent - setting a label that is already set is a no-op - so a retry
+      // after a failure in the middle finishes the rest.
+      //   PATCH /api/agent-runs?sessionId=<id>   { title } | { archived } | { deleted: true }
+      //   200 { data: { sessionId, runs: [run...] } } · 404 agent_run_not_found (no run in that conversation) · 400 invalid_payload
+      if (pathname === "/api/agent-runs" && req.method === "PATCH") {
+        const ctx = await context(req, res);
+        const sessionId = new URL(req.url ?? "/", "http://localhost").searchParams.get("sessionId");
+        if (!sessionId) throw new HttpError(400, "invalid_payload", "sessionId is required.");
+        const body = assertObject(await readJson(req, config.maxJsonBytes), "conversation update");
+        const fields = Object.keys(body);
+        if (fields.length !== 1 || !["title", "archived", "deleted"].includes(fields[0])) {
+          throw new HttpError(400, "invalid_payload", "One of title, archived or deleted per update.");
+        }
+        /** @type {{ title?: string, titleSource?: "user", archived?: boolean, deleted?: true }} */
+        let labels;
+        if ("title" in body) {
+          if (typeof body.title !== "string") throw new HttpError(400, "invalid_payload", "title must be a string.");
+          labels = { title: body.title, titleSource: "user" };
+        } else if ("archived" in body) {
+          if (typeof body.archived !== "boolean") throw new HttpError(400, "invalid_payload", "archived must be a boolean.");
+          labels = { archived: body.archived };
+        } else {
+          if (body.deleted !== true) throw new HttpError(400, "invalid_payload", "deleted can only be set to true.");
+          labels = { deleted: true };
+        }
+        const inSession = (await agentRuns.list(ctx.project)).filter((run) => run.sessionId === sessionId);
+        if (inSession.length === 0) throw new HttpError(404, "agent_run_not_found", "No run of this conversation is available.");
+        // A conversation still working is stopped first, as for one run: a hidden run that keeps spending is the one thing a reader could never find again.
+        if (labels.deleted) for (const run of inSession) if (run.status === "running") await stopRunForUser(ctx.project, run);
+        sendJson(res, 200, { data: { sessionId, runs: await agentRuns.recordSessionLabels(ctx.project, sessionId, labels) } });
+        return;
+      }
+
       if (pathname === "/api/agent-runs" && req.method === "GET") {
         const ctx = await context(req, res);
         let runs = await agentRuns.withPlanProgress(ctx.project, await agentRuns.recover(ctx.project));
@@ -8108,7 +8170,11 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       //
       //   POST /api/agent-runs/dispatch
       //     { sessionId, dispatchId?, text, automated?: boolean, line?: "answer" | "<capability id>", timeBudgetMinutes?: integer }
-      //   202 { data: run }   run.estimatedMinutes says how long it usually takes (C3); where it went is the ledger's machine reason
+      //   202 { data: run }   run.estimatedMinutes says how long it usually takes (C3); where it went is the ledger's machine reason.
+      //       Answered once the run is recorded (R-PERF A1, 2026-12-10): `status: "running"`, `dispatchStatus: "dispatching"` - the runtime
+      //       is not necessarily up and the prompt not yet sent. What becomes of the start is read from the run (`dispatchStatus` leaves
+      //       `dispatching`; a start that fails settles the run `failed` with its code: `runtime_capacity_full`, `runtime_unavailable`,
+      //       `dispatch_timeout`, ...). A repeat of a known `dispatchId` is answered with the same run, before routing and any check.
       //   400 invalid_agent_run — an unknown field; a `line` that is neither `answer` nor a public
       //       capability id; a `line` on a conversation already bound to a capability; a `timeBudgetMinutes`
       //       that is not a whole number of minutes from 1 to 1440
@@ -8147,6 +8213,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
         const automated = body.automated === true || automatedRequest(req);
         const text = assertString(body.text, "text", { max: config.maxJsonBytes });
         if (!text.trim()) throw new HttpError(400, "invalid_payload", "text must not be empty.");
+        // A repeat of a request that already started is answered with the run that exists, before anything is decided again (UX-19).
+        const replayed = await agentRuns.replayDispatch(ctx.project, body);
+        if (replayed) { sendJson(res, 202, { data: replayed }); return; }
         const registry = await agentRegistry;
         const boundSession = await researchSessions.get(ctx.project, body.sessionId);
         await assertPublicSessionPrompt(ctx.project, body.sessionId, boundSession);
@@ -8253,34 +8322,31 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           const promptText = typeof repairText === "string" && repairText.trim()
             ? `${repairText}\n\n<evimed-repair>${dispatchedRun.id}</evimed-repair>`
             : text;
-          let resident;
-          try {
-            resident = await residentProfiles.forDispatch(ctx.user.id, {
-              projectId: ctx.project.id,
-              sessionId: session.sessionId,
-              // The project's card is for a turn a person is in; a probe, an audit or an evaluation harness is watched by nobody.
-              attended: !automated,
-            });
-          } catch (error) {
-            // A read that throws is the authoritative store being unreachable — it
-            // is a schema of the control-plane database, so the run could not be
-            // recorded anyway — and not a footnote to put in the prompt. A
-            // deployment with no store at all never arrives here: an unconfigured
-            // store has no profile to give instead of failing, which is why there
-            // is no "answer anyway" branch left. (Until 2026-10-10 this was a
-            // recall of the question's memories, which could also fail on the
-            // operator's `OPEN_SCIENCE_MEMORY_INDEX_STRICT`; the profile is read
-            // from the store alone, and the index is the recall tool's.)
-            throw memoryRecallRejection(error);
-          }
+          // The profile read and the context's own reads (the library view, the source context) are independent, so they run
+          // together (R-PERF B14); the context waits for the profile only where it uses it.
+          const residentRead = Promise.resolve().then(() => residentProfiles.forDispatch(ctx.user.id, {
+            projectId: ctx.project.id,
+            sessionId: session.sessionId,
+            // The project's card is for a turn a person is in; a probe, an audit or an evaluation harness is watched by nobody.
+            attended: !automated,
+          }));
+          // One derived promise, whose failure is the refusal the run is settled with; observed here so that when preparation fails first
+          // its rejection is not an unhandled one.
+          const residentOrRefusal = residentRead.catch((error) => { throw memoryRecallRejection(error); });
+          residentOrRefusal.catch(() => {});
+          /** What a failed preparation step is told to be: nothing was sent yet, so the run is settled failed with the step's code. */
+          const beforeSend = async (/** @type {() => Promise<any>} */ step) => {
+            try { return await step(); } catch (error) { if (error && typeof error === "object") /** @type {any} */ (error).definitivelyRejected = true; throw error; }
+          };
           const contextSpecialist = routedSpecialist
             ? registry.get(routedSpecialist.agentId)
             : session.mode === "specialist"
               ? registry.get(session.agentId)
               : null;
-          const prepared = await prepareOwnedResearchContext(ctx.project, session, {
+          const prepared = await beforeSend(() => prepareOwnedResearchContext(ctx.project, session, {
             query: text,
-            resident,
+            // A promise: the context awaits it after its own reads (`createResearchDispatchContext`).
+            resident: residentOrRefusal,
             specialists: session.mode === "open-domain" ? routableAgents : [],
             // A dispatch a person sent is a conversation they are in; one a probe,
             // an audit or an evaluation harness sent (`automated`) is watched by nobody.
@@ -8294,18 +8360,25 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
                   companionSkills: contextSpecialist.companionSkills,
                 }
               : routedSpecialist,
-          }, dispatchedRun);
+          }, dispatchedRun));
+          // A read that throws is the authoritative store being unreachable — it
+          // is a schema of the control-plane database, so the run could not be
+          // recorded anyway — and not a footnote to put in the prompt. A
+          // deployment with no store at all never arrives here: an unconfigured
+          // store has no profile to give instead of failing, which is why there
+          // is no "answer anyway" branch left.
+          const resident = await residentOrRefusal;
           // Before the prompt goes out, like the brief: a mount the ledger has
           // not recorded cannot be told apart from one that never happened.
           // The same rule for what was recalled: a memory this dispatch used
           // and the ledger never named is one the researcher cannot audit.
           if (prepared.mountedSkills.length > 0 || prepared.memories.length > 0) {
-            await agentRuns.recordLearning(ctx.project, dispatchedRun.id, {
+            await beforeSend(() => agentRuns.recordLearning(ctx.project, dispatchedRun.id, {
               ...(prepared.mountedSkills.length > 0 ? { mountedSkills: prepared.mountedSkills } : {}),
               ...(prepared.memories.length > 0 ? { recalledMemories: prepared.memories } : {}),
-            });
+            }));
           }
-          await runtimeManager.startWhenRoom(ctx.project);
+          await beforeSend(() => runtimeManager.startWhenRoom(ctx.project));
           await runtimeManager.dispatchPrompt(ctx.project, session.sessionId, {
             recordPromptActor: request => recordExtensionPromptActor(ctx.user, ctx.project, request),
             text: promptText,
@@ -8329,7 +8402,12 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
           // The profile is the conversation's from here: the next dispatch finds it there (`ResidentProfiles`).
           await acknowledgeResident(ctx.project, dispatchedRun, resident);
         }, { memoryInput: !automated && ctx.user.id === ctx.project.userId && (config.memoryHumanSegmentsEnabled || config.memoryClinicalSegmentsEnabled || config.memoryAccountPresentationEnabled || config.frontierSourcedInterestsEnabled)
-          ? humanInputReceipt(text) : null });
+          ? humanInputReceipt(text) : null,
+          background: true,
+          admit: pluginService ? (work) => pluginService.withDetachedAdmission(ctx.project, work) : null });
+        // Answered once the run is recorded (R-PERF A1): the runtime's wake, the profile, the context and the prompt go on in the
+        // run's own task - under the plugin admission the whole call used to hold - and are reported through the run. A person who
+        // is told 「已开始」 is told something true; a start that then fails settles the run failed with its code.
         const run = pluginService ? await pluginService.withAdmission(ctx.project, dispatch) : await dispatch();
         sendJson(res, 202, { data: run });
         return;
@@ -9167,6 +9245,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const geoNativeSelectionRequests = new WeakSet();
   const runtimeUi = createRuntimeUiServer({
     pasteRangeIndex,
+    // What each tool can do for this account, as a label on its card (UX-3); asked per bootstrap, under a deadline.
+    capabilityStates: (user) => availability.service.capabilityStates(user),
     onGoalBarAction: (project, sessionId, op) => researchGoals?.noteBarAction(project, sessionId, op) ?? Promise.resolve(),
     resolveDelegatedFrame: (user, delegation, options) => resolveGeoFrame(user, { kind: "geo", geoProjectId: delegation.geoProjectId, sessionId: delegation.rootSessionId }, delegation, options),
     createDelegatedPolicy: async ({ user, project, claims }) => new GeoNativeFramePolicy({ authority: geoNativeAuthority,

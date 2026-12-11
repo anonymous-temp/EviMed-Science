@@ -826,6 +826,8 @@ export class SourceService {
           name: text(extractor.name, "extractor name", 80),
           version: text(extractor.version, "extractor version", 80),
           parser: text(extractor.parser, "parser type", 32),
+          // Why a local read stands in for the parser (its refusal or time-out code): the label `local-fallback` says that it did, this says why.
+          ...(typeof extractor.fallbackFor === "string" && extractor.fallbackFor.trim() ? { fallbackFor: text(extractor.fallbackFor, "fallback reason", 80) } : {}),
         },
         coverage: {
           total: units.length,
@@ -1065,11 +1067,11 @@ export class SourceService {
       // apply after deliberate release, so it is handled outside that wrapper.
       return { deferred: true, delayMs };
     }).then(async result => {
-      const changed = await this.jobs.withLease(job.userId, job.id, job.leaseToken, client => client.query(`UPDATE evimed_product.jobs
-        SET status='queued',attempts=greatest(0,attempts-1),run_after=clock_timestamp()+($4::integer*interval '1 millisecond'),
-        lease_token=NULL,lease_expires_at=NULL,updated_at=clock_timestamp() WHERE user_id=$1 AND id=$2 AND lease_token=$3
-        AND status='running' AND lease_expires_at>clock_timestamp() RETURNING id`, [job.userId, job.id, job.leaseToken, delayMs]));
-      if (!changed?.rowCount) throw new HttpError(409, "product_job_lease_lost", "Source waiting lease was lost.");
+      // Given back through the ledger (`ProductJobs.fail`, productJobRetry.mjs), which counts the deferral, makes the wait grow and ends a job
+      // deferred past its bound with a named code: a constant wait with no bound left a source waiting for ever on a slot that never came.
+      // It throws `product_job_lease_lost` when this worker no longer owns the job.
+      await this.jobs.fail(job.userId, job.id, job.leaseToken, { code: "source_ingestion_waiting", message: "The source is waiting for a runtime or its understanding run." },
+        { retry: true, refundAttempt: true, delayMs });
       return result;
     });
   }

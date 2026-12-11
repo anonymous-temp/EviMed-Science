@@ -519,7 +519,7 @@ export function normalizeRunUsage(value) {
  *
  * `total` counts every claim; `verified` those whose quotation was found in
  * the preserved source it names; `unverified` those whose quotation was not
- * found, whose source could not be read, or which name no quotation at all.
+ * found, whose source could not be read, which name no quotation at all, or whose quotation lacks a quantity the claim states.
  * A derived claim is the analyst's own estimate — it has inputs, not a
  * quotation — so it is neither.
  *
@@ -534,6 +534,8 @@ export function claimSummaryOf(verification) {
   return {
     total,
     verified: count(counts.verified),
-    unverified: count(counts.quote_not_found) + count(counts.source_unavailable) + count(counts.no_quote),
+    // `number_not_in_quote`: the quotation is in the file but a quantity the claim states is not in it - drawn ⚠ by the report, so counted
+    // with what the reader is asked to check (the domain's new status of 2026-12-10; it was in `total` and in neither column).
+    unverified: count(counts.quote_not_found) + count(counts.source_unavailable) + count(counts.no_quote) + count(counts.number_not_in_quote),
   };
 }

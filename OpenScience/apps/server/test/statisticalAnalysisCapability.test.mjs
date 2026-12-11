@@ -31,10 +31,9 @@ test('statistical capability is clinical, optional-output and uses the existing 
     files: new Map([['statistical-report.md', 'The available data support a descriptive result.']]) }).ok, true);
 });
 
-test('statistical helper and skill ship byte-identically in injected and packed trees', async () => {
+test('statistical helper and skill ship byte-identically in the source and the packed tree', async () => {
   for (const name of ['SKILL.md', 'scripts/run_analysis.py', 'scripts/analysis_session.py', 'scripts/analysis_checks.py', 'scripts/analysis_methods.py', 'scripts/analysis_method_records.json']) {
-    const canonical = await read(`capabilities/statistical-analysis/${name}`);
-    assert.equal(await read(`capability-skills/statistical-analysis/${name}`), canonical);
+    const canonical = await read(`capability-skills/statistical-analysis/${name}`);
     const packed = await read(`packages/socket/capability-skills/statistical-analysis/${name}`).catch((error) => {
       if (error.code === 'ENOENT') return null;
       throw error;
@@ -53,7 +52,7 @@ test('scoping keeps its optional partial report under the existing contract', as
 
 test('the actual hosted registry loads both optional-output analysis capabilities', async () => {
   const { loadAgentRegistry } = await import('../src/agentRegistry.mjs');
-  const registry = await loadAgentRegistry({ packageDirs: [path.join(root, 'runtime/skills/evimed')], capabilityDirs: [path.join(root, 'capabilities')] });
+  const registry = await loadAgentRegistry({ packageDirs: [path.join(root, 'runtime/skills/evimed')], capabilityDirs: [path.join(root, 'capabilities')], capabilitySkillsDir: path.join(root, 'capability-skills') });
   for (const name of ['statistical-analysis', 'dataset-research-scoping']) {
     const agent = registry.get(name);
     assert.ok(agent, name);
@@ -84,7 +83,7 @@ test('what the reference-checked helper returns is what the results contract rea
     ']',
     "print(json.dumps({'schemaVersion': 1, 'analyses': analyses}, allow_nan=False))",
   ].join('\n');
-  const { stdout } = await execFile('python3', ['-c', script], { cwd: path.join(root, 'capabilities/statistical-analysis/scripts') });
+  const { stdout } = await execFile('python3', ['-c', script], { cwd: path.join(root, 'capability-skills/statistical-analysis/scripts') });
   const results = JSON.parse(stdout);
   assert.deepEqual(results.analyses.map((entry) => entry.status), ['complete', 'complete', 'partial', 'unsupported', 'unsupported', 'complete']);
   for (const entry of results.analyses) {

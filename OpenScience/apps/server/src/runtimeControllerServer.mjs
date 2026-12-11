@@ -21,7 +21,9 @@ import path from "node:path";
 import { loadConfig } from "./config.mjs";
 import { createHostCapacity } from "./runtimeHostCapacity.mjs";
 import { assertDockerDataVolumeSupport } from "./dockerMounts.mjs";
-import { backgroundRuntimeLimit, isInternalProjectOf } from "./internalProjects.mjs";
+import { decideRuntimeAdmission } from "./runtimeControllerAdmission.mjs";
+import { MountProofUnavailable, proveMount } from "./runtimeMountProof.mjs";
+import { isInternalProjectOf } from "./internalProjects.mjs";
 import {
   RUNTIME_EXIT_OUTPUT_BYTES,
   appendTailOutput,
@@ -157,15 +159,22 @@ function inspectRuntimeImage(config) {
     ...(config.searchTopicsEnabled === true ? { searchTopicsVersion: /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(searchTopicsVersion ?? '') ? searchTopicsVersion : '' } : {}) };
 }
 
+/**
+ * The ceilings this controller holds a start to. Adaptive mode replaces only the global count by the host's headroom
+ * (`createHostCapacity`): the researcher's own ceiling stays, and so does the background share — so `maxGlobal` is null there and
+ * `maxPerUser` is a number in both modes (B2-4).
+ * @param {Record<string, any>} config
+ * @returns {{ maxGlobal: number | null, maxPerUser: number }}
+ */
 function runtimeCapacityLimits(config) {
-  const maxGlobal = Number(config.maxRunningRuntimes);
+  const adaptive = config.runtimeCapacityMode === "adaptive";
+  const maxGlobal = adaptive ? null : Number(config.maxRunningRuntimes);
   const maxPerUser = Number(config.maxRunningRuntimesPerUser);
   if (
-    !Number.isSafeInteger(maxGlobal) ||
-    maxGlobal <= 0 ||
+    (maxGlobal !== null && (!Number.isSafeInteger(maxGlobal) || maxGlobal <= 0)) ||
     !Number.isSafeInteger(maxPerUser) ||
     maxPerUser <= 0 ||
-    maxPerUser > maxGlobal
+    (maxGlobal !== null && maxPerUser > maxGlobal)
   ) {
     throw controllerFailure(503, "runtime_controller_limits_invalid", "Runtime controller capacity limits are invalid.");
   }
@@ -429,57 +438,31 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
   // is background work only for an operator, from the same setting.
   const isBackground = (userId, projectId) => isInternalProjectOf(config, userId, projectId);
 
+  /**
+   * Starts the host's memory still has room for beyond those running or reserved (adaptive mode; the reservation itself still checks
+   * every resource, this only sizes the background share).
+   */
+  function hostHeadroomStarts() {
+    if (!hostCapacity) return 0;
+    /** @type {any} */
+    const state = hostCapacity.snapshot();
+    if (state.status === "unavailable" || !(state.startMemoryBytes > 0)) return 0;
+    const byHost = (state.memoryAvailableBytes - state.memoryReserveBytes) / state.startMemoryBytes;
+    const bySlice = (state.cgroupHighBytes - state.cgroupCurrentBytes) / state.startMemoryBytes;
+    return Math.max(0, Math.floor(Math.min(byHost, bySlice)) - state.reservedStarts);
+  }
+
   function reserveRuntimeCapacity(project) {
     const limits = runtimeCapacityLimits(config);
     const inventory = dockerRuntimeInventory(config);
     for (const [containerName, owner] of runtimeOwners) {
       inventory.set(containerName, owner);
     }
-    const background = isBackground(project.userId, project.id);
-    // The researcher's own ceiling first, as the control plane asks it
-    // (`RuntimeManager.enforceRuntimeCapacity`): a start held by it must not be
-    // told to wait for a slot it could not take once one was free.
-    //
-    // The platform's own background projects (learning, document
-    // understanding, the paired evaluation) never take one of a researcher's
-    // slots — the control plane has not counted them since 2026-09-21, and
-    // this count disagreeing refused every upload's understanding run for an
-    // account whose learning and evaluation were running (reproduced live).
-    // The global ceiling below still counts every container.
-    const userCount = background ? 0 : [...inventory.values()]
-      .filter((owner) => owner.userId === project.userId && !isBackground(owner.userId, owner.projectId)).length;
-    if (userCount >= limits.maxPerUser) {
-      throw controllerFailure(
-        429,
-        "runtime_limit_exceeded",
-        `Too many running runtimes for this user; limit is ${limits.maxPerUser}.`,
-        { retryAfterSeconds: 5 },
-      );
-    }
-    if (inventory.size >= limits.maxGlobal) {
-      // Every slot of the host is taken: a place in line for the caller
-      // (`RUNTIME_ROOM_WAIT_CODES`), unlike the researcher's own ceiling above.
-      throw controllerFailure(
-        429,
-        "runtime_capacity_full",
-        `Every runtime slot of the server is taken; limit is ${limits.maxGlobal}.`,
-        { retryAfterSeconds: 5 },
-      );
-    }
-    // Background work holds at most its share of the deployment, the same
-    // number the control plane computes (`backgroundRuntimeLimit`).
-    if (background) {
-      const held = [...inventory.values()].filter((owner) => isBackground(owner.userId, owner.projectId)).length;
-      const maxBackground = backgroundRuntimeLimit(limits.maxGlobal, limits.maxPerUser);
-      if (maxBackground != null && held >= maxBackground) {
-        throw controllerFailure(
-          429,
-          "runtime_capacity_full",
-          `Background work is holding its share of runtimes (${maxBackground}); it waits so researchers keep theirs.`,
-          { retryAfterSeconds: 60 },
-        );
-      }
-    }
+    const refusal = decideRuntimeAdmission({
+      limits, owners: [...inventory.values()], project, isBackground,
+      headroomStarts: limits.maxGlobal === null ? hostHeadroomStarts() : 0,
+    });
+    if (refusal) throw controllerFailure(429, refusal.code, refusal.message, { retryAfterSeconds: refusal.retryAfterSeconds });
     runtimeOwners.set(runtimeContainerName(project), { userId: project.userId, projectId: project.id });
   }
 
@@ -508,6 +491,35 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       failed: false,
       reason: cleanup.reason,
     };
+  }
+
+  /**
+   * Prove what a just-started container mounted (`runtimeMountProof.mjs`): looks for as long as the configured deadline, not a count;
+   * a container that cannot be inspected in time or has exited is a transient failure of the start (marked `mountUnavailable`), what
+   * `verify` throws is the verdict on the mount itself.
+   * @param {string} containerName @param {any} child @param {string} subject what is being proved, for the message
+   * @param {(state: any) => void} verify
+   */
+  async function proveContainerMount(containerName, child, subject, verify) {
+    try {
+      await proveMount({
+        deadlineMs: config.runtimeMountInspectTimeoutMs ?? 30_000,
+        exited: () => child.exitCode != null || child.signalCode != null,
+        inspect: () => {
+          const inspected = spawnSync(config.runtimeContainerBin, ['inspect', '--format', '{{json .}}', containerName],
+            { encoding: 'utf8', timeout: config.runtimeInspectCallTimeoutMs ?? 5_000, maxBuffer: 65536 });
+          if (inspected.status !== 0) return null;
+          try { return JSON.parse(inspected.stdout); } catch { throw controllerFailure(503, 'runtime_start_failed', `${subject} verification failed.`); }
+        },
+        verify,
+      });
+    } catch (error) {
+      if (!(error instanceof MountProofUnavailable)) throw error;
+      const failure = controllerFailure(503, 'runtime_start_failed', error.reason === 'exited'
+        ? `${subject} could not be inspected: the runtime container exited first.` : `${subject} could not be inspected.`);
+      /** @type {any} */ (failure).mountUnavailable = true;
+      throw failure;
+    }
   }
 
   async function startRuntime(project, payload) {
@@ -612,9 +624,13 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       hostCapacity.reserve(reservation);
     }
     let child;
+    /** @type {null | { feature: string, code: string }} an optional mount the start went on without */
+    let degraded = null;
     try {
       await cleanupRuntime(project);
-      if (!hostCapacity) reserveRuntimeCapacity(project);
+      // The researcher's ceiling, the background share and the owner bookkeeping hold in both capacity modes (B2-4); adaptive mode
+      // replaces only the global count, by the host reservation made above.
+      reserveRuntimeCapacity(project);
       child = spawn(plan.command, plan.args, {
         cwd: plan.cwd,
         stdio: ["ignore", "pipe", "pipe"],
@@ -649,68 +665,62 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
     try {
       await waitForSpawn(child);
       if (personal) {
-        let proved = false;
-        for (let attempt = 0; attempt < 50; attempt++) {
-          const inspected = spawnSync(config.runtimeContainerBin, ['inspect', '--format', '{{json .}}', plan.containerName], { encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
-          if (inspected.status === 0) {
-            let state; try { state = JSON.parse(inspected.stdout); } catch { throw controllerFailure(503, 'runtime_start_failed', 'Runtime mount verification failed.'); }
+        let mismatch = false;
+        try {
+          await proveContainerMount(plan.containerName, child, 'Runtime personal skill mount', (state) => {
             const expected = path.join(personal.mountRoot);
             const mount = state.HostConfig?.Mounts?.find(item => item.Target === '/opt/evimed/personal-skills');
             const relative = path.relative(config.dataDir, expected).split(path.sep).join('/');
-            proved = state.Image === personal.identity.baseRuntimeImageDigest && mount?.ReadOnly === true
+            const proved = state.Image === personal.identity.baseRuntimeImageDigest && mount?.ReadOnly === true
               && (config.runtimeDataVolume ? mount.Type === 'volume' && mount.Source === config.runtimeDataVolume && mount.VolumeOptions?.Subpath === relative
                 : mount.Type === 'bind' && mount.Source === expected)
               && state.Mounts?.some(item => item.Destination === '/opt/evimed/personal-skills' && item.RW === false);
-            if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime personal skill mount did not match its generation.');
-            await verifyPersonalSkillGeneration(config, project, payload.personalSkillGeneration, personal.identity.baseRuntimeImageDigest);
-            break;
-          }
-          await new Promise(resolve => setTimeout(resolve, 100));
+            if (!proved) { mismatch = true; throw controllerFailure(503, 'runtime_start_failed', 'Runtime personal skill mount did not match its generation.'); }
+          });
+          await verifyPersonalSkillGeneration(config, project, payload.personalSkillGeneration, personal.identity.baseRuntimeImageDigest);
+        } catch (error) {
+          // The personal skills are optional: a mount that cannot be proved leaves the conversation without them, never without a runtime
+          // (owner rulings 2026-10-10). With an extension projection the personal roots are part of it and the start fails as before.
+          const code = mismatch ? 'personal_skill_mount_mismatch' : error?.mountUnavailable ? 'personal_skill_mount_unverifiable' : null;
+          if (extension || !code) throw error;
+          degraded = { feature: 'personal-skills', code };
         }
-        if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime personal skill mount could not be inspected.');
       }
       if (matching) {
-        let proved = false;
         const expected = path.join(patientMatchingGenerationRoot(config, matching.reference), 'selected');
-        for (let attempt = 0; attempt < 50; attempt++) {
-          const inspected = spawnSync(config.runtimeContainerBin, ['inspect', '--format', '{{json .}}', plan.containerName], { encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
-          if (inspected.status === 0) {
-            let state; try { state = JSON.parse(inspected.stdout); } catch { throw controllerFailure(503, 'runtime_start_failed', 'Matching mount verification failed.'); }
-            const mount = state.HostConfig?.Mounts?.find(item => item.Target === PATIENT_MATCHING_RUNTIME_ROOT);
-            const relative = path.relative(config.dataDir, expected).split(path.sep).join('/');
-            proved = state.Image === matching.runtimeImageDigest && mount?.ReadOnly === true
-              && (config.runtimeDataVolume ? mount.Type === 'volume' && mount.Source === config.runtimeDataVolume && mount.VolumeOptions?.Subpath === relative : mount.Type === 'bind' && mount.Source === expected)
-              && state.Mounts?.some(item => item.Destination === PATIENT_MATCHING_RUNTIME_ROOT && item.RW === false);
-            if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'The matching mount did not match its generation.');
-            await verifyPatientMatchingGeneration(config, project, matching.reference); break;
-          }
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'The matching mount could not be inspected.');
+        await proveContainerMount(plan.containerName, child, 'The matching mount', (state) => {
+          const mount = state.HostConfig?.Mounts?.find(item => item.Target === PATIENT_MATCHING_RUNTIME_ROOT);
+          const relative = path.relative(config.dataDir, expected).split(path.sep).join('/');
+          const proved = state.Image === matching.runtimeImageDigest && mount?.ReadOnly === true
+            && (config.runtimeDataVolume ? mount.Type === 'volume' && mount.Source === config.runtimeDataVolume && mount.VolumeOptions?.Subpath === relative : mount.Type === 'bind' && mount.Source === expected)
+            && state.Mounts?.some(item => item.Destination === PATIENT_MATCHING_RUNTIME_ROOT && item.RW === false);
+          if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'The matching mount did not match its generation.');
+        });
+        await verifyPatientMatchingGeneration(config, project, matching.reference);
       }
       if (extension) {
-        let proved = false;
         const expected = path.join(extensionGenerationRoot(config, extension.reference), 'selected');
-        for (let attempt = 0; attempt < 50; attempt++) {
-          const inspected = spawnSync(config.runtimeContainerBin, ['inspect', '--format', '{{json .}}', plan.containerName], { encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
-          if (inspected.status === 0) {
-            let state; try { state = JSON.parse(inspected.stdout); } catch { throw controllerFailure(503, 'runtime_start_failed', 'Runtime projection verification failed.'); }
-            const mount = state.HostConfig?.Mounts?.find(item => item.Target === '/opt/evimed/extensions');
-            const relative = path.relative(config.dataDir, expected).split(path.sep).join('/');
-            proved = state.Image === extension.identity.baseRuntimeImageDigest && mount?.ReadOnly === true
-              && (config.runtimeDataVolume ? mount.Type === 'volume' && mount.Source === config.runtimeDataVolume && mount.VolumeOptions?.Subpath === relative : mount.Type === 'bind' && mount.Source === expected)
-              && state.Mounts?.some(item => item.Destination === '/opt/evimed/extensions' && item.RW === false);
-            if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime selected projection did not match.');
-            await verifyGeneration(project, extension.reference); break;
-          }
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-        if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime selected projection could not be inspected.');
+        await proveContainerMount(plan.containerName, child, 'Runtime selected projection', (state) => {
+          const mount = state.HostConfig?.Mounts?.find(item => item.Target === '/opt/evimed/extensions');
+          const relative = path.relative(config.dataDir, expected).split(path.sep).join('/');
+          const proved = state.Image === extension.identity.baseRuntimeImageDigest && mount?.ReadOnly === true
+            && (config.runtimeDataVolume ? mount.Type === 'volume' && mount.Source === config.runtimeDataVolume && mount.VolumeOptions?.Subpath === relative : mount.Type === 'bind' && mount.Source === expected)
+            && state.Mounts?.some(item => item.Destination === '/opt/evimed/extensions' && item.RW === false);
+          if (!proved) throw controllerFailure(503, 'runtime_start_failed', 'Runtime selected projection did not match.');
+        });
+        await verifyGeneration(project, extension.reference);
       }
     } catch (error) {
       hostCapacity?.release(reservation);
       await cleanupRuntime(project).catch(() => {});
       throw error;
+    }
+    if (degraded) {
+      // The runtime starts without the optional mount and says so: the container is made again from the same request without it.
+      hostCapacity?.release(reservation);
+      await cleanupRuntime(project);
+      const without = await startRuntime(project, { ...payload, personalSkillGeneration: null });
+      return { ...without, degraded: [degraded] };
     }
     hostCapacity?.launched(reservation);
     return { containerName: plan.containerName };
@@ -771,7 +781,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       }
       if (req.method === "GET" && url.pathname === "/v1/health") {
         const docker = dockerInfo(config);
-        const limits = hostCapacity ? { maxGlobal: null, maxPerUser: null } : runtimeCapacityLimits(config);
+        const limits = runtimeCapacityLimits(config);
         // The manifest this controller was started with is our own evidence
         // about the release, not a condition of serving it. A missing or
         // unreadable one used to answer 503 here, and the control plane asks

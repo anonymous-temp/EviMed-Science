@@ -342,6 +342,10 @@ CREATE TABLE IF NOT EXISTS evimed_frontier.zone_items (
 CREATE INDEX IF NOT EXISTS zone_items_list_idx ON evimed_frontier.zone_items(zone_id, state, item_id DESC);
 CREATE INDEX IF NOT EXISTS zone_items_item_idx ON evimed_frontier.zone_items(item_id) WHERE state IN ('in','pinned');
 CREATE INDEX IF NOT EXISTS zone_items_pending_idx ON evimed_frontier.zone_items(matched_at, zone_id) WHERE state = 'pending';
+-- The stats due-scan (evidenceZoneMembership.mjs #refreshStats) asks of every zone whether a row was judged or matched after its stats
+-- were taken: one range probe per column, so the EXISTS is a BitmapOr of two index reads and not a read of the zone's rows.
+CREATE INDEX IF NOT EXISTS zone_items_stats_judged_idx ON evimed_frontier.zone_items(zone_id, judged_at);
+CREATE INDEX IF NOT EXISTS zone_items_stats_matched_idx ON evimed_frontier.zone_items(zone_id, matched_at);
 -- What a reader's daily notice already named of the zones they own or follow (frontierZoneUpdates.mjs): an item, and the event it
 -- reports, is named to a reader once whichever zone it sits in. A row is written when the notice is taken and deleted when the notice
 -- could not be made; rows older than a fortnight are cleared by the next notice, as no item that old is a candidate any more.

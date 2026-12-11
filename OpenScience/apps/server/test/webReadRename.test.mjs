@@ -86,7 +86,7 @@ test("the retired tool name survives only in history", async () => {
   for (const expected of [
     "runtime/mcp/evimed-research/server.py",
     "packages/domain/src/toolNames.mjs",
-    "capabilities/clinical-evidence-synthesis/SKILL.md",
+    "capability-skills/clinical-evidence-synthesis/SKILL.md",
     "deploy/runtime-dsh/capabilities/clinical-evidence-synthesis.json",
     "evals/tool-graph/tdg.clinical-evidence-synthesis.json",
   ]) {

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, summarizeGateNotices } from "@evimed/domain";
+import { DISPLAY_TIME_ZONE, NOTICE_PRIORITY, NOTICE_TYPES, agendaLocalDate, connectorCredentialSpec, errorCodeMessage, runOutcomeKind, runStatusWord, summarizeGateNotices } from "@evimed/domain";
 import { describedQualityNotices } from "./runNotices.mjs";
 import { isResearchGoalRun } from "./researchGoal.mjs";
 import { HttpError } from "./security.mjs";
@@ -153,15 +153,6 @@ function sameSemantics(item, values) {
  */
 export const RUN_NOTICE_STATUS_WORDS = Object.freeze(["已完成", "待核对", "未完成", "已停止"]);
 
-/** The word for each outcome class of the domain registry (`RUN_OUTCOME_KINDS`). */
-const STATUS_BY_OUTCOME = Object.freeze({
-  delivered: "已完成", qualified: "已完成",
-  // The platform ended it — a timer, a cancel, an outage. Never a statement
-  // about the work, so never 未完成 either.
-  stopped: "已停止",
-  gated: "未完成", capped: "未完成", upstream: "未完成", unknown: "未完成",
-});
-
 /**
  * What the inbox says about a finished run: the research's own name and one
  * status word as the title, and as the body the result and where to look.
@@ -186,7 +177,7 @@ const STATUS_BY_OUTCOME = Object.freeze({
  * the frontend ended up with three; no finding's own sentence ever reaches the
  * body — the gate's English repair instructions once did (2026-09-18 review,
  * E §9.7).
- * @param {{status?: string, errorCode?: string|null, verification?: string|null, connectorNeeds?: string[]|null,
+ * @param {{status?: string, errorCode?: string|null, errorDetail?: string|null, errorSubCode?: string|null, verification?: string|null, connectorNeeds?: string[]|null,
  *          title?: string|null, question?: string|null,
  *          artifacts?: string[], unverifiedArtifacts?: string[], qualityNotices?: (string | Record<string, any>)[],
  *          claimSummary?: { total?: number, verified?: number, unverified?: number } | null,
@@ -210,7 +201,8 @@ export function runFinishedNotice(run) {
     : claims && Number(claims.total) > 0 && Number.isFinite(Number(claims.unverified))
       ? Math.max(0, Math.trunc(Number(claims.unverified)))
       : summary.mustFix;
-  const status = finished && pending > 0 ? "待核对" : STATUS_BY_OUTCOME[/** @type {keyof typeof STATUS_BY_OUTCOME} */ (outcome)] ?? "未完成";
+  // The one word every surface reads a run by (`runStatusWord`, UX-5): the sidebar says the same of the same record.
+  const status = runStatusWord(run, pending).label;
   const label = runLabel(run);
   const title = summary.safety > 0 ? `${label}：有 ${summary.safety} 处用药安全提示` : `${label} ${status}`;
   // Said whatever the run's outcome, except a stop: a cancel says nothing about
@@ -220,7 +212,8 @@ export function runFinishedNotice(run) {
     : "";
   let body;
   if (!finished) {
-    body = errorCodeMessage(run?.errorCode ?? "");
+    // An analysis that did not run says why by the engine's own word (`errorDetail`); no other code reads a detail.
+    body = errorCodeMessage(run?.errorCode ?? "", run?.errorDetail ?? run?.errorSubCode ?? null);
     // A stopped run that handed over its main document says which (`terminalPresentation.mjs`): the stop is the news,
     // and the report it left is what the reader opens next.
     const handedOver = Array.isArray(run?.presentedFiles) ? run.presentedFiles : [];
@@ -247,7 +240,7 @@ export function runFinishedNotice(run) {
   // Only clinical safety may interrupt (C1); something the reader must check,
   // or a run that did not finish, is attention; a clean delivery is
   // information.
-  const severity = summary.safety > 0 ? "safety" : !finished || left.length > 0 || pending > 0 ? "attention" : "info";
+  const severity = summary.safety > 0 ? "safety" : !finished || left.length > 0 || pending > 0 || status === "待核对" ? "attention" : "info";
   return {
     outcome, status: summary.safety > 0 ? `有 ${summary.safety} 处用药安全提示` : status, title, body, severity, pending,
     counts: { safety: summary.safety, mustFix: summary.mustFix, advice: summary.advice },

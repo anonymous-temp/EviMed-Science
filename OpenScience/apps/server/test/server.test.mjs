@@ -5926,6 +5926,11 @@ test("workspace changes stop the running hosted runtime so it restarts on the ne
     const user = await app.store.devUser();
     const project = await app.store.defaultProject(user);
     assert.equal(project.activeWorkspace, "session_2026");
+    // The prompt is sent in the run's own task, after the dispatch was answered (R-PERF A1).
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      if ((await app.agentRuns.list(project)).some((run) => run.dispatchStatus === "accepted")) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
     assert.match(
       await readFile(path.join(project.workspaceDir, "mock-agent-artifact.md"), "utf8"),
       /Mock agent artifact/,
@@ -5960,23 +5965,32 @@ test("a run dispatched while every runtime slot is taken waits for one instead o
     await bind("ses-wait");
     const waited = await dispatch("ses-wait", "wait-1");
     assert.ok([200, 202].includes(waited.status), `dispatch returned ${waited.status} ${await waited.clone().text()}`);
-    assert.equal(refusals, 2, "two refusals were waited out");
     const user = await app.store.devUser();
     const project = await app.store.defaultProject(user);
-    const runs = await app.agentRuns.list(project);
-    assert.equal(runs.length, 1);
-    assert.notEqual(runs[0].status, "failed", "the run the person asked for is the one that started");
+    // The wait for a slot is the run's own task since R-PERF A1: the dispatch is answered first, then the run starts.
+    const settled = async (/** @type {string} */ dispatchId, /** @type {(run: any) => boolean} */ done) => {
+      for (let attempt = 0; attempt < 400; attempt += 1) {
+        const found = (await app.agentRuns.list(project)).find((run) => run.dispatchId === dispatchId);
+        if (found && done(found)) return found;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      assert.fail(`${dispatchId} never settled`);
+    };
+    const started = await settled("wait-1", (run) => run.dispatchStatus !== "dispatching");
+    assert.equal(refusals, 2, "two refusals were waited out");
+    assert.notEqual(started.status, "failed", "the run the person asked for is the one that started");
+    assert.equal((await app.agentRuns.list(project)).length, 1);
 
-    // Past its allowance the refusal is the full house, with a time to ask again, and no run is left behind: it was
-    // refused before one was reserved.
+    // Past its allowance the refusal is the full house: the dispatch was answered, so the run is settled failed with that code
+    // (and the person told), where it used to be a 429 with no run behind it.
     app.config.runtimeStartWaitMs = 0;
     app.runtimeManager.start = async () => { throw full(); };
     await bind("ses-full");
     const refused = await dispatch("ses-full", "wait-2");
-    assert.equal(refused.status, 429);
-    assert.equal((await refused.json()).code, "runtime_capacity_full");
-    assert.ok(Number(refused.headers.get("retry-after")) >= 1);
-    assert.equal((await app.agentRuns.list(project)).some((run) => run.dispatchId === "wait-2"), false);
+    assert.equal(refused.status, 202);
+    const failed = await settled("wait-2", (run) => run.status !== "running");
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.errorCode, "runtime_capacity_full");
   }, { runtimeStartWaitMs: 5_000 });
 });
 

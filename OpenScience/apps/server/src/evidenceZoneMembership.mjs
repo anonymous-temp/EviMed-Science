@@ -160,6 +160,8 @@ const STATS_MIN_AGE_MS = 10 * MINUTE;
 const STATS_MAX_AGE_MS = 6 * HOUR;
 /** ...except a zone that has counted nothing yet. */
 const EMPTY_STATS_MIN_AGE_MS = 30_000;
+/** The due-scan of the stats is not asked again for this long once it found no zone due: the finest age any zone waits for is the line above. */
+const STATS_LOOK_REST_MS = EMPTY_STATS_MIN_AGE_MS;
 /** The withdrawn-citation check runs this often. */
 const RETRACT_CHECK_MS = 2 * MINUTE;
 /** Zone vectors are kept in memory for this many zones (id + definition version). */
@@ -514,6 +516,8 @@ export class EvidenceZoneMembership {
     /** The stored roles' repair: where it got to (zone id, item id), and whether it has been through every row. */
     this.roleCursor = /** @type {{ zoneId: string, itemId: string } | null} */ (null);
     this.rolesSwept = false;
+    /** When the stats due-scan may look again after it found nothing (`STATS_LOOK_REST_MS`); 0 looks at once. */
+    this.statsRestUntil = 0;
     this.lastRetractCheck = 0;
     /** @type {Set<Promise<unknown>>} */
     this.background = new Set();
@@ -1136,6 +1140,7 @@ export class EvidenceZoneMembership {
       await this.database.query("UPDATE evimed_frontier.evidence_zones SET stats_at = NULL WHERE id = ANY($1::text[]) AND stats IS NOT NULL",
         [[...new Set(stale.map((/** @type {any} */ row) => String(row.zone_id)))]]);
       this.changed = true;
+      this.statsRestUntil = 0;
     }
     if (rows.length < ROLE_SWEEP_ROWS) { this.rolesSwept = true; this.roleCursor = null; }
     else this.roleCursor = { zoneId: String(rows[rows.length - 1].zone_id), itemId: String(rows[rows.length - 1].item_id) };
@@ -1151,6 +1156,10 @@ export class EvidenceZoneMembership {
    * @param {Date} now
    */
   async #refreshStats(now) {
+    // The worker's tick runs every few seconds and this scan asks of every zone whether a row changed since its stats: once it found no
+    // zone due it rests (the stats are counts, which may lag by this much). `rested` only while the rest is the one this scan set.
+    const rest = this.statsRestUntil - now.getTime();
+    if (rest > 0 && rest <= STATS_LOOK_REST_MS) return { refreshed: 0, rested: true };
     const due = (await this.database.query(`SELECT z.id FROM evimed_frontier.evidence_zones z
       WHERE z.lifecycle IN ('active', 'quiet', 'archived') AND z.definition IS NOT NULL AND z.backfilled_version >= z.definition_version
         AND (z.stats_at IS NULL OR (
@@ -1160,6 +1169,7 @@ export class EvidenceZoneMembership {
       ORDER BY z.stats_at NULLS FIRST, z.id LIMIT $3`,
     [new Date(now.getTime() - STATS_MIN_AGE_MS).toISOString(), new Date(now.getTime() - STATS_MAX_AGE_MS).toISOString(), ZONE_TICK.statsZones,
       new Date(now.getTime() - EMPTY_STATS_MIN_AGE_MS).toISOString()])).rows ?? [];
+    if (!due.length) this.statsRestUntil = now.getTime() + STATS_LOOK_REST_MS;
     let refreshed = 0;
     for (const { id } of due) {
       try {

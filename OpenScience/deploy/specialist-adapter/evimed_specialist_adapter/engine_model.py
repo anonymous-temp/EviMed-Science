@@ -27,6 +27,7 @@ import http.client
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -116,6 +117,43 @@ def signature(secret: str, body: bytes) -> str:
     return hmac.new(key, body, hashlib.sha256).hexdigest()
 
 
+#: The wait for each attempt at the credential, in seconds, and the pause before each retry: growing, bounded, and three tries in all.
+ATTEMPT_TIMEOUTS = (5.0, 8.0, 12.0)
+RETRY_PAUSES = (0.5, 1.5)
+
+
+def _issue(request: urllib.request.Request, *, opener: Callable[..., Any] | None, sleep: Callable[[float], None]) -> Any:
+    """The control plane's answer to the credential request, retrying what a second try can mend."""
+    for attempt, timeout in enumerate(ATTEMPT_TIMEOUTS):
+        last = attempt == len(ATTEMPT_TIMEOUTS) - 1
+        try:
+            with (opener or urllib.request.urlopen)(request, timeout=timeout) as response:  # noqa: S310 — operator-configured internal URL
+                return json.loads(response.read(_RESPONSE_LIMIT + 1)[:_RESPONSE_LIMIT].decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            code = ""
+            try:
+                # The control plane's refusal envelope: `{"error": message, "code": code}`.
+                detail = json.loads(error.read(4096).decode("utf-8"))
+                code = str(detail.get("code") or "") if isinstance(detail, dict) else ""
+            except (OSError, ValueError, AttributeError):
+                pass
+            # The gateway busy or restarting is worth another try; a refusal of this job (4xx) is the answer.
+            if not last and (error.code >= 500 or error.code == 429):
+                sleep(RETRY_PAUSES[attempt])
+                continue
+            suffix = f", {code}" if re.fullmatch(r"[a-z][a-z0-9_]{0,79}", code) else ""
+            raise EngineModelUnavailable(f"the control plane refused the job's model credential (HTTP {error.code}{suffix})") from None
+        except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException):
+            if not last:
+                sleep(RETRY_PAUSES[attempt])
+                continue
+            raise EngineModelUnavailable("the control plane did not issue the job's model credential") from None
+        except ValueError:
+            # An answer that is not JSON is not a time-out: asking again would hear the same.
+            raise EngineModelUnavailable("the control plane did not issue the job's model credential") from None
+    raise EngineModelUnavailable("the control plane did not issue the job's model credential")
+
+
 def request_credential(
     *,
     url: str,
@@ -125,13 +163,18 @@ def request_credential(
     job_id: str,
     opener: Callable[..., Any] | None = None,
     execution_context: dict | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, str]:
     """The spawn-environment entries that route one job through the gateway.
 
-    One attempt, bounded: admission is a request the runtime is waiting on, and
-    a control plane that cannot answer in seconds cannot meter the job either.
-    Any failure refuses the job rather than falling back to a provider key --
-    with the lever on, this container is not meant to hold one.
+    Bounded, and retried only where retrying can help: admission is a request
+    the runtime is waiting on, so the whole of it stays within `ATTEMPT_TIMEOUTS`
+    plus `RETRY_PAUSES` (under half a minute), but a control plane that was busy
+    for five seconds once (a time-out under load refused two bibliometric jobs on
+    2026-12-10, B12) is asked again, with a longer wait each time. A refusal that
+    is the control plane's answer (a 4xx) is final. Any failure refuses the job
+    rather than falling back to a provider key -- with the lever on, this
+    container is not meant to hold one.
     """
     if not workload_token:
         raise EngineModelUnavailable("the job arrived without a workload token")
@@ -150,21 +193,7 @@ def request_credential(
             SIGNATURE_HEADER: f"v1={signature(secret, body)}",
         },
     )
-    try:
-        with (opener or urllib.request.urlopen)(request, timeout=5) as response:  # noqa: S310 — operator-configured internal URL
-            payload = json.loads(response.read(_RESPONSE_LIMIT + 1)[:_RESPONSE_LIMIT].decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        code = ""
-        try:
-            # The control plane's refusal envelope: `{"error": message, "code": code}`.
-            detail = json.loads(error.read(4096).decode("utf-8"))
-            code = str(detail.get("code") or "") if isinstance(detail, dict) else ""
-        except (OSError, ValueError, AttributeError):
-            pass
-        suffix = f", {code}" if re.fullmatch(r"[a-z][a-z0-9_]{0,79}", code) else ""
-        raise EngineModelUnavailable(f"the control plane refused the job's model credential (HTTP {error.code}{suffix})") from None
-    except (urllib.error.URLError, OSError, TimeoutError, http.client.HTTPException, ValueError):
-        raise EngineModelUnavailable("the control plane did not issue the job's model credential") from None
+    payload = _issue(request, opener=opener, sleep=sleep)
     data = payload.get("data") if isinstance(payload, dict) else None
     token = data.get("token") if isinstance(data, dict) else None
     base_url = data.get("baseUrl") if isinstance(data, dict) else None

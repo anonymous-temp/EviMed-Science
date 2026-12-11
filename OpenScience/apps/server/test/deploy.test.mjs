@@ -469,6 +469,8 @@ test("web Dockerfile embeds immutable OCI release metadata", async () => {
   assert.match(dockerfile, /pnpm --filter @ai4s\/server deploy --prod \/server/);
   assert.match(dockerfile, /COPY --from=build \/server \.\/apps\/server/);
   assert.match(dockerfile, /COPY --from=build \/app\/capabilities \.\/capabilities/);
+  // The skill body, scripts and references of a capability live once, in capability-skills/; the registry reads each SKILL.md from there.
+  assert.match(dockerfile, /COPY --from=build \/app\/capability-skills \.\/capability-skills/);
 });
 
 test("web Dockerfile applies the configured npm registry before Corepack downloads pnpm", async () => {
@@ -2078,8 +2080,8 @@ test("every agent whose completion requires a loaded skill can actually reach th
     .map((line) => splitDockerWords(line)[1])
     .filter(Boolean);
 
+  // The agent packages under `runtime/skills/evimed` (today only `open-domain-answer`, asserted by name above) ...
   const agentDirs = await readdir(path.join(repoRoot, "runtime/skills/evimed"), { withFileTypes: true });
-  let checked = 0;
   for (const entry of agentDirs) {
     if (!entry.isDirectory()) continue;
     const manifest = await readFile(
@@ -2089,19 +2091,27 @@ test("every agent whose completion requires a loaded skill can actually reach th
     if (!manifest || !/^\s*-\s*skillsLoaded\s*$/m.test(manifest)) continue;
     const skill = manifest.match(/^skill:\s*(\S+)\s*$/m)?.[1];
     assert.ok(skill, `${entry.name}/agent.yaml requires skillsLoaded but names no skill`);
-    checked += 1;
-
-    // Two routes exist and either is sufficient: delegation injects a
-    // capability body, or the kernel reads it from a shipped preset root.
-    const injected = existsSync(path.join(repoRoot, "capability-skills", skill));
-    const shipped = copiedSources.some((source) => source === `runtime/skills/evimed/${skill}`);
     assert.ok(
-      injected || shipped,
-      `${skill} requires skillsLoaded, but it is neither a capability body under capability-skills/`
-      + ` nor COPYed into the runtime image — so the check can never pass on DSH`,
+      copiedSources.some((source) => source === `runtime/skills/evimed/${skill}`),
+      `${skill} requires skillsLoaded, but it is not COPYed into the runtime image — so the check can never pass on DSH`,
     );
   }
-  assert.ok(checked >= 3, `expected to check several agents, checked ${checked} — the walk found nothing`);
+  // ... and the capabilities: delegation injects a capability's body from `capability-skills/<skill>/`, the one tree the image ships.
+  let checked = 0;
+  for (const entry of await readdir(path.join(repoRoot, "capabilities"), { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const manifest = YAML.parse(await readFile(path.join(repoRoot, "capabilities", entry.name, "capability.yaml"), "utf8"));
+    const checks = (manifest.produces ?? []).flatMap((product) => product.checks ?? []);
+    if (!checks.includes("skillsLoaded")) continue;
+    checked += 1;
+    for (const skill of manifest.skills ?? []) {
+      assert.ok(
+        existsSync(path.join(repoRoot, "capability-skills", skill, "SKILL.md")),
+        `${entry.name} requires skillsLoaded, but its skill ${skill} is not a capability body under capability-skills/ — so the check can never pass on DSH`,
+      );
+    }
+  }
+  assert.ok(checked >= 3, `expected to check several capabilities, checked ${checked} — the walk found nothing`);
 });
 
 test("the skill's list of artifact-preserving tools matches the tools that actually preserve", async () => {
@@ -2140,186 +2150,20 @@ test("the skill's list of artifact-preserving tools matches the tools that actua
   assert.ok(preserving.length >= 2, `expected the preserving modules, found ${preserving.join(", ") || "none"}`);
 
   const skill = await readFile(
-    path.join(repoRoot, "runtime/skills/evimed/clinical-evidence-synthesis/SKILL.md"),
+    path.join(repoRoot, "capability-skills/clinical-evidence-synthesis/SKILL.md"),
     "utf8",
   );
+  // The shipped body (3.0.0, 2026-10-28) no longer counts the tools — it names what is citable by kind — so there is nothing to drift. If a
+  // count is ever written into it again, it has to be the number of modules that really preserve.
   const claimed = /\b(?:Only\s+)?(two|three|four|five)\s+tools preserve an artifact/i.exec(skill);
-  assert.ok(claimed, "the skill must state how many tools preserve an artifact");
-  const words = { two: 2, three: 3, four: 4, five: 5 };
-
-  assert.equal(
-    words[claimed[1].toLowerCase()],
-    preserving.length,
-    `the skill says ${claimed[1]} tools preserve, but ${preserving.length} preserving modules do: ${preserving.join(", ")}`,
-  );
-});
-
-test("a capability's two skill copies never drift apart by more than their known kernel differences", async () => {
-  // Eleven capabilities ship their SKILL.md twice: `runtime/skills/evimed/<id>/`
-  // for the OpenCode rollback kernel and `capability-skills/<id>/` for DSH,
-  // which prefixes every MCP tool name with `mcp__evimed__`. The vocabulary
-  // rewriter keeps the NAMES in step and edits each tree in place — it never
-  // copies one to the other — so prose can diverge silently while
-  // `check:skill-vocabulary` still reports "up to date".
-  //
-  // It did. A correction written into the runtime copy today never reached the
-  // DSH copy, which is the one a delegated run actually reads: that file kept
-  // telling every run only two tools preserve an artifact, hours after a third
-  // one started to.
-  //
-  // Some divergence is legitimate — skill-resource paths differ because the
-  // kernels mount them differently, and one line has a preflight the other does
-  // not. So this pins the SIZE of the divergence per capability rather than
-  // demanding none: an edit made to one copy and not the other moves the count,
-  // and moving it is what has to be noticed.
-  const { readdir } = await import("node:fs/promises");
-  const strip = (text) => text.replaceAll("mcp__evimed__", "");
-  // Measured 2026-08-27 after syncing the artifact-preservation correction, then
-  // raised by 17 on 2026-08-29 when the two fixed pre-delivery steps were added
-  // to the DSH bodies — which is where they had to go, because that is the tree
-  // the image ships and the tree in which capability packages exist at all.
-  // `runtime/skills/evimed/` is the OpenCode rollback kernel and stays untouched
-  // by plan (it is deleted at the kernel flip), so this divergence is deliberate
-  // and one-directional.
-  //
-  // Raising an entry means a deliberate kernel-specific edit; a capability
-  // absent here must have identical copies.
-  // Raised by one on 2026-08-31 when the two DSH trees were merged into one
-  // document: the authored copy's fuller revision-notes sentence went into the
-  // shipped copy, which the OpenCode tree does not have. Deliberate and
-  // one-directional, like the entry above — that tree is deleted at the flip.
-  //
-  // Lowered on 2026-09-02 by the kernel flip itself, in the other direction:
-  // four script invocations in the OpenCode copies still resolved through
-  // `$XDG_CONFIG_HOME/opencode/skills/...`, a profile path that no longer
-  // exists, and were rewritten to the workspace-relative form the DSH copies
-  // already used. clinical-evidence-synthesis 31→30 (verify_preserved.py),
-  // dataset-research-scoping 28→26 (profile_dataset.py, preflight.py) and
-  // research-topic-selection 28→27 (preflight.py) — one line each, matching
-  // the lines changed. Convergence, so the bound gets tighter, not looser.
-  // Raised again on 2026-09-15 in the same one direction: the sufficiency-audit
-  // section went into clinical-evidence-synthesis (+25) and the
-  // number-provenance section into dataset-research-scoping (+15), both in the
-  // two trees a run actually reads. `runtime/skills/evimed/` is the deleted
-  // kernel's copy and is not edited, by plan.
-  // Raised by 12 on 2026-09-17, same direction: "Required outputs" in
-  // clinical-evidence-synthesis now names two required files and six optional
-  // companions, with the short list of what `evimed_submit_deliverable` insists
-  // on (CLINICAL_CHECK_TIERS).
-  // Raised by 108 later that day, same direction: the six companion files were
-  // deleted with their checks, and the clinical skill's question-ledger,
-  // search-log, screening-number, bibliography and run-receipt instructions were
-  // rewritten as requirements on the report itself.
-  // Raised by 29 on 2026-09-18, same direction: the clinical skill's matrix,
-  // renumbering, read-back and prose self-check procedure now points at
-  // evimed_claim_upsert, evimed_render_report and evimed_package_check, and the
-  // Python self-check it replaced is gone.
-  // Raised by 1 later that day, same direction: one paragraph in the clinical
-  // skill's evidence-matrix section says a claim may carry its appraisal in
-  // parts (certainty, riskOfBias, a quoted PICO part) and that the platform
-  // recomputes them.
-  // Raised by 3 and 2 on 2026-09-20, same direction: submission now renders the
-  // numbering, runs the gate and runs the independent reviewer in one call, and
-  // the freeze moved from acceptance to the end of the conversation turn, so
-  // the 「先审查再提交」 paragraph in clinical-evidence-synthesis and
-  // research-topic-selection was rewritten around what submission does.
-  // Raised on 2026-09-23, same direction (tiered review plan, generation
-  // side): the landmark-tracing section in clinical-evidence-synthesis (+23)
-  // and its paragraph in the three drug-evaluation skills (+6 each), and the
-  // "Method priors" section in the four engine skills (+10 each).
-  // Raised on 2026-09-27, same direction: the six skills that poll a managed
-  // engine job say how long it may run and when a job whose `updatedAt` stopped
-  // advancing counts as failed (+4 each; +1 for the unwrapped MR paragraph).
-  // Raised on 2026-09-28, same direction: a review is answered in the next
-  // submission's `responses`, never in revision-notes.md, and
-  // `evimed_review_run` takes a deliverable id (clinical-evidence-synthesis
-  // +3, research-topic-selection +3); the topic skill says where each number
-  // in the report comes from (+8); the three drug-evaluation skills say the
-  // snapshot carries the platform's `retrieved` record and a portal is not a
-  // source (+1 each), and the evaluation skill names the label tools (+1).
-  // Raised on 2026-09-28, same direction: Mendelian randomization gained the
-  // token-free GWAS Catalog source (+27: its section, the harmonisation counts
-  // and the two sentences that named OpenGWAS as the only remote path), and meta-analysis says what a
-  // repeated start and a failed job return (+7), then which unattended
-  // decisions a finished job names in its modules (+5).
-  // Raised on 2026-09-29, same direction (quality classes C1–C3, C14, C15):
-  // the shared pre-delivery block says what the reader gets — bookkeeping to
-  // revision-notes.md, no field names, self-made counts computed, references
-  // copied from the retrieval record, the request's language (+18 in each of
-  // the eleven); the three drug-evaluation skills no longer ask to preserve
-  // field names (+1 each).
-  // Raised on 2026-09-29, same direction (engine display strings, principle
-  // 10c): MR, ADR, bibliometrics and research-topic tell the writer to copy the
-  // engine's display strings and drop the false "rounded differently … comes
-  // back as a finding" sentence (ADR +13, bibliometrics +8, topic +2; MR +25
-  // with its Steiger and MR-PRESSO paragraph); meta-analysis copies counts from
-  // the engine's evidence accounting, keeps release codes and paths out of the
-  // report and writes no author or COI statements (+15).
-  // Raised on 2026-09-29, later the same day: meta-analysis says which checks
-  // can block a package (three, plus no manuscript at all), that everything
-  // else is advice delivered with the package, and that a blocked job is never
-  // restarted more than once (+15).
-  // Raised on 2026-11-02, same direction (the int/1102 integration: the pharmacy, meta-analysis, MR, peer-review and topic skills' own revisions
-  // of that week, merged with the VCR and data-analysis rounds): each went into the two trees a run reads (`capabilities/`, `capability-skills/`,
-  // held equal by their own test) and not into `runtime/skills/evimed/`, the retired kernel's copy that is not edited by plan. Measured against
-  // the integration base, where every entry below still held: adr-analysis 63→64, clinical-evidence-synthesis 50→53, comprehensive-drug-evaluation
-  // 45→46, drug-selection 44→47, mendelian-randomization 81→87, meta-analysis 95→110, off-label-analysis 44→46, peer-review 40→51,
-  // research-topic-selection 109→112. The statistical-analysis and VCR skills have no copy in the retired tree and are not compared.
-  const knownDivergence = {
-    "adr-analysis": 64,
-    "bibliometric-analysis": 58,
-    // Raised on 2026-10-05 (evidence-flywheel F04): one sentence saying to look in the frontier feed first for what is new (+1).
-    // Raised on 2026-10-10 (review G-D3): the brief's session-scoped path, the same words in both copies, wrapped to
-    // paragraphs that begin differently (+2).
-    // Lowered to 50 on 2026-10-28 (3.0.0): the DSH body was rewritten from ~150,000 to ~13,500 characters so the whole
-    // stack is injected inline — the request decides the form and the language, no mandated Chinese headings — and
-    // the retired kernel's copy is not edited, so what is left are the new body's own lines.
-    "clinical-evidence-synthesis": 53,
-    "comprehensive-drug-evaluation": 46,
-    // The optional-output scoping revision synchronized the retained body too.
-    "dataset-research-scoping": 0,
-    "drug-selection": 47,
-    // The hosted-input/replay changes propagated all 18 pre-delivery and
-    // revision-notes lines into the retained copy; none was removed, and the
-    // MR bodies agreed after the DSH-only kernel flip — until the method
-    // priors of 2026-09-23, its first DSH-only lines.
-    "mendelian-randomization": 87,
-    "meta-analysis": 110,
-    "off-label-analysis": 46,
-    "peer-review": 51,
-    // 2026-09-27: the fallback files' field-for-field shapes (six lines) are
-    // DSH-only; the retained kernel copy is not edited.
-    // Raised on 2026-11-02 (Meta topics and the duplicate check, the reader line, evidence sources by name): the same words in both copies (+24).
-    "research-topic-selection": 112,
-  };
-
-  const dshRoot = path.join(repoRoot, "capability-skills");
-  let checked = 0;
-  const wrong = [];
-  for (const entry of await readdir(dshRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const dshFile = path.join(dshRoot, entry.name, "SKILL.md");
-    const openCodeFile = path.join(repoRoot, "runtime/skills/evimed", entry.name, "SKILL.md");
-    if (!existsSync(dshFile) || !existsSync(openCodeFile)) continue;
-    checked += 1;
-    const [dsh, openCode] = await Promise.all([readFile(dshFile, "utf8"), readFile(openCodeFile, "utf8")]);
-    // Compared as sets, not line by line: the copies differ in length, and a
-    // positional diff then reports every line after the first insertion as
-    // changed — 143 false differences where there were 15.
-    const dshLines = strip(dsh).split("\n");
-    const openCodeLines = new Set(strip(openCode).split("\n"));
-    const onlyDsh = dshLines.filter((line) => line.trim() && !openCodeLines.has(line)).length;
-    const allowed = knownDivergence[entry.name] ?? 0;
-    if (onlyDsh !== allowed) wrong.push(`${entry.name}: ${onlyDsh} DSH-only lines, expected ${allowed}`);
+  if (claimed) {
+    const words = { two: 2, three: 3, four: 4, five: 5 };
+    assert.equal(
+      words[claimed[1].toLowerCase()],
+      preserving.length,
+      `the skill says ${claimed[1]} tools preserve, but ${preserving.length} preserving modules do: ${preserving.join(", ")}`,
+    );
   }
-
-  assert.ok(checked >= 11, `expected both copies of every capability, compared ${checked}`);
-  assert.deepEqual(
-    wrong,
-    [],
-    `the two copies drifted: ${wrong.join("; ")} — an edit to one has to be made in both,`
-    + " and a deliberate kernel difference has to be recorded in knownDivergence",
-  );
 });
 
 test("a package that can be typechecked is typechecked by the pipeline", async () => {
@@ -2428,13 +2272,8 @@ test("file-delivery capabilities fix the two pre-delivery steps instead of leavi
   // Asserted on the package the delegated run reads, not on prose anywhere: a
   // capability added next month gets the same two steps or fails here.
   //
-  // It was asserted on the wrong file for two days. `capabilities/<id>/SKILL.md`
-  // is the authored copy; the image ships `capability-skills/` and the runtime
-  // is pointed at it by EVIMED_CAPABILITY_SKILLS_DIR, so that is what a
-  // delegated child actually reads — and all eleven shipped bodies named
-  // neither step. The test was green the whole time. Both copies are checked
-  // now, because the one that ships is the one that matters and the one that is
-  // authored is the one a person edits.
+  // Asserted on the shipped body: the image ships `capability-skills/` and the runtime is pointed at it by EVIMED_CAPABILITY_SKILLS_DIR, so
+  // that is what a delegated child actually reads, and it is the one place a capability's body is written.
   const root = new URL("../../../capabilities/", import.meta.url);
   const shippedRoot = new URL("../../../capability-skills/", import.meta.url);
   const names = (await readdir(root, { withFileTypes: true }))
@@ -2443,12 +2282,6 @@ test("file-delivery capabilities fix the two pre-delivery steps instead of leavi
   assert.ok(names.length >= 10, `only ${names.length} capabilities found — the scan did not read the tree`);
 
   for (const name of names) {
-    let skill;
-    try {
-      skill = await readFile(new URL(`${name}/SKILL.md`, root), "utf8");
-    } catch {
-      assert.fail(`${name} has no SKILL.md`);
-    }
     const shipped = await readFile(new URL(`${name}/SKILL.md`, shippedRoot), "utf8").catch(() => null);
     assert.ok(shipped !== null, `${name} has no shipped body under capability-skills/, so a delegated child reads nothing`);
     // Data-first scoping, native statistics and the gene-expression computation
@@ -2458,14 +2291,13 @@ test("file-delivery capabilities fix the two pre-delivery steps instead of leavi
     // report pipeline's mandatory skill sequence. Patient matching (owner decisions of 2026-11-04) answers in the reply from saved judgments and owes no file.
     if (["dataset-research-scoping", "statistical-analysis", "gene-expression-analysis", "vcr-matching"].includes(name)) continue;
     for (const step of ["traceability-review", "manuscript-humanize"]) {
-      assert.ok(skill.includes(step), `${name}/SKILL.md does not name ${step} as a pre-delivery step`);
-      assert.ok(shipped.includes(step), `capability-skills/${name}/SKILL.md does not name ${step}; the authored copy is not what the run reads`);
+      assert.ok(shipped.includes(step), `capability-skills/${name}/SKILL.md does not name ${step} as a pre-delivery step`);
     }
     // The outlet has to be pointed at wherever the ban is stated, or the ban is
     // the only thing the run reads.
     assert.ok(
-      skill.includes("revision-notes.md"),
-      `${name}/SKILL.md bans backstage prose from the report without naming where it goes`,
+      shipped.includes("revision-notes.md"),
+      `capability-skills/${name}/SKILL.md bans backstage prose from the report without naming where it goes`,
     );
   }
 });

@@ -323,7 +323,7 @@ test("no GEO skill asks a run to write a placement plan while no part of the mar
   for (const file of ["geoMarket.mjs", "geoMarketStore.mjs", "geoMarketOperations.mjs", "geoMarketText.mjs"]) {
     if (read.test(await readFile(path.join(repoRoot, "apps/server/src", file), "utf8"))) marketReads = true;
   }
-  for (const directory of ["capabilities", "capability-skills"]) {
+  for (const directory of ["capability-skills"]) {
     for (const id of ids) {
       const body = await readFile(path.join(repoRoot, directory, id, "SKILL.md"), "utf8");
       if (/placement[_ ]plan/i.test(body)) {

@@ -167,3 +167,56 @@ test('the profile call is one DeepSeek Flash request through the gateway helper,
  const bad = createPatientMatchingModelPorts({ config: {}, authorize: async () => ({ userId: 'user-a', projectId: 'project-a' }), callModelImpl: async () => ({ choices: [{ message: { content: 'no json' } }] }) });
  assert.equal((await bad.profile({ scope, input: { passages } })).status, 'failed');
 });
+
+// B1-7b: a provider that refuses every request alike (key, region, payment) is asked once, not once per candidate, and the policy that
+// really ran is recorded with the reason.
+function prngB17b(seed) {
+  let state = seed >>> 0;
+  return () => { state = (state + 0x6d2b79f5) >>> 0; let t = state; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const REFUSALS = ['jev_auth_failed', 'jev_request_refused', 'jev_payment_required', 'jev_model_unknown', 'jev_unconfigured'];
+const OWN_FAILURES = ['jev_rate_limited', 'jev_upstream_error', 'jev_response_invalid', 'jev_request_too_large', 'jev_unreachable'];
+
+test('B1-7b pinned: a 451 from the provider stops the fan-out of 300 candidates at the first refusal', async () => {
+  let calls = 0;
+  const ports = createPatientMatchingModelPorts({ config: {}, authorize: async () => ({ userId: 'user-a', projectId: 'project-a' }),
+    callJevImpl: async () => { calls += 1; throw Object.assign(new Error('451'), { code: 'jev_request_refused', status: 451 }); } });
+  const candidates = Array.from({ length: 300 }, (_, at) => ({ registryId: `NCT${String(at).padStart(8, '0')}`, text: `Trial ${at}` }));
+  const result = await ports.jevFit({ scope, input: { query: 'p', candidates } });
+  assert.ok(calls <= 8, `at most the requests already in flight: ${calls}`);
+  assert.equal(result.status, 'failed');
+  assert.equal(result.data.code, 'jev_request_refused');
+  assert.equal(result.data.scores.length, 300);
+  assert.ok(result.data.scores.every(row => row.score === null && row.code === 'jev_request_refused'));
+  assert.equal(result.data.stopped.skipped, 300 - calls);
+});
+
+test('B1-7b property: a provider-level refusal stops further requests; a request-level failure never does; every candidate keeps a row', async () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const next = prngB17b(seed);
+    const count = 1 + Math.floor(next() * 60);
+    const refusalAt = next() < 0.5 ? Math.floor(next() * count) : -1;
+    const refusal = REFUSALS[Math.floor(next() * REFUSALS.length)];
+    const own = new Set(Array.from({ length: count }, (_, at) => at).filter(() => next() < 0.3));
+    let calls = 0;
+    const ports = createPatientMatchingModelPorts({ config: {}, authorize: async () => ({ userId: 'user-a', projectId: 'project-a' }),
+      callJevImpl: async (_deps, call) => {
+        calls += 1;
+        const at = Number(call.state.trial_record);
+        if (at === refusalAt) throw Object.assign(new Error('refused'), { code: refusal });
+        if (own.has(at)) throw Object.assign(new Error('own'), { code: OWN_FAILURES[at % OWN_FAILURES.length] });
+        return { answers: { fit: { type: 'score', score: 2 } }, model: 'jev-1.14.0' };
+      } });
+    const candidates = Array.from({ length: count }, (_, at) => ({ registryId: `R${at}`, text: String(at) }));
+    const result = await ports.jevFit({ scope, input: { query: 'p', candidates } });
+    assert.equal(result.data.scores.length, count, `seed ${seed}: every candidate keeps a row`);
+    assert.deepEqual(result.data.scores.map(row => row.registryId), candidates.map(row => row.registryId), `seed ${seed}: in order`);
+    if (refusalAt < 0) {
+      assert.equal(calls, count, `seed ${seed}: with no refusal every candidate is asked`);
+      assert.equal(result.data.stopped, undefined);
+    } else {
+      assert.ok(calls <= Math.min(count, refusalAt + 8), `seed ${seed}: asked ${calls} of ${count}, refusal at ${refusalAt}`);
+      assert.equal(result.data.stopped.code, refusal);
+    }
+  }
+});

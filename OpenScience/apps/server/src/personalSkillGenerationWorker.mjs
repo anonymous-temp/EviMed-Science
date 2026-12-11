@@ -41,8 +41,10 @@ export class PersonalSkillGenerationWorker {
   }
   /** @param {any} job @param {number} [seconds] when to ask again */
   defer(job, seconds = 5) {
-    return this.jobs.withLease(job.userId, job.id, job.leaseToken, client => client.query(`UPDATE evimed_product.jobs SET status='queued',
-      attempts=GREATEST(0,attempts-1),lease_token=NULL,lease_expires_at=NULL,run_after=clock_timestamp()+($2::integer*interval '1 second') WHERE id=$1`, [job.id, seconds]))
+    // Given back through the ledger, which counts the deferral, makes the wait grow and ends a job that is deferred past its bound with a
+    // named code (`productJobRetry.mjs`): a constant wait for ever left 27 of these retrying on 2026-12-10.
+    return this.jobs.fail(job.userId, job.id, job.leaseToken, { code: seconds >= NO_RUNTIME_RECHECK_SECONDS ? 'personal_skill_waiting_for_runtime' : 'plugin_runtime_busy',
+      message: 'Waiting for the project to be free.' }, { retry: true, refundAttempt: true, delayMs: seconds * 1000 })
   }
   /** The proof, asked again after a short wait before its failure can cost a restart.
    * @param {any} project @param {any} candidate @param {()=>Promise<void>} guard */

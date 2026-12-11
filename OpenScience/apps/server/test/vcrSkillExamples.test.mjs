@@ -13,7 +13,6 @@
 //   domain's grammar makes the skill's own example fail here, not in a run;
 // - an example scenario the analysis skill tags `vcr:design_analytic` is a job the
 //   domain's own validator accepts;
-// - the pair of each skill (capabilities/ and capability-skills/) is one text.
 //
 // A skill that teaches a call the tool cannot take is the failure this exists
 // to make impossible: it looks like nothing having happened — the run follows
@@ -52,17 +51,14 @@ const read = (path) => {
   return [text, ...(existsSync(references) ? readdirSync(references).filter((name) => name.endsWith(".md")).sort().map((name) => readFileSync(join(references, name), "utf8")) : [])].join("\n");
 };
 
-test("every VCR skill resolves one mirrored shared operating contract", () => {
-  const shared = read("capabilities/vcr-protocol/references/operating-contract.md");
-  assert.equal(shared, read("capability-skills/vcr-protocol/references/operating-contract.md"));
+test("every VCR skill resolves one shared operating contract", () => {
+  const shared = read("capability-skills/vcr-protocol/references/operating-contract.md");
   for (const skill of SKILLS) {
-    for (const tree of ["capabilities", "capability-skills"]) {
-      const body = read(`${tree}/${skill}/SKILL.md`);
-      const links = [...body.matchAll(/\]\(([^)]+operating-contract\.md)\)/g)];
-      assert.equal(links.length, 1, `${tree}/${skill} has one shared contract`);
-      assert.equal(read(normalize(join(tree, skill, links[0][1]))), shared);
-      assert.ok(body.length > 1000, "the specialty method remains in its own skill");
-    }
+    const body = read(`capability-skills/${skill}/SKILL.md`);
+    const links = [...body.matchAll(/\]\(([^)]+operating-contract\.md)\)/g)];
+    assert.equal(links.length, 1, `capability-skills/${skill} has one shared contract`);
+    assert.equal(read(normalize(join("capability-skills", skill, links[0][1]))), shared);
+    assert.ok(body.length > 1000, "the specialty method remains in its own skill");
     const tools = manifestTools(skill);
     for (const [, name] of shared.matchAll(/mcp__evimed__([a-z_]+)/g)) assert.ok(tools.has(name), `${skill} can use shared ${name}`);
   }
@@ -118,7 +114,7 @@ const unreachable = () => new Proxy({}, {
 test("every tool a skill names is defined by the MCP server and given to the run by the capability", () => {
   assert.ok(serverTools.size > 40 && serverTools.has("vcr_write") && serverTools.has("evidence_pool") && serverTools.has("kb_search"), "the walk found the tools");
   for (const skill of SKILLS) {
-    const named = new Set([...read(`capabilities/${skill}/SKILL.md`).matchAll(/mcp__evimed__([a-z_]+)/g)].map((match) => match[1]));
+    const named = new Set([...read(`capability-skills/${skill}/SKILL.md`).matchAll(/mcp__evimed__([a-z_]+)/g)].map((match) => match[1]));
     assert.ok(named.size >= 2, `${skill}: the walk found the tools it names`);
     const given = manifestTools(skill);
     assert.ok(given.size >= 4, `${skill}: the walk found the manifest's tools`);
@@ -132,7 +128,7 @@ test("every tool a skill names is defined by the MCP server and given to the run
 test("every what a skill teaches is a word the read or write vocabulary has, and every job kind is one the queue takes", () => {
   let whats = 0;
   for (const skill of SKILLS) {
-    const text = read(`capabilities/${skill}/SKILL.md`);
+    const text = read(`capability-skills/${skill}/SKILL.md`);
     for (const match of text.matchAll(/what:?"?\s*:?\s*"([a-z_]+)"/g)) {
       whats += 1;
       assert.ok([...VCR_READ_WHATS, ...VCR_WRITE_WHATS].includes(match[1]), `${skill} teaches what: "${match[1]}", which is neither readable nor writable`);
@@ -151,7 +147,7 @@ test("every vcr_write example in a skill passes the real write path's own checks
   let checked = 0;
   const analysisObjects = [];
   for (const skill of SKILLS) {
-    for (const block of taggedBlocks(read(`capabilities/${skill}/SKILL.md`))) {
+    for (const block of taggedBlocks(read(`capability-skills/${skill}/SKILL.md`))) {
       // Receipt references depend on authenticated source input; the next test
       // resolves that example through the real curve service before writing it.
       if (block.tag === "vcr:curve_receipt") continue;
@@ -186,7 +182,7 @@ test("every vcr_write example in a skill passes the real write path's own checks
 });
 
 test("the analysis skill's curve example uses a recorded receipt and passes the real write path", async (t) => {
-  const blocks = taggedBlocks(read("capabilities/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:curve_receipt");
+  const blocks = taggedBlocks(read("capability-skills/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:curve_receipt");
   assert.equal(blocks.length, 1, "the literature comparator has a separate source-bound receipt example");
   const example = JSON.parse(blocks[0].text);
   assert.equal(example.what, "comparator");
@@ -236,7 +232,7 @@ test("the analysis skill's curve example uses a recorded receipt and passes the 
 });
 
 test("the analysis skill's external-control example is written whole, read by the engine in its own words and shown on the page (A6, A7)", async () => {
-  const blocks = taggedBlocks(read("capabilities/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:object:comparator");
+  const blocks = taggedBlocks(read("capability-skills/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:object:comparator");
   const example = JSON.parse(blocks.find((block) => JSON.parse(block.text).route === "external_control")?.text ?? "null");
   assert.ok(example, "the skill has an external-control example");
   assert.equal(Array.isArray(example.targetTrial), false, "the record is the closed seven components, on the object, not the engine's list in the configuration");
@@ -282,7 +278,7 @@ test("the analysis skill's external-control example is written whole, read by th
 });
 
 test("the analysis skill's example scenario is a job the domain accepts, and its objects are the ones the writer takes", () => {
-  const blocks = taggedBlocks(read("capabilities/vcr-analysis/SKILL.md"));
+  const blocks = taggedBlocks(read("capability-skills/vcr-analysis/SKILL.md"));
   const tags = blocks.map((block) => block.tag);
   assert.deepEqual(["population", "patient_set", "comparator", "trial_scenario", "design_grid"]
     .every((what) => tags.includes(`vcr:object:${what}`)), true, `the skill's examples are tagged by what they write: ${tags.join(", ")}`);
@@ -297,7 +293,7 @@ test("the analysis skill's example scenario is a job the domain accepts, and its
 });
 
 test("the longitudinal patient set the analysis skill shows is a scenario the engine's schema accepts", () => {
-  const blocks = taggedBlocks(read("capabilities/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:object:patient_set").map((block) => JSON.parse(block.text));
+  const blocks = taggedBlocks(read("capability-skills/vcr-analysis/SKILL.md")).filter((block) => block.tag === "vcr:object:patient_set").map((block) => JSON.parse(block.text));
   const longitudinal = blocks.find((block) => Array.isArray(block.scenario?.visits));
   assert.ok(longitudinal, "the skill shows a trajectory example");
   const method = VCR_JOB_METHODS.generate_patients_longitudinal;
@@ -310,7 +306,7 @@ test("the longitudinal patient set the analysis skill shows is a scenario the en
 });
 
 test("the population and the patient set the analysis skill shows are one study: the arms add up to the population", () => {
-  const blocks = taggedBlocks(read("capabilities/vcr-analysis/SKILL.md"));
+  const blocks = taggedBlocks(read("capability-skills/vcr-analysis/SKILL.md"));
   const population = JSON.parse(blocks.find((block) => block.tag === "vcr:object:population")?.text ?? "{}");
   const patientSet = JSON.parse(blocks.find((block) => block.tag === "vcr:object:patient_set")?.text ?? "{}");
   const arms = Number(patientSet.scenario?.design?.nTreat) + Number(patientSet.scenario?.design?.nControl);
@@ -319,29 +315,28 @@ test("the population and the patient set the analysis skill shows are one study:
 });
 
 test("a criterion's requirement written in a skill is inside the domain's grammar, and the old ways of writing one are said to be refused", async () => {
-  const protocol = read("capabilities/vcr-protocol/SKILL.md");
+  const protocol = read("capability-skills/vcr-protocol/SKILL.md");
   assert.match(protocol, /"op": "absent"/);
   for (const skill of ["vcr-protocol", "vcr-matching"]) {
-    for (const block of jsonBlocks(read(`capabilities/${skill}/SKILL.md`))) {
+    for (const block of jsonBlocks(read(`capability-skills/${skill}/SKILL.md`))) {
       assert.doesNotMatch(block, /"free_text"|"field":/, `${skill}: an example still writes a requirement in the old { field, op, value } shape`);
     }
   }
   // The matching skill stopped teaching the grammar on 2026-11-04: free text is judged by the model, and a structured screen reads the grammar from `contracts`.
-  const text = read("capabilities/vcr-protocol/SKILL.md");
+  const text = read("capability-skills/vcr-protocol/SKILL.md");
   for (const op of ["all", "any", "not", "present", "absent", "compare", "elapsed_since", "language"]) assert.ok(text.includes(`\`${op}\``), `vcr-protocol names the ${op} node`);
-  assert.match(read("capabilities/vcr-matching/SKILL.md"), /what `contracts` gives the criteria grammar/);
+  assert.match(read("capability-skills/vcr-matching/SKILL.md"), /what `contracts` gives the criteria grammar/);
 });
 
-test("no skill speaks in build-plan identifiers, and the pairs of each skill are one text", () => {
+test("no skill speaks in build-plan identifiers", () => {
   for (const skill of SKILLS) {
-    const text = read(`capabilities/${skill}/SKILL.md`);
+    const text = read(`capability-skills/${skill}/SKILL.md`);
     assert.doesNotMatch(text, /\bAC-\d+|方案\s*§|平台原则|\b[A-Z]{1,3}-\d{1,2}\b(?=[）)，、])/, `${skill}: a plan or acceptance identifier is in a model's instruction`);
-    assert.equal(read(`capability-skills/${skill}/SKILL.md`), text, `${skill}: capabilities/ and capability-skills/ hold different texts`);
   }
 });
 
 test("the skills' model-document instructions agree with the platform: the sections a run is told to write are the ones the gateway takes, and the assessment example is a complete record", () => {
-  const pack = read("capabilities/vcr-package/SKILL.md");
+  const pack = read("capability-skills/vcr-package/SKILL.md");
   // Every section the package skill names for a model document is a prose section of that document, and every prose section is named.
   for (const kind of VCR_MODEL_DOCUMENT_KINDS) {
     const prose = VCR_MODEL_DOCUMENT_SECTIONS[kind].prose;
@@ -356,7 +351,7 @@ test("the skills' model-document instructions agree with the platform: the secti
   assert.ok(example, "the skill shows one model-document write");
   assert.equal(vcrModelDocumentTakesProse(example.data.kind, example.data.section), true);
   // The assessment example in the analysis skill leaves nothing for a notice to say: it is the shape a run copies.
-  const call = jsonBlocks(read("capabilities/vcr-analysis/SKILL.md")).map((block) => JSON.parse(concrete(block))).find((entry) => entry?.what === "model_assessment");
+  const call = jsonBlocks(read("capability-skills/vcr-analysis/SKILL.md")).map((block) => JSON.parse(concrete(block))).find((entry) => entry?.what === "model_assessment");
   assert.ok(call, "the analysis skill shows the assessment write");
   assert.deepEqual(vcrAssessmentIssues(call.data, "planning"), []);
   assert.equal(normalizeVcrAssessment(call.data).risk, "high", "and its ratings give the risk its own justification speaks of");

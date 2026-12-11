@@ -114,3 +114,18 @@ test('the configured rank view reaches the rerank documents and the saved profil
  assert.equal(saved.rerank.view.profile, 'trial-record-12k-v1');
  assert.ok(text.length > 3000);
 });
+
+test('B1-7b: the recorded policy is the one that ran — rerank-only, with the provider\'s reason, when no typed fit was answered', async () => {
+ const ids = ['NCT00000001', 'NCT00000002'];
+ let saved;
+ const vcr = { service: { runtimeRead: async (_s, kind, input) => kind === 'candidates' ? { candidates: ids.map(registryId => ({ registryId })) } : { record: { title: input.registryId } } }, candidateSearches: { save: async (_study, value) => { saved = value; return 'search'; } } };
+ const rerank = async () => ({ status: 'complete', data: { order: [ids[1], ids[0]] } });
+ const refused = { status: 'failed', data: { code: 'jev_request_refused', stopped: { code: 'jev_request_refused', asked: 8, skipped: 292 }, scores: ids.map(registryId => ({ registryId, score: null, code: 'jev_request_refused' })), answered: 0 } };
+ await createPatientMatchingDiscovery({ vcr, models: { embeddingProfileDigest: 'profile', rerank, jevFit: async () => refused } })({ scope, origin, study: {}, meta: { taskId: 't', selectedPairs: [] }, input: { query: 'q' } });
+ assert.equal(saved.rerank.policy, 'rerank-only');
+ assert.equal(saved.rerank.policyReason, 'jev_request_refused');
+ assert.deepEqual(saved.rerank.finalOrder, [ids[1], ids[0]]);
+ await createPatientMatchingDiscovery({ vcr, models: { embeddingProfileDigest: 'profile', rerank, jevFit: async () => { throw new Error('must not be asked'); } }, jevEnabled: false })({ scope, origin, study: {}, meta: { taskId: 't', selectedPairs: [] }, input: { query: 'q' } });
+ assert.equal(saved.rerank.policy, 'rerank-only');
+ assert.equal(saved.rerank.policyReason, 'jev_disabled');
+});

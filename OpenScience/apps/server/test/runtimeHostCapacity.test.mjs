@@ -69,16 +69,16 @@ test("a private cgroup namespace can verify the kernel's sibling slice mount", (
   assert.equal(capacity.snapshot().status, "unavailable");
 });
 
-test("only adaptive Docker starts trade both fixed counts for the shared slice, retaining container limits", async () => {
+test("only adaptive Docker starts trade the global count for the shared slice, keeping the per-user ceiling (B2-4), and retaining container limits", async () => {
   const fixed = loadConfig({ runtimeSandboxMode: "docker", runtimeCapacityMode: "fixed", maxRunningRuntimes: 2, maxRunningRuntimesPerUser: 1 });
   const project = id => ({ id, userId: "alice", workspaceDir: "/tmp/data/workspace", runtimeDir: "/tmp/data/runtime" });
-  assert.deepEqual([config.maxRunningRuntimes, config.maxRunningRuntimesPerUser], [null, null]);
+  assert.deepEqual([config.maxRunningRuntimes, config.maxRunningRuntimesPerUser], [null, 1], "B2-4: only the global count is replaced by the host's headroom");
   assert.deepEqual([fixed.maxRunningRuntimes, fixed.maxRunningRuntimesPerUser], [2, 1]);
   for (const cfg of [fixed, config]) {
     const manager = new RuntimeManager(cfg);
     manager.starts.set(manager.key(project("p1")), Promise.resolve());
     if (cfg === fixed) assert.throws(() => manager.enforceRuntimeCapacity(project("p2")), { code: "runtime_limit_exceeded" });
-    else manager.enforceRuntimeCapacity(project("p2"));
+    else assert.throws(() => manager.enforceRuntimeCapacity(project("p2")), { code: "runtime_limit_exceeded" }, "B2-4: the researcher's ceiling holds in adaptive mode too");
     const args = buildRuntimeLaunchPlan(cfg, project("p2"), 49152).args;
     assert.equal(args.includes("--cgroup-parent"), cfg === config);
     if (cfg === config) assert.equal(args[args.indexOf("--cgroup-parent") + 1], "evimed-runtimes.slice");
@@ -93,7 +93,7 @@ test("only adaptive Docker starts trade both fixed counts for the shared slice, 
 test("the web manager accepts transient pressure, refuses missing probes and a stale fixed-mode controller", async () => {
   const manager = new RuntimeManager(config);
   const { capacity, diskMiB } = host();
-  let health = { runtimeCapacityMode: "adaptive", maxRunningRuntimes: null, maxRunningRuntimesPerUser: null, hostCapacity: capacity.snapshot() };
+  let health = { runtimeCapacityMode: "adaptive", maxRunningRuntimes: null, maxRunningRuntimesPerUser: 1, hostCapacity: capacity.snapshot() };
   manager.runtimeController = { health: async () => health };
   await manager.controllerHealth();
   diskMiB.data = 0;

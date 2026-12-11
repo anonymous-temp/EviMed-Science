@@ -83,6 +83,15 @@ export function profileAnswer(content) {
   return { text, age: parsed.age != null && Number.isFinite(age) && age >= 0 && age <= 130 ? age : null, sex: parsed.sex === 'male' || parsed.sex === 'female' ? parsed.sex : null };
 }
 
+/**
+ * The codes of a provider that refuses every request alike — its key (`jev_auth_failed`, 401/403), the host's region or the account's
+ * standing (`jev_request_refused`: 451 and other statuses with no reading of their own), payment (402), a model it does not serve or
+ * nothing configured. The next candidate's request would be refused for the same reason, so the fan-out stops at the first (B1-7b).
+ * A single request's own failure (a malformed answer, a too-large request, a rate limit, a 5xx, a dropped connection) is not here: the
+ * other candidates are still asked.
+ */
+export const PATIENT_MATCHING_PROVIDER_REFUSAL_CODES = Object.freeze(['jev_auth_failed', 'jev_request_refused', 'jev_payment_required', 'jev_model_unknown', 'jev_unconfigured']);
+
 /** @param {{config:any,usageLedger?:any,authorize:(envelope:any,request:any)=>Promise<any>,fetchImpl?:typeof fetch,callJevImpl?:typeof callJev,callModelImpl?:typeof callModelForControlPlane}} dependencies */
 export function createPatientMatchingModelPorts({ config, usageLedger = null, authorize, fetchImpl = fetch, callJevImpl = callJev, callModelImpl = callModelForControlPlane }) {
   if (typeof authorize !== 'function') throw new TypeError('A source/grant authorizer is required.');
@@ -228,10 +237,15 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
         const questions = { fit: { type: 'score', instructions: JEV_FIT_INSTRUCTIONS, criteria: [...JEV_FIT_LEVELS] }, graded: { type: 'score', instructions: JEV_FIT_INSTRUCTIONS, criteria: [...JEV_GRADED_LEVELS] } };
         const scores = new Array(rows.length);
         let next = 0, model = null;
+        /** The first provider-level refusal: no candidate not yet asked is asked after it. @type {{ code: string, asked: number } | null} */
+        let refused = null;
+        let asked = 0;
         await Promise.all(Array.from({ length: Math.min(8, rows.length) }, async () => {
           for (let at = next++; at < rows.length; at = next++) {
             envelope.signal?.throwIfAborted();
             const row = rows[at];
+            if (refused) { scores[at] = { registryId: row.registryId, score: null, code: refused.code, skipped: true }; continue; }
+            asked += 1;
             try {
               const answer = await callJevImpl({ config: { ...config, decisionProvider: 'typesafe', decisionApiKey: config.typesafeApiKey ?? '', reviewJevMaxQuestions: null, reviewJevModel: profile.triageModel, reviewJevApiBase: endpoint }, usageLedger, fetchImpl, assertModelAccess }, { userId: actor.userId, projectId: actor.projectId, runId: actor.runId,
                 purpose: 'kernel', operation: 'patient-matching-fit', module: 'patient-matching', taskId: envelope.input.taskId ?? null, state: { patient_note: envelope.input.query, trial_record: row.text }, questions, signal: envelope.signal });
@@ -243,13 +257,15 @@ export function createPatientMatchingModelPorts({ config, usageLedger = null, au
               scores[at] = { registryId: row.registryId, score: value.score, confidence: value.confidence ?? null, gradedGain: answer.answers?.graded?.type === 'score' ? expectedGradedGain(answer.answers.graded.probabilities) : null };
             } catch (error) {
               if (envelope.signal?.aborted) throw error;
+              if (!refused && PATIENT_MATCHING_PROVIDER_REFUSAL_CODES.includes(error?.code)) refused = { code: error.code, asked };
               scores[at] = { registryId: row.registryId, score: null, code: /^(?:patient_matching_|jev_|judge_|usage_)[a-z0-9_]+$/.test(error?.code ?? '') ? error.code : 'patient_matching_priority_failed' };
             }
           }
         }));
         const answered = scores.filter(row => row.score !== null).length;
         return reply(answered === rows.length ? 'complete' : answered ? 'partial' : 'failed', answered ? 'Typed fit scores saved for ranking; they do not establish eligibility.' : 'Typed fit scores are unavailable; the rerank order stands.',
-          { model: model ?? profile.triageModel, rubric: 'jev-fit-graded-5-v2', scores, answered });
+          { model: model ?? profile.triageModel, rubric: 'jev-fit-graded-5-v2', scores, answered,
+            ...(refused ? { code: refused.code, stopped: { code: refused.code, asked, skipped: rows.length - asked } } : {}) });
       } catch (error) { return reply('failed', 'Typed fit scores are unavailable; the rerank order stands.', { code: /^(?:patient_matching_|jev_|judge_|usage_)[a-z0-9_]+$/.test(error?.code??'') ? error.code : 'patient_matching_priority_failed' }); }
     },
   };

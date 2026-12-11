@@ -211,6 +211,14 @@ function recordCredentialMissing(profile, config) {
  * `PublicSourceCredentialUnusable`, `EvimedEvidenceRefused`).
  * @returns {{ name: string, help: string, type: "counter", series: Array<{ value: number, labels: Record<string, string> }> }}
  */
+/** Whether the managed evidence answer (`evidence_answer`) can be served: its switch is on and its credential is held. The gateway
+ * refuses the mode when this is false and the runtime does not list the tool (B2-1) - one decision, read in both places, so a
+ * tool is never offered against a gateway that will refuse its first call.
+ * @param {Record<string, any>} config */
+export function evidenceAnswerOffered(config) {
+  return Boolean(config.aiReactEvidenceEnabled && config.publicSourceCredentials?.evimedEvidence);
+}
+
 export function publicSourceCredentialMissingMetricFamily() {
   return {
     name: "open_science_public_source_credential_missing_total",
@@ -1580,7 +1588,7 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         if (!place) throw gatewayError(429, "public_source_gateway_project_busy", `This project already has ${projectLimit.concurrency} public-source requests under way and ${projectLimit.queue} waiting; let them finish first.`);
       }
       if (request.mode === "evidence_answer") {
-        if (!config.aiReactEvidenceEnabled || !config.publicSourceCredentials?.evimedEvidence) {
+        if (!evidenceAnswerOffered(config)) {
           throw gatewayError(503, "ai_react_unconfigured", "Managed evidence answers are unavailable.");
         }
         clearTimeout(timeout);

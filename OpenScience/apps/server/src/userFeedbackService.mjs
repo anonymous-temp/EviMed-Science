@@ -7,7 +7,6 @@ import { HttpError } from "./security.mjs";
 
 export const USER_FEEDBACK_CATEGORIES = Object.freeze(["bug", "feature", "quality", "experience"]);
 export const USER_FEEDBACK_STATUSES = Object.freeze(["open", "reviewing", "resolved", "closed"]);
-export const USER_FEEDBACK_EMAIL = "liupeng@sentumhealth.com";
 
 export const MAX_USER_FEEDBACK_CONTENT = 4_000;
 export const MAX_USER_FEEDBACK_CONTACT = 200;

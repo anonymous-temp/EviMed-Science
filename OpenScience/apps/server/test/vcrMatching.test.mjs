@@ -823,10 +823,8 @@ test("the capability declares itself the way the module needs it to", async () =
 test("the skill is short, starts the job, judges silence by the model, and reports from what was saved", async () => {
   // Rewritten on 2026-11-04 (owner decisions): the old skill taught a rule grammar, verbatim facts and a file deliverable, and held that age alone can never settle pregnancy.
   // A real customer complained about exactly that, and a clause a note is silent on now reaches the model, so the assertions that encoded the old rule went with it.
-  const authored = await readFile(path.join(repoRoot, "capabilities", "vcr-matching", "SKILL.md"), "utf8");
-  const shipped = await readFile(path.join(repoRoot, "capability-skills", "vcr-matching", "SKILL.md"), "utf8");
-  const operating = await readFile(path.join(repoRoot, "capabilities", "vcr-protocol", "references", "operating-contract.md"), "utf8");
-  assert.equal(authored, shipped, "the authored skill and the shipped copy are one document");
+  const authored = await readFile(path.join(repoRoot, "capability-skills", "vcr-matching", "SKILL.md"), "utf8");
+  const operating = await readFile(path.join(repoRoot, "capability-skills", "vcr-protocol", "references", "operating-contract.md"), "utf8");
   assert.ok(authored.split("\n").length <= 40, "at most forty lines of plain guidance");
   assert.match(authored, /\.\.\/vcr-protocol\/references\/operating-contract\.md/);
   assert.match(operating, /No contact, referral, site CRM/);

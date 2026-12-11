@@ -888,6 +888,19 @@ CREATE INDEX IF NOT EXISTS frontier_entries_item_idx ON evimed_frontier.entries 
 CREATE INDEX IF NOT EXISTS frontier_items_owed_edit_idx ON evimed_frontier.items (id) WHERE state = 'published' AND editor_version IS NULL;
 -- The zones' incremental scan admits an item that became visible OR changed since its last look; the second leg had no index.
 CREATE INDEX IF NOT EXISTS frontier_items_updated_idx ON evimed_frontier.items (updated_at) WHERE state = 'published';
+-- Polling queries of the pipeline, measured on production 2026-12-11 (six of them held two of the host's four CPUs all day). Each index
+-- matches the predicate of the query it is named after, so the query reads the few rows that can match and no more.
+-- #reviveDroppedPrimaries: a dropped no-text entry is 1,764 of 308,893 rows; the parallel bitmap scan read 38,737 buffers to return none.
+CREATE INDEX IF NOT EXISTS frontier_entries_revive_primary_idx ON evimed_frontier.entries (first_seen_at DESC)
+  WHERE state = 'dropped' AND state_reason = 'no-text' AND item_id IS NOT NULL;
+-- #primaryReports claim: the three states it takes with a DOI (the queue index covers only screened and scored, so failed forced a scan).
+CREATE INDEX IF NOT EXISTS frontier_items_primary_claim_idx ON evimed_frontier.items (first_seen_at DESC)
+  WHERE state IN ('screened', 'scored', 'failed') AND doi IS NOT NULL;
+-- #postPictures claim: a post with pictures, newest first; the expressions are those of the query, so its predicate implies this one.
+CREATE INDEX IF NOT EXISTS frontier_items_post_pictures_idx ON evimed_frontier.items ((coalesce(visible_at, first_seen_at)) DESC, id DESC)
+  WHERE jsonb_typeof(media) = 'array' AND jsonb_array_length(media) > 0;
+-- metricsSnapshot: entries by state, answered from the index alone.
+CREATE INDEX IF NOT EXISTS frontier_entries_state_idx ON evimed_frontier.entries (state);
 
 ${FRONTIER_INTERACTIONS_SQL}
 `;

@@ -176,7 +176,7 @@ test("the delivery gate holds a run to the products it was dispatched for: a ret
   const project = { id: "vcr-product-gate", userId: "researcher", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await mkdir(project.workspaceDir, { recursive: true });
   await mkdir(project.metaDir, { recursive: true });
-  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname] });
+  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname], capabilitySkillsDir: new URL("../../../capability-skills", import.meta.url).pathname });
   const analysis = registry.get("vcr-analysis");
   const startedAt = new Date(Date.now() - 60_000).toISOString();
   /** @param {string[] | undefined} products */
@@ -228,7 +228,7 @@ test("a turn typed into a conversation bound to a multi-product capability is he
   const project = { id: "vcr-native-products", userId: "researcher", rootDir: root, workspaceDir: path.join(root, "workspace"), metaDir: path.join(root, ".openscience") };
   await mkdir(project.workspaceDir, { recursive: true });
   await mkdir(project.metaDir, { recursive: true });
-  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname] });
+  const registry = await loadAgentRegistry({ packageDirs: [new URL("../../../runtime/skills/evimed", import.meta.url).pathname], capabilityDirs: [new URL("../../../capabilities", import.meta.url).pathname], capabilitySkillsDir: new URL("../../../capability-skills", import.meta.url).pathname });
   const analysis = registry.get("vcr-analysis");
   const startedAt = new Date(Date.now() - 60_000).toISOString();
   /** The turn as the ledger holds it: no dispatch named products, and the plan it wrote is the native workflow's evidence. @param {any[] | undefined} items @param {Record<string, any>} [extra] */
@@ -386,6 +386,18 @@ async function listRuns(base, projectId = "default") {
   return { response, body: await response.json() };
 }
 
+/** The dispatch route answers once the run is recorded (R-PERF A1); what follows - the runtime's wake, the prompt - is read from the run.
+ *  Resolves with the run once its start has left `dispatching` (accepted, handed to the monitor, or failed). */
+async function untilDispatched(base, runId, projectId = "default") {
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const run = (await listRuns(base, projectId)).body.data.find((item) => item.id === runId);
+    // `rejected` is the moment between the refusal being written and the run being settled failed.
+    if (run && (run.status !== "running" || !["dispatching", "rejected"].includes(run.dispatchStatus))) return run;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  assert.fail(`run ${runId} never left starting`);
+}
+
 async function dispatchRun(base, sessionId, dispatchId, text = "research this question", projectId = "default") {
   const response = await fetch(`${base}/api/agent-runs/dispatch`, {
     method: "POST",
@@ -433,11 +445,12 @@ test("a research memory store that cannot answer fails the dispatch and records 
   await withApp(async ({ base }) => {
     assert.equal((await bind(base, "ses_memory_offline", { mode: "open-domain" })).status, 200);
     const result = await startRun(base, "ses_memory_offline");
-    assert.equal(result.response.status, 503);
-    assert.equal(result.body.code, "memory_unavailable");
-    const runs = await listRuns(base);
-    assert.equal(runs.body.data[0].status, "failed");
-    assert.equal(runs.body.data[0].errorCode, "memory_unavailable");
+    // Answered once the run is recorded (R-PERF A1); the profile is read in the run's own task, and a store that cannot answer settles
+    // the run failed with its code - the person is told through the run, as for every start that fails after the answer.
+    assert.equal(result.response.status, 202, JSON.stringify(result.body));
+    const run = await untilDispatched(base, result.body.data.id);
+    assert.equal(run.status, "failed");
+    assert.equal(run.errorCode, "memory_unavailable");
   }, { memorySettings: memoryStoreDouble({ fail: offline }) });
 });
 
@@ -454,6 +467,8 @@ test("starts immutable open-domain and specialist run identities from research-s
     const specialist = await startRun(base, "ses_adr");
     assert.equal(open.response.status, 202);
     assert.equal(specialist.response.status, 202);
+    await untilDispatched(base, open.body.data.id);
+    await untilDispatched(base, specialist.body.data.id);
     assert.deepEqual(
       {
         sessionId: open.body.data.sessionId,
@@ -523,13 +538,18 @@ test("starts immutable open-domain and specialist run identities from research-s
     // observes one. What this test is about is run identity and the absence of
     // prompt content, so it asserts the identity events in order and that no
     // event outside the known vocabulary appears.
+    // Each run: started, then the baseline its own task read, then the dispatch settled (the two runs' tasks may interleave).
     const identity = events.filter((event) => event.event === "started" || event.event === "dispatch");
-    assert.deepEqual(identity.map((event) => event.event), ["started", "dispatch", "started", "dispatch"]);
+    assert.deepEqual(identity.map((event) => event.event).sort(), ["dispatch", "dispatch", "started", "started"]);
+    for (const run of [open.body.data, specialist.body.data]) {
+      const own = events.filter((event) => event.id === run.id && ["started", "baseline", "dispatch"].includes(event.event)).map((event) => event.event);
+      assert.deepEqual(own, ["started", "baseline", "dispatch"], "the baseline cursor is recorded before the prompt is accepted");
+    }
     for (const event of events) {
       // `learning` joined the vocabulary when a finished run began writing its
       // transcript down: the receipt is folded onto the run record, so every
       // run that produced a readable session leaves one.
-      assert.ok(["started", "dispatch", "progress", "notice", "finished", "learning"].includes(event.event), `unknown ledger event ${event.event}`);
+      assert.ok(["started", "baseline", "dispatch", "progress", "notice", "finished", "learning"].includes(event.event), `unknown ledger event ${event.event}`);
     }
     assert.equal(ledger.includes("prompt"), false);
     // A recall receipt can carry a SHA-256 contentHash. All other occurrences still fail.
@@ -563,6 +583,7 @@ test("open-domain clinical evidence questions record and dispatch the selected s
       effectiveAgentVersion: shippedVersion("clinical-evidence-synthesis"),
       effectiveRuntimeAgent: "evimed-clinical-evidence-synthesis",
     });
+    await untilDispatched(base, result.body.data.id);
     const workspace = path.join(dataDir, "users", "dev", "projects", "default", "workspace");
     const routedContext = await readFile(
       path.join(workspace, ".evimed-brief", "sessions", "ses_routed_clinical", "context.md"),
@@ -591,6 +612,7 @@ test("open-domain clinical evidence questions record and dispatch the selected s
       "胸口发闷发紧，是心绞痛还是胃病？结合速效救心丸形成学术分析",
     );
     assert.equal(plain.response.status, 202);
+    await untilDispatched(base, plain.body.data.id);
     assert.equal(plain.body.data.effectiveAgentId, "open-domain-answer");
     assert.equal(plain.body.data.effectiveRuntimeAgent, "evimed-open-domain-answer");
     // An open conversation's context carries the turn's own facts and nothing
@@ -3502,6 +3524,7 @@ test("hosted dispatch survives a lost browser response and an idempotent repeat 
     const repeated = await dispatchRun(base, session.id, dispatchId, "only once");
     assert.ok([200, 202].includes(repeated.response.status));
     assert.equal(repeated.body.data.dispatchId, dispatchId);
+    await untilDispatched(base, repeated.body.data.id);
     const historyResponse = await fetch(
       `${base}/api/runtime/sessions/${encodeURIComponent(session.id)}/transcript`,
       { headers: projectHeaders() },

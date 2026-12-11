@@ -424,6 +424,7 @@ class AgentRegistry {
 export async function loadAgentRegistry({
   packageDirs,
   capabilityDirs = [],
+  capabilitySkillsDir = "",
   allowedToolIds = EVIMED_AGENT_TOOL_IDS,
   allowedDataSources = EVIMED_AGENT_DATA_SOURCES,
   allowedCompletionChecks = EVIMED_AGENT_COMPLETION_CHECKS,
@@ -475,6 +476,11 @@ export async function loadAgentRegistry({
   }
 
   if (!Array.isArray(capabilityDirs)) throw registryError("Capability roots must be an array.", "agent_package_config_invalid");
+  // A capability's manifest lives in `capabilities/<id>/capability.yaml`; its skill body, scripts and references live once, in
+  // `capability-skills/<id>/` — the tree the runtime image ships — so the control plane reads the body from there and no second copy exists.
+  if (capabilityDirs.length && (typeof capabilitySkillsDir !== "string" || !path.isAbsolute(capabilitySkillsDir))) {
+    throw registryError("Capability skills root must be an absolute path.", "agent_package_config_invalid");
+  }
   for (const capabilityRoot of capabilityDirs) {
     if (typeof capabilityRoot !== "string" || !path.isAbsolute(capabilityRoot)) {
       throw registryError("Capability roots must be absolute paths.", "agent_package_config_invalid");
@@ -486,7 +492,7 @@ export async function loadAgentRegistry({
     for (const entry of entries) {
       const packageDir = path.join(capabilityRoot, entry.name);
       const manifestPath = path.join(packageDir, capabilityManifestFileName);
-      const skillPath = path.join(packageDir, skillFileName);
+      const skillPath = path.join(capabilitySkillsDir, entry.name, skillFileName);
       const raw = parseYaml(
         await readRegularFileNoFollow(manifestPath, `${entry.name}/${capabilityManifestFileName}`, maxManifestBytes),
         `${entry.name}/${capabilityManifestFileName}`,

@@ -19,6 +19,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const registryPromise = loadAgentRegistry({
   packageDirs: [path.resolve(here, "../../../runtime/skills/evimed")],
   capabilityDirs: [path.resolve(here, "../../../capabilities")],
+  capabilitySkillsDir: path.resolve(here, "../../../capability-skills"),
 });
 
 /** @returns {Promise<any[]>} the public capability catalogue the dispatch routes over */

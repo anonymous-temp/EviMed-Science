@@ -61,8 +61,7 @@ CREATE INDEX IF NOT EXISTS usage_model_requests_expiry_sweep_idx
   ON evimed_usage.model_requests(reservation_expires_at,id)
   WHERE status = 'reserved';
 CREATE INDEX IF NOT EXISTS usage_model_requests_project_fk_idx
-  ON evimed_usage.model_requests(user_id,project_id);
-ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS run_id text;
+  ON evimed_usage.model_requests(user_id,project_id);ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS run_id text;
 CREATE INDEX IF NOT EXISTS usage_model_requests_run_idx
   ON evimed_usage.model_requests(user_id,run_id,created_at,id) WHERE run_id IS NOT NULL;
 -- The kernel session a runtime's call was made from. A conversation typed into
@@ -143,6 +142,11 @@ ALTER TABLE evimed_usage.model_requests ADD COLUMN IF NOT EXISTS purpose text NO
 -- whole ledger, which grows by every model request the platform makes.
 CREATE INDEX IF NOT EXISTS usage_model_requests_time_purpose_idx
   ON evimed_usage.model_requests(created_at,purpose);
+-- What one module spent in a project since a moment (the frontier pipeline's per-round budget sum: user, project, purpose, created_at >= the
+-- day's start). The project index reaches every row of the project, 1.6 M for the account that runs the feed, and the index above reaches
+-- the day's rows of every account; this one reaches exactly the module's rows of the day.
+CREATE INDEX IF NOT EXISTS usage_model_requests_project_purpose_time_idx
+  ON evimed_usage.model_requests(user_id,project_id,purpose,created_at);
 -- What an uncertain row counts for in the rolling spend windows (2026-09-27).
 -- The reservation is a worst-case ceiling (every prompt token uncached, the
 -- whole output allowance); on production it ran about 70 times what calls

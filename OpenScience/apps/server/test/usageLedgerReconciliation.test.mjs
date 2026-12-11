@@ -88,7 +88,7 @@ test("reserveModel and assertWithinLimits charge open cost through one shared pr
 test("an uncertain row is charged only inside the rolling window, never forever", async () => {
   const database = fakeDatabase(budgetResponder);
   const ledger = new UsageLedger(database);
-  await ledger.reserveModel(reservation({ runId: "run-1", runLimit: 0, dailyLimit: 0, weeklyLimit: 0 }));
+  await ledger.reserveModel(reservation({ runId: "run-1", runLimit: 0, dailyLimit: 1_000_000, weeklyLimit: 0 }));
   await ledger.assertWithinLimits("owner", { dailyLimit: 10, now: new Date("2026-09-06T00:00:00.000Z") });
   const budget = database.calls.filter((call) => call.text.includes("day_settled"));
   assert.equal(budget.length, 2);
@@ -340,7 +340,7 @@ test("a run receipt reports lifetime open cost, not the windowed budget term", a
 test("an uncertain row counts in every spend window at its bounded estimate, its reservation only where none was recorded", async () => {
   const database = fakeDatabase(budgetResponder);
   const ledger = new UsageLedger(database);
-  await ledger.reserveModel(reservation({ runId: "run-1", runLimit: 0, dailyLimit: 0, weeklyLimit: 0 }));
+  await ledger.reserveModel(reservation({ runId: "run-1", runLimit: 0, dailyLimit: 1_000_000, weeklyLimit: 0 }));
   await ledger.assertWithinLimits("owner", { dailyLimit: 10, now: new Date("2026-09-06T00:00:00.000Z") });
   const budget = database.calls.filter((call) => call.text.includes("day_settled"));
   assert.equal(budget.length, 2);

@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const skillRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../../../runtime/skills/evimed/dataset-research-scoping",
+  "../../../capability-skills/dataset-research-scoping",
 );
 const profileScript = path.join(skillRoot, "scripts/profile_dataset.py");
 const preflightScript = path.join(skillRoot, "scripts/preflight.py");

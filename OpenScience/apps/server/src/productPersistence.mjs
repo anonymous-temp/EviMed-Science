@@ -223,12 +223,17 @@ CREATE TABLE IF NOT EXISTS evimed_product.jobs (
   UNIQUE(user_id,idempotency_key),
   FOREIGN KEY (user_id,project_id) REFERENCES evimed_control.projects(user_id,id) ON DELETE CASCADE
 );
+-- Deferrals (a claim that did not start its work and was given back) are counted apart from attempts: they are bounded too (productJobRetry.mjs).
+ALTER TABLE evimed_product.jobs ADD COLUMN IF NOT EXISTS deferrals integer NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS product_jobs_claim_idx ON evimed_product.jobs(kind,run_after,id)
   WHERE status IN ('queued','running');
 CREATE INDEX IF NOT EXISTS product_jobs_owner_idx ON evimed_product.jobs(user_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS product_jobs_project_fk_idx ON evimed_product.jobs(user_id,project_id);
 CREATE INDEX IF NOT EXISTS product_jobs_queued_time_idx ON evimed_product.jobs(kind,run_after,id) WHERE status='queued';
 CREATE INDEX IF NOT EXISTS product_jobs_running_lease_idx ON evimed_product.jobs(kind,lease_expires_at,id) WHERE status='running';
+-- heavyWorkAdmission asks, per extension kind, for a running job OR one that needs recovery, on every render, compute and replay claim;
+-- the second leg had no index, so the OR read the whole ledger (2026-12-11).
+CREATE INDEX IF NOT EXISTS product_jobs_recovery_required_idx ON evimed_product.jobs(kind) WHERE payload->>'recoveryRequired'='true';
 DO $scheduler_jobs_retired$
 BEGIN
   -- The same, for the scheduler's job kinds (episode, verify, digest, evolution-self-check), on a database that has not yet had the programme's retirement.

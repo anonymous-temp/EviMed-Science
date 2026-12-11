@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { resolveRuntimeControllerCallTimeouts } from "./runtimeControllerTimeouts.mjs";
 import { adaptiveCapacitySettings } from "./runtimeHostCapacity.mjs";
 import { defaultDeepSeekModel, supportedDeepSeekModels } from "./modelGateway.mjs";
 import path from "node:path";
@@ -60,6 +61,10 @@ const bundledAgentPackagesDir = path.resolve(
 const bundledCapabilitiesDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../capabilities",
+);
+const bundledCapabilitySkillsDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../capability-skills",
 );
 const bundledEviMedMcpDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -2025,6 +2030,7 @@ export function loadConfig(overrides = {}) {
       : [bundledAgentPackagesDir]);
   const capabilityDirs = overrides.capabilityDirs ?? (process.env.OPEN_SCIENCE_CAPABILITY_DIRS != null
     ? listEnv("OPEN_SCIENCE_CAPABILITY_DIRS") : [bundledCapabilitiesDir]);
+  const capabilitySkillsDir = overrides.capabilitySkillsDir ?? bundledCapabilitySkillsDir;
   const configuredMcpSourceDir =
     overrides.evimedMcpSourceDir ??
     process.env.OPEN_SCIENCE_EVIMED_MCP_SOURCE_DIR ??
@@ -2149,6 +2155,16 @@ export function loadConfig(overrides = {}) {
     fileEnv: "OPEN_SCIENCE_GEO_PROBE_SIGNING_SECRET_FILE",
     codePrefix: "geo_probe_signing_secret",
     defaultFile: localSecretFile("geo-probe.signing"),
+  });
+  // The probe host's Bearer token (B1-4b, 2026-12-11): the host answers 401 to a request without it, whatever its signature. Optional, like
+  // the signing secret: a host that wants none is sent none.
+  const geoProbeToken = preferredFileSecret(overrides, {
+    overrideValue: "geoProbeToken",
+    overrideFile: "geoProbeTokenFile",
+    valueEnv: "OPEN_SCIENCE_GEO_PROBE_TOKEN",
+    fileEnv: "OPEN_SCIENCE_GEO_PROBE_TOKEN_FILE",
+    codePrefix: "geo_probe_token",
+    defaultFile: localSecretFile("geo-probe.token"),
   });
   const materialsProjectSecret = preferredFileSecret(overrides, {
     overrideValue: "materialsProjectApiKey",
@@ -2608,6 +2624,22 @@ export function loadConfig(overrides = {}) {
         ?? process.env.OPEN_SCIENCE_RUNTIME_READY_TIMEOUT_MS
         ?? 180_000,
     ),
+    // How long the controller looks for a just-started container to prove its mounts (B3, 2026-12-11): `docker run` returns before the
+    // container is visible and under load that takes longer than the five seconds the old fifty looks gave (a new account's start failed
+    // with "mount could not be inspected"). A deadline, not a count; the looks back off inside it.
+    runtimeMountInspectTimeoutMs: (() => {
+      const value = Number(overrides.runtimeMountInspectTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS ?? 30_000);
+      if (!Number.isSafeInteger(value) || value < 1_000 || value > 300_000) throw new Error("OPEN_SCIENCE_RUNTIME_MOUNT_INSPECT_TIMEOUT_MS must be a whole number from 1000 to 300000.");
+      return value;
+    })(),
+    // One `docker inspect` of that proof; the call blocks the controller, so it stays short.
+    runtimeInspectCallTimeoutMs: (() => {
+      const value = Number(overrides.runtimeInspectCallTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS ?? 5_000);
+      if (!Number.isSafeInteger(value) || value < 1_000 || value > 60_000) throw new Error("OPEN_SCIENCE_RUNTIME_INSPECT_CALL_TIMEOUT_MS must be a whole number from 1000 to 60000.");
+      return value;
+    })(),
+    // Each call of the control plane to the runtime controller has its own time-out and reason (runtimeControllerTimeouts.mjs).
+    runtimeControllerCallTimeoutsMs: resolveRuntimeControllerCallTimeouts(overrides.runtimeControllerCallTimeoutsMs ?? {}),
     runtimeProxyConnectTimeoutMs: Number(
       overrides.runtimeProxyConnectTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_PROXY_CONNECT_TIMEOUT_MS ?? 30_000,
     ),
@@ -2630,15 +2662,12 @@ export function loadConfig(overrides = {}) {
     runtimeProxyRequestTimeoutMs: Number(
       overrides.runtimeProxyRequestTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_PROXY_REQUEST_TIMEOUT_MS ?? 120_000,
     ),
-    // How long an idle runtime is kept warm: twelve hours since 2026-09-22, so
-    // a researcher who comes back to a conversation finds it running instead
-    // of waiting out a six-to-eight-second container start each time (it was
-    // thirty minutes, and every return after lunch paid for one). An idle
-    // runtime costs about 220 MB and holds no slot anyone needs: past
-    // `runtimeIdleYieldAfterMs` it gives way to any start that finds the
-    // deployment full (`makeRoomFor`).
+    // How long an idle runtime is kept warm: two hours (owner ruling 2026-12-10, B1-8: the 4 vCPU / 14 GiB host holds four
+    // 3 GiB runtimes, and twelve hours kept them resident for half a day). It was twelve hours from 2026-09-22 and thirty
+    // minutes before that. The compose default is the same number, so the two cannot disagree. An idle runtime holds no slot
+    // anyone needs: past `runtimeIdleYieldAfterMs` it gives way to any start that finds the deployment full (`makeRoomFor`).
     runtimeIdleTimeoutMs: Number(
-      overrides.runtimeIdleTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS ?? 12 * 60 * 60_000,
+      overrides.runtimeIdleTimeoutMs ?? process.env.OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS ?? 2 * 60 * 60_000,
     ),
     // Idle this long, a runtime yields its slot to another researcher's start
     // when the deployment is at its ceiling; the same researcher's other
@@ -2695,6 +2724,15 @@ export function loadConfig(overrides = {}) {
     agentRunMonitorTimeoutMs: Number(
       overrides.agentRunMonitorTimeoutMs ?? process.env.OPEN_SCIENCE_AGENT_RUN_MONITOR_TIMEOUT_MS ?? 24 * 60 * 60_000,
     ),
+    // The deadline of each step of a dispatch that has already been answered (R-PERF A1): the baseline read that wakes the runtime
+    // (and may stand in line for a slot, `runtimeStartWaitMs`) and the prompt's preparation and send. A cold start measured 48-132 s
+    // and a room wait is three minutes, so ten minutes only ever catches a hang - which then settles the run `failed` with
+    // `dispatch_timeout` instead of leaving it starting. Not an environment variable: nothing about it is a deployment's choice.
+    agentRunDispatchStepTimeoutMs: Number(overrides.agentRunDispatchStepTimeoutMs ?? 10 * 60_000),
+    // How long a dispatch whose prompt may or may not have reached the kernel (`unknown`) waits to see it in the kernel's log before the
+    // run is settled `failed` (`runtime_prompt_not_seen`). Fifteen minutes is past any start; it is what ends a run the monitor would
+    // otherwise watch for its 24-hour ceiling.
+    agentRunUnseenDispatchGraceMs: Number(overrides.agentRunUnseenDispatchGraceMs ?? 15 * 60_000),
     maxRuntimeProxyConnections: Number(
       overrides.maxRuntimeProxyConnections ?? process.env.OPEN_SCIENCE_MAX_RUNTIME_PROXY_CONNECTIONS ?? 64,
     ),
@@ -2727,7 +2765,8 @@ export function loadConfig(overrides = {}) {
       ?? process.env.OPEN_SCIENCE_MODEL_GATEWAY_RESERVATION_MAX_OUTPUT_TOKENS
       ?? 65_536,
     ),
-    maxRunningRuntimesPerUser: runtimeCapacityMode === "adaptive" ? null : Number(
+    // Held in both capacity modes (B2-4): adaptive mode replaces only the global count by the host's headroom.
+    maxRunningRuntimesPerUser: Number(
       overrides.maxRunningRuntimesPerUser ?? process.env.OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER ?? (runtimeProvider === "agentbay" ? 2 : 4),
     ),
     runtimeMode,
@@ -2947,6 +2986,7 @@ export function loadConfig(overrides = {}) {
     runtimeSkillDirs: runtimeSkillDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
     agentPackageDirs: agentPackageDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
     capabilityDirs: capabilityDirs.map((dir) => (path.isAbsolute(dir) ? dir : path.join(rootDir, dir))),
+    capabilitySkillsDir: path.isAbsolute(capabilitySkillsDir) ? capabilitySkillsDir : path.join(rootDir, capabilitySkillsDir),
     evimedMcpSourceDir: path.isAbsolute(configuredMcpSourceDir)
       ? configuredMcpSourceDir
       : path.join(rootDir, configuredMcpSourceDir),
@@ -3215,6 +3255,9 @@ export function loadConfig(overrides = {}) {
     geoProbeSigningSecret: geoProbeSecret.value,
     geoProbeSigningSecretSource: geoProbeSecret.source,
     geoProbeSigningSecretError: geoProbeSecret.error,
+    geoProbeToken: geoProbeToken.value,
+    geoProbeTokenSource: geoProbeToken.source,
+    geoProbeTokenError: geoProbeToken.error,
     // Idle time, not total time: the deadline is re-armed on every streamed
     // chunk. As a total it cut reasoning turns off mid-answer — one measured
     // run spent 68 of 87 minutes re-issuing calls killed while they were
@@ -3886,7 +3929,8 @@ export function loadConfig(overrides = {}) {
       dingtalk: overrides.channelEnabled?.dingtalk ?? boolEnv("OPEN_SCIENCE_CHANNEL_DINGTALK_ENABLED", false),
       wecom: overrides.channelEnabled?.wecom ?? boolEnv("OPEN_SCIENCE_CHANNEL_WECOM_ENABLED", false),
     }),
-    // Product user feedback automatic email forwarding (defaults to liupeng@sentumhealth.com).
+    // Product user feedback automatic email forwarding. No recipient is built in: with none set the mail is off and the
+    // feedback is still kept (B2-9); `OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL` names who receives it.
     userFeedbackEmail: Object.freeze((() => {
       const rawPort = overrides.userFeedbackEmail?.smtpPort ?? process.env.OPEN_SCIENCE_SMTP_PORT;
       const parsedPort = rawPort !== undefined && rawPort !== "" ? Number(rawPort) : Number.NaN;
@@ -3896,7 +3940,7 @@ export function loadConfig(overrides = {}) {
           : (Number.isSafeInteger(parsedPort) ? parsedPort === 465 : true));
       const smtpPort = Number.isSafeInteger(parsedPort) && parsedPort > 0 ? parsedPort : (smtpSecure ? 465 : 587);
       return {
-        toEmail: String(overrides.userFeedbackEmail?.toEmail ?? process.env.OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL ?? "liupeng@sentumhealth.com").trim(),
+        toEmail: String(overrides.userFeedbackEmail?.toEmail ?? process.env.OPEN_SCIENCE_USER_FEEDBACK_TO_EMAIL ?? "").trim(),
         smtpHost: String(overrides.userFeedbackEmail?.smtpHost ?? process.env.OPEN_SCIENCE_SMTP_HOST ?? "").trim(),
         smtpPort,
         smtpSecure,

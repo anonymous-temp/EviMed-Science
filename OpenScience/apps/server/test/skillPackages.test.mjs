@@ -45,7 +45,7 @@ test("the stored form has no absences and loses nothing: pruning then reading is
 });
 
 test("a package's digest is the one the release computes over its directory, not a claim", async () => {
-  const dirs = { core: "runtime/skills/core", curated: "runtime/skills/curated-scientific", office: "runtime/skills/office", community: "runtime/skills/community", capability: "capabilities", "capability-skill": "capability-skills" };
+  const dirs = { core: "runtime/skills/core", curated: "runtime/skills/curated-scientific", office: "runtime/skills/office", community: "runtime/skills/community", capability: "capability-skills", "capability-skill": "capability-skills" };
   for (const entry of SKILL_PACKAGES.values()) {
     const base = dirs[/** @type {keyof typeof dirs} */ (entry.origin)];
     if (!base) continue;

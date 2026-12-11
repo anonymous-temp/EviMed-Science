@@ -25,7 +25,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 // Every tree the DSH image COPYs. `runtime/skills/evimed` is deliberately
 // absent: it is the OpenCode rollback kernel, the image takes only
 // open-domain-answer from it, and the plan deletes the rest at the kernel flip.
-const SHIPPED_TREES = ["runtime/skills/curated-scientific", "runtime/skills/core", "runtime/skills/office", "capability-skills", "capabilities"];
+const SHIPPED_TREES = ["runtime/skills/curated-scientific", "runtime/skills/core", "runtime/skills/office", "capability-skills"];
 
 const FORBIDDEN = [
   "$XDG_CONFIG_HOME/opencode",   // the retired kernel's config root

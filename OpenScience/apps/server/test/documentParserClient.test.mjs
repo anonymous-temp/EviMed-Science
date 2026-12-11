@@ -638,9 +638,12 @@ test("the probe tells a refused key and a moved route apart from a good pair wit
 
 test("a real parse's 401 shows in the status at once, and a later success clears it", async (t) => {
   const { baseUrl } = await withParser(t, [{ status: 401, body: envelope(401, { error_code: "invalid_api_key" }) }, { status: 200, body: envelope(200, { content: "好" }) }]);
-  const parser = client(baseUrl);
+  let clock = 1_000_000;
+  const parser = client(baseUrl, { now: () => clock });
   await assert.rejects(parser.parseBytes({ bytes: PDF, filename: "a.pdf" }), { code: "source_parser_auth_failed" });
   assert.deepEqual([parser.status().auth, parser.status().lastFailure], ["rejected", "source_parser_auth_failed"]);
+  // The refused credential is not asked about again until the breaker's re-probe (F-SRV2-4): the next file is that probe.
+  clock += 300_000;
   await parser.parseBytes({ bytes: PDF, filename: "b.pdf" });
   assert.deepEqual([parser.status().auth, parser.status().lastFailure], ["ok", null]);
 });

@@ -79,14 +79,15 @@ test("what the reader must check is 待核对, counted as the conversation count
   const fallback = runFinishedNotice({ status: "succeeded", verification: "unverified", artifacts: [], qualityNotices: [quoteNotice(1), quoteNotice(2)] });
   assert.equal(fallback.pending, 2);
   assert.equal(fallback.body, "结果已在对话里，2 处引用待核对");
-  // Delivered with its bookkeeping unproven but nothing marked for the reader:
-  // 已完成, and no generic 「引用前请自行核对」 (plan §4, the 186-student RCT).
+  // Delivered with its checks not run (`verification: "unchecked"`) and nothing marked for the reader: 待核对, the word the sidebar
+  // says of the same record (UX-5, `runStatusWord`) - it used to read 已完成 here and 待核对 there - and still no generic
+  // 「引用前请自行核对」 in the body (plan §4, the 186-student RCT): the body counts what is marked, and nothing is.
   const unchecked = runFinishedNotice({ status: "succeeded", verification: "unchecked", artifacts: ["deliverables/r/report.md"],
     claimSummary: { total: 4, verified: 4, unverified: 0 } });
   assert.equal(unchecked.outcome, "qualified");
-  assert.equal(unchecked.title, "一项任务 已完成");
+  assert.equal(unchecked.title, "一项任务 待核对");
   assert.equal(unchecked.body, "报告和 1 个文件已在对话里");
-  assert.equal(unchecked.severity, "info");
+  assert.equal(unchecked.severity, "attention");
 });
 
 test("a clinical safety finding is the one title that states the fact", () => {
@@ -111,8 +112,9 @@ test("a run that did not finish says so in one word, and why in the body", () =>
   const stopped = runFinishedNotice({ status: "failed", errorCode: "runtime_monitor_timeout", title: "利伐沙班剂量" });
   const capped = runFinishedNotice({ status: "failed", errorCode: "credits_exhausted", title: "利伐沙班剂量" });
   assert.equal(gated.title, "利伐沙班剂量 未完成");
-  // The platform ended it: never a statement about the work.
-  assert.equal(stopped.title, "利伐沙班剂量 已停止");
+  // The platform ended it. A run the ledger records as failed reads 未完成 on every surface (the sidebar always said so; the inbox
+  // said 已停止 and the two disagreed about one record, UX-5): 已停止 is for a run that was cancelled.
+  assert.equal(stopped.title, "利伐沙班剂量 未完成");
   assert.equal(capped.title, "利伐沙班剂量 未完成");
   assert.equal(gated.body, errorCodeMessage("specialist_deliverable_not_accepted"));
   assert.equal(stopped.body, errorCodeMessage("runtime_monitor_timeout"));
@@ -133,7 +135,7 @@ test("a stopped run that handed over its main document says which, after the rea
   const lost = runFinishedNotice({ status: "failed", errorCode: "runtime_stopped", presentedFiles: ["a/summary.pdf"] });
   assert.equal(lost.body, `${errorCodeMessage("runtime_stopped")} summary.pdf 已在对话里`);
   assert.equal(lost.status, runFinishedNotice({ status: "failed", errorCode: "runtime_stopped" }).status, "naming a file does not change what the run's ending is called");
-  assert.equal(lost.status, "已停止");
+  assert.equal(lost.status, "未完成");
   // Without one, the sentence is the reason alone.
   assert.equal(runFinishedNotice({ status: "canceled", canceledBy: "platform", errorCode: "runtime_canceled" }).body, errorCodeMessage("runtime_canceled"));
 });
@@ -160,9 +162,10 @@ test("every outcome class ends its title with one of the four words, and the wal
       : kind === "unknown" ? "a_code_this_build_does_not_know"
         : ALL_ERROR_CODES.find((candidate) => runFinishedNotice({ status: "failed", errorCode: candidate }).outcome === kind);
     if (kind !== "delivered" && kind !== "qualified") assert.ok(code, `no error code in the registry classifies as ${kind}`);
+    // A run the platform ended is read as cancelled when that is what the ledger says (`canceled`); a failed one is 未完成.
     const notice = kind === "qualified"
       ? runFinishedNotice({ status: "succeeded", verification: "unverified", qualityNotices: [quoteNotice(1)] })
-      : runFinishedNotice({ status: kind === "delivered" ? "succeeded" : "failed", errorCode: code ?? null });
+      : runFinishedNotice({ status: kind === "delivered" ? "succeeded" : kind === "stopped" ? "canceled" : "failed", errorCode: code ?? null });
     assert.equal(notice.outcome, kind);
     assert.ok(RUN_NOTICE_STATUS_WORDS.includes(notice.status), `${kind} ended with ${notice.status}`);
     assert.equal(notice.title, `一项任务 ${notice.status}`);
@@ -260,7 +263,7 @@ test("a safety finding or a run that did not finish is never folded", () => {
   const failed = runFinishedInboxItem(project, { ...finished("run-f", "2026-09-18T03:00:00.000Z"), status: "failed", errorCode: "runtime_monitor_timeout" });
   assert.equal(failed.groupKey, undefined);
   assert.equal(failed.severity, "attention");
-  assert.equal(failed.title, "问题 run-f 已停止");
+  assert.equal(failed.title, "问题 run-f 未完成", "a failed run reads 未完成 on every surface (UX-5)");
 });
 
 /* ------------------------------------------------------ who reaches the inbox */

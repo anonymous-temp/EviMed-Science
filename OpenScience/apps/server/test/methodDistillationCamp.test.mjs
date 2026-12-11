@@ -63,11 +63,9 @@ test("with both switches off, every fixed lesson's input, question and dispatch 
   }
 });
 
-test("the skill text is unchanged: SKILL.md and its shipped copy are the pre-switch bytes, and no section is selected when none is on", async () => {
-  const authored = await readFile(path.join(repoRoot, "capabilities/method-distillation/SKILL.md"), "utf8");
-  const shipped = await readFile(path.join(repoRoot, "capability-skills/method-distillation/SKILL.md"), "utf8");
+test("the skill text is unchanged: SKILL.md is the pre-switch bytes, and no section is selected when none is on", async () => {
+  const authored = await readFile(path.join(repoRoot, "capability-skills/method-distillation/SKILL.md"), "utf8");
   assert.equal(sha(authored), SKILL_SHA256);
-  assert.equal(shipped, authored);
   assert.equal(await distillationSkillVariants([]), "");
   await assert.rejects(distillationSkillVariants(["three-stage"]), /Unknown method-distillation skill variant/);
 });
@@ -95,8 +93,7 @@ test("both switches are off by default and read from their environment variables
 });
 
 test("concise variant reaches one-step and both two-stage steps without changing the base skill", async () => {
-  const authored = await readFile(path.join(repoRoot, "capabilities/method-distillation/variants/concise.md"), "utf8");
-  assert.equal(await readFile(path.join(repoRoot, "capability-skills/method-distillation/variants/concise.md"), "utf8"), authored);
+  const authored = await readFile(path.join(repoRoot, "capability-skills/method-distillation/variants/concise.md"), "utf8");
   assert.equal(await distillationSkillVariants(["concise"]), authored.trim());
   const dir = await mkdtemp(path.join(tmpdir(), "distill-concise-"));
   try {

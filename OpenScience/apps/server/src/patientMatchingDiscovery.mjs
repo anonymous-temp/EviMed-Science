@@ -89,8 +89,10 @@ export function createPatientMatchingDiscovery({vcr,models,index=null,jevEnabled
     const order=composed.finalOrder;
     const ordered=order.map((id,at)=>({...candidates.get(id),rank:at+1}));
     const rerank={state:ranked?.status??'skipped',applied:ranked?.status==='complete',model:ranked?.data?.model??null,profileDigest:profileIdentity({embedding:models.embeddingProfileDigest,ranking:ranked?.data?.model??null}),
-      patientText:patientMode,view:{profile:viewId,truncated:views.filter(view=>view.truncated).length,fullRecordsUnavailable:sourceFailures},incomingOrder:fused.map(row=>row.registryId),rerankOrder,finalOrder:order,policy:RANKING_POLICY.id,
-      jev:fit?{state:fit.status,model:fit.data?.model??null,rubric:fit.data?.rubric??null,scored:scoredIds.length,answered:fit.data?.answered??0,order:composed.jevOrder,gradedOrder:composed.gradedOrder,code:fit.data?.code??null}:{state:'skipped',scored:0,answered:0},
+      // The policy that ran, not the one that was meant to: with no typed fit answered the order is the rerank's alone, and the reason is the provider's.
+      policy:scored.length?RANKING_POLICY.id:'rerank-only',policyReason:scored.length?null:(fit?.data?.code??(jevEnabled?'jev_not_scored':'jev_disabled')),
+      patientText:patientMode,view:{profile:viewId,truncated:views.filter(view=>view.truncated).length,fullRecordsUnavailable:sourceFailures},incomingOrder:fused.map(row=>row.registryId),rerankOrder,finalOrder:order,
+      jev:fit?{state:fit.status,model:fit.data?.model??null,rubric:fit.data?.rubric??null,scored:scoredIds.length,answered:fit.data?.answered??0,order:composed.jevOrder,gradedOrder:composed.gradedOrder,code:fit.data?.code??null,stopped:fit.data?.stopped??null}:{state:'skipped',scored:0,answered:0},
       indexGeneration:dense?.data?.generation??null,indexStatus:dense?.status??'unconfigured',clinicalEligibility:'not-assessed',stageMs};
     await assertCurrent(envelope);
     const searchId=await vcr.candidateSearches.save(study,{subjectKey,request:{condition:maskOutboundIdentifiers(query),summary:{digest:profileIdentity(objective)},limit},registries:incoming.registries??[],rerank,collection:incoming.collection??null,found:ordered.length,items:ordered});

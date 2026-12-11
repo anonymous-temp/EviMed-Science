@@ -73,6 +73,8 @@ _SOURCE_STATUSES = frozenset({"not_configured", "refused", "unreachable"})
 #: finish in the time a job may take" ask for different next steps. `124` is the
 #: exit status `timeout(1)` and the MR engine's own wall clock use for it.
 _TIMEOUT_CODE = "specialist_job_timeout"
+#: The engine ended because the request had nothing to work on (`status: no_input`): its own state, never a generic engine failure.
+_NO_INPUT_CODE = "specialist_no_input"
 _TIMEOUT_RETURN_CODE = 124
 
 
@@ -125,7 +127,7 @@ SPECS: dict[str, dict[str, Any]] = {
         "directory": "peer-review-runs",
         "marker": "src/main_v2.py",
         "required": ("manuscript",),
-        "inputs": ("manuscript", "articleType", "outputLanguage"),
+        "inputs": ("manuscript", "articleType", "outputLanguage", "rubrics"),
     },
     "drug-safety-analysis": {
         "label": "Drug safety analysis",
@@ -579,18 +581,83 @@ def _ensure_directory(workspace: Path, target: Path) -> None:
     _no_symlink_tree(workspace, target)
 
 
+#: Where the runtime container mounts the project's workspace. A path a model read inside it names the same file as the one under the
+#: adapter's own workspace, so it is taken as that file instead of being refused for being absolute (R-PERF B12, D4: a manuscript
+#: the person had put in the conversation was reported `specialist_input_path_invalid`).
+_RUNTIME_WORKSPACE_ROOT = "/workspace"
+_MANUSCRIPT_SUFFIXES = frozenset({".pdf", ".docx", ".txt", ".md"})
+
+
+class ManuscriptPathError(ValueError):
+    """The manuscript argument is not a path this adapter can resolve inside the workspace (its form, not its absence)."""
+
+    code = "specialist_input_path_invalid"
+
+
+class ManuscriptNotFound(ManuscriptPathError):
+    """The path is well formed and nothing is there: the file was never put in the workspace. Names what is."""
+
+    code = "specialist_input_not_found"
+
+    def __init__(self, message: str, candidates: list[str]):
+        super().__init__(message)
+        self.candidates = candidates
+
+
+def _workspace_relative(raw: str) -> str:
+    """The workspace-relative form of what a model can hold for a file: relative, ``./``-prefixed, or inside the runtime's mount."""
+    mount = os.getenv("EVIMED_RUNTIME_WORKSPACE_ROOT", _RUNTIME_WORKSPACE_ROOT).rstrip("/") or _RUNTIME_WORKSPACE_ROOT
+    if raw == mount or raw.startswith(mount + "/"):
+        raw = raw[len(mount):].lstrip("/")
+    while raw.startswith("./"):
+        raw = raw[2:]
+    return raw
+
+
+def _manuscript_candidates(workspace: Path, limit: int = 8) -> list[str]:
+    """Supported manuscript files in the workspace, newest first: what the caller may name instead (bounded, no links followed)."""
+    found: list[tuple[float, str]] = []
+    pending = [(workspace, 0)]
+    scanned = 0
+    while pending and scanned < 2000:
+        directory, depth = pending.pop()
+        try:
+            entries = list(os.scandir(directory))
+        except OSError:
+            continue
+        for entry in entries:
+            scanned += 1
+            if entry.name.startswith(".") or entry.is_symlink():
+                continue
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    if depth < 4:
+                        pending.append((Path(entry.path), depth + 1))
+                elif Path(entry.name).suffix.casefold() in _MANUSCRIPT_SUFFIXES:
+                    found.append((entry.stat(follow_symlinks=False).st_mtime, Path(entry.path).relative_to(workspace).as_posix()))
+            except OSError:
+                continue
+    found.sort(reverse=True)
+    return [name for _, name in found[:limit]]
+
+
 def _workspace_file(workspace: Path, value: Any) -> Path:
     raw = str(value or "").strip()
-    if not raw or os.path.isabs(raw) or "\0" in raw:
-        raise ValueError("manuscript must be a workspace-relative path")
-    target = workspace / raw
+    if not raw or "\0" in raw:
+        raise ManuscriptPathError("manuscript must be the path of a file in the workspace")
+    relative = _workspace_relative(raw)
+    if not relative or os.path.isabs(relative):
+        raise ManuscriptPathError("manuscript must be a workspace-relative path")
+    target = workspace / relative
     try:
         _no_symlink_tree(workspace, target)
-    except (FileNotFoundError, ValueError) as exc:
-        raise ValueError("manuscript is unavailable") from exc
+    except FileNotFoundError as exc:
+        raise ManuscriptNotFound("manuscript is not in the workspace", _manuscript_candidates(workspace)) from exc
+    except ValueError as exc:
+        raise ManuscriptPathError("manuscript is unavailable") from exc
     resolved = target.resolve()
-    if not resolved.is_file() or resolved.suffix.casefold() not in {".pdf", ".docx", ".txt", ".md"}:
-        raise ValueError("manuscript must be a supported managed file")
+    if not resolved.is_file() or resolved.suffix.casefold() not in _MANUSCRIPT_SUFFIXES:
+        raise ManuscriptPathError("manuscript must be a supported managed file")
     return resolved
 
 
@@ -626,6 +693,18 @@ def _validated_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
                     not isinstance(item, str) or not item.strip() or len(item) > 200 for item in value
                 ):
                     raise ValueError("resourceConstraints must be at most 20 nonempty strings of at most 200 characters")
+        if _kind() == "peer-review":
+            # The engine decides what the type and the checklists mean (its closed list refuses a rubric it does not ship and says so in
+            # its record); the adapter bounds only their form.
+            if "articleType" in arguments and (not isinstance(arguments["articleType"], str) or not 1 <= len(arguments["articleType"].strip()) <= 80):
+                raise ValueError("articleType must be a nonempty string of at most 80 characters")
+            if "outputLanguage" in arguments and arguments["outputLanguage"] not in {"zh", "en"}:
+                raise ValueError("outputLanguage must be zh or en")
+            if "rubrics" in arguments:
+                rubrics = arguments["rubrics"]
+                if (not isinstance(rubrics, list) or not 1 <= len(rubrics) <= 8
+                        or any(not isinstance(item, str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", item) for item in rubrics)):
+                    raise ValueError("rubrics must be 1 to 8 checklist ids (lowercase letters, digits, - and _)")
         for required in spec["required"]:
             if not str(arguments.get(required) or "").strip():
                 raise ValueError(f"{required} is required")
@@ -853,8 +932,21 @@ def _start(
             request["manuscript"] = str(
                 _workspace_file(workspace, request.get("manuscript"))
             )
+        except ManuscriptNotFound as exc:
+            # Said with what the workspace does hold, so the next call names a real file instead of guessing another path.
+            held = exc.candidates
+            return _error(
+                exc.code,
+                f"{exc} ({_spec()['label']} reads a file already in the workspace; none was found at {str(request.get('manuscript'))[:200]}).",
+                False,
+                next_actions=[
+                    *([f"Use one of the manuscript files in the workspace: {', '.join(held)}."] if held else []),
+                    "If the manuscript is not in the workspace yet, ask the person to add it (the knowledge base or the composer's attachment) "
+                    "and name its workspace path; do not review a manuscript that is not there.",
+                ],
+            )
         except ValueError as exc:
-            return _error("specialist_input_path_invalid", str(exc))
+            return _error(getattr(exc, "code", "specialist_input_path_invalid"), str(exc))
     input_bindings = None
     if _kind() == "mendelian-randomization":
         helper = _mr_inputs()
@@ -1148,6 +1240,12 @@ def _status(arguments: dict[str, Any], workspace: Path) -> dict[str, Any]:
                 failure["warnings"] = ["Partial scientific outputs from an incomplete MR job; uncomputed or skipped modules are not negative findings."]
                 failure["next_actions"] = ["Preserve the published numerical/source projections and report only their stated available scope."]
             return failure
+        if state.get("errorCode") == _NO_INPUT_CODE:
+            held = state.get("noInput") if isinstance(state.get("noInput"), dict) else {}
+            how = str(held.get("howToSupply") or "").strip()
+            # No `data` on an error (see the MR branch above): what is missing is in the text.
+            missing = str(held.get("missing") or "").strip()
+            return _error(_NO_INPUT_CODE, f"{message} (missing: {missing})" if missing else message, False, next_actions=[how] if how else None)
         tail = _log_tail(log_path)
         if tail:
             message = f"{message} Log tail: {tail}"
@@ -1254,6 +1352,24 @@ def call(
         time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
 
 
+#: How many model calls one engine job runs at once (R-PERF B10). It was forced to 2, so a peer review's four checklists and a topic
+#: job's ready modules took turns in pairs. Four runs those together; the ceiling is the provider's per-key rate and the gateway's own
+#: per-call reservation, not an engine's wish, so a larger value is refused rather than trusted.
+ENGINE_LLM_CONCURRENCY_DEFAULT = 4
+ENGINE_LLM_CONCURRENCY_MAX = 8
+
+
+def _engine_llm_concurrency() -> int:
+    raw = os.getenv("EVIMED_ENGINE_LLM_MAX_CONCURRENT", "").strip()
+    if not raw:
+        return ENGINE_LLM_CONCURRENCY_DEFAULT
+    try:
+        value = int(raw)
+    except ValueError:
+        return ENGINE_LLM_CONCURRENCY_DEFAULT
+    return value if 1 <= value <= ENGINE_LLM_CONCURRENCY_MAX else ENGINE_LLM_CONCURRENCY_DEFAULT
+
+
 def _child_environment() -> dict[str, str]:
     environment = dict(os.environ)
     environment.pop("EVIMED_SPECIALIST_AUDIT_SIGNING_KEY_FILE", None)
@@ -1284,7 +1400,7 @@ def _child_environment() -> dict[str, str]:
         "LLM_MODEL": "deepseek-flash",
         "LLM_ENABLE_THINKING": environment.get("LLM_ENABLE_THINKING", "true"),
         "LLM_REASONING_EFFORT": environment.get("LLM_REASONING_EFFORT", "high"),
-        "LLM_MAX_CONCURRENT": "2",
+        "LLM_MAX_CONCURRENT": str(_engine_llm_concurrency()),
         "MAX_CONCURRENT_REVIEWS": "1",
         "MAX_CONCURRENT_REVIEWS_V2": "1",
         "PYTHONPATH": str(_agent_root()),
@@ -1752,6 +1868,14 @@ def _run_job(state_path: Path, data_root: Path) -> int:
                 **({"usage": usage} if usage else {}),
             }
         )
+        if not timed_out and result.get("status") == "no_input":
+            # The engine ended because there was nothing to work on - a request with no manuscript, no research direction, a file with no
+            # readable text. Its own state, not an engine fault: the run reads `specialist_no_input` with what is missing and how to supply
+            # it (D4-5), and nothing about it is retryable until the caller supplies it.
+            state.update(errorCode=_NO_INPUT_CODE, retryable=False, noInput={
+                "missing": str(result.get("missing") or "")[:200],
+                "howToSupply": str(result.get("howToSupply") or "")[:600],
+            })
         if timed_out:
             # Whatever the engine had written was published above and is named in
             # `artifacts` (principle 19); the engine's own last word, if it left

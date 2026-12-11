@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { ParserBreaker } from "./documentParserBreaker.mjs";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -329,6 +330,8 @@ export class DocumentParserClient {
     /** What the service last showed about this deployment's credential and route. */
     this.observed = { auth: "unknown", route: "unknown", at: 0, lastFailure: /** @type {string | null} */ (null) };
     this.metadataDeniedUntil = 0;
+    /** Not asking the service again while it refuses this deployment's credential, with a bounded re-probe (`documentParserBreaker.mjs`). */
+    this.breaker = new ParserBreaker();
     /** @type {{ at: number, result: { auth: string, route: string } } | null} */
     this.probed = null;
   }
@@ -421,11 +424,22 @@ export class DocumentParserClient {
     const request = { bytes, filename: name, format: sourceFileFormat(name), mediaType: String(mediaType || "application/octet-stream"), sha256: digest };
     /** @type {any} */
     let failure;
-    try {
-      return await this.#remote(request, callerSignal, textOnly);
-    } catch (error) {
-      if (callerSignal?.aborted) throw parserError(409, "source_parser_canceled", "Document parsing was canceled.");
-      failure = error;
+    const gate = this.baseUrl ? this.breaker.admit(this.now()) : "call";
+    if (gate === "skip") {
+      // The service refused the credential and is not asked again until the breaker's next probe: the failure that stands is that refusal.
+      const refusal = /** @type {NonNullable<typeof this.breaker.refusal>} */ (this.breaker.refusal);
+      failure = parserError(refusal.status, refusal.code, refusal.message);
+      this.#count("breaker_skipped", refusal.code);
+    } else {
+      try {
+        const parsed = await this.#remote(request, callerSignal, textOnly);
+        if (this.baseUrl) this.breaker.success();
+        return parsed;
+      } catch (error) {
+        if (callerSignal?.aborted) { this.breaker.release(); throw parserError(409, "source_parser_canceled", "Document parsing was canceled."); }
+        failure = error;
+        if (this.baseUrl) this.breaker.failure(/** @type {any} */ (error), this.now(), gate === "probe");
+      }
     }
     this.#count("failed", failure?.code ?? "unknown");
     this.observed.lastFailure = String(failure?.code ?? "unknown");
@@ -723,6 +737,9 @@ export class DocumentParserClient {
       lastFailure: this.observed.lastFailure,
     };
   }
+
+  /** Whether the service is being asked or has refused this deployment's credential and is waiting for its next probe (`documentParserBreaker.mjs`). */
+  breakerStatus() { return this.breaker.state(this.now()); }
 
   /** The counts as `{ outcome, code, value }` rows for a counter. */
   counters() {

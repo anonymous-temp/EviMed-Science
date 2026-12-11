@@ -1693,6 +1693,7 @@ function englishPackageWithSynthesizedClaim() {
     claimType: "synthesized",
     claim: "Two independent sources agree on a safety-first, stratified assessment.",
     confidence: "moderate",
+    confidenceBasis: "Two consistent sources, each appraised for risk of bias; moderate on that appraisal.",
     applicability: "Prehospital stratification of acute chest pressure.",
     uncertainty: "The synthesis is limited by the number of included sources.",
     referenceNumber: 1,
@@ -2003,6 +2004,7 @@ function withSynthesizedClaim(mutate = (claim) => claim) {
     claimType: "synthesized",
     claim: "跨来源综合显示，2 项独立来源一致支持安全优先的分层评估路径。",
     confidence: "moderate",
+    confidenceBasis: "两项来源方向一致，均已评估偏倚风险，据此判为中等。",
     applicability: "适用于急性胸部压迫感的院前分层语境。",
     uncertainty: "综合方向受纳入来源数量限制。",
     referenceNumber: 1,
@@ -2070,15 +2072,17 @@ test("rejects a synthesized claim whose source count exceeds its sources", () =>
   assert.match(result.issues.join("\n"), /not a verifiable source count/);
 });
 
-test("rejects a synthesized claim without a confidence label", () => {
+test("D3-4: a synthesized claim without a confidence label is not_rated and still valid; an unknown word is rejected", () => {
   const result = validateClinicalEvidencePackage(
     withSynthesizedClaim((claim) => {
       const { confidence: _confidence, ...rest } = claim;
       return rest;
     }),
   );
-  assert.equal(result.valid, false);
-  assert.match(result.issues.join("\n"), /confidence must be one of high, moderate, low/);
+  assert.doesNotMatch(result.issues.join("\n"), /confidence/);
+  const unknown = validateClinicalEvidencePackage(withSynthesizedClaim((claim) => ({ ...claim, confidence: "certain" })));
+  assert.equal(unknown.valid, false);
+  assert.match(unknown.issues.join("\n"), /confidence must be one of not_rated, high, moderate, low/);
 });
 
 test("rejects a synthesized claim when a supporting quote is absent from its artifact", () => {

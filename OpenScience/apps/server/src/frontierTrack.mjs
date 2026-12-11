@@ -55,7 +55,7 @@ import { trimToWholeSentences, verifyWriting } from "./frontierEditor.mjs";
 const HOUR = 3_600_000;
 const DAY_MS = 24 * HOUR;
 /** A recap is written from this many items of the day, refreshed at most this often, and needs at least this many. */
-export const FRONTIER_RECAP_LIMITS = Object.freeze({ items: 12, refreshMs: 3 * HOUR, lookMs: 10 * 60_000, minItems: 2, min: 90, max: 460, refs: 8, perRound: 2, summary: 300 });
+export const FRONTIER_RECAP_LIMITS = Object.freeze({ items: 12, refreshMs: 3 * HOUR, lookMs: 10 * 60_000, pastLookMs: HOUR, minItems: 2, min: 90, max: 460, refs: 8, perRound: 2, summary: 300 });
 const RECAP_MAX_TOKENS = 900;
 const RECAP_TIMEOUT_MS = 90_000;
 /** How many items a congress hub lists (the newest days first; its count says how many it holds, 2026-10-27). */
@@ -112,8 +112,11 @@ export function frontierCongressPatterns(congress) {
 }
 
 /**
- * The congress's items, as a SQL fragment over `evimed_frontier.items i` and its parameters: published, dated in the window, and
- * naming it or sharing an event with an item that does.
+ * The congress's items, as SQL over `evimed_frontier.items i` and its parameters: published, dated in the window, and naming it or
+ * sharing an event with an item that does. `with` is the pair of common table expressions the condition reads (put it after `WITH`),
+ * `sql` the condition itself. The window is read once: every published item of it is tested for the words once (`congress_window`),
+ * and the items of an event one of them names are that same table read again, not a second scan of the text of the window
+ * (2026-12-11: the recap's per-day scan read the window's text twice for each of up to six days and held 97 of 200 samples on production).
  * @param {import("@evimed/domain").FrontierCongress} congress @param {string} timeZone @param {number} firstParam the index of the first parameter this uses
  */
 function congressItemsSql(congress, timeZone, firstParam) {
@@ -132,10 +135,13 @@ function congressItemsSql(congress, timeZone, firstParam) {
           OR left(t.body_excerpt, ${CONGRESS_SOURCE_PREFIX}) ~* $${pattern}
           OR left(t.body_text, ${CONGRESS_SOURCE_PREFIX}) ~* $${pattern}
         FROM evimed_frontier.item_texts t WHERE t.item_id = ${alias}.id), false))`;
-  const sql = `i.state = 'published' AND ${near("i")} AND ${day("i")} BETWEEN $${from}::date AND $${to}::date AND (${namesCongress("i")}
-      OR i.event_id IN (SELECT h.event_id FROM evimed_frontier.items h WHERE h.event_id IS NOT NULL AND h.state = 'published' AND ${near("h")}
-        AND ${day("h")} BETWEEN $${from}::date AND $${to}::date AND ${namesCongress("h")}))`;
-  return { sql, params: [timeZone, window.from, window.to, frontierCongressPatterns(congress).join("|"),
+  const withClause = `congress_window AS MATERIALIZED (
+      SELECT i.id, i.event_id, ${namesCongress("i")} AS named FROM evimed_frontier.items i
+      WHERE i.state = 'published' AND ${near("i")} AND ${day("i")} BETWEEN $${from}::date AND $${to}::date),
+    congress_match AS (
+      SELECT w.id FROM congress_window w
+      WHERE w.named OR w.event_id IN (SELECT n.event_id FROM congress_window n WHERE n.named AND n.event_id IS NOT NULL))`;
+  return { with: withClause, sql: "i.id IN (SELECT m.id FROM congress_match m)", params: [timeZone, window.from, window.to, frontierCongressPatterns(congress).join("|"),
     `${frontierShiftDay(window.from, -1)}T00:00:00Z`, `${frontierShiftDay(window.to, 2)}T00:00:00Z`] };
 }
 
@@ -220,7 +226,7 @@ export async function frontierWriteCongressRecap(editor, { congress, refs }) {
 // ───────────────────────── the module ─────────────────────────
 
 /**
- * @typedef {{ database: any, now?: () => Date, timeZone?: string, calendar?: readonly import("@evimed/domain").FrontierCongress[], readCacheMs?: number, hubItemLimit?: number, recapLookMs?: number }} FrontierTrackOptions
+ * @typedef {{ database: any, now?: () => Date, timeZone?: string, calendar?: readonly import("@evimed/domain").FrontierCongress[], readCacheMs?: number, hubItemLimit?: number, recapLookMs?: number, recapPastLookMs?: number }} FrontierTrackOptions
  * @typedef {{ editor: any, workerId: string, leaseMs: number, now: Date, budget: { state: string },
  *   providerPaused: () => boolean, onProviderRefused: (code: string) => void, providerUnavailable?: (code: string) => boolean,
  *   readerText: (texts: any) => ({ source: string, text: string } | null), itemGenre: (item: any) => string,
@@ -242,7 +248,7 @@ const encodeCursor = (at, id) => Buffer.from(JSON.stringify({ at, id }), "utf8")
 
 export class FrontierTrack {
   /** @param {FrontierTrackOptions} options */
-  constructor({ database, now = () => new Date(), timeZone = "Asia/Shanghai", calendar = FRONTIER_CONGRESSES, readCacheMs = 0, hubItemLimit = HUB_ITEM_LIMIT, recapLookMs = 0 }) {
+  constructor({ database, now = () => new Date(), timeZone = "Asia/Shanghai", calendar = FRONTIER_CONGRESSES, readCacheMs = 0, hubItemLimit = HUB_ITEM_LIMIT, recapLookMs = 0, recapPastLookMs = 0 }) {
     if (!database) throw new TypeError("The tracker needs a database.");
     this.database = database;
     this.now = now;
@@ -261,6 +267,10 @@ export class FrontierTrack {
     this.recapLooked = new Map();
     /** How long the recap round leaves a day alone once it looked and found nothing to write; 0 (the tests) looks every round. */
     this.recapLookMs = Math.max(0, Math.trunc(Number(recapLookMs)) || 0);
+    /** The same for a day that is over: its items hardly move, so it is looked at less often than today's (never more often than `recapLookMs`). */
+    this.recapPastLookMs = Math.max(this.recapLookMs, Math.trunc(Number(recapPastLookMs)) || 0);
+    /** What the last recap round found to do: the days it asked a recap for, and one more when it stopped with days left (the pipeline's stage rest reads it). */
+    this.recapWork = 0;
     this.counters = {
       rounds: 0, asked: 0, approvals: 0, guidelines: 0, none: 0, failed: 0, droppedFields: /** @type {Record<string, number>} */ ({}),
       recapsAsked: 0, recapsWritten: 0, recapsEmpty: 0, recapsDropped: 0, recapsFailed: 0,
@@ -511,7 +521,8 @@ export class FrontierTrack {
   /** @param {import("@evimed/domain").FrontierCongress} congress */
   async #countItems(congress) {
     const matched = congressItemsSql(congress, this.timeZone, 1);
-    const row = (await this.database.query(`SELECT count(*)::int AS count FROM evimed_frontier.items i JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
+    const row = (await this.database.query(`WITH ${matched.with}
+      SELECT count(*)::int AS count FROM evimed_frontier.items i JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
       WHERE ${matched.sql}`, matched.params)).rows[0];
     return Number(row?.count ?? 0);
   }
@@ -532,7 +543,8 @@ export class FrontierTrack {
   async #readCongress(congress) {
     const today = frontierDayIn(this.now(), this.timeZone);
     const matched = congressItemsSql(congress, this.timeZone, 1);
-    const rows = today >= frontierCongressItemWindow(congress).from ? (await this.database.query(`SELECT i.id, i.public_id, ${ITEM_DAY_SQL("$1")} AS day, i.selected,
+    const rows = today >= frontierCongressItemWindow(congress).from ? (await this.database.query(`WITH ${matched.with}
+      SELECT i.id, i.public_id, ${ITEM_DAY_SQL("$1")} AS day, i.selected,
         i.brief, i.genre
       FROM evimed_frontier.items i JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
       WHERE ${matched.sql}
@@ -571,27 +583,46 @@ export class FrontierTrack {
    */
   async recapRound(round) {
     const { editor, now, budget } = round;
+    this.recapWork = 0;
     if (!editor?.available || typeof editor.writeJson !== "function" || budget.state === "exhausted" || round.providerPaused()) return 0;
     const today = frontierDayIn(now, this.timeZone);
     let written = 0;
     let asked = 0;
+    /** The asks that ended in a stored answer (a failed call is not work done: it is tried again after the stage's rest). */
+    let settled = 0;
     for (const congress of this.calendar) {
       const days = frontierCongressRecapDays(congress, today).reverse();
       if (!days.length) continue;
-      const matched = congressItemsSql(congress, this.timeZone, 2);
-      for (const day of days) {
-        if (asked >= FRONTIER_RECAP_LIMITS.perRound || round.providerPaused()) return written;
-        // The day's items are found by a pattern over every item's text in the window (a scan of the window, each time): once the answer was
-        // "nothing to write", it is not asked again for `recapLookMs`; the round runs every few seconds and the day's items move in minutes.
-        const lookKey = `${congress.id}:${day}`;
-        const looked = this.recapLooked.get(lookKey);
-        if (looked !== undefined && now.getTime() - looked < this.recapLookMs && now.getTime() >= looked) continue;
-        const items = (await this.database.query(`SELECT i.id, i.public_id, i.published_at, i.primary_source_id, s.name AS source_name, s.owner_entity,
-            coalesce(nullif(i.title_zh, ''), i.title_raw) AS title, coalesce(nullif(i.lead_zh, ''), i.summary_zh) AS summary
+      // The days' items are found by a pattern over every item's text in the congress's window (a scan of the window): once the answer
+      // was "nothing to write", a day is not looked at again for `recapLookMs` (today) or `recapPastLookMs` (a day that is over, whose items
+      // hardly move); the round runs every few seconds and today's items move in minutes. The days that are due are read together, so
+      // the window is scanned once for all of them and not once per day.
+      const due = days.filter((day) => !this.#recapResting(`${congress.id}:${day}`, day, today, now));
+      if (!due.length) continue;
+      if (asked >= FRONTIER_RECAP_LIMITS.perRound) { this.recapWork = settled + 1; return written; }
+      if (round.providerPaused()) return written;
+      const matched = congressItemsSql(congress, this.timeZone, 1);
+      const daySql = ITEM_DAY_SQL("$1");
+      /** @type {Map<string, any[]>} */
+      const byDay = new Map();
+      for (const row of (await this.database.query(`WITH ${matched.with}
+        SELECT ranked.* FROM (
+          SELECT i.id, i.public_id, i.published_at, i.primary_source_id, s.name AS source_name, s.owner_entity,
+            coalesce(nullif(i.title_zh, ''), i.title_raw) AS title, coalesce(nullif(i.lead_zh, ''), i.summary_zh) AS summary,
+            to_char(${daySql}, 'YYYY-MM-DD') AS day,
+            row_number() OVER (PARTITION BY ${daySql} ORDER BY i.selected DESC, i.safety_alert DESC, i.score_total DESC NULLS LAST, i.id DESC) AS rank
           FROM evimed_frontier.items i JOIN evimed_frontier.sources s ON s.id = i.primary_source_id AND s.enabled
-          WHERE ${matched.sql} AND ${ITEM_DAY_SQL("$2")} = $1::date
-          ORDER BY i.selected DESC, i.safety_alert DESC, i.score_total DESC NULLS LAST, i.id DESC LIMIT ${FRONTIER_RECAP_LIMITS.items}`,
-        [day, ...matched.params])).rows;
+          WHERE ${matched.sql} AND ${daySql} = ANY($7::date[])) ranked
+        WHERE ranked.rank <= ${FRONTIER_RECAP_LIMITS.items} ORDER BY ranked.day, ranked.rank`, [...matched.params, due])).rows) {
+        const list = byDay.get(String(row.day)) ?? [];
+        list.push(row);
+        byDay.set(String(row.day), list);
+      }
+      for (const day of due) {
+        if (asked >= FRONTIER_RECAP_LIMITS.perRound) { this.recapWork = settled + 1; return written; }
+        if (round.providerPaused()) return written;
+        const lookKey = `${congress.id}:${day}`;
+        const items = byDay.get(day) ?? [];
         this.recapLooked.set(lookKey, now.getTime());
         if (items.length < FRONTIER_RECAP_LIMITS.minItems) continue;
         const ids = items.map((/** @type {any} */ item) => String(item.id)).sort();
@@ -613,6 +644,7 @@ export class FrontierTrack {
           if (!["usage_budget_exceeded", "frontier_editor_unavailable"].includes(result.error)) round.onProviderRefused(result.error);
           continue;
         }
+        settled += 1;
         if (result.verification === "dropped") this.counters.recapsDropped += 1;
         else if (result.text) this.counters.recapsWritten += 1;
         else this.counters.recapsEmpty += 1;
@@ -627,7 +659,20 @@ export class FrontierTrack {
         }
       }
     }
+    this.recapWork = settled;
     return written;
+  }
+
+  /**
+   * Whether a congress day was looked at too recently to be looked at again: today for `recapLookMs`, a day that is over for
+   * `recapPastLookMs`. A look dated in the future of `now` (a clock that moved back) rests nothing.
+   * @param {string} key @param {string} day @param {string} today @param {Date} now
+   */
+  #recapResting(key, day, today, now) {
+    const looked = this.recapLooked.get(key);
+    if (looked === undefined) return false;
+    const rest = day < today ? this.recapPastLookMs : this.recapLookMs;
+    return now.getTime() - looked < rest && now.getTime() >= looked;
   }
 }
 

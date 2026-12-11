@@ -454,7 +454,7 @@ const FALLBACK_RULES = {
   // Cadences: how often and how long a worker holds work.
   OPEN_SCIENCE_RUNTIME_CONTROLLER_POLL_MS: ["eq", "runtimeControllerPollMs", "cadence"],
   OPEN_SCIENCE_RUNTIME_QUOTA_CHECK_INTERVAL_MS: ["eq", "runtimeQuotaCheckIntervalMs", "cadence"],
-  OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ["eq", "runtimeIdleTimeoutMs", "how long an idle runtime stays warm; twelve hours is product policy"],
+  OPEN_SCIENCE_RUNTIME_IDLE_TIMEOUT_MS: ["eq", "runtimeIdleTimeoutMs", "how long an idle runtime stays warm; two hours is product policy (2026-12-10)"],
   OPEN_SCIENCE_RUNTIME_IDLE_YIELD_AFTER_MS: ["eq", "runtimeIdleYieldAfterMs", "when an idle runtime gives way to another researcher's start"],
   OPEN_SCIENCE_RUNTIME_START_WAIT_MS: ["eq", "runtimeStartWaitMs", "how long a run's dispatch waits for a free runtime slot"],
   OPEN_SCIENCE_RUNTIME_CLEANUP_RETRY_MS: ["eq", "runtimeCleanupRetryMs", "first pause before an unconfirmed container removal is retried"],

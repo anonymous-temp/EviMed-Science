@@ -2,8 +2,8 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-/** The capability's switchable sections (`capabilities/method-distillation/variants/<name>.md`): beside SKILL.md, which stays byte-identical. */
-const SKILL_VARIANT_DIR = fileURLToPath(new URL("../../../capabilities/method-distillation/variants/", import.meta.url));
+/** The capability's switchable sections (`capability-skills/method-distillation/variants/<name>.md`): beside SKILL.md, which stays byte-identical. */
+const SKILL_VARIANT_DIR = fileURLToPath(new URL("../../../capability-skills/method-distillation/variants/", import.meta.url));
 export const DISTILLATION_SKILL_VARIANTS = Object.freeze(["camp", "two-stage", "concise"]);
 /** @type {Map<string, Promise<string>>} */
 const variantTexts = new Map();

@@ -1163,16 +1163,20 @@ export class FrontierEvents {
     const cosines = new Map();
     if (hasVector) {
       // Exact cosine over the window (a few thousand rows a day): an approximate index scan under these filters can return
-      // fewer rows than asked for, and recall is what this round is about.
-      const rows = (await this.database.query(`SELECT i.id, i.event_id, i.doi, i.pmid, i.visible_at, s.owner_entity, 1 - (v.embedding <=> own.embedding) AS cosine
+      // fewer rows than asked for, and recall is what this round is about. The window's items drive the query and each one's vector
+      // is read by its key, so the distance is computed for the window's rows only; written as a join with `item_vectors`, the planner
+      // computes it for every vector of the table (134 k halfvecs, 734 MB read) before it meets the window (2026-12-11, 19 of 200
+      // samples). `OFFSET 0` keeps the lateral subquery from being flattened back into that join. The rows are the same.
+      const rows = (await this.database.query(`SELECT i.id, i.event_id, i.doi, i.pmid, i.visible_at, s.owner_entity, d.cosine AS cosine
         FROM evimed_frontier.items i
         JOIN evimed_frontier.sources s ON s.id = i.primary_source_id
-        JOIN evimed_frontier.item_vectors v ON v.item_id = i.id AND v.model_key = $2
         CROSS JOIN (SELECT embedding FROM evimed_frontier.item_vectors WHERE item_id = $1 AND model_key = $2) own
+        CROSS JOIN LATERAL (SELECT 1 - (v.embedding <=> own.embedding) AS cosine FROM evimed_frontier.item_vectors v
+          WHERE v.item_id = i.id AND v.model_key = $2 OFFSET 0) d
         WHERE i.state = 'published' AND i.id <> $1 AND i.event_id IS NOT NULL AND NOT ('digest' = ANY(i.flags))
-          AND i.visible_at >= $3::timestamptz AND 1 - (v.embedding <=> own.embedding) >= $4
+          AND i.visible_at >= $3::timestamptz AND d.cosine >= $4
           AND (NOT $5::boolean OR (i.visible_at, i.id) < ($6::timestamptz, $1::bigint))
-        ORDER BY cosine DESC, i.id LIMIT ${VECTOR_RECALL_ROWS}`, [item.id, modelKey, since, FRONTIER_RECALL.minCosine, before, item.visible_at])).rows ?? [];
+        ORDER BY d.cosine DESC, i.id LIMIT ${VECTOR_RECALL_ROWS}`, [item.id, modelKey, since, FRONTIER_RECALL.minCosine, before, item.visible_at])).rows ?? [];
       for (const row of rows) {
         cosines.set(String(row.id), Number(row.cosine));
         hits.push({ eventId: String(row.event_id), itemId: String(row.id), score: Number(row.cosine), cosine: Number(row.cosine), ...guards(row) });

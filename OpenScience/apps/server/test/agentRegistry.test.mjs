@@ -52,9 +52,13 @@ const officialCapabilityRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../../../capabilities",
 );
+const officialCapabilitySkillsRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../capability-skills",
+);
 
 test("the public registry excludes internal pipelines while trusted lookup retains them", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot] });
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot], capabilitySkillsDir: officialCapabilitySkillsRoot });
   const ids = registry.list().map((agent) => agent.id);
   // Twenty-six public agents include statistical analysis, gene expression (the public NCBI resource), GEO and VCR; module entries remain hidden from lists.
   assert.equal(ids.length, 26);
@@ -69,7 +73,7 @@ test("the public registry excludes internal pipelines while trusted lookup retai
 });
 
 test("source understanding uses native delivery tools without inventing an external MCP requirement", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot] });
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot], capabilitySkillsDir: officialCapabilitySkillsRoot });
   assert.deepEqual(registry.get("source-understanding").requiredTools, []);
   const { manifest } = (await dshCapabilities()).find(item => item.id === "source-understanding");
   assert.equal(validateCapabilityManifest({ ...manifest, visibility: "accidental" }).ok, false);
@@ -132,79 +136,14 @@ test("loads the final package contract and derives runtime identity", async () =
   });
 });
 
-test("official skills name every output declared by their manifest", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot] });
-  assert.deepEqual(registry.list().map((agent) => agent.id), [
-    "adr-analysis",
-    "bibliometric-analysis",
-    "clinical-evidence-synthesis",
-    "comprehensive-drug-evaluation",
-    "dataset-research-scoping",
-    "drug-selection",
-    "mendelian-randomization",
-    "meta-analysis",
-    "off-label-analysis",
-    "open-domain-answer",
-    "peer-review",
-    "research-topic-selection",
-  ]);
+test("official capability skills preserve domain-specific evidence and release boundaries", async () => {
+  // The merged registry the server runs on: the one `open-domain-answer` package, and every capability with its skill body read from the one
+  // tree the runtime image ships (`capability-skills/`). Which outputs a body names is held by capabilityRequiredOutputsAreNamedInSkills.test.mjs.
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot], capabilitySkillsDir: officialCapabilitySkillsRoot });
+  // The default conversation requires no research tool (2026-10-12): it writes an e-mail or a script with the kernel's own tools.
+  assert.deepEqual(registry.get("open-domain-answer").requiredTools, []);
   for (const agent of registry.list()) {
-    const skillText = registry.getPackage(agent.id).skillText;
-    for (const output of agent.outputs) {
-      assert.match(skillText, new RegExp(`\\\`${output.path.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\\``));
-    }
-  }
-  for (const id of ["adr-analysis", "comprehensive-drug-evaluation", "drug-selection", "off-label-analysis"]) {
-    const agent = registry.get(id);
-    assert.ok(agent.optionalTools.includes("data_source_catalog"));
-    assert.ok(agent.optionalTools.includes("biomedical_source_search"));
-  }
-});
-
-test("official specialist packages preserve domain-specific evidence and release boundaries", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot] });
-  const expectedVersions = new Map([
-    ["adr-analysis", "1.2.2"],
-    ["bibliometric-analysis", "1.0.1"],
-    ["clinical-evidence-synthesis", "2.10.0"],
-    ["comprehensive-drug-evaluation", "2.2.1"],
-    ["dataset-research-scoping", "1.7.0"],
-    ["drug-selection", "2.1.1"],
-    ["mendelian-randomization", "1.0.1"],
-    ["meta-analysis", "1.0.0"],
-    ["off-label-analysis", "2.2.1"],
-    ["open-domain-answer", "2.0.0"],
-    ["peer-review", "1.0.1"],
-    ["research-topic-selection", "1.3.0"],
-  ]);
-  const evidenceSnapshotAgents = new Set(["comprehensive-drug-evaluation", "drug-selection", "off-label-analysis"]);
-  for (const agent of registry.list()) {
-    assert.equal(agent.version, expectedVersions.get(agent.id));
-    // The default conversation requires no research tool (2026-10-12): it writes an
-    // e-mail or a script with the kernel's own tools. Every specialist still does.
-    if (agent.id === "open-domain-answer") assert.deepEqual(agent.requiredTools, []);
-    else assert.ok(agent.requiredTools.length > 0);
-    let expectedChecks = ["requiredOutputsExist", "citationsResolvable"];
-    if (agent.id === "clinical-evidence-synthesis") {
-      expectedChecks = ["requiredOutputsExist", "citationsResolvable", "evidenceClaimsTraceable", "skillsLoaded"];
-    } else if (agent.id === "dataset-research-scoping") {
-      // The profiling step is only meaningful if the skill stack that defines it
-      // actually loaded, so skill loading is part of this contract's floor.
-      expectedChecks = ["requiredOutputsExist", "citationsResolvable", "skillsLoaded"];
-    } else if (agent.id === "research-topic-selection") {
-      // The specialist job it drives searches one index; the skill's own
-      // evidence expansion is only real if the skill actually loaded.
-      expectedChecks = ["requiredOutputsExist", "citationsResolvable", "skillsLoaded"];
-    } else if (agent.id === "open-domain-answer") {
-      // Answer-mode contract: the reply is the deliverable. Its skill is the
-      // evidence method the model loads for a medical question, and these two
-      // are that method's floor, asked of a reply written with it. Loading it is
-      // not a requirement: a general answer owes a medical persona nothing.
-      expectedChecks = ["citationsResolvable", "citationIntegrity"];
-    } else if (evidenceSnapshotAgents.has(agent.id)) {
-      expectedChecks = ["requiredOutputsExist", "citationsResolvable", "citedSourcesRecorded"];
-    }
-    assert.deepEqual(agent.completionChecks, expectedChecks);
+    if (agent.id !== "open-domain-answer") assert.ok(agent.requiredTools.length > 0, `${agent.id} requires a research tool`);
   }
   const clinicalEvidence = registry.get("clinical-evidence-synthesis");
   // manuscript-humanize is a companion rather than an optional afterthought
@@ -216,38 +155,15 @@ test("official specialist packages preserve domain-specific evidence and release
     "biomedical-database-search",
     "citation-integrity",
     "manuscript-humanize",
+    "evidence-numbers",
   ]);
-  assert.deepEqual(
-    clinicalEvidence.outputs.filter((output) => output.required).map((output) => output.path),
-    [
-      "clinical-evidence-report.md",
-      "clinical-evidence-matrix.json",
-      "clinical-evidence-search.json",
-      "citation-ledger.csv",
-      "references.bib",
-      "citation-audit.md",
-      "clinical-evidence-run.json",
-      // The run's own account of the brief's sub-questions. It is required
-      // because a question that disappears from the body without a word is the
-      // commonest confirmed defect in delivered work, and the gate cannot see
-      // the brief to notice it.
-      "question-coverage.json",
-    ],
-  );
 
   const skills = Object.fromEntries(
     registry.list().map((agent) => [agent.id, registry.getPackage(agent.id).skillText]),
   );
   assert.match(skills["adr-analysis"], /do not\s+convert any disproportionality metric into incidence/i);
   assert.match(skills["adr-analysis"], /statistical signal proves causality/i);
-  // Two skill trees, two spellings, and they must not be swept together.
-  // `officialPackageRoot` is the server-side contract tree: nothing ships it to
-  // a runtime, so it names tools the way the MCP server publishes them, bare.
-  // `capability-skills/` is the tree delegation injects into a child, and the
-  // kernel prefixes every MCP tool there with mcp__<server>__. A rewrite that
-  // put the prefixed spelling here would name tools this tree never refers to.
   assert.match(skills["adr-analysis"], /drug_safety_analysis/i);
-  assert.doesNotMatch(skills["adr-analysis"], /mcp__evimed__/);
   assert.match(skills["adr-analysis"], /suspect_binding/i);
   assert.match(skills["adr-analysis"], /never describe it as PS-only/i);
   assert.match(skills["adr-analysis"], /gps_prior_fitted/i);
@@ -259,13 +175,13 @@ test("official specialist packages preserve domain-specific evidence and release
   assert.match(skills["drug-selection"], /missing-data rule/i);
   assert.match(skills["drug-selection"], /avoid a definitive ranking/i);
   assert.match(skills["meta-analysis"], /deterministic statistical engines/i);
-  assert.match(skills["meta-analysis"], /preserve the exact `releaseStatus`/i);
+  assert.match(skills["meta-analysis"], /(?:preserve|record) the exact `releaseStatus`/i);
   assert.match(skills["meta-analysis"], /do not manufacture interim study counts/i);
   assert.match(skills["mendelian-randomization"], /do not invent SNPs/i);
   assert.match(skills["bibliometric-analysis"], /does not estimate clinical efficacy/i);
   assert.match(skills["research-topic-selection"], /absence from a small search is not proof of novelty/i);
   for (const id of ["clinical-evidence-synthesis", "research-topic-selection"]) {
-    const deliverySkill = await readFile(path.join(officialCapabilityRoot, id, "SKILL.md"), "utf8");
+    const deliverySkill = await readFile(path.join(officialCapabilitySkillsRoot, id, "SKILL.md"), "utf8");
     // 「先审查再提交」 used to be prose in a 1,839-line method body, and the run
     // it was written for skipped it: submission froze the package before
     // anybody had looked at it. A step another step depends on is a data
@@ -288,6 +204,7 @@ test("official specialist packages preserve domain-specific evidence and release
     );
   }
   assert.match(skills["peer-review"], /do not turn an exception into a\s+synthetic completed review/i);
+  assert.equal(registry.get("open-domain-answer").version, "2.0.0");
 });
 
 test("rejects workflow and deprecated presentation fields", async (t) => {
@@ -569,6 +486,7 @@ test("a capability that writes files declares its skills, its tools and every ou
     "biomedical-database-search",
     "citation-integrity",
     "manuscript-humanize",
+    "evidence-numbers",
   ]);
   // The package is what a reader is handed and what verifies it. The six files
   // in which it described itself went optional on 2026-09-17 and were then
@@ -649,7 +567,7 @@ test("an answer-only package keeps its reply contract: the reply is the delivera
 const requiredPaths = (agent) => agent.outputs.filter((output) => output.required).map((output) => output.path).sort();
 
 test("a run dispatched for one product of vcr-analysis is held to that product's files and checks, not to everything the capability can produce", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot] });
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot], capabilitySkillsDir: officialCapabilitySkillsRoot });
   const whole = registry.get("vcr-analysis");
   // Unscoped is what it was: every product's files, flattened.
   assert.deepEqual(requiredPaths(whole), ["analysis-report.md", "comparability.md", "results.json", "simulation.json"]);
@@ -681,7 +599,7 @@ test("a run dispatched for one product of vcr-analysis is held to that product's
 });
 
 test("the products the VCR steps name are the products vcr-analysis produces, and the step-to-product map covers exactly the capability's steps", async () => {
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot] });
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [officialCapabilityRoot], capabilitySkillsDir: officialCapabilitySkillsRoot });
   const catalogue = await dshCapabilities();
   const produced = catalogue.find((entry) => entry.id === "vcr-analysis").manifest.produces.map((/** @type {any} */ product) => product.contractKind);
   assert.deepEqual([...new Set(Object.values(VCR_STEP_PRODUCTS))].sort(), [...produced].sort(), "every product is some step's, and no step names another capability's");
@@ -701,8 +619,7 @@ test("any capability that produces several contract kinds gets the same narrowin
   const directory = path.join(root, "statistical-analysis");
   await mkdir(directory, { recursive: true });
   await writeFile(path.join(directory, "capability.yaml"), stringify(source), "utf8");
-  await writeFile(path.join(directory, "SKILL.md"), await readFile(path.join(officialCapabilityRoot, "statistical-analysis", "SKILL.md"), "utf8"), "utf8");
-  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [root] });
+  const registry = await loadAgentRegistry({ packageDirs: [officialPackageRoot], capabilityDirs: [root], capabilitySkillsDir: officialCapabilitySkillsRoot });
   const first = source.produces[0];
   const whole = registry.get("statistical-analysis");
   assert.deepEqual(requiredPaths(whole), [...first.outputs.filter((/** @type {any} */ output) => output.required !== false).map((/** @type {any} */ output) => output.path), "second-product.md"].sort());

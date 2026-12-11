@@ -5,6 +5,7 @@ import path from "node:path";
 import { HttpError } from "./security.mjs";
 import { canonicalJson } from "@evimed/domain";
 import { VCR_INTAKE_LONG_KINDS } from "./vcrIntakeLayout.mjs";
+import { resolveRuntimeControllerCallTimeouts } from "./runtimeControllerTimeouts.mjs";
 
 // Version 11 adds the standard-format import (FHIR resources, OMOP tables, ADaM
 // transport files into the module's own tables) to the intake container of
@@ -106,10 +107,12 @@ export class RuntimeControllerClient {
     this.timeoutMs = Number(config.runtimeControllerTimeoutMs) || 10_000;
     this.maxJsonBytes = Number(config.maxJsonBytes) || 12 * 1024 * 1024;
     this.vcrIntakeTimeoutMs = (Number(config.vcrIntakeTimeoutMs) || 60_000) * 2 + 15_000;
+    /** The named call time-outs with their reasons (runtimeControllerTimeouts.mjs); a config without them has the defaults. */
+    this.callTimeouts = { ...resolveRuntimeControllerCallTimeouts({}, {}), ...(config.runtimeControllerCallTimeoutsMs ?? {}) };
   }
 
   observeOpenVikingCompile() {
-    return this.request("GET", "/v1/openviking/compile-observation", null, { timeoutMs: 30_000, maxResponseBytes: 4096 });
+    return this.request("GET", "/v1/openviking/compile-observation", null, { timeoutMs: this.callTimeouts.compileObservation, maxResponseBytes: 4096 });
   }
 
   async request(method, requestPath, payload = null, options = {}) {
@@ -206,7 +209,7 @@ export class RuntimeControllerClient {
 
   /** @param {any} reference @param {{signal?:AbortSignal}} options */
   renderDocument(reference, { signal } = {}) {
-    return this.request("POST", "/v1/document/render", reference, { signal, timeoutMs: 210_000 });
+    return this.request("POST", "/v1/document/render", reference, { signal, timeoutMs: this.callTimeouts.documentRender });
   }
 
   cancelDocumentRender(reference) {
@@ -239,7 +242,7 @@ export class RuntimeControllerClient {
       return await this.request("POST", "/v1/skills/validate", reference,
         // Native stdout retains its 512 KiB cap; this bounded headroom covers
         // the controller's JSON data envelope around a valid near-limit result.
-        { signal, timeoutMs: 60000, maxResponseBytes: 512 * 1024 + 1024, onDispatch: () => { dispatched = true; } });
+        { signal, timeoutMs: this.callTimeouts.skillValidate, maxResponseBytes: 512 * 1024 + 1024, onDispatch: () => { dispatched = true; } });
     } catch (error) {
       if (dispatched && (signal?.aborted || error?.name === "AbortError"
         || ["runtime_controller_timeout", "runtime_controller_unavailable", "runtime_controller_response_too_large"].includes(error?.code))) {
@@ -255,12 +258,12 @@ export class RuntimeControllerClient {
   }
 
   cancelPersonalSkill(reference) {
-    return this.request("POST", "/v1/skills/cancel", reference, { timeoutMs: 45000 });
+    return this.request("POST", "/v1/skills/cancel", reference, { timeoutMs: this.callTimeouts.skillCancel });
   }
 
-  prepareEvolutionDependencies(body, { signal = undefined } = {}) { return this.request("POST", "/v1/runtime/prepare-evolution-dependencies", body, { signal, timeoutMs: 180000 }); }
+  prepareEvolutionDependencies(body, { signal = undefined } = {}) { return this.request("POST", "/v1/runtime/prepare-evolution-dependencies", body, { signal, timeoutMs: this.callTimeouts.evolutionPrepare }); }
 
-  execVerify(body, { signal = undefined } = {}) { return this.request("POST", "/v1/runtime/exec-verify", body, { signal, timeoutMs: 75000, maxResponseBytes: 128 * 1024 }); }
+  execVerify(body, { signal = undefined } = {}) { return this.request("POST", "/v1/runtime/exec-verify", body, { signal, timeoutMs: this.callTimeouts.execVerify, maxResponseBytes: 128 * 1024 }); }
 
   extensionToolAdmission() { return this.request("POST", "/v1/extensions/tool/admission", {}); }
   async admissionAvailable() { return (await this.extensionToolAdmission())?.available === true; }
@@ -271,11 +274,11 @@ export class RuntimeControllerClient {
     let dispatched = false;
     try {
       return await this.request("POST", `/v1/extensions/tool/${kind}`, body,
-        { signal, timeoutMs: 45000, maxResponseBytes: 12 * 1024 * 1024 + 16384, onDispatch: () => { dispatched = true; } });
+        { signal, timeoutMs: this.callTimeouts.extensionTool, maxResponseBytes: 12 * 1024 * 1024 + 16384, onDispatch: () => { dispatched = true; } });
     } catch (error) {
       if (dispatched) {
         try {
-          const ack = await this.request("POST", "/v1/extensions/tool/cancel", { kind, identity: body.identity }, { timeoutMs: 45000 });
+          const ack = await this.request("POST", "/v1/extensions/tool/cancel", { kind, identity: body.identity }, { timeoutMs: this.callTimeouts.extensionTool });
           if (ack?.joined !== true || ack?.physicallyAbsent !== true || canonicalJson(ack.identity) !== canonicalJson(body.identity)) throw new Error("cancel_unknown");
           error.joined = true; error.physicallyAbsent = true;
         } catch {
@@ -290,8 +293,8 @@ export class RuntimeControllerClient {
   executeExtensionTool(body, options = {}) { return this.extensionToolRequest("execute", body, options); }
   prepare(body, options = {}) { return this.prepareExtensionTool(body, options); }
   execute(body, options = {}) { return this.executeExtensionTool(body, options); }
-  cancelPreparation(identity) { return this.request("POST", "/v1/extensions/tool/cancel", { kind: "prepare", identity }, { timeoutMs: 45000 }); }
-  cancelExecution(identity) { return this.request("POST", "/v1/extensions/tool/cancel", { kind: "execute", identity }, { timeoutMs: 45000 }); }
+  cancelPreparation(identity) { return this.request("POST", "/v1/extensions/tool/cancel", { kind: "prepare", identity }, { timeoutMs: this.callTimeouts.extensionTool }); }
+  cancelExecution(identity) { return this.request("POST", "/v1/extensions/tool/cancel", { kind: "execute", identity }, { timeoutMs: this.callTimeouts.extensionTool }); }
   executionStatus(identity) { return this.request("POST", "/v1/extensions/tool/status", { identity }); }
 
   async health() {
@@ -341,7 +344,7 @@ export class RuntimeControllerClient {
       ...(geoSkills === true ? { geoSkills: true } : {}),
       // Protocol 16: the API signs attendance; this process transports only its bounded public verifier.
       ...(attendancePublicKey ? { attendancePublicKey } : {}),
-    });
+    }, { timeoutMs: this.callTimeouts.start });
   }
 
   cleanupRuntime(project) {
@@ -356,14 +359,14 @@ export class RuntimeControllerClient {
         ownerCreatedAt: project.sourceOwnerCreatedAt,
         projectCreatedAt: project.sourceProjectCreatedAt,
       },
-    }, { timeoutMs: 90000, maxResponseBytes: 2 * 1024 * 1024 });
+    }, { timeoutMs: this.callTimeouts.sourceStorage, maxResponseBytes: 2 * 1024 * 1024 });
   }
 
   /** @param {any} project @param {any} frozen */
   purgeConversationSource(project, frozen) {
     return this.request("POST", "/v1/runtime/source-storage/purge", {
       ...projectReference(project), frozen,
-    }, { timeoutMs: 90000, maxResponseBytes: 2 * 1024 * 1024 });
+    }, { timeoutMs: this.callTimeouts.sourceStorage, maxResponseBytes: 2 * 1024 * 1024 });
   }
 
   runtimeStatus(project) {

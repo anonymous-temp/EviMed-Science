@@ -15,7 +15,7 @@ import { AvailabilityCollector, AvailabilityWorker } from "../src/availabilityCo
 import { FakeAvailabilityDatabase, FakeJobs } from "./helpers/availabilityFakes.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
-const registry = loadAgentRegistry({ packageDirs: loadConfig({ rootDir: repoRoot }).agentPackageDirs, capabilityDirs: loadConfig({ rootDir: repoRoot }).capabilityDirs });
+const registry = loadAgentRegistry({ packageDirs: loadConfig({ rootDir: repoRoot }).agentPackageDirs, capabilityDirs: loadConfig({ rootDir: repoRoot }).capabilityDirs, capabilitySkillsDir: loadConfig({ rootDir: repoRoot }).capabilitySkillsDir });
 const alice = { id: "alice" };
 
 const adapters = {

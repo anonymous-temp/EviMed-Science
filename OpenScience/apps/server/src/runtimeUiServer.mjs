@@ -10,8 +10,9 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { SEAMS } from "@evimed/harness-port";
 
-import { CAPABILITY_DISPLAY, capabilityBrief, capabilityListed, errorCodeMessage, isDeniedRuntimeUiHostRoute, isDeniedRuntimeUiMethod, isRuntimeUiSettingsRead, RUNTIME_UI_ANSWERED_HOST_ROUTES, RUNTIME_UI_ANSWERED_METHODS, RUNTIME_UI_SETTINGS_READ, RUNTIME_UI_WORKSPACE_PATH_METHODS, runtimeUiMethodFromPath, RUNTIME_UI_READ_ROUTES, runtimeUiReadRouteRefusal, runtimeUiScheduleRefusal, runtimeUiSettingsAnswer, runtimeUiWorkspacePathRefusal } from "@evimed/domain";
+import { errorCodeMessage, isDeniedRuntimeUiHostRoute, isDeniedRuntimeUiMethod, isRuntimeUiSettingsRead, RUNTIME_UI_ANSWERED_HOST_ROUTES, RUNTIME_UI_ANSWERED_METHODS, RUNTIME_UI_SETTINGS_READ, RUNTIME_UI_WORKSPACE_PATH_METHODS, runtimeUiMethodFromPath, RUNTIME_UI_READ_ROUTES, runtimeUiReadRouteRefusal, runtimeUiScheduleRefusal, runtimeUiSettingsAnswer, runtimeUiWorkspacePathRefusal } from "@evimed/domain";
 import { assertSpendWithinLimits } from "./usageMetering.mjs";
+import { createCapabilityCatalogue } from "./runtimeUiCapabilityCatalogue.mjs";
 
 import { assertNoSymlinkPath, HttpError, mimeFor, openScopedFileNoFollow, readBody, readStableFileHandle } from "./security.mjs";
 import { RUNTIME_UI_FRAME_COOKIE, parseRuntimeUiFramePath, runtimeUiCookie, runtimeUiOrigins, validateRuntimeUiFrame } from "./runtimeUiFrames.mjs";
@@ -286,11 +287,12 @@ function assertNativeModelSelection(config, payload) {
  *   createDelegatedPolicy?:((identity:any)=>Promise<any>)|null,
  *   agentRuns?: { recordSteeredInput: (project: any, sessionId: string, requestId: string, text?: string) => Promise<any>, noteStopRequest?: (project: any, target: { sessionId?: string | null, runId?: string | null }) => Promise<string | null> } | null,
  *   noteFileRead?: ((project: any, opened: { path: string }) => Promise<unknown>) | null,
+ *   capabilityStates?: ((user: any) => Promise<Map<string, any>>) | null,
  *   audit?: (event: string, detail: Record<string, any>) => Promise<void> }} deps
  * @returns {{ server: import('node:http').Server, releaseFrame: (frameId: string, userId: string) => Promise<number>, refreshFrameBinding: (renewed: any) => number, listen: (port?: number, host?: string) => Promise<any>, address: () => any, close: () => Promise<void> }}
  */
 export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, runtimeManager, onGoalBarAction = null, agentRegistry = null, usageLedger = null, balanceGate = null, authorizePrompt = null, preparePrompt = null, recordPromptActor = null, recordPromptAttendance = null, bindResultRevision = null, bindVcrReference = null, bindGeoPlan = null, prepareGeoPlan = null, prepareSelections = null, authorizeMutation = null,
-  agentRuns = null, managedBrowser = null, sourceDeletion = null, authorizeOpenSession = null, recordUploadAttempt = null, recordUploadSuccess = null, recordUploadOwnership = null, noteFileRead = null, resolveDelegatedFrame = null, createDelegatedPolicy = null, audit = async () => {} }) {
+  agentRuns = null, capabilityStates = null, managedBrowser = null, sourceDeletion = null, authorizeOpenSession = null, recordUploadAttempt = null, recordUploadSuccess = null, recordUploadOwnership = null, noteFileRead = null, resolveDelegatedFrame = null, createDelegatedPolicy = null, audit = async () => {} }) {
   const capturePasteRanges = config.memorySourceEnvelopeEnabled === true || config.memoryClinicalSegmentsEnabled === true
     || config.memoryAccountPresentationEnabled === true || config.frontierSourcedInterestsEnabled === true;
   // The original bytes of a native upload are kept for the study's data intake beside the kernel's own copy. A failed
@@ -549,41 +551,8 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
    *
    * @returns {Promise<{ id: string, title: string, category: string, brief: string, summary: string, minutes: readonly number[], listed: boolean }[]>}
    */
-  let capabilityCards = null;
-  async function heroCapabilities() {
-    if (capabilityCards) return capabilityCards;
-    if (!agentRegistry) return (capabilityCards = []);
-    try {
-      const registry = await agentRegistry;
-      capabilityCards = registry.list()
-        .map((agent) => ({ agent, display: CAPABILITY_DISPLAY[agent.id] }))
-        .filter((entry) => entry.display)
-        .map(({ agent, display }) => ({
-          id: agent.id,
-          title: display.title,
-          category: display.category,
-          brief: capabilityBrief(display.title, display.starterPrompts[0] ?? ""),
-          summary: display.description,
-          minutes: agent.estimatedMinutes,
-          // What the tool's own page shows above the composer: the three
-          // example questions, what the run hands back, and whether it needs
-          // material of the researcher's before it can start.
-          starters: display.starterPrompts.slice(0, 3),
-          outputs: (display.outputs ?? []).slice(0, 4),
-          limits: (display.knownLimits ?? []).slice(0, 4),
-          materials: typeof display.materials === "string" ? display.materials : "",
-          // Kept in the catalogue so a session bound to it by id still shows
-          // its chip, and left out of the frame's tool list: the 「循证 GEO」
-          // capabilities are opened by their own module (`display.listed`).
-          listed: capabilityListed(agent.id),
-        }))
-        .sort((left, right) => left.category.localeCompare(right.category, "zh") || left.title.localeCompare(right.title, "zh"));
-    } catch {
-      // A catalogue that cannot be read costs the cards, never the session.
-      capabilityCards = [];
-    }
-    return capabilityCards;
-  }
+  // The capability cards the frame's start screen and 「/工具」 offer, and what each says about whether it can run here (UX-3, UX-9).
+  const capabilityCatalogue = createCapabilityCatalogue({ agentRegistry, capabilityStates });
 
   /**
    * @param {any} req @param {any} res
@@ -956,7 +925,7 @@ export function createRuntimeUiServer({ config, pasteRangeIndex = null, store, r
         ...(!scoped && project.id === "default" && typeof user?.name === "string" ? { displayName: user.name.trim().slice(0, 80) } : {}),
         ...(scoped ? { access: scoped.access() } : { assets: SHARED_UI_ASSET_PREFIX }),
         shellOrigin: runtimeUiOrigins(config).shellOrigin, cwd: runtimeManager.runtimeWorkspaceRoot(project),
-        capabilities: await heroCapabilities(),
+        ...(await capabilityCatalogue.bootstrap(user)),
         managedBrowser: !scoped && config.managedBrowserEnabled ? { provider: "managed", available: managedBrowser?.enabled === true } : null,
         operator: !scoped && Array.isArray(config.operatorUsers) && config.operatorUsers.includes(String(user?.id ?? "")),
         off: Array.isArray(config.runtimeUiFrameOff) ? config.runtimeUiFrameOff : [],

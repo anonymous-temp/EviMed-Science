@@ -170,7 +170,7 @@ const BUSY_CODES = new Set(["geo_probe_busy", "geo_probe_rate_limited"]);
  * again by a retry. (`geo_probe_result_unavailable` is the client's, `accepted_result_unavailable` the queue's own after the age limit.)
  */
 const NEVER_ASKED_AGAIN = new Set(["geo_probe_result_unavailable", "accepted_result_unavailable", CONSUMER_ANSWER_UNAVAILABLE]);
-const CONFIG_CODES = new Set(["geo_probe_unconfigured", "geo_probe_endpoint_invalid", "geo_probe_plaintext_forbidden"]);
+const CONFIG_CODES = new Set(["geo_probe_unconfigured", "geo_probe_endpoint_invalid", "geo_probe_plaintext_forbidden", "geo_probe_unauthorized"]);
 /** The codes of an ask that never reached the provider (`GEO_UNDELIVERED_FAILURE_CODES`): a one-shot cell failed with one of them cost nothing. */
 const UNDELIVERED_CODES = new Set(GEO_UNDELIVERED_FAILURE_CODES);
 /**
