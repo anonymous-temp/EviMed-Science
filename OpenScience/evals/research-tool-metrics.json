@@ -1,0 +1,175 @@
+{
+  "schemaVersion": 1,
+  "description": "What \"better\" means for each research tool listed on 科研工具 (the capabilities whose display is listed and public; twelve on 2026-12-11, kept at twelve by the owner that day): one quality metric with its instrument, and two speed metrics — time to the first useful output a researcher can act on, and time to the full deliverable. Every instrument is a path that exists in this repository; `cases` is the number of cases the quality instrument holds (for a briefs file, its briefs). `latest` is the last recorded score of exactly this metric with its date and source, or null when no record scores it; a reviewer's reading that is not the metric goes in `note`, never in `latest`. Day-to-day work runs only the cases related to a change (a skill edit runs the briefs of that tool, an engine fix the engine's own tests and one brief); the full set runs only when the owner asks for it or once at a freeze (owner rulings 2026-11-12, 2026-11-23). Speed is read from existing records by scripts/ops/run-stage-timing.mjs; time to first useful output had no record before the 2026-12-11 skill change that hands files over as they exist.",
+  "sources": {
+    "battery-2026-12-10": "The 2026-12-10 production battery (one standard brief per tool, throwaway accounts): run records and reviews kept in the maintainer's audit checkout (audit-1210/live/results/*/run.json, audit-1210/findings/D1-D5.md), summarised in the 2026-12-11 audit note E3 §C and §G. Not in this repository."
+  },
+  "workflows": [
+    {
+      "id": "clinical-evidence-synthesis",
+      "quality": {
+        "metric": "Share of the report's claims whose quotation is found verbatim in the preserved source it names (✓) and whose numbers appear in that quotation.",
+        "instrument": ["evals/clinical-review-quality/briefs.json", "evals/clinical-review-quality/hidden"],
+        "cases": 5,
+        "latest": null,
+        "note": "2026-12-10 review (battery-2026-12-10, D3): 42 claims, 35 numeric, none contradicts its quotation; the ✓ share itself was not recorded."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 18.0, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "meta-analysis",
+      "quality": {
+        "metric": "Screening recall of the included studies of a published meta-analysis, and the extraction error rate against its data; outcome coverage (outcomes pooled / outcomes asked) beside them.",
+        "instrument": ["evals/meta-analysis/briefs.json", "evals/paper-gold/published-meta-method-manifest.json"],
+        "cases": 5,
+        "latest": null,
+        "note": "2026-12-10 (battery-2026-12-10, D5): 1 of 3 requested outcomes pooled; screening recall was not measured."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 94.3, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "adr-analysis",
+      "quality": {
+        "metric": "Share of signal-table rows whose counts and ROR, PRR, chi-square and IC recompute from the table's own a/b/c/d/N with an independent implementation.",
+        "instrument": ["evals/adr-analysis/briefs.json", "evals/paper-gold/published-faers-method-manifest.json"],
+        "cases": 4,
+        "latest": { "value": 1.0, "unit": "share of rows (13 of 13)", "date": "2026-12-10", "source": "battery-2026-12-10 (D1 §1)" },
+        "note": "The same review found the 2×2 comparator universe inconsistent across terms; that is not part of this metric."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 13.7, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "off-label-analysis",
+      "quality": {
+        "metric": "Share of label-dimension judgements bound to a quoted label or guideline passage that checks against its preserved source.",
+        "instrument": ["evals/off-label-analysis/briefs.json", "evals/drug-evidence-quality/benchmark_cases.json"],
+        "cases": 4,
+        "latest": null
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 15.8, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "drug-selection",
+      "quality": {
+        "metric": "Share of domain scores computed by the deterministic compiler from a structured rubric (not typed by the model), with each judgement bound to a quoted passage.",
+        "instrument": ["evals/drug-selection/briefs.json", "evals/drug-evidence-quality/benchmark_cases.json"],
+        "cases": 3,
+        "latest": null
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 12.1, "date": "2026-12-10", "source": "battery-2026-12-10 (E3 §C; a second attempt was cancelled at 13 min)" } }
+      }
+    },
+    {
+      "id": "comprehensive-drug-evaluation",
+      "quality": {
+        "metric": "Share of domain scores computed by the deterministic compiler from a structured rubric, and the number of silent renormalisations (should be 0).",
+        "instrument": ["evals/comprehensive-drug-evaluation/briefs.json", "evals/drug-evidence-quality/benchmark_cases.json"],
+        "cases": 3,
+        "latest": null,
+        "note": "2026-12-10 review (battery-2026-12-10, D3): domain scores computed by the model, one silent renormalisation without the economic domain."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 18.9, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "mendelian-randomization",
+      "quality": {
+        "metric": "Share of runs that compute an estimate, and the estimate's error against the published MR it reproduces.",
+        "instrument": ["evals/mendelian-randomization/briefs.json", "evals/paper-gold/published-mr-method-manifest.json"],
+        "cases": 4,
+        "latest": { "value": 0.0, "unit": "share of runs that computed an estimate (0 of 1)", "date": "2026-12-10", "source": "battery-2026-12-10 (D5 §1)" },
+        "note": "Every engine job ended at source resolution (OpenGWAS token missing, EBI unreachable); the run was recorded as succeeded."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "note": "The 2026-12-10 run took 105.4 minutes and computed nothing, so it has no time to a deliverable."
+      }
+    },
+    {
+      "id": "bibliometric-analysis",
+      "quality": {
+        "metric": "Share of the report's statements about counts, trends and clusters that agree with the engine's own tables.",
+        "instrument": ["evals/bibliometric-analysis/briefs.json", "evals/bibliometric-analysis/test_scripts.py"],
+        "cases": 4,
+        "latest": null,
+        "note": "2026-12-10 review (battery-2026-12-10, D2): counts reproducible, some claims contradict the data; no rate was recorded."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 17.0, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "research-topic-selection",
+      "quality": {
+        "metric": "Share of cited references preserved in the package (a record or abstract the platform read).",
+        "instrument": ["evals/research-topic-quality/briefs.json", "evals/research-topic-quality/test_evidence_floor_properties.py"],
+        "cases": 4,
+        "latest": { "value": 0.109, "unit": "share of references preserved (5 of 46)", "date": "2026-12-10", "source": "battery-2026-12-10 (D2 §3)" }
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 29.7, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "statistical-analysis",
+      "quality": {
+        "metric": "Largest difference of the reported statistics from the reference values, within each brief's tolerance; and the share of numbers in the prose that equal the computed results.",
+        "instrument": ["evals/statistical-analysis/briefs.json", "evals/statistical-analysis/expected.json", "evals/statistical-analysis/reference_values.py"],
+        "cases": 9,
+        "latest": { "value": 1e-8, "unit": "largest absolute difference from the reference (statistics-001)", "date": "2026-12-10", "source": "battery-2026-12-10 (D2 §2)" },
+        "note": "The same review found three wording errors in the prose; the prose-number share was not recorded."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 12.8, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    },
+    {
+      "id": "peer-review",
+      "quality": {
+        "metric": "Recall of the flaws planted in the fixture manuscripts (each brief names what a reviewer must find).",
+        "instrument": ["evals/peer-review/briefs.json", "evals/peer-review/fixtures/data/manuscripts"],
+        "cases": 6,
+        "latest": null
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "note": "The 2026-12-10 run (5.4 minutes) had no manuscript and reviewed nothing, so it has no time to a review."
+      }
+    },
+    {
+      "id": "research-grant-development",
+      "quality": {
+        "metric": "Share of stated call requirements whose quotation is found verbatim in the call document they cite.",
+        "instrument": ["evals/research-grant-development/briefs.json"],
+        "cases": 4,
+        "latest": null,
+        "note": "2026-12-10 review (battery-2026-12-10, D4): some requirements overstated against the cited text; no share was recorded."
+      },
+      "speed": {
+        "timeToFirstUsefulOutput": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": null },
+        "timeToFullDeliverable": { "instrument": "scripts/ops/run-stage-timing.mjs", "latest": { "minutes": 28.3, "date": "2026-12-10", "source": "battery-2026-12-10" } }
+      }
+    }
+  ]
+}

@@ -25,7 +25,9 @@ from evimed_local_inputs import (
     bind_result_provenance,
     open_catalog_pair,
     open_catalog_sources,
+    opengwas_credential_state,
     relative_parts,
+    require_admission_credential,
     remote_metadata,
     runner_sources,
     verify_published_inputs,
@@ -427,6 +429,11 @@ def run(
         outcome = str(request.get("outcome") or "").strip()
         if not exposure or not outcome:
             raise ValueError("exposure and outcome are required")
+        # A request that can only be answered from OpenGWAS ends here, in a second, when the token is missing or past its `exp`
+        # claim (read without calling OpenGWAS; the token is never written anywhere). The adapter refuses the same request at
+        # admission; a job started by the tool's local launcher reaches the engine without it, and on 2026-12-10 a run spent
+        # 105 minutes on jobs that could not have read their data.
+        require_admission_credential(request, opengwas_credential_state(os.environ.get("OPENGWAS_JWT")))
 
         language = str(request.get("outputLanguage") or "zh")
         with tempfile.TemporaryDirectory(prefix="evimed-mr-inputs-") as temporary:

@@ -19,6 +19,15 @@ deliverable: Simplified Chinese when the request is in Chinese or names none,
 English for an English request. Preserve study titles, identifiers, and
 statistical notation.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## Scope the question
 
 Make the research question concrete enough to identify population, intervention
@@ -108,7 +117,16 @@ calculations, LLM interpretations, and unresolved review items distinguishable.
 
 ## Deliverables
 
-Write `meta-analysis-report.md` as a concise navigation and interpretation layer:
+**The engine's manuscript is the review.** When the job is terminal and wrote
+one, hand it over at once with `present` — the manuscript, its forest plots and
+its GRADE summary, as the engine wrote them — and answer the person's questions
+about it from its own files. Never regenerate, re-narrate or restyle the
+manuscript or any of its sections in the conversation: rewriting it took about
+nine minutes on a measured run and added nothing the engine had not written.
+A defect you find in it is named in the cover below, not fixed by a rewrite.
+
+Write `meta-analysis-report.md` as a short cover over that manuscript (about
+one page), a navigation and interpretation layer, not a second review:
 question, protocol scope, search and eligibility summary, synthesis method,
 primary results, certainty, limitations, and, in plain words, whether the
 engine's own manuscript is ready for release and why not - each finding of
@@ -185,7 +203,8 @@ whether each p value crosses 0.05; removing data changes precision.
 
 ## Before delivering: two fixed steps
 
-Both run on the finished deliverable, in this order, every time. They are steps
+Both run on the finished cover (`meta-analysis-report.md`), never on the
+engine's manuscript, in this order, every time. They are steps
 of this capability, not options the run weighs — a pass that happens only when
 the model remembers it is a pass that happens on the easy runs and not the hard
 ones.

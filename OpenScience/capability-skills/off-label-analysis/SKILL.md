@@ -9,6 +9,15 @@ Use this workflow to assist item-level assessment of a proposed indication, popu
 
 Unless the user requests another language, interact and write deliverables in Simplified Chinese. Preserve official label terms, product names, identifiers, source titles, and dose units when translation would reduce traceability.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## 1. Bind the exact proposed use
 
 Require the drug and proposed indication. First call `mcp__evimed__offlabel_evidence_packet` with `action: requirements`. Ask once for the returned missing fields in one concise group. If the user does not provide them, continue retrieval but preserve every unresolved field as a gap and withhold the affected comparison or score. Capture the exact product, population, dose, route, frequency, duration, formulation, jurisdiction, and decision date. Normalize the medicine with `mcp__evimed__drug_term_normalize`.

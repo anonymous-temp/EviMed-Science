@@ -253,6 +253,153 @@ const optionalRateCredentials = new Map([
   ["api.fda.gov", { configKey: "openFda", connector: "openfda", query: "api_key" }],
 ]);
 
+// ---------------------------------------------------------------------------
+// The cross-run public evidence cache
+// ---------------------------------------------------------------------------
+//
+// Every run used to fetch the same label, guideline page, DOI record and PubMed answer again, account after account (audit
+// 2026-12-11, E3 lever E8). One bounded, expiring cache per server process keeps what a public source answered to an
+// unauthenticated read, keyed by the normalised address, with the sha256 of the bytes it keeps; a hit is served only when the
+// bytes still hash to it. What it never holds: an answer to a request that carried a researcher's own key or any credential that
+// grants access, a POST, anything a person uploaded (source intake and open-access PDF capture never reach it), a failed answer.
+// Its limits are config keys (`publicSourceCacheMaxBytes`, `…MaxEntryBytes`, `…TtlMs`; 0 bytes turns it off) and its hits,
+// misses, stores, evictions and bypasses are counted (`open_science_public_source_cache_total`, gauge `…_cache_bytes`).
+
+/**
+ * Credential profiles whose credential identifies the caller without granting access to anything: a keyless profile's key only
+ * lifts a rate ceiling (`connectorCredentialSpec(...).keyless`), and Unpaywall's is the contact address its API asks for.
+ * Answers under every other profile are someone's licensed or authenticated access and are never cached.
+ */
+const CACHE_CONTACT_PROFILES = new Set(["unpaywall"]);
+
+/**
+ * Query parameters that carry a credential, for both the buffered fetch and a web read: the gateway's own credential slots
+ * (read off the two tables above, so a slot added there is covered here) and the names signed or tokenised links use. A closed
+ * vocabulary over parameter names; an address carrying one is never cached, whoever put it there.
+ */
+const CREDENTIAL_QUERY_NAMES = new Set([
+  ...[...credentialProfiles.values()].map((profile) => String(profile.query ?? "").toLowerCase()).filter(Boolean),
+  ...[...optionalRateCredentials.values()].map((spec) => spec.query.toLowerCase()),
+  "access_token", "token", "key", "apikey", "api-key", "auth", "signature", "sig", "x-amz-signature", "x-amz-credential",
+  "x-goog-signature", "x-goog-credential", "password", "session", "sessionid", "sid",
+]);
+
+/** @type {Record<string, number>} what the cache did, by event; module-level like the other gateway counters */
+const cacheCounts = { hit: 0, miss: 0, store: 0, bypass: 0, evict_size: 0, evict_ttl: 0, evict_integrity: 0 };
+/** @type {{ bytes: number, entries: number }} the last cache's size, for the gauge */
+const cacheSize = { bytes: 0, entries: 0 };
+
+/**
+ * The normalised cache key of a public address: lower-cased host (the URL parser does it), no fragment, query parameters
+ * sorted, and `null` when the address cannot be cached (userinfo, a credential-carrying parameter, not https/http).
+ * @param {string} kind "fetch" or "web-read"
+ * @param {URL | string} raw
+ * @param {readonly string[]} [accept] the content types asked for (a buffered fetch's answer depends on them)
+ * @returns {string | null}
+ */
+export function publicSourceCacheKey(kind, raw, accept = []) {
+  let url;
+  try {
+    url = new URL(String(raw));
+  } catch {
+    return null;
+  }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
+  for (const name of url.searchParams.keys()) if (CREDENTIAL_QUERY_NAMES.has(name.toLowerCase())) return null;
+  url.hash = "";
+  url.searchParams.sort();
+  return `${kind}\u0000${url.href}\u0000${[...new Set(accept)].sort().join(",")}`;
+}
+
+/**
+ * A bounded, expiring map from cache key to the bytes a public source answered, least recently used first out.
+ * @param {{ maxBytes: number, maxEntryBytes: number, ttlMs: number, now?: () => number }} limits
+ */
+export function createPublicSourceCache({ maxBytes, maxEntryBytes, ttlMs, now = Date.now }) {
+  /** @type {Map<string, { bytes: Buffer, sha256: string, contentType: string, credentialMode: string | null, expiresAt: number }>} */
+  const entries = new Map();
+  let bytes = 0;
+  const enabled = maxBytes > 0 && maxEntryBytes > 0 && ttlMs > 0;
+  const publish = () => { cacheSize.bytes = bytes; cacheSize.entries = entries.size; };
+  /** @param {string} key @param {"evict_size" | "evict_ttl" | "evict_integrity"} reason */
+  const drop = (key, reason) => {
+    const entry = entries.get(key);
+    if (!entry) return;
+    entries.delete(key);
+    bytes -= entry.bytes.length;
+    cacheCounts[reason] += 1;
+  };
+  return {
+    enabled,
+    /** @param {string} key @returns {{ bytes: Buffer, sha256: string, contentType: string, credentialMode: string | null } | null} */
+    get(key) {
+      if (!enabled) return null;
+      const entry = entries.get(key);
+      if (!entry) { cacheCounts.miss += 1; return null; }
+      if (entry.expiresAt <= now()) { drop(key, "evict_ttl"); publish(); cacheCounts.miss += 1; return null; }
+      if (createHash("sha256").update(entry.bytes).digest("hex") !== entry.sha256) {
+        drop(key, "evict_integrity"); publish(); cacheCounts.miss += 1; return null;
+      }
+      entries.delete(key);
+      entries.set(key, entry);
+      cacheCounts.hit += 1;
+      return { bytes: entry.bytes, sha256: entry.sha256, contentType: entry.contentType, credentialMode: entry.credentialMode };
+    },
+    /** @param {string} key @param {Buffer} body @param {string} contentType @param {string | null} [credentialMode] @returns {boolean} whether it was kept */
+    put(key, body, contentType, credentialMode = null) {
+      if (!enabled || body.length > maxEntryBytes || body.length > maxBytes) return false;
+      if (entries.has(key)) { const old = /** @type {any} */ (entries.get(key)); entries.delete(key); bytes -= old.bytes.length; }
+      const at = now();
+      for (const [candidate, entry] of entries) if (entry.expiresAt <= at) drop(candidate, "evict_ttl");
+      while (bytes + body.length > maxBytes && entries.size) drop(/** @type {string} */ (entries.keys().next().value), "evict_size");
+      const kept = Buffer.from(body);
+      entries.set(key, { bytes: kept, sha256: createHash("sha256").update(kept).digest("hex"), contentType, credentialMode, expiresAt: at + ttlMs });
+      bytes += kept.length;
+      cacheCounts.store += 1;
+      publish();
+      return true;
+    },
+    /** A request the cache was asked about and may not hold. */
+    bypass() { if (enabled) cacheCounts.bypass += 1; },
+    /** @returns {{ bytes: number, entries: number }} */
+    size() { return { bytes, entries: entries.size }; },
+  };
+}
+
+/**
+ * The cache key of a buffered public fetch, read before any credential is put on it, or `null` when its answer may not be
+ * cached: another mode, a POST, a body, a credential profile that grants access, or an address carrying a credential.
+ * @param {any} request a validated gateway request
+ * @returns {string | null}
+ */
+function cacheKeyForFetch(request) {
+  if (request?.mode || request?.method !== "GET" || request.body || !(request.url instanceof URL)) return null;
+  const profile = request.credentialProfile;
+  if (profile && !keylessProfile(profile) && !CACHE_CONTACT_PROFILES.has(profile)) return null;
+  return publicSourceCacheKey("fetch", request.url, request.accept);
+}
+
+/**
+ * The cache's counters and size as the operator's metric families.
+ * @returns {Array<{ name: string, help: string, type: "counter" | "gauge", series: Array<{ value: number, labels?: Record<string, string> }> }>}
+ */
+export function publicSourceCacheMetricFamilies() {
+  return [
+    {
+      name: "open_science_public_source_cache_total",
+      help: "What the cross-run public evidence cache did with a public read: hit, miss, store, bypass (not cacheable), evict_size, evict_ttl, evict_integrity.",
+      type: "counter",
+      series: Object.entries(cacheCounts).map(([event, value]) => ({ value, labels: { event } })),
+    },
+    {
+      name: "open_science_public_source_cache_bytes",
+      help: "Bytes and entries the cross-run public evidence cache holds.",
+      type: "gauge",
+      series: [{ value: cacheSize.bytes, labels: { measure: "bytes" } }, { value: cacheSize.entries, labels: { measure: "entries" } }],
+    },
+  ];
+}
+
 
 // Every content type a connector may ask for. The set is here and the asks are
 // in `public_sources.py` and `science_connectors.py`, so a connector that
@@ -1526,15 +1673,33 @@ async function readWebPage(url, { webReader, secondReader, identity, signal, bud
  *   documentParser?: any, pdfTransport?: import("./webReadNetwork.mjs").WebTransport | null, capturePdf?: any, preparePdfCapture?: any,
  *   sourceIntake?: ((request: { identity: any, group: string, files: string[] }) => Promise<any>) | null,
  *   pause?: (ms: number, signal: AbortSignal) => Promise<void>,
- *   deepseekTools?: ReturnType<typeof import("./deepseekTools.mjs").createDeepSeekTools> | null }} [options]
+ *   deepseekTools?: ReturnType<typeof import("./deepseekTools.mjs").createDeepSeekTools> | null, now?: () => number }} [options]
  * `pause` is the wait between a refused download's asks, replaceable by a test. `deepseekTools` is the process's DeepSeek tools client, whose Fetch is
- * `web_read`'s second reader when its lever is on (`readWebPage`).
+ * `web_read`'s second reader when its lever is on (`readWebPage`). `now` is the cache's clock, replaceable by a test.
  */
 export function createPublicSourceGatewayHandler(config, runtimeManager, {
   fetchImpl = fetch, resolveImpl = dnsLookup, connectorCredentials = null, webReader = null, documentParser = null,
   pdfTransport = null, capturePdf = null, preparePdfCapture = null, sourceIntake = null,
-  pause = abortablePause, deepseekTools = null,
+  pause = abortablePause, deepseekTools = null, now = Date.now,
 } = {}) {
+  // Off unless the deployment's config sizes it (config.mjs gives it a size by default; a partial config in a test has none).
+  const cache = createPublicSourceCache({
+    maxBytes: Number(config.publicSourceCacheMaxBytes ?? 0) || 0,
+    maxEntryBytes: Number(config.publicSourceCacheMaxEntryBytes ?? 0) || 0,
+    ttlMs: Number(config.publicSourceCacheTtlMs ?? 0) || 0,
+    now,
+  });
+  /** @param {any} res @param {{ bytes: Buffer, contentType: string, credentialMode: string | null }} hit */
+  const sendCached = (res, hit) => {
+    res.writeHead(200, {
+      "content-type": hit.contentType,
+      "content-length": String(hit.bytes.length),
+      "cache-control": "no-store",
+      "x-evimed-cache": "hit",
+      ...(hit.credentialMode ? { "x-evimed-credential-mode": hit.credentialMode } : {}),
+    });
+    res.end(hit.bytes);
+  };
   const openAccessTransport = pdfTransport ?? nodeWebTransport({ resolveImpl });
   // What one project's runtime may ask of this gateway: a minute's ceiling over every request, and a cap on the buffered ones in
   // flight (a web read has its runtime gate in webRead.mjs, and the gene-expression note is an acknowledgement).
@@ -1583,6 +1748,14 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         );
       }
       const request = validatedRequest(await readJsonBody(req, 16 * 1024));
+      // A public read answered before: served from the cache without taking one of the project's places in flight.
+      const fetchCacheKey = cache.enabled ? cacheKeyForFetch(request) : null;
+      if (fetchCacheKey) {
+        const hit = cache.get(fetchCacheKey);
+        if (hit) { sendCached(res, hit); return; }
+      } else if (cache.enabled && !request.mode) {
+        cache.bypass();
+      }
       if (request.mode !== "web-read" && request.mode !== "gene-expression-limit") {
         place = await projectLimit.enter(identity, controller.signal);
         if (!place) throw gatewayError(429, "public_source_gateway_project_busy", `This project already has ${projectLimit.concurrency} public-source requests under way and ${projectLimit.queue} waiting; let them finish first.`);
@@ -1686,10 +1859,16 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         clearTimeout(timeout);
         const readBudgetMs = Math.max(1_000, Number(config.webReadTimeoutMs) || 150_000);
         timeout = arm(readBudgetMs);
+        const readKey = cache.enabled ? publicSourceCacheKey("web-read", String(request.url)) : null;
+        const cachedRead = readKey ? cache.get(readKey) : null;
+        if (cachedRead) { sendCached(res, cachedRead); return; }
+        if (cache.enabled && !readKey) cache.bypass();
         const result = await readWebPage(String(request.url), {
           webReader, secondReader: deepseekTools?.fetchEnabled ? deepseekTools : null, identity, signal: controller.signal, budgetMs: readBudgetMs,
         });
         const body = Buffer.from(JSON.stringify(result));
+        // Only our own read, which carries the receipt of the bytes it read; a second reader's rendition has none.
+        if (readKey && result && typeof result === "object" && !(/** @type {any} */ (result).via)) cache.put(readKey, body, "application/json; charset=utf-8");
         res.writeHead(200, {
           "content-type": "application/json; charset=utf-8",
           "content-length": String(body.length),
@@ -1706,6 +1885,10 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
        * @type {"managed" | "anonymous" | null}
        */
       let credentialMode = null;
+      /** Whether the credential on this request is the researcher's own: their answer is never kept for anyone else. */
+      let ownCredential = false;
+      /** Whether the rate key on this request is the researcher's own, which the upstream may refuse. */
+      let ownRateKey = false;
       try {
         const upstreamHeaders = {
           accept: request.accept.join(", "),
@@ -1723,6 +1906,7 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
           // override a deployment's decision about how a source is reached.
           if (!credential && connectorCredentials && typeof identity?.userId === "string") {
             credential = String(await connectorCredentials.resolveOwn(identity.userId, request.credentialProfile) ?? "").trim();
+            ownCredential = credential !== "";
           }
           const anonymous = !credential && keylessProfile(request.credentialProfile)
             && !config.publicSourceCredentialErrors?.[profile.configKey ?? ""];
@@ -1745,8 +1929,6 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
           }
         }
         const rateCredential = optionalRateCredentials.get(request.url.hostname.toLowerCase());
-        /** Whether the key on this request is the researcher's own, which the upstream may refuse. */
-        let ownRateKey = false;
         if (rateCredential) {
           let value = String(config.publicSourceCredentials?.[rateCredential.configKey] ?? "").trim();
           // The deployment has none: the researcher's own, if they saved one.
@@ -1825,6 +2007,7 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         }
         throw error;
       }
+      if (fetchCacheKey && !ownCredential && !ownRateKey) cache.put(fetchCacheKey, buffer, contentType, credentialMode);
       res.writeHead(200, {
         "content-type": contentType,
         "content-length": String(buffer.length),

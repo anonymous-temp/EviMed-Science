@@ -9,7 +9,7 @@
 # required rather than optional because the ban on backstage prose in the
 # section is only defensible while the prose has somewhere else to go.
 id: manuscript-support
-version: 1.2.0
+version: 1.2.1
 title: Manuscript Support
 category: Manuscript Writing
 description: Draft or revise one section of a research manuscript — introduction, methods, results,

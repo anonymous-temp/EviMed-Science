@@ -11,6 +11,15 @@ Use this skill to assess a causal exposure-outcome relationship using genetic
 instruments. It is not a generic association analysis. Require an explicit
 exposure and outcome, and distinguish forward from bidirectional analysis.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## Execute the managed analysis
 
 Send `action=start` with only the declared analysis inputs; omit `waitSeconds`
@@ -34,7 +43,9 @@ claim results the managed worker did not compute.
 4. **A source that cannot be reached ends the run's attempts on it.** When an
    answer names `mr_open_source_unavailable` for a host, do not start another job
    against that host in this run: a second attempt meets the same refusal and
-   costs the person the wait. Report what the engine said, what completed, and
+   costs the person the wait. `mr_input_remote_auth_required` (the OpenGWAS token
+   is missing or expired) is the same: no OpenGWAS job will run until the token is
+   renewed, so start none, and use GWAS Catalog studies or local files instead. Report what the engine said, what completed, and
    the ways forward (another source: GWAS Catalog accessions, or two local files
    with declared preclumped instruments; or later).
 5. Do not invent SNPs, instrument counts, F statistics, effect estimates,

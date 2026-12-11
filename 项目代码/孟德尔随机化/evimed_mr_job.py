@@ -754,7 +754,8 @@ def _execute(inputs: Any, job: Job, environment: dict[str, str], analysis_creden
                                 job.request,
                                 job.bindings,
                                 job.data_root,
-                                token_available=bool(environment.get("OPENGWAS_JWT", "").strip()),
+                                # An expired token is the same outage as a missing one (its `exp` claim, never OpenGWAS).
+                                token_available=inputs.opengwas_credential_state(environment.get("OPENGWAS_JWT")).get("ready") is True,
                                 output_directory_fd=stage,
                             )
                         inputs._write_new(

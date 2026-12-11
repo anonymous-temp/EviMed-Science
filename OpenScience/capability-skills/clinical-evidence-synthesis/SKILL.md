@@ -9,6 +9,15 @@ This method and the companion skills injected with it are already in front of yo
 
 If the session has no plan yet, write one with `evimed_plan` (capability `clinical-evidence-synthesis`, contractKind `clinical-evidence-report`). Files go in `deliverables/<id>/`: `clinical-evidence-report.md` and `clinical-evidence-matrix.json`. The exact task is at `.evimed-brief/sessions/<session id>/research-brief.md`: read it before outlining and before finishing; never edit it.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## The request decides the form
 
 Before searching, note what the request fixes: language, organisation (sections and order), tables, figures, length, audience, reference style.
@@ -36,7 +45,7 @@ Before searching, note what the request fixes: language, organisation (sections 
 4. **Trace the field's own references**: `mcp__evimed__reference_list` on the newest guideline, key reviews and landmark trials; `direction: "cited_by"` finds later follow-ups.
 5. **Read full text for the papers that carry the argument** — key mechanistic studies, pivotal trials, major reviews; for a comprehensive review at least the ten that matter most — with `mcp__evimed__open_access_full_text` (PMCID, PMID or DOI). A review resting on abstracts alone when full texts exist is a weaker review. Read only the sections you need (`read`); check quotes with `mcp__evimed__locate_quote{sourceId, quote}` and copy the passage it returns. Without full text the claim rests on the abstract: `accessLevel: "abstract"`, and say so where it matters.
 6. **Before stopping**, place each sub-question and every item the request lists (each mechanism, test, drug, population it names): covered (by what), searched and empty, not yet searched, source unavailable — a listed item with no paragraph is filled or named as a gap. Retry a zero-hit search with two shorter queries and a second source before writing that evidence was not retrieved; never write that it does not exist. An unreachable source is a limitation, not an empty search.
-7. Never delegate reading: whatever you quote, you read.
+7. Reading may be shared out. Independent sources — one full text each, or one batch of abstracts — may be read in parallel by native sub-agents (`subagent`), started together, a few at a time within the run's limits. Each child preserves and reads its source with the same tools and returns only verbatim passages, each with its `sourceId` and `artifactPath`: never a summary or a paraphrase, because children paraphrased before and a paraphrase is not a quotation. Use a child's passage only after it passes the verbatim check against the preserved source (`mcp__evimed__locate_quote`, then the claim's own check in `evimed_claim_upsert`); a passage that fails is read again or left out. The claims, the matrix and the report stay yours.
 
 State the search reproducibly in the Methods or Search strategy: sources, search dates, the main queries as sent (a hit count a tool returned may stand beside its query), reference lists traced, the number of references listed (counted by script from the final list) and how many were read in full. Every search call is written to `.evimed-run/search-ledger.jsonl` (the query as asked, the identifiers returned, the hits the source reported as `sourceTotal`, a failure code): the counts in the Methods are read from that file by script, never typed. A total across queries is stated only as the number of distinct identifiers in the ledger, said to be those returned, not the hits matched; the number included is the number of references listed. Report only what you did — never a source, filter or step you did not take. If no source could be preserved, say so in the reply and in the report's first lines and hand over what exists; do not write a review shaped like a finished one around no evidence.
 

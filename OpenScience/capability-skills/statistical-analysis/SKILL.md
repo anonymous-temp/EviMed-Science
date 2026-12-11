@@ -10,6 +10,15 @@ actual input, choose a suitable installed method, execute, check, and explain.
 DeepSeek/DSH handles the conversation and tools; numerical libraries compute the
 numbers. Do the work, not an algorithm-selection form or an unevaluated script.
 
+## Show results as they come
+
+This work takes many minutes; the person sees its shape and its first findings early, not only at the end.
+
+1. Open with a short step list (`todo_write`, five to eight steps in the person's language) and tick each step off as it finishes.
+2. As soon as there is something worth reading — what is already known about the question, the first sources read — say it in a few plain sentences, and say that it is a first look and the full result follows (「先给初步看法，完整结果完成后更新」). It carries no number and no advice that a source you read or a tool you ran does not give, and it names nothing internal. While an engine job runs, the first look is the question as the job received it and the stage it reports, never an interim result it has not written.
+3. Hand over each file that stands on its own with `present` the moment it exists — tables, extracted data, computed results and figures before the prose about them — and the full deliverable at the end. Without `present` (a delegated part of a larger plan), name those files in your reply.
+4. The full result replaces the first look; where they differ, say what changed.
+
 ## Work to the question
 
 Start with one primary analysis that answers the question. Return its estimate,
@@ -60,6 +69,20 @@ separate, each labelled by its population (full data, training, held-out,
 complete cases).
 
 ## Execute and check
+
+**Compute first, then write.** When the question is one the shipped helpers
+already compute — two groups (`compare_groups`), a contingency table
+(`contingency_test`), linear or logistic regression, Kaplan–Meier, log-rank,
+Cox regression, a multiplicity adjustment (`adjust_pvalues`), all in
+`analysis_methods.py` — the first piece of work after reading the data is one
+short script that calls the helper, run once through `run_analysis.py` (it
+keeps the receipt), and the result handed over with `present`. An aggregate
+calculation the platform engine performs (a pooled estimate, a sample size, a
+disproportionality table) goes to `mcp__evimed__research_calculate`
+(`action=describe` for the input's shape, then `start`). Interpretation, the
+report and any check follow the computed numbers; a measured two-group
+comparison took about thirteen minutes written by hand where the computation
+itself takes under a second.
 
 Use the installed scientific libraries and relevant skills. Native Python/R is
 open-ended; the nine reference helpers are optional components, not a capability
