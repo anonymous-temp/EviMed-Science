@@ -41,8 +41,10 @@ export async function readProjectInstructions(project) {
   const file = storedPath(project);
   await assertNoSymlinkPath(project.rootDir, file, { allowMissingTail: true });
   try {
-    const [text, stat] = await Promise.all([fs.readFile(file, "utf8"), fs.stat(file)]);
-    return { text, updatedAt: stat.mtime.toISOString() };
+    const [raw, stat] = await Promise.all([fs.readFile(file, "utf8"), fs.stat(file)]);
+    // The file ends with one newline; the text is what was saved, so a text of exactly the budget reads back within it
+    // (review R11, 2026-12-11).
+    return { text: raw.replace(/\n$/, ""), updatedAt: stat.mtime.toISOString() };
   } catch (error) {
     if (/** @type {any} */ (error)?.code === "ENOENT") return { text: "", updatedAt: null };
     throw error;
@@ -91,7 +93,7 @@ export async function syncProjectInstructionsFile(project, dshHomeDir, { writeFi
   const { text } = await readProjectInstructions(project);
   const target = path.join(dshHomeDir, RUNTIME_INSTRUCTIONS_FILE);
   if (text.trim()) {
-    await writeFile(project.rootDir, target, text.endsWith("\n") ? text : `${text}\n`, { encoding: "utf8", mode: 0o600 });
+    await writeFile(project.rootDir, target, `${text}\n`, { encoding: "utf8", mode: 0o600 });
     return "written";
   }
   if (!hostHome) {

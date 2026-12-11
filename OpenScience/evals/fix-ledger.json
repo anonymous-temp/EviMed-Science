@@ -3162,7 +3162,7 @@
     "lane L3, 2026-12-11"
    ],
    "kind": "property",
-   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::hides the conversation before the request answers, in one request for the whole conversation, and offers 撤销"
+   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::keeps the conversation archived on a timeout and says the result is not yet known, never 「没能归档」"
   },
   {
    "id": "L3-UX-delete-waits-for-server",
@@ -3174,7 +3174,7 @@
     "lane L3, 2026-12-11"
    ],
    "kind": "property",
-   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::hides the conversation before the request answers, in one request for the whole conversation, and offers 撤销"
+   "test": "apps/web/src/components/sidebar/ConversationMenu.test.tsx::keeps the row until the server confirms the delete, then removes it"
   },
   {
    "id": "L3-UX-frontier-star",
@@ -3223,6 +3223,66 @@
    ],
    "kind": "property",
    "test": "apps/web/src/components/ui/SectionBoundary.test.tsx::shows one failure in the failing part's place and leaves its siblings rendered; 重试 draws it again"
+  },
+  {
+   "id": "INTEG-6e90c5127",
+   "commit": "6e90c5127",
+   "date": "2026-12-11",
+   "subject": "fix(web): one import of announceRunsChanged in the kernel frame",
+   "class": "test-harness",
+   "source": [
+    "integ/aliyun-1210, merged 2026-12-11"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "INTEG-3f7a1c277",
+   "commit": "3f7a1c277",
+   "date": "2026-12-11",
+   "subject": "fix(engines, ci): what the first full CI run of the engine suites found",
+   "class": "test-harness",
+   "source": [
+    "integ/aliyun-1210, merged 2026-12-11"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
+  },
+  {
+   "id": "REVIEW-R2",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "the runtime controller receives the child wall-clock limit, and the env probe uses values bounded settings accept",
+   "class": "config",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/deploymentEnvReachesTheContainer.test.mjs::every setting the controller's launch plan reads reaches the controller wherever it reaches the web API"
+  },
+  {
+   "id": "REVIEW-R9",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a read for a new subject never shows the previous subject's answer, and an empty answer is not kept as previous",
+   "class": "empty-ok",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/web/src/lib/useRead.test.tsx::useRead (review R9)"
+  },
+  {
+   "id": "REVIEW-R11",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "project instructions of exactly the budget read back within it",
+   "class": "parsing",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/projectInstructions.test.mjs::project instructions route: read, saved, refused past the budget, and never a field it does not know"
   }
  ]
 }

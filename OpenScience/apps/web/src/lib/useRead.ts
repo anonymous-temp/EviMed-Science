@@ -33,12 +33,19 @@ export function useRead<T>(read: () => Promise<T>, deps: DependencyList, { isEmp
   reader.current = read;
   const emptiness = useRef(isEmpty);
   emptiness.current = isEmpty;
+  // What another subject read is not this subject's previous answer: new deps forget it, a retry of the same deps keeps it
+  // (review R9, 2026-12-11). Declared before the read so it runs first.
+  useEffect(() => {
+    last.current = undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the caller's deps name the subject
+  }, deps);
   useEffect(() => {
     const at = ++generation.current;
     if (!enabled) { last.current = undefined; setState({ kind: "loading" }); return; }
     setState({ kind: "loading", previous: last.current });
     reader.current().then(
-      (data) => { if (at !== generation.current) return; last.current = data; setState(readStateOf(data, emptiness.current)); },
+      // An empty answer is not kept as "what the page showed": a later failure then says it failed, with nothing beside it.
+      (data) => { if (at !== generation.current) return; last.current = emptiness.current(data) ? undefined : data; setState(readStateOf(data, emptiness.current)); },
       (error: unknown) => { if (at === generation.current) setState({ kind: "failed", error, previous: last.current }); },
     );
     return () => { if (generation.current === at) generation.current += 1; };

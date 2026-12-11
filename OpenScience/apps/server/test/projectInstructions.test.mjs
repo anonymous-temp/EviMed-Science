@@ -25,7 +25,7 @@ test("project instructions: saved text is what the kernel's home receives, and c
     const home = path.join(project.rootDir, "runtime", "container-runtime", "dsh-home");
     await mkdir(home, { recursive: true });
     const saved = await saveProjectInstructions(project, "\r\n回答用中文。\r\n表格保留两位小数。\r\n\r\n");
-    assert.equal(saved.text, "回答用中文。\n表格保留两位小数。\n", "line endings normalised; the file ends with one newline");
+    assert.equal(saved.text, "回答用中文。\n表格保留两位小数。", "line endings normalised, the text as saved");
     assert.ok(saved.updatedAt);
     assert.equal(await syncProjectInstructionsFile(project, home), "written");
     assert.equal(await readFile(path.join(home, RUNTIME_INSTRUCTIONS_FILE), "utf8"), "回答用中文。\n表格保留两位小数。\n");
@@ -64,9 +64,16 @@ test("project instructions route: read, saved, refused past the budget, and neve
     assert.equal(empty.data.maxBytes, PROJECT_INSTRUCTIONS_MAX_BYTES);
     const saved = await fetch(`${base}/api/projects/default/instructions`, { method: "PUT", headers, body: JSON.stringify({ text: "回答用中文。" }) });
     assert.equal(saved.status, 200);
-    assert.equal((await saved.json()).data.text, "回答用中文。\n");
+    assert.equal((await saved.json()).data.text, "回答用中文。");
     const reread = await (await fetch(`${base}/api/projects/default/instructions`, { headers })).json();
-    assert.equal(reread.data.text, "回答用中文。\n", "a person sees their own write right after making it");
+    assert.equal(reread.data.text, "回答用中文。", "a person sees their own write right after making it");
+    // R11: a text of exactly the budget is saved and reads back within it.
+    const exact = "字".repeat(Math.floor(PROJECT_INSTRUCTIONS_MAX_BYTES / 3)) + "a".repeat(PROJECT_INSTRUCTIONS_MAX_BYTES % 3);
+    assert.equal(Buffer.byteLength(exact, "utf8"), PROJECT_INSTRUCTIONS_MAX_BYTES);
+    const atBudget = await fetch(`${base}/api/projects/default/instructions`, { method: "PUT", headers, body: JSON.stringify({ text: exact }) });
+    assert.equal(atBudget.status, 200);
+    const back = (await (await fetch(`${base}/api/projects/default/instructions`, { headers })).json()).data.text;
+    assert.ok(Buffer.byteLength(back, "utf8") <= PROJECT_INSTRUCTIONS_MAX_BYTES, "what comes back fits the budget it was saved under");
     const tooLarge = await fetch(`${base}/api/projects/default/instructions`, { method: "PUT", headers, body: JSON.stringify({ text: "字".repeat(PROJECT_INSTRUCTIONS_MAX_BYTES) }) });
     assert.equal(tooLarge.status, 413);
     const unknown = await fetch(`${base}/api/projects/default/instructions`, { method: "PUT", headers, body: JSON.stringify({ text: "x", scope: "all" }) });

@@ -694,7 +694,9 @@ test("every setting the controller's launch plan reads reaches the controller wh
     for (const key of Object.keys(saved)) delete process.env[key];
     const base = /** @type {Record<string, unknown>} */ (loadConfig({ rootDir: repoRoot }));
     for (const name of names) {
-      for (const value of ["true", "7", "probe-value", "http://probe.invalid/x"]) {
+      // A bounded integer refuses 7 and a time zone refuses a word: "120000" and "UTC" are values those settings take, so a
+      // variable that only accepts a real value is still seen to move what it moves (review R2, 2026-12-11).
+      for (const value of ["true", "7", "probe-value", "http://probe.invalid/x", "120000", "UTC"]) {
         process.env[name] = value;
         let probed;
         try { probed = /** @type {Record<string, unknown>} */ (loadConfig({ rootDir: repoRoot })); } catch { probed = null; }

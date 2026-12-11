@@ -2216,6 +2216,8 @@ export const CAPSULE_SHARE_ERROR_CODES = Object.freeze([
   'capsule_share_rate_limited',
   // 2026-12-11: a delivery whose request id another attempt is still carrying out (`CapsuleSharing.deliver`, UX-capsule-send-request-id).
   'capsule_share_request_pending',
+  // 2026-12-11: project instructions longer than the kernel's instruction budget (`projectInstructions.mjs`).
+  'project_instructions_too_large',
   'capsule_share_operator_required',
   'capsule_pack_taken_down',
   'evidence_zone_subscription_not_enabled',
@@ -3239,6 +3241,7 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   capsule_share_links_limit: '有效的分享链接太多了，先撤回不用的再新建。',
   capsule_share_rate_limited: '今天发出的分享已经够多了，明天再试。',
   capsule_share_request_pending: '上一次发送还在处理，稍后刷新就能看到结果。',
+  project_instructions_too_large: '项目说明超过了长度上限，请删减后再保存。',
   capsule_share_operator_required: '只有平台管理员可以下架一位作者的全部分享。',
   capsule_pack_taken_down: '这个胶囊已被下架，不能再启用或试用。',
   evidence_zone_subscription_not_enabled: '证据专区订阅这个部署没有开放。',
