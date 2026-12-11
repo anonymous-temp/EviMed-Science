@@ -309,7 +309,7 @@ export function createGeoGatewayHandler(config, runtimeManager, { geo, report = 
       }
       const body = await readJsonBody(req, /** @type {Record<string, number>} */ (requestLimits)[operation]);
       // These writes only update this project's own records; research, diagnosis and social calls can launch external work.
-      const ordinaryWrite = operation === "write" && ["value", "product", "claims", "preview_questions", "questions", "lock_questions", "journey", "strategy", "actions", "sources", "targets", "owned_links", "placement_plan", "step"].includes(String(body?.what));
+      const ordinaryWrite = operation === "write" && ["value", "product", "claims", "preview_questions", "questions", "lock_questions", "journey", "strategy", "actions", "sources", "targets", "articles", "owned_links", "placement_plan", "step"].includes(String(body?.what));
       const now = Date.now();
       for (const [key, window] of windows) if (window.until <= now) windows.delete(key);
       const key = `${identity.userId}\u0000${identity.projectId}\u0000${operation}`;

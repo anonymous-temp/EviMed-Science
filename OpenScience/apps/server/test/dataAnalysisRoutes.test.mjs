@@ -41,6 +41,35 @@ async function fixture(t, options = {}) {
   } };
 }
 
+test('the business switch controls fixed per-key request frequency without weakening key or scope checks', async t => {
+  const on = await fixture(t);
+  const off = await fixture(t, { config: { businessRateLimitsEnabled: false } });
+  for (let i = 0; i < 121; i++) {
+    assert.equal((await on.api('/analyses/analysis-a')).status, i < 120 ? 200 : 429);
+    assert.equal((await off.api('/analyses/analysis-a')).status, 200);
+  }
+  assert.equal((await off.api('/analyses/analysis-a', { headers: { authorization: 'Bearer revoked' } })).status, 401);
+  const readOnly = await fixture(t, { config: { businessRateLimitsEnabled: false }, identity: { scopes: ['analysis.read'] } });
+  assert.equal((await readOnly.api('/analyses', { method: 'POST', json: { name: 'x', requestId: 'x' } })).status, 403);
+});
+
+test('disabled per-key windows do not accumulate or reject distinct authenticated keys', async () => {
+  const routes = createDataAnalysisRoutes({
+    config: { dataAnalysisApiEnabled: true, businessRateLimitsEnabled: false },
+    apiKeys: { async resolve(token) { return { userId: 'u', keyId: token, scopes: ['analysis.read'] }; } },
+    store: { async userById(id) { return { id }; } },
+    service: { async get(_user, id) { return { id }; } },
+    mutation: operation => operation(),
+  });
+  for (let index = 0; index <= 10000; index++) {
+    let status = 0;
+    const req = { url: `${DATA_ANALYSIS_PATH}/analyses/a`, method: 'GET', headers: { authorization: `Bearer key-${index}` } };
+    const res = { writeHead(code) { status = code; }, end() {}, setHeader() {} };
+    await routes(req, res);
+    assert.equal(status, 200);
+  }
+});
+
 test('HTTP API uploads binary bytes without JSON corruption and returns asynchronous turns', async t => {
   const { api, calls } = await fixture(t);
   assert.equal((await api('/analyses', { method: 'POST', json: { name: 'Study', requestId: 'c1' } })).status, 201);

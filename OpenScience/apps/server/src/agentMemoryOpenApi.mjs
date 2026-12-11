@@ -43,7 +43,7 @@ function jsonBody(schema, description = "") {
 }
 
 /**
- * @param {{ basePath: string, rateLimitPerMinute: number }} options
+ * @param {{ basePath: string, rateLimitPerMinute: number | null }} options
  * @returns {Record<string, any>}
  */
 export function agentMemoryOpenApi({ basePath, rateLimitPerMinute }) {
@@ -53,7 +53,7 @@ export function agentMemoryOpenApi({ basePath, rateLimitPerMinute }) {
     409: errorResponse("Revision, idempotency or resource conflict."),
     413: errorResponse("Request exceeds 256 KiB or response exceeds 1 MiB. Request a smaller page."),
     403: errorResponse("The key does not carry the required scope, or is bound to a different project."),
-    429: errorResponse(`More than ${rateLimitPerMinute} operations in one minute for this key or 360 across its account.`),
+    429: errorResponse(rateLimitPerMinute === null ? "A resource or upstream service is temporarily limited." : `More than ${rateLimitPerMinute} operations in one minute for this key or 360 across its account.`),
     503: errorResponse("The API is not enabled in this deployment, or memory storage is unavailable."),
   };
   /** @param {string} description */

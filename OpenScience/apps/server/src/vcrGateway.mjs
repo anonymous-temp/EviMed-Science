@@ -2676,7 +2676,7 @@ export function createVcrGatewayHandler(config, runtimeManager, { vcr, report = 
       }
       const body = await readJsonBody(req, /** @type {Record<string, number>} */ (requestLimits)[operation]);
       // Data intake, registry/evidence work and simulation keep their own operating limits.
-      const ordinaryWrite = operation === "write" && ["definition", "assumption", "protocol", "criteria", "patient_set", "comparator", "trial_scenario", "design_grid", "soa", "regulatory_contact", "decision", "forecast", "model", "history", "trial_benchmark", "forecast_design", "model_assessment", "step", "plan", "task_context"].includes(String(body?.what));
+      const ordinaryWrite = operation === "write" && ["definition", "assumption", "protocol", "criteria", "patient_set", "comparator", "trial_scenario", "design_grid", "soa", "regulatory_contact", "decision", "forecast", "model", "history", "trial_benchmark", "forecast_design", "model_assessment", "step", "plan", "field_map", "task_context"].includes(String(body?.what));
       const now = Date.now();
       for (const [key, window] of windows) if (window.until <= now) windows.delete(key);
       const key = `${identity.userId}\u0000${identity.projectId}\u0000${operation}`;
