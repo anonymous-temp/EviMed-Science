@@ -459,6 +459,14 @@ class OutcomeData(BaseModel):
     # Which protocol outcome this row reports, as the extractor judged it:
     # "primary", "secondary", "other", or "" (not stated, older rows).
     protocol_outcome_role: str = ""
+    # The same judgement as a closed id of the protocol's outcome list: "primary",
+    # "secondary_<n>" (the n-th Secondary Outcome) or "other". Left out of dumps
+    # while empty so rows extracted before it keep their digests.
+    protocol_outcome_ref: str = Field("", exclude_if=lambda value: not value)
+    # Whom the row reports on, as the extractor judged it: "overall" (the whole analysed population),
+    # "review_population" (a stratum that is the review's own population when the trial enrolled a
+    # broader one), "other_subgroup", or "" (not stated, older rows). Left out of dumps while empty.
+    population_scope: str = Field("", exclude_if=lambda value: not value)
     # Unit of a continuous outcome's mean/SD as the source states it ("mL", "mmHg", "points on a 0-10 scale").
     # Left out of dumps while empty, like subgroup_values: rows extracted before this field keep their
     # digests (verification proofs and selection receipts are bound to them).
@@ -484,7 +492,7 @@ class OutcomeData(BaseModel):
             "prediction_model_id", "prediction_model_version",
             "prediction_validation_type", "prediction_performance_measure",
             "comparative_design", "contrast_id", "estimand_id", "precision_basis",
-            "dose_response_design", "dose_unit", "p_value_inequality", "measurement_unit",
+            "dose_response_design", "dose_unit", "p_value_inequality", "measurement_unit", "protocol_outcome_ref", "population_scope",
             "measurement_definition",
         }
         for key in str_fields:

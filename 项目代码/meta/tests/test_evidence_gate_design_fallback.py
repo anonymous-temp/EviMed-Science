@@ -129,6 +129,7 @@ def test_evidence_gate_treats_sars_cov2_and_covid_critical_illness_as_same_popul
         outcomes=[
             OutcomeData(
                 outcome_name="All-cause mortality at 28 days post-randomization or initiation of treatment.",
+                    protocol_outcome_ref="primary",
                 outcome_type="dichotomous",
                 events_intervention=26,
                 total_intervention=105,

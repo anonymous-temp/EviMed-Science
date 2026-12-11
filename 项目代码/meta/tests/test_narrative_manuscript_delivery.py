@@ -16,7 +16,7 @@ def test_narrative_final_replaces_pooled_effect_placeholder_without_dropping_par
         "The trial result is described individually.\n"
     )
 
-    repaired = writer._enforce_narrative_final(manuscript)
+    repaired = writer._repair_narrative_placeholder_effects(manuscript)
 
     assert "One eligible randomized trial was included." in repaired
     assert "The trial result is described individually." in repaired
@@ -89,7 +89,7 @@ def test_narrative_study_summary_preserves_reported_effect_measure_and_operator(
     assert "p<0.0001" in summary
 
 
-def test_publication_polish_removes_automation_self_description() -> None:
+def test_CL_41_polish_leaves_the_writers_words_alone_including_a_true_automation_statement() -> None:
     manuscript = (
         "## Methods\n\n"
         "Records were screened using an automated systematic review platform. "
@@ -98,8 +98,7 @@ def test_publication_polish_removes_automation_self_description() -> None:
 
     polished = WritingAgent._polish_publication_body_language(manuscript)
 
-    assert "automated" not in polished.lower()
-    assert "pipeline" not in polished.lower()
+    assert polished.strip() == manuscript.strip()
 
 
 def test_cached_narrative_artifacts_allow_manuscript_only_rerun(tmp_path) -> None:

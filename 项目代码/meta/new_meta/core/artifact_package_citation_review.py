@@ -116,7 +116,6 @@ def render_citation_audit_html(audit: dict) -> str:
         "main_text": "正文引用" if zh else "Main-text citations",
         "unique": "不同被引来源" if zh else "Unique cited refs",
         "density": "引用密度" if zh else "Citation density",
-        "topic_mismatch": "背景引用跑题" if zh else "Background topic mismatches",
         "overloaded": "过载引用簇" if zh else "Overloaded citation clusters",
         "repeated_clusters": "重复大引用簇" if zh else "Repeated large citation clusters",
         "mechanical_density": "机械引用密度段落" if zh else "Mechanical citation-density paragraphs",
@@ -145,7 +144,6 @@ def render_citation_audit_html(audit: dict) -> str:
         _stat_chip(labels["main_text"], summary.get("main_text_inline_citations", 0)),
         _stat_chip(labels["unique"], summary.get("unique_cited_reference_numbers", 0)),
         _stat_chip(labels["density"], f"{summary.get('citation_density_per_1000_words', 0)} / 1000 words"),
-        _stat_chip(labels["topic_mismatch"], summary.get("background_reference_topic_mismatch_count", 0)),
         _stat_chip(labels["overloaded"], summary.get("overloaded_citation_clusters", 0)),
         _stat_chip(labels["repeated_clusters"], summary.get("repeated_large_citation_clusters", 0)),
         _stat_chip(labels["mechanical_density"], summary.get("mechanical_citation_density_paragraphs", 0)),
@@ -317,8 +315,6 @@ def _localized_citation_issue_message(issue: dict[str, Any], language: str) -> s
         return "讨论部分一处主要结果、安全性或临床解释声明缺少同句文内引用。"
     if code == "uncited_discussion_mechanism_claim":
         return "讨论部分一处机制或生物学解释声明缺少同句文内引用。"
-    if code == "background_reference_topic_mismatch":
-        return "一个或多个背景参考文献可能与综述问题不匹配，请核对证据检索上下文和最终参考文献表。"
     if code == "chinese_ascii_numeric_citation_marker_style":
         return "中文稿件在代码块外混用了半角数字引用角标；请统一使用全角中文引用角标。"
     if code == "overloaded_citation_cluster":
@@ -374,7 +370,6 @@ def _localized_citation_issue_code(code: str, language: str) -> str:
         "uncited_discussion_context_claim": "讨论语境声明缺少引用",
         "uncited_discussion_result_claim": "讨论结果声明缺少引用",
         "uncited_discussion_mechanism_claim": "讨论机制解释缺少引用",
-        "background_reference_topic_mismatch": "背景参考文献可能跑题",
         "chinese_ascii_numeric_citation_marker_style": "中文引用角标格式不一致",
         "overloaded_citation_cluster": "引用簇过载",
         "repeated_large_citation_cluster": "大引用簇重复出现",

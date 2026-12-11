@@ -967,7 +967,6 @@ class RoBAgent(BaseAgent):
             "clinicaltrials",
             "trial_register",
             "benchmark_source",
-            "who_react",
         ))
 
     def _parsed_for_study(self, study: ExtractedStudy, parsed_papers: dict[str, dict]) -> dict:

@@ -8,6 +8,7 @@ import re
 
 from pydantic import BaseModel, Field
 
+from new_meta.core.outcome_mapping import benefit_direction
 from new_meta.core.evidence_ledger import EvidenceLedger
 from new_meta.core.extraction_ledger import ensure_project_review_id
 from new_meta.engines.ipd import IPDStudyRecord
@@ -134,7 +135,7 @@ def ingest_ipd_studies_to_ledger(
             review_id=review_id,
             name=outcome_name,
             outcome_type=resolved_outcome_type,
-            direction=_outcome_direction(outcome_name),
+            direction=benefit_direction(protocol, primary=True),
             evidence_state=EvidenceState.EXTRACTED,
         ),
         actor,
@@ -282,11 +283,3 @@ def _slug(value: str) -> str:
         return normalized[:80]
     return hashlib.sha256(str(value).encode("utf-8")).hexdigest()[:16]
 
-
-def _outcome_direction(name: str) -> str:
-    lowered = str(name or "").lower()
-    if any(term in lowered for term in ("mortality", "death", "harm", "adverse", "hospital")):
-        return "lower_is_better"
-    if any(term in lowered for term in ("response", "recovery", "survival", "quality of life")):
-        return "higher_is_better"
-    return "context_dependent"

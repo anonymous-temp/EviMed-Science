@@ -743,12 +743,10 @@ def _primary_n_from_facts(facts: dict[str, Any]) -> int:
 def _has_reportable_primary_effect(facts: dict[str, Any]) -> bool:
     """Return true when a draft may report a pooled primary result.
 
-    Publication-mode meta-analyses and benchmark reconstructions can both report
-    a quantitative pooled effect. They differ in provenance claims: a benchmark
-    reconstruction must disclose its secondary-source role, while a publication
-    meta-analysis must pass the primary-source gate.
+    A publication-mode meta-analysis reports a quantitative pooled effect once it
+    has passed the primary-source gate.
     """
-    if _report_type(facts) not in {"meta", "benchmark_reconstruction"}:
+    if _report_type(facts) != "meta":
         return False
     readiness = (facts or {}).get("evidence_readiness") or {}
     if readiness.get("blockers"):
@@ -2178,10 +2176,6 @@ def _evidence_readiness_facts(
         annotate_source_provenance(row)
     provenance = source_provenance_summary(selected_rows)
     positioning = positioning if isinstance(positioning, dict) else {}
-    benchmark_mode = (
-        str(positioning.get("report_type") or "").lower() == "benchmark_reconstruction"
-        or str(positioning.get("category") or "").lower() == "reproduction_or_benchmark_alignment"
-    )
 
     blockers: list[dict[str, Any]] = []
     warnings: list[dict[str, Any]] = []
@@ -2243,19 +2237,7 @@ def _evidence_readiness_facts(
             row for row in publication_blocking_rows
             if str(row.get("source_provenance_tier") or "") != "secondary_meta_figure"
         ]
-        if secondary_rows and benchmark_mode:
-            warnings.append({
-                "code": "secondary_meta_source_used_for_benchmark_reconstruction",
-                "message": (
-                    f"{len(secondary_rows)} selected primary-effect row(s) originate from a published "
-                    "secondary meta-analysis figure and are allowed only because this run is explicitly "
-                    "classified as benchmark_reconstruction."
-                ),
-                "scope": "selected_primary_rows",
-                "action_required": False,
-                "rows": secondary_rows[:20],
-            })
-        elif secondary_rows:
+        if secondary_rows:
             blockers.append({
                 "code": "secondary_meta_source_used_as_primary_row",
                 "message": (
@@ -2369,8 +2351,6 @@ def _evidence_readiness_facts(
     blocker_codes = _dedupe([item["code"] for item in blockers])
     if blockers:
         report_type = "evidence_gap"
-    elif benchmark_mode and primary_n >= 2:
-        report_type = "benchmark_reconstruction"
     elif primary_n >= 2:
         report_type = "meta"
     elif primary_n == 1:
@@ -4429,10 +4409,6 @@ def _repair_mechanical_publication_phrases(manuscript: str, facts: dict[str, Any
             "formal subgroup analyses were not performed",
         ),
         (
-            r"\bwithout a prespecified for HFmrEF or HFpEF\b",
-            "without prespecified HFmrEF or HFpEF subgroup data",
-        ),
-        (
             r"\bNo additional records were obtained from user uploads or other external sources\.\s*",
             "",
         ),
@@ -4469,18 +4445,6 @@ def _repair_mechanical_publication_phrases(manuscript: str, facts: dict[str, Any
             "Statistical analyses were performed using reproducible Python scripts.",
         ),
         (
-            r"\bunless a prespecified for HFmrEF or HFpEF was reported separately\b",
-            "unless prespecified HFmrEF or HFpEF subgroup data were reported separately",
-        ),
-        (
-            r"\bwithout a prespecified for HFmrEF/HFpEF\b",
-            "without prespecified HFmrEF/HFpEF subgroup data",
-        ),
-        (
-            r"\bwithout a prespecified for HFmrEF or HFpEF\b",
-            "without prespecified HFmrEF or HFpEF subgroup data",
-        ),
-        (
             r"\bformal subgroup was not feasible\b",
             "formal subgroup analysis was not feasible",
         ),
@@ -4503,10 +4467,6 @@ def _repair_mechanical_publication_phrases(manuscript: str, facts: dict[str, Any
         (
             r"\bThis rating was assigned because There were no serious concerns\b",
             "This rating was assigned because there were no serious concerns",
-        ),
-        (
-            r"\bHFmrEF vs\s*\[([^\]]+)\]\.\s*HFpEF\)",
-            r"HFmrEF vs. HFpEF) [\1]",
         ),
         (
             r"\bPublication bias was not formally assessed because fewer than 10 studies contributed to the primary analysis \(k=(\d+)\), although formal assessment was not possible\.",
@@ -4680,11 +4640,8 @@ def _repair_table1_from_study_cards(text: str, facts: dict[str, Any], issues: li
 
 
 def _infer_intervention_from_text(text: str) -> str:
-    raw = str(text or "").lower()
-    for drug in ("dapagliflozin", "empagliflozin", "sotagliflozin", "canagliflozin", "ertugliflozin"):
-        if drug in raw:
-            return drug.capitalize()
-    return "SGLT2 inhibitor"
+    """The card states its intervention; a card that does not is reported as not stated, never guessed."""
+    return "Not reported"
 
 
 def _infer_comparator_from_text(text: str) -> str:
@@ -4697,12 +4654,8 @@ def _infer_comparator_from_text(text: str) -> str:
 
 
 def _infer_population_from_label(label: str) -> str:
-    raw = str(label or "").lower()
-    if "solomon" in raw or "deliver" in raw:
-        return "HFmrEF/HFpEF"
-    if "anker" in raw or "emperor" in raw:
-        return "HFpEF"
-    return "Eligible HF population"
+    """The card states its population; a card that does not is reported as not stated, never guessed."""
+    return "Not reported"
 
 
 def _format_float(value: object, digits: int) -> str:

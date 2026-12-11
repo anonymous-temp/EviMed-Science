@@ -4103,7 +4103,6 @@ def _narrative_review(
 
 from new_meta.core.evidence_gate import (
     EvidenceGate, GateDecision, GateResult, ReportState, build_report_state,
-    outcome_matches as _outcome_matches_meta,
     is_outcome_meta_extractable as _is_outcome_meta_extractable,
 )
 

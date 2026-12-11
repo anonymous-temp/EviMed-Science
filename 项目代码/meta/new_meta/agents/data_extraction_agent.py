@@ -423,7 +423,11 @@ class DataExtractionAgent(BaseAgent):
         self._apply_paper_metadata(characteristics, paper, paper_id)
 
         # Step 2: Extract outcomes (with retry)
-        secondary_str = json.dumps(protocol.pico.outcomes_secondary or [], ensure_ascii=False)
+        secondary_str = json.dumps(
+            {f"secondary_{index}": name for index, name in enumerate(protocol.pico.outcomes_secondary, start=1)}
+            if protocol.pico.outcomes_secondary else [],
+            ensure_ascii=False,
+        )
         outcome_prompt = extraction_prompts.OUTCOME_EXTRACTION_PROMPT.format(
             population=protocol.pico.population,
             intervention=protocol.pico.intervention,

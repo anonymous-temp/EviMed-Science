@@ -85,18 +85,6 @@ def test_distinct_sentences_are_not_removed():
     assert "Future trials should report safety outcomes" in out
 
 
-def test_removes_adjacent_semantic_duplicate_for_who_react_benchmark_claim():
-    draft = (
-        "## Results\n\n"
-        "The present estimate reconstructs the published WHO REACT meta-analysis estimate and closely matches its reported result [13]. "
-        "The estimate was compared with the published WHO REACT result [13]. "
-        "The seven trial rows remained visible for clinical interpretation.\n"
-    )
-    out = remove_near_duplicate_sentences(draft)
-    assert out.count("WHO REACT") == 1
-    assert "seven trial rows" in out
-
-
 def test_reference_section_is_untouched():
     draft = (
         "## Results\n\n"

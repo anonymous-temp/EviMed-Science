@@ -270,7 +270,10 @@ def test_extraction_prompt_receives_exact_prespecified_result_scope(tmp_path, mo
     agent._extract_single({"pmid": "trial-paper"}, {"full_text": SOURCE}, current,
                           Project("scope extraction", output_dir=tmp_path))
     assert "- Prespecified Subgroup Analyses: " + json.dumps(subgroups) in prompts[1]
-    assert "- Secondary Outcomes: " + json.dumps(secondary) in prompts[1]
+    expected_secondary = (
+        {f"secondary_{index}": name for index, name in enumerate(secondary, start=1)} if secondary else secondary
+    )
+    assert "- Secondary Outcomes: " + json.dumps(expected_secondary) in prompts[1]
     assert "extract overall and per-subgroup data" not in prompts[1]
     assert "only if the paper explicitly reports that SE" in prompts[1]
 

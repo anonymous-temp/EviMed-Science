@@ -137,40 +137,6 @@ def test_llm_review_must_retain_population_and_intervention() -> None:
     )
 
 
-def test_planner_cannot_invent_an_english_only_restriction() -> None:
-    protocol = ResearchProtocol(
-        research_question="SGLT2 inhibitors for chronic kidney disease",
-        pico=PICO(
-            population="adults with chronic kidney disease",
-            intervention="SGLT2 inhibitors",
-            comparator="placebo",
-            outcome_primary="kidney disease progression",
-        ),
-        language="English",
-    )
-
-    ResearchPlanner._apply_language_scope_rules(protocol, protocol.research_question)
-
-    assert protocol.language == "No language restriction"
-
-
-def test_explicit_user_language_restriction_is_preserved() -> None:
-    protocol = ResearchProtocol(
-        research_question="English-language trials of SGLT2 inhibitors",
-        pico=PICO(
-            population="adults",
-            intervention="SGLT2 inhibitors",
-            comparator="placebo",
-            outcome_primary="kidney disease progression",
-        ),
-        language="English",
-    )
-
-    ResearchPlanner._apply_language_scope_rules(protocol, protocol.research_question)
-
-    assert protocol.language == "English"
-
-
 def test_natural_language_rct_design_emits_canonical_pubmed_filter() -> None:
     for value in (
         "RCT",

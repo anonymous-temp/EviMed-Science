@@ -4,12 +4,7 @@ import xml.etree.ElementTree as ET
 
 from new_meta.agents.paper_retriever import PaperRetriever
 from new_meta.agents.paper_retriever import _parse_date_range
-from new_meta.agents.paper_retriever import _compact_query_for_academic_search
 from new_meta.agents.paper_retriever import _plain_query_for_academic_search
-from new_meta.agents.paper_retriever import _recall_query_for_academic_search
-from new_meta.agents.paper_retriever import _drug_specific_recall_queries_for_academic_search
-from new_meta.agents.paper_retriever import _trial_protocol_recall_queries_for_academic_search
-from new_meta.agents.paper_retriever import _trial_publication_recall_queries_for_academic_search
 from new_meta.agents.paper_retriever import _candidate_queries_for_academic_search
 from new_meta.agents.paper_retriever import _rank_academic_fallback_papers
 from new_meta.agents.paper_retriever import _rank_search_results
@@ -288,106 +283,6 @@ def test_plain_query_for_academic_search_removes_pubmed_tags() -> None:
     assert "AND" not in plain
     assert "COVID-19" in plain
     assert "SARS-CoV-2" in plain
-
-
-def test_compact_query_keeps_core_covid_steroid_concepts() -> None:
-    compact = _compact_query_for_academic_search(
-        '("critically ill"[tiab] OR "ICU"[tiab]) AND '
-        '("dexamethasone"[tiab] OR "corticosteroid*"[tiab]) AND '
-        '("28-day mortality"[tiab] OR "death at 28 days"[tiab]) AND '
-        '("randomized controlled trial"[tiab] OR "trial"[tiab]) AND '
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab])'
-    )
-
-    assert "COVID-19" in compact
-    assert "critically ill" in compact
-    assert "dexamethasone" in compact
-    assert "28-day mortality" in compact
-    assert "randomized controlled trial" in compact
-    assert len(compact) < 180
-
-
-def test_covid_steroid_landmark_precision_queries_include_cape_covid() -> None:
-    queries = _trial_publication_recall_queries_for_academic_search(
-        '("COVID-19"[mh]) AND ("Hydrocortisone"[mh] OR corticosteroid*[tiab]) '
-        'AND ("mortality"[mh]) AND ("randomized controlled trial"[tiab])'
-    )
-
-    assert any("CAPE COVID" in query for query in queries)
-    assert "10.1001/jama.2020.16761" in queries
-
-
-def test_recall_query_drops_outcome_and_comparator_terms() -> None:
-    recall = _recall_query_for_academic_search(
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab]) AND '
-        '("dexamethasone"[tiab] OR "hydrocortisone"[tiab] OR "methylprednisolone"[tiab]) AND '
-        '("usual care"[tiab] OR "placebo"[tiab]) AND '
-        '("28-day mortality"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-
-    assert recall == "COVID-19 dexamethasone hydrocortisone methylprednisolone randomized trial"
-
-
-def test_recall_queries_keep_sglt2_heart_failure_concepts() -> None:
-    query = (
-        '("heart failure with preserved ejection fraction"[tiab] OR "HFpEF"[tiab]) AND '
-        '("dapagliflozin"[tiab] OR "empagliflozin"[tiab] OR "SGLT2 inhibitor"[tiab]) AND '
-        '("cardiovascular death"[tiab] OR "hospitalization for heart failure"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-
-    compact = _compact_query_for_academic_search(query)
-    recall = _recall_query_for_academic_search(query)
-    drug_queries = _drug_specific_recall_queries_for_academic_search(query)
-
-    assert "heart failure" in compact.lower()
-    assert "dapagliflozin" in compact.lower()
-    assert "heart failure" in recall.lower()
-    assert "dapagliflozin" in recall.lower()
-    assert any("dapagliflozin" in q.lower() and "heart failure" in q.lower() for q in drug_queries)
-    assert any("empagliflozin" in q.lower() and "heart failure" in q.lower() for q in drug_queries)
-    assert any("mildly reduced or preserved ejection fraction" in q.lower() for q in drug_queries)
-
-
-def test_drug_specific_recall_queries_cover_each_steroid() -> None:
-    queries = _drug_specific_recall_queries_for_academic_search(
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab]) AND '
-        '("dexamethasone"[tiab] OR "hydrocortisone"[tiab] OR "methylprednisolone"[tiab]) AND '
-        '("usual care"[tiab]) AND ("28-day mortality"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-
-    assert "COVID-19 dexamethasone randomized trial" in queries
-    assert "COVID-19 hydrocortisone randomized trial" in queries
-    assert "COVID-19 methylprednisolone randomized trial" in queries
-
-
-def test_trial_protocol_recall_queries_cover_covid_hydrocortisone_protocols() -> None:
-    queries = _trial_protocol_recall_queries_for_academic_search(
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab]) AND '
-        '("critically ill"[tiab] OR "respiratory failure"[tiab]) AND '
-        '("hydrocortisone"[tiab] OR "dexamethasone"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-
-    assert "low-dose hydrocortisone COVID-19 severe hypoxia trial" in queries
-    assert "hydrocortisone COVID-19 severe hypoxia protocol statistical analysis plan" in queries
-
-
-def test_candidate_queries_cover_recovery_dexamethasone_primary_publication() -> None:
-    queries = _candidate_queries_for_academic_search(
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab]) AND '
-        '("critically ill"[tiab] OR "mechanical ventilation"[tiab]) AND '
-        '("dexamethasone"[tiab] OR "corticosteroid*"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-
-    assert "Dexamethasone in Hospitalized Patients with Covid-19 RECOVERY" in queries
-    assert "10.1056/NEJMoa2021436" in queries
-    assert "10.1001/jama.2020.17021" in queries
-    assert "10.1001/jama.2020.17022" in queries
-    assert "10.1186/s13063-020-04643-1" in queries
 
 
 def test_academic_fallback_ranking_prefers_actual_rct_over_protocol() -> None:
@@ -774,69 +669,6 @@ def test_search_and_fetch_supplements_registry_first_trials_when_pubmed_succeeds
     assert seed_manifest["enabled"] is True
 
 
-def test_search_and_fetch_supplements_academic_primary_trials_when_pubmed_succeeds(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("new_meta.agents.paper_retriever.internal_db.search_internal_db", lambda query: [])
-    monkeypatch.setattr("new_meta.agents.paper_retriever.pubmed.search", lambda *args, **kwargs: ["review"])
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.pubmed.fetch_details",
-        lambda pmids: [
-            {
-                "pmid": "review",
-                "title": "COVID-19 corticosteroid treatment review",
-                "year": 2020,
-                "source": "pubmed",
-            }
-        ],
-    )
-    seen_queries = []
-
-    def fake_aggregate(query, max_per_source, year_range=None, **kwargs):
-        seen_queries.append(query)
-        if "dexamethasone" not in query.lower():
-            return [], {"OpenAlex": 0, "Semantic Scholar": 0}
-        return (
-            [
-                {
-                    "pmid": "32876695",
-                    "doi": "10.1001/jama.2020.17021",
-                    "title": "Effect of Dexamethasone on Days Alive and Ventilator-Free in Patients With Moderate or Severe Acute Respiratory Distress Syndrome and COVID-19: The CoDEX Randomized Clinical Trial",
-                    "year": 2020,
-                    "source": "openalex",
-                }
-            ],
-            {"OpenAlex": 1, "Semantic Scholar": 0},
-        )
-
-    monkeypatch.setattr("new_meta.agents.paper_retriever.multi_search.aggregate_search", fake_aggregate)
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.clinicaltrials.search_studies_cached",
-        lambda query, cache_dir=None, max_results=20: ([], {"query": query, "status": "ok", "n_records": 0, "error": ""}),
-    )
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.registry_seed.search_seed_records",
-        lambda query, max_results=20, year_range=None: ([], {"status": "ok", "n_records": 0, "attempts": []}),
-    )
-
-    project = Project("academic supplement", output_dir=tmp_path)
-    papers = PaperRetriever().search_and_fetch(
-        '("COVID-19"[tiab]) AND ("dexamethasone"[tiab] OR "hydrocortisone"[tiab]) '
-        'AND ("critically ill"[tiab]) AND ("randomized controlled trial"[tiab])',
-        project,
-        max_results=10,
-        date_range="to 2020",
-    )
-    source_counts = project.load_json("search_source_counts.json")
-
-    assert any(paper.get("pmid") == "32876695" for paper in papers)
-    assert any("COVID-19 dexamethasone randomized trial" == query for query in seen_queries)
-    assert source_counts["pubmed"] == 1
-    # Each dexamethasone query returned the CoDEX record once.
-    dexamethasone_queries = sum(1 for query in seen_queries if "dexamethasone" in query.lower())
-    assert source_counts["OpenAlex"] == dexamethasone_queries
-    identification = _assert_identification_reconciles(project, papers)
-    assert identification["records_after_dedup"] == 2
-
-
 def test_search_date_filter_keeps_online_first_pubmed_article_with_epub_year(
     monkeypatch,
     tmp_path: Path,
@@ -869,57 +701,6 @@ def test_search_date_filter_keeps_online_first_pubmed_article_with_epub_year(
     )
 
     assert [paper["pmid"] for paper in papers] == ["32678530"]
-
-
-def test_search_and_fetch_adds_precision_pubmed_landmark_trial_when_broad_pubmed_succeeds(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    monkeypatch.setattr("new_meta.agents.paper_retriever.ENABLE_MULTI_SEARCH_SUPPLEMENT", False)
-    monkeypatch.setattr("new_meta.agents.paper_retriever.ENABLE_CLINICALTRIALS_FALLBACK", False)
-    monkeypatch.setattr("new_meta.agents.paper_retriever.ENABLE_REGISTRY_SEED_FALLBACK", False)
-    monkeypatch.setattr("new_meta.agents.paper_retriever.internal_db.search_internal_db", lambda query: [])
-    seen_queries = []
-
-    def fake_pubmed_search(query, max_results=None, min_date=None, max_date=None):
-        seen_queries.append(query)
-        if "NEJMoa2021436" in query or "Hospitalized Patients with Covid-19" in query:
-            return ["32678530"]
-        return ["review"]
-
-    def fake_fetch_details(pmids):
-        details = {
-            "review": {
-                "pmid": "review",
-                "title": "COVID-19 corticosteroid treatment review",
-                "year": 2020,
-                "source": "pubmed",
-            },
-            "32678530": {
-                "pmid": "32678530",
-                "title": "Dexamethasone in Hospitalized Patients with Covid-19",
-                "year": 2021,
-                "epub_year": 2020,
-                "doi": "10.1056/NEJMoa2021436",
-                "source": "pubmed",
-            },
-        }
-        return [details[pmid] for pmid in pmids]
-
-    monkeypatch.setattr("new_meta.agents.paper_retriever.pubmed.search", fake_pubmed_search)
-    monkeypatch.setattr("new_meta.agents.paper_retriever.pubmed.fetch_details", fake_fetch_details)
-
-    project = Project("precision PubMed supplement", output_dir=tmp_path)
-    papers = PaperRetriever().search_and_fetch(
-        '("COVID-19"[tiab]) AND ("dexamethasone"[tiab] OR "corticosteroid*"[tiab]) '
-        'AND ("critically ill"[tiab]) AND ("randomized controlled trial"[tiab])',
-        project,
-        max_results=10,
-        date_range="to 2020",
-    )
-
-    assert any("NEJMoa2021436" in query for query in seen_queries)
-    assert {paper["pmid"] for paper in papers} == {"review", "32678530"}
 
 
 def test_registry_supplement_caps_noisy_clinicaltrials_results_and_keeps_seed(monkeypatch, tmp_path: Path) -> None:
@@ -1008,87 +789,6 @@ def test_registry_supplement_caps_noisy_clinicaltrials_results_and_keeps_seed(mo
     _assert_identification_reconciles(project, papers)
 
 
-def test_multi_source_fallback_runs_recall_query_first_and_all_variants(monkeypatch) -> None:
-    seen_queries = []
-
-    def fake_aggregate(query, max_per_source, year_range=None, **kwargs):
-        seen_queries.append(query)
-        idx = len(seen_queries)
-        titles = {
-            1: "COVID steroid trial alpha mortality",
-            2: "Hydrocortisone ICU platform beta report",
-            3: "Methylprednisolone respiratory gamma study",
-            4: "Dexamethasone ventilated delta study",
-            5: "Corticosteroid critical illness epsilon trial",
-            6: "RECOVERY dexamethasone primary publication",
-            7: "RECOVERY dexamethasone DOI record",
-            8: "CoDEX dexamethasone primary publication",
-            9: "CoDEX dexamethasone DOI record",
-            10: "REMAP-CAP hydrocortisone primary publication",
-            11: "REMAP-CAP hydrocortisone DOI record",
-            12: "DEXA-COVID dexamethasone protocol",
-            13: "DEXA-COVID dexamethasone DOI record",
-            14: "Low-dose hydrocortisone severe hypoxia protocol",
-            15: "Hydrocortisone protocol statistical analysis plan",
-            16: "CAPE COVID hydrocortisone primary publication",
-            17: "CAPE COVID hydrocortisone DOI record",
-        }
-        return (
-            [
-                    {
-                        "pmid": f"PMID{idx}",
-                        "title": titles[idx],
-                        "year": 2020,
-                        "source": "openalex",
-                    }
-            ],
-            {"OpenAlex": 1, "Semantic Scholar": 0},
-        )
-
-    monkeypatch.setattr("new_meta.agents.paper_retriever.multi_search.aggregate_search", fake_aggregate)
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.clinicaltrials.search_studies_cached",
-        lambda query, cache_dir=None, max_results=20: ([], {"query": query, "status": "ok", "n_records": 0, "error": ""}),
-    )
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.registry_seed.search_seed_records",
-        lambda query, max_results=20, year_range=None: ([], {"status": "ok", "n_records": 0, "attempts": []}),
-    )
-
-    query = (
-        '("COVID-19"[tiab] OR "SARS-CoV-2"[tiab]) AND '
-        '("critically ill"[tiab] OR "respiratory failure"[tiab]) AND '
-        '("dexamethasone"[tiab] OR "hydrocortisone"[tiab]) AND '
-        '("usual care"[tiab]) AND ("28-day mortality"[tiab]) AND '
-        '("randomized controlled trial"[tiab])'
-    )
-    papers, counts = PaperRetriever()._multi_source_fallback(
-        query=query,
-        max_results=1,
-        start_year=2020,
-        end_year=2020,
-    )
-
-    assert seen_queries[0] == "COVID-19 dexamethasone hydrocortisone randomized trial"
-    assert len(seen_queries) == 17
-    assert "COVID-19 dexamethasone randomized trial" in seen_queries
-    assert "COVID-19 hydrocortisone randomized trial" in seen_queries
-    assert "Dexamethasone in Hospitalized Patients with Covid-19 RECOVERY" in seen_queries
-    assert "10.1056/NEJMoa2021436" in seen_queries
-    assert "Effect of Dexamethasone on Days Alive and Ventilator-Free CoDEX" in seen_queries
-    assert "10.1001/jama.2020.17021" in seen_queries
-    assert "Effect of Hydrocortisone on Mortality and Organ Support REMAP-CAP" in seen_queries
-    assert "10.1001/jama.2020.17022" in seen_queries
-    assert "Efficacy of dexamethasone treatment for patients with acute respiratory distress syndrome caused by COVID-19 DEXA-COVID" in seen_queries
-    assert "10.1186/s13063-020-04643-1" in seen_queries
-    assert "low-dose hydrocortisone COVID-19 severe hypoxia trial" in seen_queries
-    assert "Effect of Hydrocortisone on 21-Day Mortality or Respiratory Support CAPE COVID" in seen_queries
-    assert "10.1001/jama.2020.16761" in seen_queries
-    assert any("28-day mortality" in q for q in seen_queries[1:])
-    assert len(papers) == 17
-    assert counts["OpenAlex"] == 17
-
-
 def test_multi_source_fallback_adds_clinicaltrials_registry_records(monkeypatch) -> None:
     monkeypatch.setattr(
         "new_meta.agents.paper_retriever.multi_search.aggregate_search",
@@ -1148,7 +848,7 @@ def test_multi_source_fallback_adds_clinicaltrials_registry_records(monkeypatch)
 
 
 def test_multi_source_fallback_circuit_breaks_registry_timeouts(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr("new_meta.agents.paper_retriever.CLINICALTRIALS_FAILURE_LIMIT", 2)
+    monkeypatch.setattr("new_meta.agents.paper_retriever.CLINICALTRIALS_FAILURE_LIMIT", 1)
 
     def fake_aggregate(query, max_per_source, year_range=None, **kwargs):
         return (
@@ -1187,43 +887,10 @@ def test_multi_source_fallback_circuit_breaks_registry_timeouts(monkeypatch, tmp
 
     assert papers
     assert counts["OpenAlex"] == len(papers)
-    assert calls["n"] == 2
+    assert calls["n"] == 1
     assert any(item["status"] == "skipped" for item in manifest["queries"])
     assert any(item.get("error") == "clinicaltrials_failure_limit_reached" for item in manifest["queries"])
     assert warnings[0]["code"] == "clinicaltrials_fallback_failed"
-
-
-def test_multi_source_fallback_adds_registry_seed_records_when_project_available(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.multi_search.aggregate_search",
-        lambda *args, **kwargs: ([], {"OpenAlex": 0, "Semantic Scholar": 0}),
-    )
-    monkeypatch.setattr(
-        "new_meta.agents.paper_retriever.clinicaltrials.search_studies_cached",
-        lambda query, cache_dir=None, max_results=20: ([], {"query": query, "status": "failed", "n_records": 0, "error": "timeout"}),
-    )
-
-    project = Project("registry seed", output_dir=tmp_path)
-    query = (
-        '("COVID-19"[tiab]) AND '
-        '("methylprednisolone"[tiab] OR "glucocorticoid"[tiab]) AND '
-        '("respiratory failure"[tiab] OR "critically ill"[tiab]) AND '
-        '("standard care"[tiab]) AND ("randomized controlled trial"[tiab])'
-    )
-    papers, counts = PaperRetriever()._multi_source_fallback(
-        query=query,
-        max_results=10,
-        start_year=2020,
-        end_year=2020,
-        project=project,
-    )
-    registrations = {paper.get("trial_registration") for paper in papers}
-    seed_manifest = project.load_json("registry_seed_fallback_manifest.json")
-
-    assert "NCT04244591" in registrations
-    assert counts["RegistrySeed"] >= 1
-    assert seed_manifest["enabled"] is True
-    assert any(item["n_records"] >= 1 for item in seed_manifest["queries"])
 
 
 def test_download_pdfs_skips_metadata_only_registry_seed(monkeypatch, tmp_path: Path) -> None:

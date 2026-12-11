@@ -14,7 +14,7 @@ import math
 import re
 from typing import Any
 
-from new_meta.core.evidence_gate import outcome_matches
+from new_meta.core.outcome_mapping import outcome_ref
 from new_meta.engines import effect_size as effect_size_engine
 from new_meta.schemas.protocol import ResearchProtocol
 from new_meta.schemas.study import ConflictNote, ExtractedStudy, OutcomeData
@@ -873,34 +873,20 @@ def _outcome_head(text: str) -> str:
 def is_primary_outcome_row(outcome: OutcomeData, protocol: ResearchProtocol) -> bool:
     """Whether a row reports the protocol's primary outcome, for typing and naming it.
 
-    The extractor states it (protocol_outcome_role, a clinical judgment in any
-    language); the name matcher covers rows from before that field. On
-    2026-09-28 a ma-001 protocol named the primary outcome in Chinese and every
-    row named it in English, and no row was typed for synthesis. Only typing and
-    naming: the checker's outcome judgment still decides whether the row
-    belongs in the analysis.
+    The extractor states it (protocol_outcome_ref / protocol_outcome_role, a
+    clinical judgment in any language or abbreviation; see outcome_mapping).
+    A row with no such judgement counts only when its name equals the primary
+    outcome's name after case and spacing are normalised, or after the
+    parenthetical definition both carry is dropped. Only typing and naming:
+    the checker's outcome judgment still decides whether the row belongs in
+    the analysis.
     """
-    if str(outcome.protocol_outcome_role or "").strip().lower() == "primary":
+    if outcome_ref(outcome, protocol) == "primary":
         return True
-    return _matches_primary_outcome(outcome.outcome_name, protocol.pico.outcome_primary)
-
-
-def _matches_primary_outcome(name: str, primary: str) -> bool:
-    """Whether a row reports the protocol's primary outcome, for typing it.
-
-    The planner writes the primary outcome with its definition in brackets
-    ("Total perioperative blood loss (calculated total blood loss or ...)"),
-    and a row names it with its unit ("Total perioperative blood loss (mL)").
-    On 2026-09-28 the lexical matcher said no, and the only ma-001 trial with
-    poolable arm summaries was never typed. Besides the existing matcher, the
-    row's name without brackets now matches when it contains the primary's
-    name without brackets. The checker's outcome judgment still decides
-    whether the row belongs in the analysis.
-    """
-    if outcome_matches(name, primary):
-        return True
-    head, primary_head = _outcome_head(name), _outcome_head(primary)
-    return bool(head and primary_head) and primary_head in head
+    if outcome_ref(outcome, protocol):
+        return False
+    head, primary_head = _outcome_head(outcome.outcome_name), _outcome_head(protocol.pico.outcome_primary)
+    return bool(head) and head == primary_head
 
 
 def is_review_arm_contrast(

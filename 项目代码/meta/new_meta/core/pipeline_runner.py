@@ -8,6 +8,7 @@ from new_meta.core.project import Project
 from new_meta.core.extraction_status import IncompletePhaseError, require_complete_extraction
 from new_meta.core.provenance import annotate_source_provenance
 from new_meta.core.run_mode import load_benchmark_reference_manifest
+from new_meta.schemas.method_policy import ReviewFamily
 
 
 
@@ -32,6 +33,17 @@ def compiled_synthesis_falls_back_to_narrative(phase, *, unattended: bool) -> bo
     """Whether a compiled-synthesis stop is answered with the narrative report."""
     code = str(getattr(phase, "error_code", "") or "")
     return code in (UNATTENDED_NARRATIVE_FALLBACK_CODES if unattended else NARRATIVE_FALLBACK_CODES)
+
+# Review families whose results are pooled per outcome: each further outcome the protocol asked for gets
+# its own synthesis beside the primary one (audit-1210 D5-5). The other families pool one construct per
+# review (a test's accuracy, a model's performance, a network, an IPD set, a dose-response curve), so they
+# keep the single analysis set.
+MULTI_OUTCOME_FAMILIES = frozenset({
+    ReviewFamily.INTERVENTION_RCT,
+    ReviewFamily.INTERVENTION_NRSI,
+    ReviewFamily.PREVALENCE_INCIDENCE,
+})
+
 
 class PipelineRunner:
     """Small shared runner for deterministic downstream steps.
@@ -503,7 +515,7 @@ class PipelineRunner:
 
         decision = self.project.load_json("analysis_set.json", subdir="analysis")
         found = self.project.load_json("analysis_set_candidates.json", subdir="analysis")
-        if not decision or not found or plan.family is not ReviewFamily.INTERVENTION_RCT:
+        if not decision or not found or plan.family not in MULTI_OUTCOME_FAMILIES:
             return []
         selected = AnalysisSetDecision.model_validate(decision)
         strata = additional_outcome_strata(
@@ -527,6 +539,9 @@ class PipelineRunner:
                     PrimaryAlignmentRequired, ValueError) as exc:
                 self.logger.warning("Outcome %s was not synthesized: %s", stratum.outcome_name, exc)
                 results.append(declined_synthesis(stratum, str(exc)[:400]))
+            except Exception as exc:  # one outcome's failure never stops the primary result or the other outcomes
+                self.logger.exception("Outcome %s failed during synthesis", stratum.outcome_name)
+                results.append(declined_synthesis(stratum, f"unexpected {type(exc).__name__}: {str(exc)[:360]}"))
         return results
 
     def _ipd_data_required(self):

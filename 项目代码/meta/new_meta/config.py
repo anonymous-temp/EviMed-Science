@@ -172,7 +172,6 @@ TA_SCREENING_FLOOR = max(1, int(os.getenv("TA_SCREENING_FLOOR", "400")))
 TA_SCREENING_FRACTION = min(1.0, max(0.0, float(os.getenv("TA_SCREENING_FRACTION", "1.0"))))
 TA_SCREENING_CEILING = max(1, int(os.getenv("TA_SCREENING_CEILING", "2000")))
 TOP_K_PAPERS = int(os.getenv("TOP_K_PAPERS", "30"))
-MAX_WORKERS = int(os.getenv("MAX_WORKERS", "4"))
 # Per-stage concurrency (audit-1210 B2). Screening calls are many and short, so they get the widest pool;
 # the global LLM_MAX_CONCURRENT_CALLS keeps the stages together inside the provider's rate limit.
 SCREENING_WORKERS = max(1, int(os.getenv("SCREENING_WORKERS", "12")))

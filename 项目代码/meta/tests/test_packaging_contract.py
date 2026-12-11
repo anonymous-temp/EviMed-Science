@@ -21,21 +21,3 @@ def test_runtime_dependencies_do_not_pin_legacy_motor_stack() -> None:
     assert "pymongo==3.12.3" not in requirements
     assert "motor>=3.6,<4" in requirements
     assert "pymongo>=4.9,<5" in requirements
-
-
-def test_ci_validates_all_supported_python_minors() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-
-    assert 'python-version: ["3.10", "3.11", "3.12"]' in workflow
-    assert "pip install -e .[test]" in workflow
-    assert "python tests/test_deep.py" in workflow
-    assert "python tests/test_e2e.py" in workflow
-    assert "python -m pytest -q" in workflow
-
-
-def test_reproducible_lockfile_is_tracked() -> None:
-    lockfile = ROOT / "uv.lock"
-
-    assert lockfile.exists()
-    assert lockfile.stat().st_size > 1000
-

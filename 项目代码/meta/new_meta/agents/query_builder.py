@@ -61,34 +61,6 @@ ENABLE_LLM_QUERY_REVIEW = os.getenv("ENABLE_LLM_QUERY_REVIEW", "0").lower() in {
 }
 
 
-_ESSENTIAL_QUERY_CONCEPTS: list[dict[str, object]] = [
-    {
-        "name": "COVID-19 / SARS-CoV-2",
-        "triggers": (
-            "covid",
-            "sars-cov-2",
-            "sars cov 2",
-            "2019-ncov",
-            "coronavirus disease 2019",
-        ),
-        "terms": (
-            "COVID-19",
-            "COVID19",
-            "SARS-CoV-2",
-            "2019-nCoV",
-            "coronavirus disease 2019",
-        ),
-        "mesh": "COVID-19",
-    },
-    {
-        "name": "SARS",
-        "triggers": ("severe acute respiratory syndrome",),
-        "terms": ("severe acute respiratory syndrome", "SARS"),
-        "mesh": "Severe Acute Respiratory Syndrome",
-    },
-]
-
-
 @dataclass
 class FreeTerm:
     """A single search term with weight and provenance."""
@@ -727,7 +699,7 @@ class QueryBuilder(BaseAgent):
                     reason=f"SQP error: {exc}; LLM fallback error: {fallback_exc}",
                 )
 
-        query, report = self._enforce_required_concepts(protocol, query, report)
+        query, report = self._label_query_coverage(protocol, query, report)
         query, report = self._enforce_boolean_not_scope(query, report)
         self.log(f"Search query finalised ({len(query)} chars)")
         return query, report, single_drug
@@ -1288,15 +1260,6 @@ class QueryBuilder(BaseAgent):
                 if item and item.lower() not in {term.lower() for term in terms}:
                     terms.append(item)
 
-        if any(trigger in lower for trigger in ("covid", "sars-cov-2", "sars cov 2", "2019-ncov")):
-            add(("COVID-19", "SARS-CoV-2", "2019-nCoV"))
-        if any(trigger in lower for trigger in ("critical", "critically", "icu", "intensive care", "mechanical ventilation")):
-            add(("critically ill", "critical illness", "ICU", "intensive care", "mechanical ventilation"))
-        if any(trigger in lower for trigger in ("corticosteroid", "glucocorticoid", "steroid", "dexamethasone", "hydrocortisone", "methylprednisolone")):
-            add(("corticosteroid*", "glucocorticoid*", "dexamethasone", "hydrocortisone", "methylprednisolone"))
-        if any(trigger in lower for trigger in ("mortality", "death", "survival")):
-            add(("mortality", "death", "survival"))
-
         stopwords = {
             "with", "without", "patients", "adults", "adult", "among", "effect",
             "compared", "usual", "care", "standard", "systemic", "including",
@@ -1331,55 +1294,29 @@ class QueryBuilder(BaseAgent):
     # Deterministic safety checks
     # ------------------------------------------------------------------
 
-    def _enforce_required_concepts(
-        self,
-        protocol: ResearchProtocol,
-        query: str,
-        report: str,
-    ) -> Tuple[str, str]:
-        """Ensure high-salience protocol concepts survive SQP/review steps.
+    def _label_query_coverage(self, protocol: ResearchProtocol, query: str, report: str) -> Tuple[str, str]:
+        """Say in the query report which part of the protocol the final query names no term of.
 
-        The LLM review pass can accidentally remove the disease/entity term
-        while preserving generic population terms (e.g. ICU, mortality). That
-        creates catastrophic recall drift. Keep this check small and explicit:
-        only concepts with unambiguous trigger vocabularies are auto-enforced.
+        The query is returned exactly as built. A review pass that dropped the
+        population or the intervention would show here as a labelled gap, with
+        the protocol's own words, instead of a block added from a fixed list.
         """
-        required = _required_query_concepts(protocol)
-        if not required:
+        normalized_query = _normalize_for_query_check(query)
+        missing = []
+        for label, text in (("population", protocol.pico.population), ("intervention", protocol.pico.intervention)):
+            words = [w for w in re.findall(r"[a-z0-9]{5,}", _normalize_for_query_check(text or ""))]
+            if words and not any(word in normalized_query for word in words):
+                missing.append(f"{label}: {text}")
+        if not missing:
             return query, report
-
-        added_sections: list[str] = []
-        final_query = query
-        for concept in required:
-            terms = tuple(str(t) for t in concept["terms"])
-            mesh = str(concept.get("mesh") or "")
-            if _query_contains_any(final_query, terms + ((mesh,) if mesh else ())):
-                continue
-
-            clause_terms = [f'"{term}"[tiab]' for term in terms]
-            if mesh:
-                clause_terms.insert(0, f'"{mesh}"[mh]')
-            clause = "(" + " OR ".join(clause_terms) + ")"
-            final_query = f"({final_query}) AND {clause}" if final_query else clause
-            added_sections.append(
-                f"- Added mandatory concept block for {concept['name']}: {clause}"
-            )
-
-        if not added_sections:
-            return final_query, report
-
-        self.log(
-            "Search query was missing required protocol concept(s); "
-            f"added {len(added_sections)} deterministic block(s).",
-            level="warning",
-        )
+        self.log("Search query names no term of: " + "; ".join(missing), level="warning")
         report = (
             f"{report.rstrip()}\n\n"
-            "## Deterministic Query Safety Checks\n"
-            + "\n".join(added_sections)
+            "## Query Coverage Notice\n"
+            + "\n".join(f"- No word of the protocol {item} appears in the final query." for item in missing)
             + "\n"
         )
-        return final_query, report
+        return query, report
 
     def _enforce_boolean_not_scope(self, query: str, report: str) -> Tuple[str, str]:
         """Normalize inline NOT clauses that survived the LLM review pass."""
@@ -1420,11 +1357,6 @@ def _strip_markdown_fences(text: str) -> str:
 def _normalize_for_query_check(text: str) -> str:
     """Lowercase and remove punctuation noise for containment checks."""
     return re.sub(r"[^a-z0-9]+", "", text.lower())
-
-
-def _query_contains_any(query: str, terms: tuple[str, ...]) -> bool:
-    normalized_query = _normalize_for_query_check(query)
-    return any(_normalize_for_query_check(term) in normalized_query for term in terms if term)
 
 
 def normalize_pubmed_boolean_not_scope(query: str) -> tuple[str, bool]:
@@ -1502,23 +1434,3 @@ def _rewrite_simple_inline_not_group(inner: str) -> tuple[str, bool]:
     negative_group = " OR ".join(negatives)
     return f"(({positive}) NOT ({negative_group}))", True
 
-
-def _required_query_concepts(protocol: ResearchProtocol) -> list[dict[str, object]]:
-    """Detect protocol concepts that are too important to omit from search."""
-    haystack = " ".join(
-        [
-            protocol.research_question or "",
-            protocol.pico.population or "",
-            protocol.pico.intervention or "",
-            protocol.pico.comparator or "",
-            protocol.pico.outcome_primary or "",
-        ]
-    )
-    normalized = _normalize_for_query_check(haystack)
-
-    required: list[dict[str, object]] = []
-    for concept in _ESSENTIAL_QUERY_CONCEPTS:
-        triggers = tuple(str(t) for t in concept["triggers"])
-        if any(_normalize_for_query_check(trigger) in normalized for trigger in triggers):
-            required.append(concept)
-    return required

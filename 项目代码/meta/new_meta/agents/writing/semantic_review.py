@@ -89,8 +89,6 @@ class SemanticReviewMixin:
         primary = facts.get("primary_effect") if isinstance(facts.get("primary_effect"), dict) else {}
         population = facts.get("primary_population") if isinstance(facts.get("primary_population"), dict) else {}
         grade = ((facts.get("grade") or {}).get("outcomes") or [{}])[0] if isinstance(facts.get("grade"), dict) else {}
-        endpoint_definition_caveat = self._endpoint_definition_caveat(facts, zh=self._zh)
-        endpoint_definition_discussion = self._endpoint_definition_discussion(facts, zh=self._zh)
         reporting_outcome_label = self._reporting_outcome_label(facts, None, zh=self._zh)
         authoring_study_cards = [
             {
@@ -119,7 +117,6 @@ class SemanticReviewMixin:
             "research_question": facts.get("research_question"),
             "pico": facts.get("pico"),
             "reporting_outcome_label": reporting_outcome_label,
-            "endpoint_definition_caveat": endpoint_definition_caveat,
             "claim_strength": self._claim_strength_guidance(facts),
             "primary_effect": primary,
             "rendered_numbers": rendered_primary_numbers(facts),
@@ -133,7 +130,6 @@ class SemanticReviewMixin:
                 "domains": grade.get("domains"),
             },
             "absolute_effects": facts.get("absolute_effects") or {},
-            "endpoint_definition_discussion": endpoint_definition_discussion,
             "study_card_index": authoring_study_cards,
             "section_claims_by_heading": section_claims_by_heading,
             "claim_citation_contract": getattr(self, "_claim_map_citation_contract", {}),
@@ -182,18 +178,15 @@ class SemanticReviewMixin:
             "Do not repeat the same limitation in multiple paragraphs. If low study count, endpoint-definition differences, "
             "sparse subgroup evidence, and publication-bias uncertainty are all relevant, synthesize them into one focused "
             "limitations paragraph and avoid a second paragraph that restates the same constraint. "
-            "If endpoint_definition_caveat is present, keep that endpoint interpretation explicit and do not describe "
-            "the pooled endpoint as hospitalization-only. "
             "If fewer than three studies contribute to the primary analysis, do not write that heterogeneity was low "
             "or absent, that I²/tau² support consistency, or that fixed-effect and random-effects estimates are clinically "
             "equivalent. Instead, state that heterogeneity statistics are descriptive and cannot reliably exclude "
             "clinically important between-study differences. "
-            "Do not intensify claim wording beyond the claim map: avoid 'confirms', 'proves', 'establishes', 'class effect', "
-            "or 'disease-modifying' unless those exact ideas appear in the approved claim support. "
+            "Keep claim wording at the strength of the approved claim support: a class effect, a causal mechanism or a "
+            "disease-modifying effect is stated only where a claim supports exactly that idea. "
             "Use claim_strength to choose effect verbs. If claim_strength recommends cautious wording, write 'may reduce', "
-            "'suggests a reduction', or equivalent cautious language for the main clinical interpretation; avoid stronger "
-            "phrasing such as 'points toward a lower risk' or unqualified 'reduces'. "
-            "Do not add unsupported background, mechanism, safety, subgroup, guideline, or novelty claims. "
+            "'suggests a reduction', or equivalent cautious language for the main clinical interpretation. "
+            "Support every background, mechanism, safety, subgroup, guideline, or novelty statement with the approved claims. "
             "Keep inline numeric citations from the approved source-backed claims. If a claim in section_claims_by_heading "
             "has a source_study_id or source_location, the sentence expressing that claim must retain an inline citation marker. "
             "Use claim_citation_contract to choose citation markers for source-backed claim ids when available. If a "
@@ -214,18 +207,12 @@ class SemanticReviewMixin:
             "state the specific remaining uncertainty, such as few contributing studies or endpoint-definition differences. "
             "When absolute_effects are available, the Conclusion should include one concise clinical sentence with the "
             "absolute-effect translation; do not leave the Conclusion as only a relative-effect summary. "
-            "When endpoint definitions differ across contributing trials, Applicability or Limitations should state that "
-            "absolute benefit may vary when local practice counts urgent visits differently from hospital admissions. "
-            "If the detailed endpoint-definition contrast already appears in Methods, Discussion should use "
-            "endpoint_definition_discussion as the clinical implication and should not name individual trials or repeat "
-            "their component definitions. "
             "When a meta-analysis has been performed, do not write that cross-study comparison or synthesis is impossible. "
             "For sparse evidence, distinguish what the synthesis can support (the prespecified average effect and observed "
             "direction of contributing trials) from what it cannot support (robust subgroup effects, heterogeneity sources, "
             "or an unqualified class effect across unstudied agents). "
-            "In Chinese, avoid statements such as '无法进行跨研究比较或归纳'; write instead that the pooled estimate answers "
-            "the broader prespecified construct, while hospitalization-only effects, subgroup effects, or unstudied class "
-            "effects require separate evidence. "
+            "In Chinese, write that the pooled estimate answers the broader prespecified construct, while "
+            "single-component effects, subgroup effects, or unstudied class effects require separate evidence. "
             "Do not repeat low study count, publication-bias uncertainty, or unstable heterogeneity in Clinical Significance, "
             "Applicability, Practice Implications, and Evidence Limitations. Put the detailed caveat in Evidence Limitations; "
             "other paragraphs may mention only the specific clinical implication they add. "
@@ -1257,8 +1244,6 @@ class SemanticReviewMixin:
             return False
         if re.search(r"\b(?:Table|Figure|Appendix|表|图|附录)\s*\d+", text, flags=re.I):
             return False
-        if re.search(r"\b(?:Anker|Solomon|DAPA|EMPEROR|DELIVER|RECOVERY|CoDEX|REMAP|CAPE)\b", text, flags=re.I):
-            return False
         if re.search(r"\b\d+(?:,\d{3})*(?:\.\d+)?%?\b", text):
             return False
         return True
@@ -1640,82 +1625,6 @@ class SemanticReviewMixin:
         next_match = re.search(r"^##\s+", text[match.end():], flags=re.M)
         end = match.end() + next_match.start() if next_match else len(text)
         return text[match.end():end].strip("\n")
-
-    def _harmonize_open_section_outcome_label(
-        self,
-        manuscript: str,
-        facts: dict,
-        protocol: ResearchProtocol,
-    ) -> str:
-        """Keep open prose sections aligned to the authoritative primary outcome label."""
-        if not self._endpoint_definition_caveat(facts, zh=self._zh):
-            return manuscript
-        headings = ["摘要", "引言"] if self._zh else ["Abstract", "Introduction"]
-        section_bodies = {
-            heading: self._h2_section_body(manuscript, heading)
-            for heading in headings
-        }
-        if not any(body.strip() for body in section_bodies.values()):
-            return manuscript
-        full_label = self._reporting_outcome_label(facts, protocol, zh=self._zh)
-        concise_label = (
-            "心血管死亡或心力衰竭恶化"
-            if self._zh else
-            "cardiovascular death or worsening heart failure"
-        )
-        updated_manuscript = manuscript
-        for heading, body in section_bodies.items():
-            if not body.strip():
-                continue
-            updated_lines: list[str] = []
-            changed = False
-            for line in body.splitlines():
-                raw = line
-                low = raw.lower()
-                is_objective_line = (
-                    raw.strip().startswith("**目的") or
-                    raw.strip().startswith("**主要结局") or
-                    raw.strip().startswith("**结论") or
-                    raw.strip().startswith("**Objective") or
-                    raw.strip().startswith("**Main outcome") or
-                    raw.strip().startswith("**Conclusions") or
-                    "this review evaluates" in low or
-                    "this review assessed" in low or
-                    "this review asked" in low or
-                    "本研究评估" in raw or
-                    "本综述评估" in raw or
-                    "本综述问题" in raw
-                )
-                if not is_objective_line:
-                    updated_lines.append(raw)
-                    continue
-                new_line = raw
-                if self._zh:
-                    for old in (
-                        "心血管死亡或首次心力衰竭住院",
-                        "心血管死亡或心力衰竭住院",
-                    ):
-                        new_line = new_line.replace(old, concise_label)
-                else:
-                    replacements = (
-                        ("composite of cardiovascular death or first hospitalization for heart failure", f"composite of {concise_label}"),
-                        ("composite outcome of cardiovascular death or first hospitalization for heart failure", f"composite outcome of {concise_label}"),
-                        ("cardiovascular death or first hospitalization for heart failure", concise_label),
-                        ("cardiovascular death or hospitalization for heart failure", concise_label),
-                        ("cardiovascular death or heart failure hospitalization", concise_label),
-                    )
-                    for old, new in replacements:
-                        new_line = re.sub(re.escape(old), new, new_line, flags=re.IGNORECASE)
-                if new_line != raw:
-                    changed = True
-                updated_lines.append(new_line)
-            if not changed:
-                continue
-            updated_body = "\n".join(updated_lines)
-            if full_label not in updated_body and concise_label in updated_body:
-                updated_body = updated_body.replace(concise_label, full_label, 1)
-            updated_manuscript = self._replace_h2_section_body(updated_manuscript, heading, updated_body + "\n")
-        return updated_manuscript
 
     @staticmethod
     def _deduplicate_adjacent_subsections(manuscript: str) -> str:

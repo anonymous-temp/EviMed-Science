@@ -40,9 +40,9 @@ from new_meta.core.evidence_gate import (
     GateResult,
     assess_poolability,
     build_report_state,
-    outcome_matches as _outcome_matches,
 )
 from new_meta.core.llm import LLMClient, write_llm_usage_manifest
+from new_meta.core.outcome_mapping import reports_primary, reports_secondary, study_outcome_mapping
 from new_meta.core.grade_inputs import (
     build_grade_input_snapshot,
     cached_grade_snapshot_matches,
@@ -301,542 +301,30 @@ def _display_study_label(characteristics) -> str:
     )
 
 
-def _subgroup_is_pooled_intervention_contrast(subgroup: str) -> bool:
-    """Accept labels that combine intervention arms against a common control arm."""
-    sg = subgroup.strip().lower()
-    if not sg:
-        return False
-    patient_markers = (
-        "invasive mechanical ventilation",
-        "mechanical ventilation",
-        "oxygen",
-        "no oxygen",
-        "older",
-        "younger",
-        "male",
-        "female",
-        "diabetes",
-        "renal",
-        "kidney",
-        "subgroup of patients",
-        "among patients",
-        "among those",
-    )
-    if any(marker in sg for marker in patient_markers):
-        return False
-    pooled_markers = ("pooled", "combined", "all corticosteroid", "all treatment")
-    contrast_markers = (" vs ", " versus ", " compared with ", " compared to ", " no ", " control", " usual care", " placebo", " standard care")
-    return any(marker in sg for marker in pooled_markers) and any(marker in sg for marker in contrast_markers)
 
 
-def _protocol_requires_critical_care(protocol: ResearchProtocol) -> bool:
-    population = (getattr(getattr(protocol, "pico", None), "population", "") or "").lower()
-    critical_terms = (
-        "critical", "critically ill", "icu", "intensive care", "mechanical ventilation",
-        "mechanically ventilated", "vasopressor", "ecmo", "ards",
-    )
-    return any(term in population for term in critical_terms)
 
 
-def _study_population_confirms_critical_care(study) -> bool:
-    c = getattr(study, "characteristics", None)
-    text = " ".join(
-        str(getattr(c, attr, "") or "").lower()
-        for attr in ("title", "population_description", "intervention_description", "control_description")
-    )
-    critical_terms = (
-        "critically ill", "critical illness", "icu", "intensive care",
-        "mechanical ventilation", "mechanically ventilated", "vasopressor",
-        "ecmo", "ards",
-    )
-    return any(term in text for term in critical_terms)
 
 
-def _study_population_appears_broader_than_protocol(study, protocol: ResearchProtocol) -> bool:
-    if not _protocol_requires_critical_care(protocol):
-        return False
-    c = getattr(study, "characteristics", None)
-    text = " ".join(
-        str(getattr(c, attr, "") or "").lower()
-        for attr in ("title", "population_description")
-    )
-    broad_terms = ("hospitalized", "hospitalised", "hospitalized patients", "hospitalised patients", "severe covid")
-    if any(term in text for term in broad_terms):
-        return True
-    return not _study_population_confirms_critical_care(study)
 
 
-def _outcome_is_protocol_population_subgroup(outcome, study, protocol: ResearchProtocol) -> bool:
-    """Allow patient subgroups only when they are needed to satisfy the protocol population."""
-    if not _study_population_appears_broader_than_protocol(study, protocol):
-        return False
-    subgroup_text = str(getattr(outcome, "subgroup", "") or "").lower()
-    critical_markers = (
-        "invasive mechanical ventilation", "mechanically ventilated", "mechanical ventilation",
-        "icu", "intensive care", "vasopressor", "ecmo", "ards",
-    )
-    text = " ".join(
-        str(getattr(outcome, attr, "") or "").lower()
-        for attr in ("subgroup", "outcome_name", "source_quote", "source_section", "source_location")
-    )
-    exclusion_markers = (
-        "not receiving invasive", "without invasive", "oxygen only", "no oxygen",
-        "no respiratory support", "non-invasive only",
-    )
-    if subgroup_text and any(marker in subgroup_text for marker in critical_markers):
-        return not any(marker in subgroup_text for marker in exclusion_markers)
-    if any(marker in text for marker in exclusion_markers):
-        return False
-    return any(marker in text for marker in critical_markers)
 
 
-def _primary_population_rank(outcome, study, protocol: ResearchProtocol) -> int:
-    if _outcome_is_protocol_population_subgroup(outcome, study, protocol):
-        return 2
-    if _is_overall_outcome(outcome):
-        return 1
-    return 0
 
 
-def _is_overall_outcome(outcome) -> bool:
-    """Return True when an extracted outcome is the overall effect row."""
-    subgroup = (getattr(outcome, "subgroup", None) or "").strip().lower()
-    if (
-        subgroup
-        and subgroup not in {"overall", "total", "all", "all participants", "intention-to-treat", "itt"}
-        and not _subgroup_is_pooled_intervention_contrast(subgroup)
-    ):
-        return False
 
-    evidence_text = " ".join(
-        str(getattr(outcome, attr, "") or "").lower()
-        for attr in ("outcome_name", "source_location", "source_quote", "source_section")
-    )
-    subgroup_markers = [
-        "among patients receiving",
-        "among those receiving",
-        "receiving invasive mechanical ventilation",
-        "invasive mechanical ventilation",
-        "oxygen without invasive",
-        "oxygen only",
-        "no oxygen received",
-        "no respiratory support",
-        "not receiving invasive mechanical ventilation",
-        "mechanical ventilation subgroup",
-        "subgroup",
-    ]
-    return not any(marker in evidence_text for marker in subgroup_markers)
 
 
-def _candidate_quality(study, outcome) -> tuple[int, int, int, int, int]:
-    """Rank duplicate publication candidates for the same trial totals."""
-    c = study.characteristics
-    title = (c.title or "").lower()
-    return (
-        1 if getattr(outcome, "manual_adjudication", False) is True else 0,
-        1 if c.pmid else 0,
-        1 if c.doi else 0,
-        1 if "preliminary" not in title else 0,
-        1 if getattr(outcome, "source_quote_verified", False) else 0,
-    )
 
 
-def _manual_reference_source_key(outcome) -> str:
-    if getattr(outcome, "manual_adjudication", False) is not True:
-        return ""
-    source_location = re.sub(r"\s+", " ", str(getattr(outcome, "source_location", "") or "").strip().lower())
-    source_section = re.sub(r"\s+", " ", str(getattr(outcome, "source_section", "") or "").strip().lower())
-    return source_location or source_section or "__manual_reference__"
 
 
-def _manual_reference_set_key(candidates) -> str:
-    counts: dict[str, int] = {}
-    for _, outcome, _ in candidates:
-        key = _manual_reference_source_key(outcome)
-        if key:
-            counts[key] = counts.get(key, 0) + 1
-    if not counts:
-        return ""
-    key, count = max(counts.items(), key=lambda item: item[1])
-    return key if count >= 2 else ""
 
 
-def _normalise_reference_token(value: object) -> str:
-    return re.sub(r"[^a-z0-9]+", "", str(value or "").strip().lower())
 
 
-def _study_identity_tokens_from_characteristics(characteristics) -> set[str]:
-    tokens: set[str] = set()
-    for attr in ("pmid", "doi", "study_id", "title"):
-        value = getattr(characteristics, attr, "") if characteristics is not None else ""
-        token = _normalise_reference_token(value)
-        if token:
-            tokens.add(token)
-    return tokens
 
-
-def _paper_identity_tokens(paper: dict) -> set[str]:
-    tokens: set[str] = set()
-    raw = paper.get("paper") if isinstance(paper.get("paper"), dict) else paper
-    if not isinstance(raw, dict):
-        return tokens
-    for key in ("pmid", "doi", "study_id", "id", "title"):
-        token = _normalise_reference_token(raw.get(key))
-        if token:
-            tokens.add(token)
-    return tokens
-
-
-def _build_paper_source_lookup(papers: list[dict]) -> dict[str, dict]:
-    lookup: dict[str, dict] = {}
-    for paper in papers or []:
-        raw = paper.get("paper") if isinstance(paper.get("paper"), dict) else paper
-        if not isinstance(raw, dict):
-            continue
-        record = {
-            "text_availability": raw.get("text_availability") or paper.get("text_availability") or "",
-            "fulltext_source": raw.get("fulltext_source") or paper.get("fulltext_source") or "",
-            "pdf_path": raw.get("pdf_path") or paper.get("pdf_path") or "",
-            "fulltext_path": raw.get("fulltext_path") or paper.get("fulltext_path") or "",
-        }
-        for token in _paper_identity_tokens(raw):
-            lookup[token] = record
-    return lookup
-
-
-def _source_record_for_study(study, source_lookup: dict[str, dict]) -> dict:
-    for token in _study_identity_tokens_from_characteristics(getattr(study, "characteristics", None)):
-        if token in source_lookup:
-            return source_lookup[token]
-    return {}
-
-
-def _build_rob_lookup(rob_results: list[StudyRoB]) -> dict[str, StudyRoB]:
-    lookup: dict[str, StudyRoB] = {}
-    for rob in rob_results or []:
-        token = _normalise_reference_token(getattr(rob, "study_id", ""))
-        if token:
-            lookup[token] = rob
-    return lookup
-
-
-def _rob_for_study(study, effect: StudyEffect | None, rob_lookup: dict[str, StudyRoB]) -> StudyRoB | None:
-    tokens = set()
-    tokens.update(_study_identity_tokens_from_characteristics(getattr(study, "characteristics", None)))
-    if effect is not None:
-        tokens.add(_normalise_reference_token(effect.study_id))
-        tokens.add(_normalise_reference_token(effect.study_label))
-    for token in tokens:
-        if token and token in rob_lookup:
-            return rob_lookup[token]
-    return None
-
-
-def _primary_candidate_block_reason(
-    audit_row: dict,
-    outcome,
-    rob: StudyRoB | None,
-    *,
-    benchmark_reference_manifest: dict | None = None,
-) -> str:
-    """Return a pre-pooling hard-gate reason, or an empty string when poolable."""
-    annotate_source_provenance(audit_row)
-    tier = str(audit_row.get("source_provenance_tier") or "unknown")
-    allowed_tiers = BENCHMARK_ALLOWED_TIERS if benchmark_reference_manifest else PRIMARY_ALLOWED_TIERS
-    if tier not in allowed_tiers:
-        return f"source_provenance_not_allowed:{tier}"
-    text_availability = str(audit_row.get("text_availability") or "").lower()
-    if text_availability in {"abstract_only", "metadata_only"}:
-        return f"limited_text_source:{text_availability}"
-    if getattr(outcome, "source_quote_verified", False) is not True:
-        return "source_quote_not_verified"
-    if rob is None:
-        return "missing_risk_of_bias_assessment"
-    if getattr(rob, "is_synthetic", False):
-        return "synthetic_risk_of_bias_assessment"
-    if not str(getattr(rob, "overall_judgment", "") or "").strip():
-        return "empty_risk_of_bias_judgment"
-    return ""
-
-
-def _benchmark_reference_alias_index(reference_manifest: dict | None) -> dict[str, str]:
-    """Map identifier aliases from a benchmark reference set to trial slugs."""
-    index: dict[str, str] = {}
-    for trial in (reference_manifest or {}).get("expected_trials") or []:
-        slug = str(trial.get("slug") or "").strip()
-        if not slug:
-            continue
-        aliases = set(trial.get("aliases") or [])
-        aliases.update([slug, slug.replace("_", " "), trial.get("label"), trial.get("nct_id")])
-        for alias in aliases:
-            token = _normalise_reference_token(alias)
-            if token:
-                index[token] = slug
-    return index
-
-
-def _candidate_reference_text(study, outcome) -> str:
-    c = getattr(study, "characteristics", None)
-    parts = []
-    for attr in ("study_id", "pmid", "doi", "title", "journal", "source_type", "metadata_source"):
-        parts.append(str(getattr(c, attr, "") or ""))
-    for attr in ("source_location", "source_section", "source_quote", "source_quote_match", "subgroup", "outcome_name"):
-        parts.append(str(getattr(outcome, attr, "") or ""))
-    return " ".join(parts)
-
-
-def _benchmark_reference_slug_for_candidate(
-    study,
-    outcome,
-    reference_manifest: dict | None,
-) -> str:
-    alias_index = _benchmark_reference_alias_index(reference_manifest)
-    if not alias_index:
-        return ""
-    c = getattr(study, "characteristics", None)
-    direct_values = [
-        getattr(c, "study_id", ""),
-        getattr(c, "pmid", ""),
-        getattr(c, "doi", ""),
-    ]
-    for value in direct_values:
-        slug = alias_index.get(_normalise_reference_token(value))
-        if slug:
-            return slug
-    text = _candidate_reference_text(study, outcome)
-    normalized_text = _normalise_reference_token(text)
-    for token, slug in alias_index.items():
-        if token and len(token) >= 5 and token in normalized_text:
-            return slug
-    return ""
-
-
-def _benchmark_reference_candidate_score(study, outcome) -> tuple[int, int, int, int, int, int]:
-    c = getattr(study, "characteristics", None)
-    source_text = " ".join([
-        str(getattr(c, "source_type", "") or ""),
-        str(getattr(c, "metadata_source", "") or ""),
-    ]).lower()
-    has_counts = all(
-        getattr(outcome, field, None) is not None
-        for field in ("events_intervention", "total_intervention", "events_control", "total_control")
-    )
-    return (
-        int(getattr(outcome, "manual_adjudication", False) is True),
-        int("primary_trial_or_registry_seed" in source_text or "trial_registry_seed" in source_text),
-        int(getattr(outcome, "source_quote_verified", False) is True),
-        int(has_counts),
-        int(bool(getattr(c, "pmid", "") or "")),
-        int(bool(getattr(c, "doi", "") or "")),
-    )
-
-
-def _filter_benchmark_reference_primary_candidates(
-    candidates,
-    reference_manifest: dict | None,
-    audit_rows: list[dict],
-    logger,
-):
-    """Constrain benchmark reproduction runs to the expected original trial set.
-
-    The benchmark publication may define the target trial set, but data rows that
-    enter pooling must still come from original trial reports, registries, or
-    accepted source seeds. Extra trials found by a broader search are retained in
-    extraction artifacts and excluded from the primary pooled estimate.
-    """
-    if not (reference_manifest or {}).get("expected_trials"):
-        return candidates
-
-    audit_by_row_id = {str(row.get("row_id") or ""): row for row in audit_rows}
-    grouped: dict[str, list[tuple[tuple[int, int, int, int, int, int], object, object, object, str]]] = {}
-    for study, outcome, effect, row_id in candidates:
-        slug = _benchmark_reference_slug_for_candidate(study, outcome, reference_manifest)
-        row = audit_by_row_id.get(str(row_id))
-        if row is not None:
-            row["benchmark_reference_source_id"] = reference_manifest.get("source_id")
-            row["benchmark_reference_trial"] = slug
-        if not slug:
-            if row is not None:
-                row["decision"] = "excluded"
-                row["reason"] = "outside_benchmark_reference_trial_set"
-            logger.warning(
-                "Excluding primary candidate %s from benchmark reproduction: not in expected trial set.",
-                getattr(effect, "study_id", ""),
-            )
-            continue
-        grouped.setdefault(slug, []).append(
-            (_benchmark_reference_candidate_score(study, outcome), study, outcome, effect, row_id)
-        )
-
-    selected = []
-    for slug, items in grouped.items():
-        items.sort(key=lambda item: item[0], reverse=True)
-        chosen = items[0]
-        selected.append((chosen[1], chosen[2], chosen[3], chosen[4]))
-        for dropped in items[1:]:
-            row = audit_by_row_id.get(str(dropped[4]))
-            if row is not None:
-                row["decision"] = "excluded"
-                row["reason"] = "benchmark_reference_duplicate_lower_ranked"
-            logger.warning(
-                "Excluding duplicate candidate %s for benchmark trial %s; keeping higher-ranked source %s.",
-                getattr(dropped[3], "study_id", ""),
-                slug,
-                getattr(chosen[3], "study_id", ""),
-            )
-
-    return selected
-
-
-def _primary_effect_identity_key(study, outcome, effect) -> tuple[str, str, str]:
-    """Build a dedupe key that cannot merge independent trials sharing arm totals."""
-    c = getattr(study, "characteristics", None)
-    study_key = (
-        getattr(c, "pmid", None)
-        or getattr(c, "doi", None)
-        or getattr(c, "study_id", None)
-        or getattr(effect, "study_id", None)
-        or getattr(effect, "study_label", "")
-    )
-    if not study_key and getattr(outcome, "total_intervention", None) and getattr(outcome, "total_control", None):
-        study_key = f"unknown_totals_{int(outcome.total_intervention)}_{int(outcome.total_control)}"
-    return (
-        _normalise_reference_token(study_key),
-        _normalise_reference_token(getattr(outcome, "outcome_name", "") or ""),
-        _normalise_reference_token(getattr(outcome, "timepoint", "") or ""),
-    )
-
-
-def _totals_outcome_key(outcome) -> tuple[int, int, str] | None:
-    if not (getattr(outcome, "total_intervention", None) and getattr(outcome, "total_control", None)):
-        return None
-    return (
-        int(outcome.total_intervention),
-        int(outcome.total_control),
-        _normalise_reference_token(getattr(outcome, "outcome_name", "") or ""),
-    )
-
-
-def _looks_like_preliminary_publication(study, effect) -> bool:
-    c = getattr(study, "characteristics", None)
-    text = " ".join(
-        str(value or "").lower()
-        for value in (
-            getattr(c, "title", ""),
-            getattr(c, "doi", ""),
-            getattr(c, "source_type", ""),
-            getattr(c, "metadata_source", ""),
-            getattr(effect, "study_id", ""),
-            getattr(effect, "study_label", ""),
-        )
-    )
-    return any(marker in text for marker in ("preprint", "preliminary", "medrxiv", "biorxiv"))
-
-
-def _dedupe_primary_effect_candidates(candidates, logger) -> list[StudyEffect]:
-    """Keep one overall primary effect per study without using arm totals alone."""
-    manual_reference_key = _manual_reference_set_key(candidates)
-    if manual_reference_key:
-        filtered = []
-        for study, outcome, effect in candidates:
-            if _manual_reference_source_key(outcome) == manual_reference_key:
-                filtered.append((study, outcome, effect))
-            else:
-                logger.warning(
-                    "Source-adjudicated primary reference set detected; excluding non-adjudicated "
-                    "primary candidate %s from the main analysis pending review.",
-                    effect.study_id,
-                )
-        candidates = filtered
-
-    totals_groups: dict[tuple[int, int, str], list[tuple[object, object, StudyEffect]]] = {}
-    for study, outcome, effect in candidates:
-        totals_key = _totals_outcome_key(outcome)
-        if totals_key:
-            totals_groups.setdefault(totals_key, []).append((study, outcome, effect))
-    duplicate_publication_totals = {
-        key
-        for key, items in totals_groups.items()
-        if len(items) > 1 and any(_looks_like_preliminary_publication(study, effect) for study, _, effect in items)
-    }
-
-    by_key = {}
-    for study, outcome, effect in candidates:
-        totals_key = _totals_outcome_key(outcome)
-        key = (
-            ("duplicate_publication_totals", *totals_key)
-            if totals_key in duplicate_publication_totals
-            else _primary_effect_identity_key(study, outcome, effect)
-        )
-        score = _candidate_quality(study, outcome)
-        current = by_key.get(key)
-        if current is None or score > current[0]:
-            if current is not None:
-                logger.warning(
-                    "Duplicate primary-effect candidate detected for study/outcome key %s; "
-                    "keeping higher-quality publication (%s over %s)",
-                    key,
-                    effect.study_id,
-                    current[3].study_id,
-                )
-            by_key[key] = (score, study, outcome, effect)
-        else:
-            logger.warning(
-                "Duplicate primary-effect candidate detected for study/outcome key %s; "
-                "dropping lower-quality publication %s",
-                key,
-                effect.study_id,
-            )
-    return [entry[3] for entry in by_key.values()]
-
-
-def _effect_is_poolable(effect: StudyEffect) -> tuple[bool, str]:
-    if not math.isfinite(effect.yi):
-        return False, "nonfinite_effect_size"
-    if not math.isfinite(effect.vi) or effect.vi <= 0:
-        return False, "nonpositive_or_nonfinite_variance"
-    if not math.isfinite(effect.se) or effect.se <= 0:
-        return False, "nonpositive_or_nonfinite_standard_error"
-    if abs(effect.yi) >= 50 or effect.vi >= 100:
-        return False, "extreme_effect_size_or_variance"
-    return True, ""
-
-
-def _primary_outcome_rank(outcome, target: str) -> tuple[int, int, int, int, int, int, int, int]:
-    """Rank matching primary-outcome rows within one study.
-
-    Extraction can produce several mortality-related rows from the same paper
-    (for example the true 28-day mortality row plus a secondary "Death" row for
-    a subset that excludes ventilated patients). Prefer the row closest to the
-    protocol target before cross-study pooling.
-    """
-    name_lower = (getattr(outcome, "outcome_name", "") or "").strip().lower()
-    target_lower = target.strip().lower()
-    name_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", name_lower))
-    target_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", target_lower))
-    has_counts = all(
-        getattr(outcome, field, None) is not None
-        for field in ("events_intervention", "total_intervention", "events_control", "total_control")
-    )
-    return (
-        int(name_lower == target_lower),
-        int(bool(name_days & target_days)),
-        int(target_lower in name_lower or name_lower in target_lower),
-        int("all-cause" in name_lower),
-        int("mortality" in name_lower),
-        int(bool(getattr(outcome, "source_quote_verified", False))),
-        int(has_counts),
-        -int(name_lower in {"death", "deaths"}),
-    )
-
-
-def _primary_candidate_rank(outcome, study, protocol: ResearchProtocol) -> tuple[int, int, int, int, int, int, int, int, int, int]:
-    """Rank candidate primary rows, keeping source-adjudicated rows above LLM-only rows."""
-    return (
-        int(getattr(outcome, "manual_adjudication", False) is True),
-        _primary_population_rank(outcome, study, protocol),
-        *_primary_outcome_rank(outcome, protocol.pico.outcome_primary),
-    )
 
 
 def _outcome_mentions_target_day(outcome, target: str) -> bool:
@@ -879,62 +367,6 @@ def _apply_topic_date_range(protocol: ResearchProtocol, topic: str) -> None:
         protocol.date_range = f"to {match.group(1)}"
 
 
-def _compute_study_effect(study, outcome, protocol, logger) -> StudyEffect | None:
-    """Compute effect size for a single study-outcome pair."""
-    try:
-        yi, vi = es_engine.compute_effect_size(
-            outcome_type=outcome.outcome_type,
-            effect_measure=protocol.effect_measure,
-            mean_i=outcome.mean_intervention,
-            sd_i=outcome.sd_intervention,
-            n_i=outcome.n_intervention,
-            mean_c=outcome.mean_control,
-            sd_c=outcome.sd_control,
-            n_c=outcome.n_control,
-            median_i=outcome.median_intervention,
-            q1_i=outcome.q1_intervention,
-            q3_i=outcome.q3_intervention,
-            min_i=outcome.min_intervention,
-            max_i=outcome.max_intervention,
-            median_c=outcome.median_control,
-            q1_c=outcome.q1_control,
-            q3_c=outcome.q3_control,
-            min_c=outcome.min_control,
-            max_c=outcome.max_control,
-            events_i=outcome.events_intervention,
-            total_i=outcome.total_intervention,
-            events_c=outcome.events_control,
-            total_c=outcome.total_control,
-            effect=outcome.effect_size,
-            ci_lower=outcome.ci_lower,
-            ci_upper=outcome.ci_upper,
-            p_value=outcome.p_value,
-            hr=outcome.hazard_ratio,
-            hr_ci_lower=outcome.hr_ci_lower,
-            hr_ci_upper=outcome.hr_ci_upper,
-            hr_se=outcome.hr_se,
-            events_single=outcome.events,
-            total_n=outcome.total_n,
-            correlation_r=outcome.correlation_r,
-            correlation_n=outcome.correlation_n,
-            pyears_i=outcome.pyears_intervention,
-            pyears_c=outcome.pyears_control,
-        )
-        c = study.characteristics
-        label = _display_study_label(c)
-        return StudyEffect(
-            study_id=c.pmid or c.study_id,
-            study_label=label,
-            yi=yi,
-            vi=vi,
-            se=vi ** 0.5,
-            subgroup=outcome.subgroup,
-        )
-    except Exception as e:
-        logger.warning(f"Cannot compute effect size for {study.characteristics.study_id}: {e}")
-        return None
-
-
 # Compatibility exports while callers migrate from `new_meta.main` to the
 # shared core. Rebinding here guarantees CLI and Web execute the same code.
 from new_meta.core.effect_selection import (
@@ -946,60 +378,12 @@ from new_meta.core.effect_selection import (
     filter_benchmark_reference_primary_candidates as _filter_benchmark_reference_primary_candidates,
     primary_candidate_block_reason as _primary_candidate_block_reason,
     primary_candidate_rank as _primary_candidate_rank,
+    primary_outcome_rank as _primary_outcome_rank,
+    is_overall_outcome as _is_overall_outcome,
     primary_population_rank as _primary_population_rank,
     rob_for_study as _rob_for_study,
     source_record_for_study as _source_record_for_study,
 )
-
-
-def _normalise_outcome_key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).strip()
-
-
-def _outcome_tokens(text: str) -> set[str]:
-    stop = {
-        "the", "and", "or", "of", "for", "to", "a", "an", "with", "first",
-        "time", "composite", "outcome", "primary", "secondary", "alone",
-    }
-    return {
-        token for token in re.findall(r"[a-z0-9]+", str(text or "").lower())
-        if len(token) >= 3 and token not in stop
-    }
-
-
-def _strict_secondary_outcome_matches(outcome_name: str, secondary_name: str, primary_name: str) -> bool:
-    """Prevent primary composite rows from being reused as secondary outcomes."""
-    candidate = _normalise_outcome_key(outcome_name)
-    target = _normalise_outcome_key(secondary_name)
-    primary = _normalise_outcome_key(primary_name)
-    if not candidate or not target:
-        return False
-    if candidate == target:
-        return True
-    if not _outcome_matches(outcome_name, secondary_name):
-        return False
-    target_tokens = _outcome_tokens(secondary_name)
-    candidate_tokens = _outcome_tokens(outcome_name)
-    if target_tokens and not target_tokens.issubset(candidate_tokens):
-        return False
-    component_tokens = {
-        "cardiovascular", "death", "mortality", "hospitalization", "hospitalisation", "urgent", "visit",
-    }
-    target_components = target_tokens & component_tokens
-    candidate_components = candidate_tokens & component_tokens
-    if candidate_components - target_components:
-        return False
-    if "urgent" in target_tokens and "urgent" not in candidate_tokens:
-        return False
-    if "alone" in str(secondary_name or "").lower() and ({"cardiovascular", "death", "urgent", "visit"} & candidate_tokens):
-        return False
-    if primary and candidate == primary and target != primary:
-        return False
-    if _outcome_matches(outcome_name, primary_name) and target != primary:
-        primary_components = _outcome_tokens(primary_name) & component_tokens
-        if primary_components - target_components:
-            return False
-    return True
 
 
 def setup_logging():
@@ -1302,12 +686,6 @@ def _compact_search_field(value: str, *, max_words: int) -> str:
 
 def _population_search_terms(value: str) -> str:
     text = " ".join(str(value or "").split())
-    lowered = text.lower()
-    if any(marker in lowered for marker in ("covid", "sars-cov-2", "coronavirus")):
-        parts = ["COVID-19"]
-        if any(marker in lowered for marker in ("icu", "intensive care", "critically ill", "critical")):
-            parts.extend(["ICU", "adults"])
-        return " ".join(parts)
     return _compact_search_field(text, max_words=10)
 
 
@@ -1658,7 +1036,6 @@ def _polish_project_manuscript(
             "reason": "no_polish_keeps_manuscript_text_stable; citation support is reviewed by the final LLM readiness pass",
         }
         normalized = WritingAgent._normalize_citation_marker_style(finalized, lang=lang)
-        normalized = WritingAgent._repair_covid_contextual_citation_attribution(normalized)
         normalized = WritingAgent._normalize_citation_marker_style(normalized, lang=lang)
         normalized = WritingAgent._normalize_figure_heading_spacing(normalized)
         normalized = re.sub(
@@ -1716,7 +1093,7 @@ def _polish_project_manuscript(
         rewrite_scope=rewrite_scope,
         progress_cb=progress_cb,
     )
-    publication_body_cleaned = WritingAgent._polish_publication_body_language(polished, compress_discussion=False)
+    publication_body_cleaned = WritingAgent._polish_publication_body_language(polished)
     publication_body_cleanup_applied = publication_body_cleaned != polished
     if publication_body_cleanup_applied:
         polished = publication_body_cleaned
@@ -1730,7 +1107,6 @@ def _polish_project_manuscript(
     if audit_backfill_summary.get("applied"):
         report["after"] = audit_manuscript_style(polished)
     normalized_polished = WritingAgent._normalize_citation_marker_style(polished, lang=lang)
-    normalized_polished = WritingAgent._repair_covid_contextual_citation_attribution(normalized_polished)
     normalized_polished = WritingAgent._normalize_citation_marker_style(normalized_polished, lang=lang)
     if normalized_polished != polished:
         polished = normalized_polished
@@ -2996,16 +2372,14 @@ def _run_meta_analysis_from_effects(
 
     secondary_results = []
     meta_fn = pooler
-    for sec_outcome_name in protocol.pico.outcomes_secondary:
+    for sec_index, sec_outcome_name in enumerate(protocol.pico.outcomes_secondary, start=1):
         sec_effects = []
+        left_out: list[str] = []
         for study in extracted_studies:
             study_candidates = []
             for outcome in study.outcomes:
-                if not _strict_secondary_outcome_matches(
-                    outcome.outcome_name,
-                    sec_outcome_name,
-                    protocol.pico.outcome_primary,
-                ):
+                # The extraction model mapped each row to a protocol outcome id.
+                if not reports_secondary(outcome, protocol, sec_index):
                     continue
                 if not _outcome_mentions_target_day(outcome, sec_outcome_name):
                     logger.warning(
@@ -3029,6 +2403,19 @@ def _run_meta_analysis_from_effects(
             if study_candidates:
                 study_candidates.sort(key=lambda item: item[0], reverse=True)
                 sec_effects.append(study_candidates[0][1])
+            else:
+                mapping = study_outcome_mapping(study.outcomes, protocol)
+                left_out.append(
+                    f"{study.characteristics.pmid or study.characteristics.study_id}: no row mapped to "
+                    f"secondary_{sec_index}"
+                    + (f"; unmapped rows: {', '.join(mapping['unmapped'][:5])}" if mapping["unmapped"] else "")
+                )
+        if left_out:
+            project.add_warning(
+                "meta_analysis",
+                f"Studies left out of the pool for secondary outcome '{sec_outcome_name}': " + " | ".join(left_out),
+                code="secondary_pool_studies_left_out",
+            )
         if len(sec_effects) >= 2:
             sec_effects = [
                 s for s in sec_effects
@@ -3058,7 +2445,7 @@ def _run_meta_analysis_from_effects(
             contrasts = []
             for study in extracted_studies:
                 for outcome in study.outcomes:
-                    if not _outcome_matches(outcome.outcome_name, protocol.pico.outcome_primary):
+                    if not reports_primary(outcome, protocol):
                         continue
                     if outcome.treatment_arm and outcome.reference_arm:
                         se_nma = _compute_study_effect(study, outcome, protocol, logger)

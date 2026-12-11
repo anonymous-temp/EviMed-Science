@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from new_meta.core.outcome_mapping import benefit_direction, outcome_ref
 from new_meta.core.evidence_ledger import EvidenceLedger
 from new_meta.core.project import Project
 from new_meta.schemas.evidence_ledger import (
@@ -162,7 +163,7 @@ def migrate_extractions_to_ledger(
                 review_id=review_id,
                 name=canonical_name or f"Outcome {outcome_index + 1}",
                 outcome_type=outcome.outcome_type or "unverified",
-                direction=_outcome_direction(outcome.outcome_name),
+                direction=benefit_direction(protocol, primary=outcome_ref(outcome, protocol) == "primary"),
                 evidence_state=EvidenceState.EXTRACTED,
             )
             _upsert(ledger, outcome_entity, actor, report, change_reason=change_reason)
@@ -428,15 +429,6 @@ def _file_sha256(file_path: str) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def _outcome_direction(name: str) -> str:
-    lowered = str(name or "").lower()
-    if any(term in lowered for term in ("mortality", "death", "harm", "adverse", "hospital")):
-        return "lower_is_better"
-    if any(term in lowered for term in ("response", "recovery", "survival", "quality of life")):
-        return "higher_is_better"
-    return "context_dependent"
 
 
 def _effect_measure(outcome: OutcomeData, protocol: ResearchProtocol) -> str:

@@ -33,114 +33,37 @@ def _display_study_label(characteristics) -> str:
     )
 
 
-def _subgroup_is_pooled_intervention_contrast(subgroup: str) -> bool:
-    value = subgroup.strip().lower()
-    if not value:
-        return False
-    patient_markers = (
-        "invasive mechanical ventilation", "mechanical ventilation", "oxygen",
-        "no oxygen", "older", "younger", "male", "female", "diabetes",
-        "renal", "kidney", "subgroup of patients", "among patients", "among those",
-    )
-    if any(marker in value for marker in patient_markers):
-        return False
-    pooled_markers = ("pooled", "combined", "all corticosteroid", "all treatment")
-    contrast_markers = (
-        " vs ", " versus ", " compared with ", " compared to ", " no ",
-        " control", " usual care", " placebo", " standard care",
-    )
-    return any(marker in value for marker in pooled_markers) and any(
-        marker in value for marker in contrast_markers
-    )
+# Labels that name the whole analysed population: a closed vocabulary, not language.
+_WHOLE_POPULATION_LABELS = frozenset({"overall", "total", "all", "all participants", "intention-to-treat", "itt"})
 
 
-def _protocol_requires_critical_care(protocol: ResearchProtocol) -> bool:
-    population = (getattr(getattr(protocol, "pico", None), "population", "") or "").lower()
-    return any(term in population for term in (
-        "critical", "critically ill", "icu", "intensive care", "mechanical ventilation",
-        "mechanically ventilated", "vasopressor", "ecmo", "ards",
-    ))
+def _population_scope(outcome) -> str:
+    """The extractor's judgement of whom the row reports on (see ExtractedOutcomeData.population_scope)."""
+    scope = str(getattr(outcome, "population_scope", "") or "").strip().lower()
+    return scope if scope in {"overall", "review_population", "other_subgroup"} else ""
 
 
-def _study_population_confirms_critical_care(study) -> bool:
-    characteristics = getattr(study, "characteristics", None)
-    text = " ".join(
-        str(getattr(characteristics, attr, "") or "").lower()
-        for attr in ("title", "population_description", "intervention_description", "control_description")
-    )
-    return any(term in text for term in (
-        "critically ill", "critical illness", "icu", "intensive care",
-        "mechanical ventilation", "mechanically ventilated", "vasopressor", "ecmo", "ards",
-    ))
-
-
-def _study_population_appears_broader_than_protocol(study, protocol: ResearchProtocol) -> bool:
-    if not _protocol_requires_critical_care(protocol):
-        return False
-    characteristics = getattr(study, "characteristics", None)
-    text = " ".join(
-        str(getattr(characteristics, attr, "") or "").lower()
-        for attr in ("title", "population_description")
-    )
-    if any(term in text for term in (
-        "hospitalized", "hospitalised", "hospitalized patients",
-        "hospitalised patients", "severe covid",
-    )):
-        return True
-    return not _study_population_confirms_critical_care(study)
-
-
-def _outcome_is_protocol_population_subgroup(outcome, study, protocol: ResearchProtocol) -> bool:
-    if not _study_population_appears_broader_than_protocol(study, protocol):
-        return False
-    subgroup_text = str(getattr(outcome, "subgroup", "") or "").lower()
-    critical_markers = (
-        "invasive mechanical ventilation", "mechanically ventilated", "mechanical ventilation",
-        "icu", "intensive care", "vasopressor", "ecmo", "ards",
-    )
-    text = " ".join(
-        str(getattr(outcome, attr, "") or "").lower()
-        for attr in ("subgroup", "outcome_name", "source_quote", "source_section", "source_location")
-    )
-    exclusion_markers = (
-        "not receiving invasive", "without invasive", "oxygen only", "no oxygen",
-        "no respiratory support", "non-invasive only",
-    )
-    if subgroup_text and any(marker in subgroup_text for marker in critical_markers):
-        return not any(marker in subgroup_text for marker in exclusion_markers)
-    if any(marker in text for marker in exclusion_markers):
-        return False
-    return any(marker in text for marker in critical_markers)
-
-
-def _is_overall_outcome(outcome) -> bool:
+def is_overall_outcome(outcome) -> bool:
+    """Whether a row reports the whole analysed population (or the review's own population)."""
+    scope = _population_scope(outcome)
+    if scope:
+        return scope in {"overall", "review_population"}
+    # A row without the judgement (extracted before it existed): only the structural
+    # subgroup label decides, never words in the title, the quote or the subgroup.
     subgroup = (getattr(outcome, "subgroup", None) or "").strip().lower()
-    if (
-        subgroup
-        and subgroup not in {"overall", "total", "all", "all participants", "intention-to-treat", "itt"}
-        and not _subgroup_is_pooled_intervention_contrast(subgroup)
-    ):
-        return False
-    evidence_text = " ".join(
-        str(getattr(outcome, attr, "") or "").lower()
-        for attr in ("outcome_name", "source_location", "source_quote", "source_section")
-    )
-    subgroup_markers = [
-        "among patients receiving", "among those receiving",
-        "receiving invasive mechanical ventilation", "invasive mechanical ventilation",
-        "oxygen without invasive", "oxygen only", "no oxygen received",
-        "no respiratory support", "not receiving invasive mechanical ventilation",
-        "mechanical ventilation subgroup", "subgroup",
-    ]
-    return not any(marker in evidence_text for marker in subgroup_markers)
+    return not subgroup or subgroup in _WHOLE_POPULATION_LABELS
 
 
 def primary_population_rank(outcome, study, protocol: ResearchProtocol) -> int:
-    if _outcome_is_protocol_population_subgroup(outcome, study, protocol):
+    """2: the review's own population when the trial's is broader; 1: the whole population; 0: other subgroups."""
+    scope = _population_scope(outcome)
+    if scope == "review_population":
         return 2
-    if _is_overall_outcome(outcome):
+    if scope == "overall":
         return 1
-    return 0
+    if scope == "other_subgroup":
+        return 0
+    return 1 if is_overall_outcome(outcome) else 0
 
 
 def _normalise_reference_token(value: object) -> str:
@@ -555,7 +478,13 @@ def effect_is_poolable(effect: StudyEffect) -> tuple[bool, str]:
     return True, ""
 
 
-def _primary_outcome_rank(outcome, target: str) -> tuple[int, int, int, int, int, int, int, int]:
+def primary_outcome_rank(outcome, target: str) -> tuple[int, int, int, int, int]:
+    """Rank the rows of one study that report the primary outcome, closest to the protocol target first.
+
+    Structural features only: identical name, a shared "N-day" time point,
+    one name containing the other, a verified source quotation, and complete
+    arm counts. No outcome word (mortality, death, all-cause) carries weight.
+    """
     name_lower = (getattr(outcome, "outcome_name", "") or "").strip().lower()
     target_lower = target.strip().lower()
     name_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", name_lower))
@@ -567,9 +496,7 @@ def _primary_outcome_rank(outcome, target: str) -> tuple[int, int, int, int, int
     return (
         int(name_lower == target_lower), int(bool(name_days & target_days)),
         int(target_lower in name_lower or name_lower in target_lower),
-        int("all-cause" in name_lower), int("mortality" in name_lower),
         int(bool(getattr(outcome, "source_quote_verified", False))), int(has_counts),
-        -int(name_lower in {"death", "deaths"}),
     )
 
 
@@ -577,11 +504,11 @@ def primary_candidate_rank(
     outcome,
     study,
     protocol: ResearchProtocol,
-) -> tuple[int, int, int, int, int, int, int, int, int, int]:
+) -> tuple[int, ...]:
     return (
         int(getattr(outcome, "manual_adjudication", False) is True),
         primary_population_rank(outcome, study, protocol),
-        *_primary_outcome_rank(outcome, protocol.pico.outcome_primary),
+        *primary_outcome_rank(outcome, protocol.pico.outcome_primary),
     )
 
 

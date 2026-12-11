@@ -14,6 +14,8 @@ from enum import Enum
 
 from pydantic import BaseModel, ConfigDict
 
+from new_meta.core.outcome_mapping import reports_primary, study_outcome_mapping
+
 logger = logging.getLogger("metaagent.evidence_gate")
 
 
@@ -174,171 +176,6 @@ def build_report_state(
 
 # ─────────────── Helper functions (migrated from start.py) ───────────────
 
-_OUTCOME_KEY_TERMS: dict[str, set[str]] = {
-    "hba1c": {"hba1c", "hba₁c", "glycated hemoglobin", "glycated haemoglobin",
-              "glycosylated hemoglobin", "糖化血红蛋白", "a1c"},
-    "fpg": {"fpg", "fasting plasma glucose", "fasting blood glucose", "fbg", "空腹血糖"},
-    "sbp": {"sbp", "systolic blood pressure", "收缩压"},
-    "dbp": {"dbp", "diastolic blood pressure", "舒张压"},
-    "bmi": {"bmi", "body mass index", "体质指数"},
-    "weight": {"body weight", "body weight change", "weight loss", "weight change", "体重变化", "体重"},
-    "cholesterol": {"total cholesterol", "总胆固醇"},
-    "ldl": {"ldl", "ldl-c", "low density lipoprotein", "低密度脂蛋白", "ldl cholesterol"},
-    "hdl": {"hdl", "hdl-c", "high density lipoprotein", "高密度脂蛋白", "hdl cholesterol"},
-    "tg": {"triglyceride", "tg", "甘油三酯", "triglycerides"},
-    "crp": {"crp", "c-reactive protein", "c反应蛋白"},
-    "insulin": {"insulin", "insulin resistance", "胰岛素抵抗", "fasting insulin", "空腹胰岛素"},
-    "homa_ir": {"homa-ir", "homa ir", "homeostasis model assessment"},
-    "creatinine": {"creatinine", "肌酐", "serum creatinine"},
-    "egfr": {"egfr", "estimated glomerular filtration rate", "肾小球滤过率"},
-    "mortality": {"mortality", "death", "all-cause mortality", "死亡率", "survival"},
-    "heart_failure_hospitalization": {
-        "heart failure hospitalization", "heart failure hospitalisation",
-        "hospitalization for heart failure", "hospitalisation for heart failure",
-        "worsening heart failure", "hf hospitalization", "hf hospitalisation",
-        "心衰住院", "心力衰竭住院",
-    },
-    "adverse": {"adverse event", "adverse events", "adverse reaction", "不良反应", "side effect", "safety"},
-    "qol": {"quality of life", "qol", "生活质量"},
-    "delirium": {"delirium", "postoperative delirium", "pod", "谵妄", "术后谵妄"},
-    "cognitive_dysfunction": {
-        "cognitive dysfunction", "postoperative cognitive dysfunction", "pocd",
-        "认知功能障碍", "术后认知功能障碍",
-    },
-}
-
-
-def _normalize_for_matching(text: str) -> str:
-    """Normalize Unicode subscripts/superscripts for matching."""
-    replacements = str.maketrans("₁₂₃₄₅₆₇₈₉₀⁰¹²³⁴⁵⁶⁷⁸⁹", "12345678900123456789")
-    return text.translate(replacements)
-
-
-def _outcome_key_groups(text: str) -> set[str]:
-    """Extract which clinical key-term groups a text mentions."""
-    t = _normalize_for_matching(text.lower())
-    groups = set()
-    for group_name, aliases in _OUTCOME_KEY_TERMS.items():
-        for alias in aliases:
-            if alias in t:
-                groups.add(group_name)
-                break
-    return groups
-
-
-# Patterns for extracting key abbreviations/codes from outcome text.
-# E.g. "SRI-4", "HbA1c", "SLEDAI", "BILAG", "PGA" etc.
-_OUTCOME_CODE_RE = re.compile(
-    r'(?:^|[\s（(，,/|])'            # word boundary
-    r'([a-z][\w/-]*[\d][\w/-]*'     # letter-started with digits: sri-4, hba1c
-    r'|[a-z]{2,}-[a-z0-9]+)'        # hyphenated: sledai-2k, sri-4
-    r'(?:$|[\s）)，,/|])',
-    re.IGNORECASE,
-)
-# Known clinical abbreviations that serve as strong matching anchors
-_CLINICAL_ABBREV = {
-    "hba1c", "a1c",
-    "fpg", "fbg",
-    "sbp", "dbp",
-    "bmi",
-    "ldl-c", "hdl-c", "ldl", "hdl",
-    "egfr",
-}
-
-
-def _keyword_crossmatch(name_lower: str, target_lower: str) -> bool:
-    """Check if outcome_name and target share clinically significant abbreviations.
-
-    Handles cases like:
-      target: "SLE反应指数（SRI-4）应答率" → extracts "sri4"
-      name:   "SRI4 response rate at Week 52" → extracts "sri4"
-    Both normalize to "sri4" → match.
-    """
-    def _extract_codes(text):
-        codes = set()
-        for m in _OUTCOME_CODE_RE.finditer(text):
-            code = m.group(1).lower().replace("-", "").replace("_", "")
-            codes.add(code)
-        # Also check for known abbreviations directly in text
-        for abbrev in _CLINICAL_ABBREV:
-            if abbrev in text:
-                codes.add(abbrev.replace("-", "").replace("_", ""))
-        return codes
-
-    name_codes = _extract_codes(name_lower)
-    target_codes = _extract_codes(target_lower)
-
-    if not name_codes or not target_codes:
-        return False
-
-    # If they share any clinically significant code, it's a match
-    shared = name_codes & target_codes
-    return bool(shared)
-
-
-def _has_mortality_concept(text: str) -> bool:
-    return any(term in text for term in ("mortality", "death", "deaths", "survival"))
-
-
-def _is_cause_specific_mortality(text: str) -> bool:
-    cause_markers = (
-        "cardiovascular", "cardiac", "cancer-specific", "disease-specific",
-        "infection-related", "covid-related", "stroke", "non-cardiovascular",
-    )
-    return "all-cause" not in text and any(marker in text for marker in cause_markers)
-
-
-def _is_composite_with_mortality(text: str) -> bool:
-    if "composite" in text and _has_mortality_concept(text):
-        return True
-    composite_markers = (
-        " or death", "death or ", "mortality or ", "or mortality",
-        "mechanical ventilation or death", "death or mechanical ventilation",
-        "respiratory support or death", "organ support or death",
-        "cardiovascular death or ", " or cardiovascular death",
-        "icu admission", "intensive care admission", "non-invasive ventilation",
-        "niv", "receipt of invasive mechanical ventilation",
-    )
-    return _has_mortality_concept(text) and any(marker in text for marker in composite_markers)
-
-
-def outcome_matches(outcome_name: str, target: str, threshold: float = 0.75) -> bool:
-    """Check if an outcome name matches the target (fuzzy + clinical key-term)."""
-    name_lower = outcome_name.strip().lower()
-    target_lower = target.strip().lower()
-    if not name_lower or not target_lower:
-        return False
-    name_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", name_lower))
-    target_days = set(re.findall(r"\b(\d+)\s*[- ]?\s*day", target_lower))
-    if name_days and target_days and name_days.isdisjoint(target_days):
-        return False
-    if name_lower == target_lower:
-        return True
-    if target_lower in name_lower or name_lower in target_lower:
-        return True
-    if _has_mortality_concept(name_lower) and _has_mortality_concept(target_lower):
-        if _is_composite_with_mortality(name_lower) and not _is_composite_with_mortality(target_lower):
-            return False
-        if "all-cause" in target_lower and _is_cause_specific_mortality(name_lower):
-            return False
-        if "all-cause" in name_lower or "all-cause" in target_lower or "mortality" in name_lower:
-            return True
-    # Clinical key-term matching: same clinical indicator → match
-    name_groups = _outcome_key_groups(name_lower)
-    target_groups = _outcome_key_groups(target_lower)
-    if name_groups and target_groups:
-        if name_groups & target_groups:
-            return True
-        # Both have key groups but none shared → strong negative signal, skip fuzzy
-        return False
-    # Keyword cross-match: extract key abbreviations/codes from both strings
-    # Handles long target with definitions vs short outcome_name
-    if _keyword_crossmatch(name_lower, target_lower):
-        return True
-    # Fuzzy fallback — only when no key groups exist for at least one side
-    return SequenceMatcher(None, name_lower, target_lower).ratio() >= threshold
-
-
 def is_outcome_meta_extractable(outcome, effect_measure: str) -> bool:
     """Check if outcome has sufficient raw data for effect size computation."""
     ot = (outcome.outcome_type or "").lower()
@@ -471,6 +308,9 @@ _DRUG_CLASS_SUFFIXES = [
     "dipine", "olol", "floxacin", "cillin", "cycline", "vir", "zosin",
 ]
 
+# Closed terminology tables (synonyms of one drug class / one disease). They are
+# vocabulary, not rules about any one review: a review on another topic simply
+# has no entry here and falls through to the token-overlap comparison.
 _INTERVENTION_SYNONYMS: list[set[str]] = [
     {
         "corticosteroid", "corticosteroids", "systemic corticosteroid", "systemic corticosteroids",
@@ -863,9 +703,12 @@ class EvidenceGate:
             sid = c.pmid or c.study_id
             label = f"{_first_author_lastname(c.authors)} {c.year}"
 
+            # Which row reports the protocol's primary outcome is the extraction
+            # model's judgement (outcome_mapping: a closed id on the row); no
+            # outcome name is compared with another here.
             best_outcome = None
             for o in study.outcomes:
-                if outcome_matches(o.outcome_name, self.primary_outcome):
+                if reports_primary(o, self.protocol):
                     best_outcome = o
                     break
 
@@ -883,11 +726,18 @@ class EvidenceGate:
                 else:
                     indirect.append(study)
                     outcome_tiers[sid] = OutcomeTier.OUTCOME_MISMATCH
-                    reported = ", ".join(o.outcome_name for o in study.outcomes[:5] if o.outcome_name) or "(无)"
+                    mapping = study_outcome_mapping(study.outcomes, self.protocol)
+                    reported = "; ".join(
+                        f"{row['outcome_name']} [{row['protocol_outcome_ref']}]"
+                        for row in mapping["rows"][:8] if row["outcome_name"]
+                    ) or "(无)"
                     flags.append(StudyFlag(
                         study_id=sid, study_label=label,
                         flag_type="indirect_evidence", severity="warning",
-                        detail=f"未报告主要结局 {self.primary_outcome}，报告: {reported}",
+                        detail=(
+                            f"无结局行被提取模型映射为主要结局 {self.primary_outcome}，报告: {reported}"
+                            + (f"；未映射: {', '.join(mapping['unmapped'][:5])}" if mapping["unmapped"] else "")
+                        ),
                     ))
             elif is_outcome_meta_extractable(best_outcome, self.effect_measure):
                 matched.append(study)
@@ -1219,7 +1069,7 @@ class EvidenceGate:
                 continue
             else:
                 for o in study.outcomes:
-                    if outcome_matches(o.outcome_name, self.primary_outcome):
+                    if reports_primary(o, self.protocol):
                         if is_outcome_meta_extractable(o, self.effect_measure):
                             if sid not in computable:
                                 computable.append(sid)

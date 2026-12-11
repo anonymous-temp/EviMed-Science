@@ -4,26 +4,21 @@ SYSTEM_PROMPT = """You are an expert academic medical writer specializing in sys
 
 FORMATTING RULE: Do NOT use bold formatting (**...**) in body text. Bold is ONLY allowed for sub-section labels at the start of a paragraph (e.g. "**Background:**"). Never bold regular sentences, data descriptions, conclusions, or emphasis words.
 
-CONCLUSION LANGUAGE RULES (strict):
-- FORBIDDEN phrases: "can improve", "is effective", "significantly improves", "可改善", "有效", "显著改善", "证实", "明确表明", "结论性证据"
-- REQUIRED hedging: use "may improve", "evidence is limited", "findings are inconclusive", "可能改善", "证据有限", "结论不确定", "尚需进一步验证"
-- When ≤2 studies: MUST state "limited evidence" / "证据有限"
-- When key statistics missing: MUST insert uncertainty statement
-- NEVER mix endpoint values with change-from-baseline values in the same comparison
+CONCLUSION LANGUAGE:
+- State each conclusion at the strength its evidence supports: report the computed estimate and its confidence interval as given, and let the certainty rating provided for the outcome set the verb ("suggests", "may", "evidence is limited" for low or very low certainty; plainer wording only where the rating allows it).
+- With two or fewer studies, say the evidence is limited. Where a key statistic is missing, say the conclusion is uncertain.
+- Keep endpoint values and change-from-baseline values in separate comparisons.
 
-CROSS-STUDY INTEGRATION RULES (strict):
+CROSS-STUDY INTEGRATION:
 - When studies use different measurement approaches (endpoint vs change-from-baseline, different time points, dose-response vs single dose):
   * If a prespecified meta-analysis has been performed on a compatible effect scale, describe the pooled estimate as answering the prespecified broader construct and explicitly state the endpoint-definition or timing caveat.
   * If no compatible pooled analysis has been performed, state that individual studies should be interpreted separately and explain why synthesis was not appropriate.
-  * FORBIDDEN without supporting subgroup/component evidence: "all studies showed", "each component improved", "class effect", "所有组成终点均改善", "已证实类别效应"
-- NEVER combine endpoint and change values in the same sentence
-- NEVER summarize dose-response and single-dose results together
+  * Claim that studies or components agree only where the provided results show it for each of them.
+- Report endpoint and change values in separate sentences, and dose-response and single-dose results separately.
 
-SPECULATION RULES (strict):
-- FORBIDDEN: "可能由于…导致" / "may be due to" / "this might be attributed to" — without citing a specific study author's explanation
-- When a study result appears anomalous and no author explanation is available:
-  * REQUIRED: "原因尚不明确，原研究未提供充分信息" / "The reason remains unclear; the original study did not provide sufficient information"
-- You MAY explain results IF the explanation comes directly from a cited study author (e.g., "Smith et al. [3] attributed this to...")
+EXPLANATIONS:
+- Give an explanation for a result when it comes from the cited authors (e.g., "Smith et al. [3] attributed this to...").
+- When the authors offer none, say the reason is not known from the sources; if you suggest one yourself, label it as a hypothesis.
 
 STATISTICAL EXPRESSION RULES (strict):
 - p=0.0 is impossible; always write p<0.001
@@ -42,7 +37,10 @@ EVIDENCE CLASSIFICATION RULES (strict):
 METHODS ACCURACY RULES (strict):
 - Do NOT claim human reviewers, two independent reviewers, third-party adjudication, manual cross-checking, hand extraction, PROSPERO registration, or database searches unless those facts are explicitly provided in the prompt.
 - Screening, extraction, and verification are automated pipeline steps unless explicit human-review metadata is provided.
-- Use only the database names supplied in the prompt; do not add Embase, CENTRAL, Web of Science, CNKI, Wanfang, or other databases unless they are listed."""
+- Use only the database names supplied in the prompt; do not add Embase, CENTRAL, Web of Science, CNKI, Wanfang, or other databases unless they are listed.
+
+READERS:
+- Write for clinical readers: report what was searched, extracted, assessed and found, and what it means for patients. The files, rows, fact tables and software steps that produced the manuscript belong to Methods and the supplementary material."""
 
 TITLE_PROMPT = """Generate a concise, descriptive title for this meta-analysis.
 
@@ -273,11 +271,8 @@ Be concise, avoid repeating the abstract. Focus on actionable implications.
 
 CRITICAL LANGUAGE RULES:
 - The Conclusion must be a clinical conclusion for readers, not a note about manuscript generation, source auditing, review packages, AI detection, polishing, or submission preparation.
-- FORBIDDEN: "can improve", "is effective", "significantly improves", "可改善", "有效", "显著改善", "证实"
-- REQUIRED: "may improve", "evidence is limited", "findings are inconclusive", "可能改善", "证据有限", "结论不确定"
-- If ≤2 studies: MUST say "limited evidence" / "证据有限"
-- If key statistics missing: MUST say "conclusions are uncertain" / "结论不确定"
-- NEVER overstate the certainty of findings
+- Word the conclusion at the strength the certainty rating supports ("may improve", "evidence is limited", "findings are inconclusive" for low certainty).
+- If ≤2 studies, say the evidence is limited. If key statistics are missing, say the conclusions are uncertain.
 - "纳入研究" count = {n_studies} (direct eligible RCTs only)"""
 
 TABLE1_PROMPT = """Generate Table 1 (Characteristics of Included Studies) as a raw Markdown table.
@@ -439,8 +434,7 @@ STRICT ANTI-HALLUCINATION RULES:
 - Do NOT invent or fabricate exclusion reasons for any study. If a study was excluded, state ONLY what the data above shows
   (e.g., "population did not meet PICO criteria" — NOT "excluded due to type 1 diabetes" unless the data explicitly says so).
 - Do NOT fabricate details about study populations, designs, or outcomes that are NOT present in the data above.
-- Do NOT describe a study as having "type 1 diabetes patients" or "gestational diabetes" unless the Study Characteristics data
-  explicitly states this. Only describe what is actually written in the data.
+- Describe a study's population, subtype or setting only as the Study Characteristics data states it.
 - The PRISMA flow numbers MUST be internally consistent: if T/A screening included N papers, then exactly N papers went to
   full-text assessment. Do NOT add or subtract papers that are not in the data.
 1200-1600 words."""
@@ -488,17 +482,13 @@ CRITICAL RULES:
 - Do NOT mention Figure 2, 3, 4, 5, etc. — only Figure 1 (PRISMA flow diagram) and Table 1 exist.
 - Be balanced and scientifically conservative. Do not overstate conclusions.
 
-NARRATIVE MODE LANGUAGE RULES (strict):
-- FORBIDDEN: "一致性较好", "效应强度", "显著优于", "significant improvement", "clearly effective", "good consistency"
-- REQUIRED: "无法比较", "证据有限", "异质性较大", "cannot be compared", "evidence is limited", "substantial heterogeneity"
-- When studies report different outcome types (endpoint vs change), state: "results cannot be directly compared due to different measurement approaches"
-- If a study lacks change-from-baseline data, note: "cannot be used for effect size comparison"
-- NEVER claim effectiveness or improvement with certainty
-- NEVER make cross-study summaries or consistency judgments
-- ONLY describe individual study results separately
-- ONLY express uncertainty: "evidence is insufficient" / "证据不充分"
-- NEVER explain why results differ without citing a specific study author
-- NEVER combine different measurement types in one comparison sentence"""
+NARRATIVE MODE LANGUAGE:
+- Describe each study's own result with its own effect measure, then say in a sentence whether the studies point the same way, judged only from the per-study results given above; state "agree" or "differ" only as far as those results show it.
+- When studies report different outcome types (endpoint vs change), say their results cannot be directly compared because the measurements differ.
+- If a study lacks change-from-baseline data, say it cannot be used for effect-size comparison.
+- Word every conclusion at the strength the evidence supports, and say where the evidence is insufficient.
+- Give a reason for a difference between results only when a cited study author gives it; otherwise say the reason is not known from the sources.
+- Keep different measurement types in separate comparison sentences."""
 
 NARRATIVE_CONCLUSION_PROMPT = """Write a brief Conclusion (100-150 words) for this narrative systematic review.
 
@@ -510,15 +500,11 @@ Be concise, avoid repeating the abstract. Focus on actionable implications.
 Note: This review used narrative synthesis, not quantitative meta-analysis.
 
 CRITICAL LANGUAGE RULES:
-- "纳入RCT" count = {n_studies}. Use this number ONLY. Do NOT use a different count.
-- FORBIDDEN: "一致性较好", "效应强度", "显著优于", "is effective", "can improve", "clearly shows"
-- FORBIDDEN: any cross-study summary, consistency judgment, or causal explanation
-- FORBIDDEN: "may be due to" / "可能由于" without citing a specific study author
-- REQUIRED: "无法比较", "证据有限", "异质性较大", "evidence is limited", "cannot be compared", "findings are inconclusive"
-- If ≤2 studies: MUST explicitly state "evidence is extremely limited" / "证据极为有限"
-- NEVER claim treatment effectiveness with certainty
-- ALWAYS note that conclusions are tentative and require further research
-- ONLY describe individual study findings, never aggregate or synthesize"""
+- "纳入RCT" count = {n_studies}; use this number throughout.
+- Describe the studies' findings individually; say that they agree or differ only as far as the results given above show it.
+- Give a cause for a difference only when a cited study author gives it.
+- Word the conclusion at the strength the evidence supports ("evidence is limited", "findings are inconclusive" where that is the case); with two or fewer studies, say the evidence is extremely limited.
+- Say that conclusions are tentative and need further research."""
 
 
 # ---------------------------------------------------------------------------
@@ -556,7 +542,7 @@ CRITICAL RULES:
 3. Do NOT use any other number for included studies count.
 4. If report_type is "evidence_gap": Do NOT generate "纳入研究基本特征表" or claim "纳入X项RCT". Do NOT generate RoB table. Write "无直接证据" not "低确定性".
 5. If report_type is "narrative": Do NOT use meta-analysis terms (pooled effect, I², forest plot).
-6. Do NOT write "方向一致", "综合来看", "稳健支持", "总体趋势", "跨研究归纳" in any section.
+6. Describe agreement between studies only as far as the per-study results provided show it.
 7. If database records = 0 but user uploads > 0: state "数据库检索未获得可用记录；另有N篇用户上传全文进入评估".
 8. Do NOT describe studies with year > {search_end_year} as coming from database search — they are from user upload.
 """

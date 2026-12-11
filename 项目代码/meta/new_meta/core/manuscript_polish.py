@@ -1561,49 +1561,39 @@ def _clinical_claim_term_signature(text: str) -> list[str]:
 def _clinical_entity_signature(text: str) -> list[str]:
     raw = str(text or "")
     patterns = [
-        ("heart_failure_hospitalization", r"\b(?:heart\s+failure|HF)\s+hospitali[sz]ation\b", "en"),
         ("cardiovascular_death", r"\b(?:cardiovascular|CV)\s+(?:death|mortality)\b", "en"),
         ("all_cause_mortality", r"\ball[-\s]+cause\s+mortality\b", "en"),
         ("myocardial_infarction", r"\b(?:myocardial\s+infarction|MI)\b", "en"),
         ("serious_adverse_event", r"\bserious\s+adverse\s+events?\b", "en"),
         ("adverse_event", r"\badverse\s+events?\b", "en"),
-        ("heart_failure", r"\b(?:heart\s+failure|HFpEF|HFrEF|HFmrEF)\b", "en"),
         ("hospitalization", r"\bhospitali[sz]ation\b", "en"),
         ("mortality", r"\bmortality\b", "en"),
         ("death", r"\bdeaths?\b", "en"),
         ("stroke", r"\bstroke\b", "en"),
         ("kidney_outcome", r"\b(?:kidney|renal|eGFR|dialysis)\b", "en"),
         ("diabetes", r"\bdiabetes\b", "en"),
-        ("covid19", r"\b(?:COVID-19|SARS-CoV-2)\b", "en"),
         ("intervention_group", r"\b(?:intervention|treatment)\s+(?:arm|group)\b|\bthe\s+intervention\b", "en"),
         ("control_group", r"\b(?:control|comparator)\s+(?:arm|group)\b|\b(?:control|comparator)\b", "en"),
         ("placebo", r"\bplacebo\b", "en"),
         ("standard_care", r"\b(?:standard|usual|routine)\s+care\b|\b(?:standard|usual|routine)\s+(?:therapy|treatment)\b", "en"),
         ("active_control", r"\bactive\s+(?:control|comparator)\b", "en"),
         ("no_treatment", r"\bno\s+(?:treatment|therapy|intervention)\b", "en"),
-        ("sglt2_inhibitor", r"\bSGLT-?2\s+inhibitors?\b|\bsodium[- ]glucose\s+(?:co-?transporter|cotransporter)[- ]?2\s+inhibitors?\b", "en"),
-        ("corticosteroid", r"\b(?:corticosteroids?|glucocorticoids?|systemic\s+steroids?)\b", "en"),
-        ("heart_failure_hospitalization", r"(?:心力衰竭|心衰)住院", "zh"),
         ("cardiovascular_death", r"心血管死亡", "zh"),
         ("all_cause_mortality", r"全因死亡", "zh"),
         ("myocardial_infarction", r"心肌梗死", "zh"),
         ("serious_adverse_event", r"严重不良事件", "zh"),
         ("adverse_event", r"不良事件", "zh"),
-        ("heart_failure", r"(?:心力衰竭|心衰)", "zh"),
         ("hospitalization", r"住院", "zh"),
         ("mortality", r"死亡(?:率|风险)?", "zh"),
         ("stroke", r"(?:卒中|中风)", "zh"),
         ("kidney_outcome", r"(?:肾脏|肾功能|eGFR|透析)", "zh"),
         ("diabetes", r"糖尿病", "zh"),
-        ("covid19", r"(?:COVID-19|新冠|新型冠状病毒)", "zh"),
         ("intervention_group", r"(?:干预组|治疗组|试验组|干预措施)", "zh"),
         ("control_group", r"(?:对照组|比较组|控制组)", "zh"),
         ("placebo", r"安慰剂", "zh"),
         ("standard_care", r"(?:标准治疗|常规治疗|常规护理|标准护理)", "zh"),
         ("active_control", r"(?:主动对照|活性对照)", "zh"),
         ("no_treatment", r"(?:无治疗|未治疗|不治疗)", "zh"),
-        ("sglt2_inhibitor", r"SGLT-?2\s*抑制剂", "zh"),
-        ("corticosteroid", r"(?:糖皮质激素|皮质类固醇|系统性激素)", "zh"),
     ]
     matches: list[tuple[int, int, str]] = []
     occupied: list[tuple[int, int]] = []
@@ -2242,31 +2232,5 @@ def _deterministic_style_cleanup(section_text: str) -> str:
     )
     updated = re.sub(r"([?!])\s+\.", r"\1", updated)
     updated = re.sub(r"\.\s+\.", ".", updated)
-    updated = _vary_known_chinese_repeated_openings(updated)
     return updated
 
-
-def _vary_known_chinese_repeated_openings(text: str) -> str:
-    updated = str(text or "")
-    replacements = [
-        (
-            "对于心血管死亡或心力衰竭住院这类临床复合终点，",
-            "针对心血管死亡或心力衰竭住院这类临床复合终点，",
-        ),
-        (
-            "本研究在各章节统一报告这些字段，以减少跨章节不一致",
-            "为减少跨章节不一致，本研究统一报告这些字段",
-        ),
-        (
-            "即使SGLT2抑制剂在主要复合结局上显示出有利方向，",
-            "尽管SGLT2抑制剂在主要复合结局上显示出有利方向，",
-        ),
-    ]
-    for opening, replacement in replacements:
-        updated = _replace_known_chinese_sentence_opening(updated, opening, replacement)
-    return updated
-
-
-def _replace_known_chinese_sentence_opening(text: str, opening: str, replacement: str) -> str:
-    pattern = rf"(^|[。！？]\s*){re.escape(opening)}"
-    return re.sub(pattern, lambda match: match.group(1) + replacement, str(text or ""))

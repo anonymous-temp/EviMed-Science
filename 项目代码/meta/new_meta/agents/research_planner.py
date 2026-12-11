@@ -399,80 +399,16 @@ class ResearchPlanner(BaseAgent):
 
     @staticmethod
     def _apply_effect_measure_rules(protocol: ResearchProtocol, question: str = "") -> None:
-        """Use deterministic endpoint semantics for effect-measure choice.
+        """Resolve a combined effect-measure token ("MD_RR") to the primary outcome's part.
 
-        LLM planning can default composite cardiovascular endpoints to RR even
-        when source trials report time-to-event hazard ratios. Keep ordinary
-        binary mortality endpoints untouched, but force HR for explicit
-        time-to-event/survival wording and HF cardiovascular death/hospitalization
-        composites where the published benchmark source effect is HR.
+        The choice of measure is the planner model's (the field's description
+        tells it when a hazard ratio is the measure); this closed-vocabulary step
+        only splits a token that names two measures by the declared primary
+        outcome type. Nothing is inferred from the wording of the question.
         """
-        if ResearchPlanner._endpoint_prefers_hr(protocol, question):
-            protocol.effect_measure = "HR"
-            return
         resolved = _primary_measure_from_composite(protocol.effect_measure, protocol.primary_outcome_type)
         if resolved is not None:
             protocol.effect_measure = resolved
-
-    @staticmethod
-    def _apply_language_scope_rules(protocol: ResearchProtocol, question: str = "") -> None:
-        """Do not let the planner invent a publication-language exclusion."""
-        text = str(question or "").casefold()
-        explicit_markers = (
-            "english language",
-            "english-language",
-            "in english",
-            "chinese language",
-            "chinese-language",
-            "in chinese",
-            "英文文献",
-            "英语文献",
-            "中文文献",
-            "中文发表",
-            "限英文",
-            "限中文",
-        )
-        if not any(marker in text for marker in explicit_markers):
-            protocol.language = "No language restriction"
-
-    @staticmethod
-    def _endpoint_prefers_hr(protocol: ResearchProtocol, question: str = "") -> bool:
-        text = " ".join([
-            question or "",
-            protocol.research_question or "",
-            protocol.pico.outcome_primary or "",
-            " ".join(protocol.pico.outcomes_secondary or []),
-        ]).lower()
-        explicit_time_to_event = (
-            "time-to-event",
-            "time to event",
-            "time-to-first",
-            "time to first",
-            "time until",
-            "hazard ratio",
-            "hazard ratios",
-            "survival",
-            "overall survival",
-            "progression-free survival",
-            "event-free survival",
-            "disease-free survival",
-        )
-        if any(marker in text for marker in explicit_time_to_event):
-            return True
-
-        death_terms = ("cardiovascular death", "cv death", "death from cardiovascular")
-        hf_event_terms = (
-            "hospitalization for heart failure",
-            "hospitalisation for heart failure",
-            "heart failure hospitalization",
-            "heart failure hospitalisation",
-            "worsening heart failure",
-            "first hospitalization",
-            "first hospitalisation",
-        )
-        if any(term in text for term in death_terms) and any(term in text for term in hf_event_terms):
-            return True
-        return False
 
     def get_advice(self, stage: str, count: int, protocol: ResearchProtocol) -> str:
         """Generate LLM-powered advice when results are few at a pipeline checkpoint."""

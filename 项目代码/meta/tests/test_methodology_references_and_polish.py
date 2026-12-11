@@ -576,7 +576,7 @@ def test_generic_english_meta_fallback_does_not_carry_heart_failure_template_int
     assert "time-to-event" not in main_text
     discussion = manuscript.split("## Discussion", 1)[1].split("## Conclusion", 1)[0]
     discussion_lower = discussion.lower()
-    assert "critically ill adults with covid-19" in discussion_lower
+    assert "critically ill adults" in discussion_lower
     assert "28-day all-cause mortality" in discussion_lower
     assert "baseline risk" in discussion_lower
     assert "absolute" in discussion_lower
@@ -691,76 +691,6 @@ def test_grade_publication_bias_serious_low_k_states_downgrade_in_both_languages
     assert "no downgrade was applied for publication bias" not in table
     assert "因此因发表偏倚不确定性降级" in zh_table
     assert "未因发表偏倚降级" not in zh_table
-
-
-def test_grade_serious_indirectness_uses_topic_specific_clinical_language() -> None:
-    grade = {
-        "outcome_name": "All-cause mortality at 28 days",
-        "certainty": "Low",
-        "effect_summary": "OR 0.66 (95% CI: 0.53 to 0.82)",
-        "domains": [
-            {
-                "domain": "indirectness",
-                "rating": "serious",
-                "rationale": (
-                    "Rule-based P/I/C/O directness check found possible mismatch. "
-                    "P/I/C/design fields were incomplete."
-                ),
-            },
-        ],
-    }
-
-    table = WritingAgent()._fallback_grade_table(grade)
-    zh_table = WritingAgent(lang="zh")._fallback_grade_table(grade)
-
-    forbidden = ["Rule-based", "P/I/C", "P/I/C/design", "规则化P/I/C/O", "结构化GRADE理由"]
-    assert not any(term in table for term in forbidden)
-    assert not any(term in zh_table for term in forbidden)
-    assert "critical-care subgroup extraction" in table
-    assert "mortality windows" in table
-    assert "危重症亚组提取" in zh_table
-    assert "死亡率时间窗" in zh_table
-
-
-def test_covid_contextual_source_appendix_cites_retained_nonpooled_records() -> None:
-    refs = "\n\n".join(
-        [
-            "[5] NCT04360876. Targeted Steroids pilot trial.",
-            "[8] Metcovid. Methylprednisolone as adjunctive therapy.",
-            "[9] Intravenous methylprednisolone pulse as COVID-19 therapy.",
-            "[10] rs-66909. Methylprednisolone Pulse Therapy.",
-            "[12] GLUCOCOVID randomized trial.",
-            "[15] EU Clinical Trials Register 2020-001395-15.",
-            "[16] COVID-NMA Steroids-SARI trial living-data record.",
-            "[20] Not Receiving Oxygen. NEJM Evidence.",
-        ]
-    )
-
-    contextual = WritingAgent._citation_for_reference_patterns(
-        refs,
-        [
-            r"NCT04360876",
-            r"Metcovid|methylprednisolone as adjunctive therapy",
-            r"Intravenous methylprednisolone pulse",
-            r"rs-66909|Methylprednisolone Pulse Therapy",
-            r"GLUCOCOVID",
-            r"2020-001395-15",
-            r"Steroids-SARI trial living-data record",
-        ],
-    )
-    non_oxygen = WritingAgent._citation_for_reference_patterns(
-        refs,
-        [r"Not Receiving Oxygen|NEJM Evidence"],
-    )
-    appendix = WritingAgent._covid_contextual_source_records_appendix(contextual)
-    zh_appendix = WritingAgent._covid_contextual_source_records_appendix(contextual, zh=True)
-
-    assert contextual == "[5,8-10,12,15,16]"
-    assert non_oxygen == "[20]"
-    assert "did not supply an independent selected mortality comparison" in appendix
-    assert "[5,8-10,12,15,16]" in appendix
-    assert "未提供可独立进入主要合成的选定死亡率比较" in zh_appendix
-    assert "[5,8-10,12,15,16]" in zh_appendix
 
 
 def test_covid_corticosteroid_no_polish_has_specific_limitations_and_clean_source_language() -> None:
@@ -1022,66 +952,6 @@ def test_covid_corticosteroid_no_polish_reads_like_clinical_argument_not_methodo
     assert "external comparator" not in discussion.lower()
     assert "source chain" not in discussion.lower()
     assert "critically ill adults with covid-19" in manuscript.lower()
-
-
-def test_covid_english_special_writer_reports_absolute_effect_and_keeps_results_factual() -> None:
-    facts = _minimal_meta_facts_for_language_tests()
-    facts["primary_effect"].update(
-        {
-            "outcome_name": "28-day all-cause mortality",
-            "effect_measure": "OR",
-            "n_studies": 7,
-            "pooled_effect": 0.66,
-            "ci_lower": 0.53,
-            "ci_upper": 0.82,
-            "i_squared": 15.6,
-            "tau_squared": 0.021,
-        }
-    )
-    facts["primary_population"] = {
-        "selected_total_participants": 1703,
-        "selected_events_intervention": 222,
-        "selected_total_intervention": 678,
-        "selected_events_control": 425,
-        "selected_total_control": 1025,
-    }
-    facts["absolute_effects"] = {
-        "method": "odds_ratio_baseline_risk_translation",
-        "scenarios": [
-            {
-                "label": "Observed comparator risk in included trials",
-                "assumed_control_risk_per_1000": 415,
-                "intervention_risk_per_1000": 319,
-                "events_avoided_per_1000": 96,
-                "events_avoided_ci_low_per_1000": 64,
-                "events_avoided_ci_high_per_1000": 143,
-                "nnt": 11,
-                "nnt_type": "NNTB",
-            }
-        ],
-    }
-    facts["prisma"]["studies_included"] = 11
-    facts["studies"]["primary_analysis_count"] = 7
-
-    manuscript = WritingAgent(topic="systemic corticosteroids for critically ill adults with COVID-19")._write_meta_fallback_report(
-        protocol=_protocol(),
-        facts=facts,
-        prisma_data={},
-        grade_profile=None,
-        project=None,
-        ref_manager=ReferenceManager(),
-    )
-
-    results = manuscript.split("## Results", 1)[1].split("## Discussion", 1)[0]
-    tables = manuscript.split("## Tables", 1)[1].split("## Figures", 1)[0]
-
-    assert "### Absolute-effect translation" in results
-    assert "96 fewer events per 1000" in manuscript
-    assert "NNTB 11" in manuscript
-    assert "### Table 4. Absolute-effect translation" in tables
-    assert "### Clinical pattern across trials" not in results
-    assert "[1-3]" not in results
-    assert "The remaining 4 retained records" in manuscript
 
 
 def test_chinese_generic_meta_fallback_explains_retained_records_not_in_primary_pool() -> None:
@@ -1538,8 +1408,8 @@ def test_generic_english_meta_introduction_uses_publication_grammar_without_poli
 
     assert "SGLT2 inhibitors have been evaluated" in introduction
     assert "SGLT2 inhibitors has been evaluated" not in introduction
-    assert re.search(r"\nCardiovascular death or heart failure hospitalization is a composite endpoint", introduction)
-    assert not re.search(r"\ncardiovascular death or heart failure hospitalization is a composite endpoint", introduction)
+    assert re.search(r"\n[A-Z][^\n]*is a composite endpoint", introduction)
+    assert not re.search(r"\n[a-z][^\n]*is a composite endpoint", introduction)
 
 
 def test_generic_meta_methods_place_citation_before_sentence_period() -> None:
@@ -1901,242 +1771,6 @@ def test_fact_locked_writer_saves_validation_for_final_backfilled_manuscript(
     assert validation["facts_summary"]["main_word_count"] == 180
 
 
-def test_publication_body_language_removes_process_framed_discussion_paragraphs() -> None:
-    manuscript = (
-        "# 中文Meta分析稿件\n\n"
-        "## 讨论\n\n"
-        "来源提示：3条检索或筛选记录使用了受限来源文本或元数据，但这些记录仅用于筛选或背景上下文。\n\n"
-        "本研究最直接的价值是透明性：正文中的数值可追溯到原始报告摘录、提取记录、效应量计算、"
-        "外部对照资料和补充证据文件。\n\n"
-        "本研究还受到自动全文解析质量的影响。多栏PDF、跨页表格、扫描件和补充材料可能导致"
-        "原始报告摘录不完整。\n\n"
-        "对审稿和投稿准备而言，最后需要确认的不是语句是否流畅，而是证据依据是否完整。\n\n"
-        "复合终点和绝对获益需要结合基线风险、事件组成、随访时间和患者偏好解释。\n\n"
-        "## 补充材料\n\n"
-        "来源提示：补充审计保留受限来源说明。\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-    main_text = cleaned.split("## 补充材料", 1)[0]
-    supplement = cleaned.split("## 补充材料", 1)[1]
-
-    forbidden = [
-        "来源提示",
-        "本研究最直接的价值是透明性",
-        "自动全文解析",
-        "对审稿和投稿准备而言",
-        "语句是否流畅",
-        "原始报告摘录",
-        "补充证据文件",
-    ]
-    assert not any(phrase in main_text for phrase in forbidden)
-    assert "复合终点和绝对获益" in main_text
-    assert "来源提示：补充审计保留" in supplement
-
-
-def test_publication_body_language_removes_process_framed_advantage_blocks_from_discussion() -> None:
-    manuscript = (
-        "# 中文Meta分析稿件\n\n"
-        "## 讨论\n\n"
-        "从数值一致性看，主要结果、表格和图形均应报告同一HR和同一研究数。"
-        "若摘要、结果或讨论中出现不同研究数、不同参与者总数或不同置信区间，"
-        "应视为写作错误而非临床解释差异。本研究在各章节统一报告这些字段，"
-        "以减少跨章节不一致。\n\n"
-        "图2提供研究流程、主要效应、敏感性分析和偏倚风险信息的可视化摘要，"
-        "应与表格结果一起解释。\n\n"
-        "本研究的主要优势在于所有关键数值均来自一致的分析资料。摘要、方法、"
-        "结果、表格、补充材料和图形共享同一个研究数、参与者总数、效应估计和"
-        "置信区间，降低了分段起草导致事实冲突的风险。\n\n"
-        "另一个优势是清晰区分主要分析行和更广泛的提取记录。相关记录仍可用于"
-        "背景、偏倚风险解释或试验语境，但除非通过效应量审计成为选定记录，"
-        "否则不会改变主要合并结果。\n\n"
-        "正文、表格和补充材料之间的关键数字彼此对应。传统初稿常需要人工在多个"
-        "文件之间反复查找同一数字；本研究同时呈现原始报告摘录、研究层面效应量、"
-        "权重、合并估计和GRADE解释，使审稿和复核可围绕具体研究、结局定义和"
-        "效应量展开。\n\n"
-        "第四个优势是对不确定信息采取保守处理。这样的保守性会让稿件看起来不那么"
-        "武断，但更符合系统综述的可信度要求。\n\n"
-        "安全性解释尤其需要独立处理。即使SGLT2抑制剂在主要复合结局上显示有利方向，"
-        "泌尿生殖感染、容量不足、肾功能短期变化、酮症酸中毒风险以及治疗中断等"
-        "安全性结局仍可能影响临床选择。\n\n"
-        "对读者而言，本研究最直接的价值是透明性：正文中的数值可追溯到原始报告摘录、"
-        "提取记录、效应量计算、外部对照资料和补充证据文件。\n\n"
-        "对审稿和投稿准备而言，最后需要确认的不是语句是否流畅，而是证据依据是否完整。\n\n"
-        "## 补充材料\n\n"
-        "来源提示：补充审计保留。\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-    main_text = cleaned.split("## 补充材料", 1)[0]
-    supplement = cleaned.split("## 补充材料", 1)[1]
-
-    forbidden = [
-        "从数值一致性看",
-        "写作错误",
-        "图2提供研究流程",
-        "所有关键数值均来自一致的分析资料",
-        "清晰区分主要分析行",
-        "传统初稿",
-        "稿件看起来",
-        "本研究最直接的价值是透明性",
-        "原始报告摘录",
-        "补充证据文件",
-        "对审稿和投稿准备而言",
-    ]
-    assert not any(phrase in main_text for phrase in forbidden)
-    assert "安全性解释尤其需要独立处理" in main_text
-    assert "泌尿生殖感染" in main_text
-    assert "来源提示：补充审计保留" in supplement
-
-
-def test_publication_body_language_removes_english_source_audit_process_fragments() -> None:
-    manuscript = (
-        "# Meta-analysis manuscript\n\n"
-        "## Discussion\n\n"
-        "The mortality benefit should be interpreted alongside practical bedside issues. Corticosteroids are "
-        "inexpensive and widely available, but they can increase hyperglycemia, secondary infection risk, "
-        "myopathy, delirium, and other complications in vulnerable ICU patients [1].\n\n"
-        "The result is consistent with the direction and magnitude reported by the WHO REACT prospective "
-        "meta-analysis [3]. The present reconstruction is not intended to supersede that collaborative "
-        "prospective effort; rather, it demonstrates that the same clinical conclusion can be recovered from "
-        "transparent trial rows.\n\n"
-        "The review also illustrates why source provenance needs to be visible. Some selected rows come from "
-        "polished journal articles, while others come from trial registries, open-access source pages, or a WHO "
-        "REACT Figure 2 transcription. These source types differ in how directly a reader can verify the "
-        "extracted number. The source appendix therefore records the source location, quote, and verification "
-        "status for each selected primary row [2].\n\n"
-        "A practical strength of this report is that the manuscript text, tables, and figures are all tied to the "
-        "same analysis dataset. The numbers in the abstract, results section, trial-level tables, leave-one-out "
-        "table, and figure captions come from the selected primary rows and meta-analysis result rather than "
-        "from separate manual summaries [2].\n\n"
-        "The current manuscript reports the source pathway so that readers can inspect those links. A human "
-        "reviewer should still confirm trial registrations, final publications, and subgroup definitions against "
-        "the original reports [2].\n\n"
-        "The findings should also be read in the context of absolute risk. A relative reduction in mortality has "
-        "greater absolute importance when baseline mortality is high [1].\n\n"
-        "## Supplementary Materials\n\n"
-        "The source appendix records the source location, quote, and verification status for each selected row.\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-    main_text = cleaned.split("## Supplementary Materials", 1)[0]
-    supplement = cleaned.split("## Supplementary Materials", 1)[1]
-
-    forbidden = [
-        "source provenance needs to be visible",
-        "These source types differ",
-        "source appendix therefore records",
-        "manuscript text, tables, and figures are all tied to the same analysis dataset",
-        "source pathway",
-        "human reviewer should still confirm",
-        "present reconstruction",
-        "transparent trial rows",
-    ]
-    assert not any(phrase in main_text for phrase in forbidden)
-    assert "consistent with the direction and magnitude reported by the WHO REACT prospective meta-analysis" in main_text
-    assert "should still be interpreted clinically [3]." in main_text
-    assert "practical bedside issues" in main_text
-    assert "absolute risk" in main_text
-    assert "source appendix records" in supplement
-
-
-def test_publication_body_language_removes_hardcoded_source_appendix_process_blocks() -> None:
-    manuscript = (
-        "# Meta-analysis manuscript\n\n"
-        "## Methods\n\n"
-        "For each eligible trial we extracted the trial name, registration identifier when available, intervention "
-        "corticosteroid, comparator, analysis population, outcome time point, deaths and denominators in each arm, "
-        "source location, source excerpt, extraction confidence, and verification status [30]. The source appendix "
-        "lists the exact source location and quote for every selected primary row [30]. This structure was intended "
-        "to make each numeric claim traceable from the manuscript back to a row in the extraction record, rather "
-        "than relying on a narrative summary alone [30].\n\n"
-        "Before synthesis, selected rows were reconciled against the effect-size dataset and the PRISMA record. "
-        "Study counts, participant totals, selected event counts, pooled effects, confidence intervals, and "
-        "search-flow values were required to match the structured analysis dataset before they were reported in "
-        "the manuscript [16].\n\n"
-        "## Discussion\n\n"
-        "The analysis combined conventional full-text sources with registry and source-document recovery [1]. "
-        "The final tables retain source locations and quote verification status for each selected row [1]. "
-        "The source appendix provides the row identifiers needed to trace the selected counts back to the "
-        "extraction record [1].\n\n"
-        "The certainty judgment should be read alongside the source appendix. The statistical result itself was "
-        "reproducible from the selected data, but certainty also depends on trial conduct, applicability of the "
-        "enrolled populations, precision of the pooled estimate, and completeness of the retrieved source record [1].\n\n"
-        "Clinically, the pooled mortality estimate should be interpreted with attention to baseline risk, respiratory "
-        "support, corticosteroid agent, dose, timing, and adverse-event monitoring [1].\n\n"
-        "## Supplementary Materials\n\n"
-        "The source appendix lists source excerpts for reviewers.\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-    main_text = cleaned.split("## Supplementary Materials", 1)[0]
-    supplement = cleaned.split("## Supplementary Materials", 1)[1]
-
-    forbidden = [
-        "source appendix",
-        "source-document recovery",
-        "source locations",
-        "verification status",
-        "same analysis dataset",
-        "structured analysis dataset",
-        "traceable from the manuscript",
-        "documentation checks revise",
-    ]
-    assert not any(phrase in main_text.lower() for phrase in forbidden)
-    assert "baseline risk" in main_text
-    assert "adverse-event monitoring" in main_text
-    assert "source appendix lists source excerpts" in supplement
-
-
-def test_publication_body_language_backfills_citation_after_existing_who_react_rewrite() -> None:
-    manuscript = (
-        "# Meta-analysis manuscript\n\n"
-        "## Discussion\n\n"
-        "The result is consistent with the direction and magnitude reported by the WHO REACT prospective "
-        "meta-analysis [9]. This concordance supports the clinical inference that corticosteroids reduce "
-        "short-term mortality in critical COVID-19, while agent, dose, timing, and respiratory-support differences "
-        "should still be interpreted clinically.\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-
-    assert "should still be interpreted clinically [9]." in cleaned
-    assert "should still be interpreted clinically.\n" not in cleaned
-
-
-def test_publication_body_language_compresses_overlong_repetitive_discussion() -> None:
-    repeated = [
-        (
-            f"Paragraph {i} repeats that the pooled HR was 0.81, baseline risk changes absolute benefit, "
-            "the composite endpoint needs component interpretation, safety affects the benefit-harm balance, "
-            "applicability depends on subgroups, implementation requires monitoring and follow-up, and certainty "
-            "limits the conclusion."
-        )
-        for i in range(1, 29)
-    ]
-    manuscript = (
-        "# Meta-analysis manuscript\n\n"
-        "## Discussion\n\n"
-        + "\n\n".join(repeated)
-        + "\n\n## Conclusion\n\n"
-        "The pooled effect supports individualized clinical decisions.\n\n"
-        "## Supplementary Materials\n\n"
-        + "\n\n".join(repeated)
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript)
-    main_text = cleaned.split("## Supplementary Materials", 1)[0]
-    supplement = cleaned.split("## Supplementary Materials", 1)[1]
-    discussion = main_text.split("## Discussion", 1)[1].split("## Conclusion", 1)[0]
-    paragraphs = [item for item in discussion.split("\n\n") if item.strip()]
-
-    assert len(paragraphs) <= 14
-    assert "pooled HR was 0.81" in discussion
-    assert "baseline risk" in discussion
-    assert "safety affects the benefit-harm balance" in discussion
-    assert supplement.count("Paragraph ") == 28
-
-
 def test_polish_rejects_overcompressed_rewrite_even_when_numbers_and_citations_are_preserved() -> None:
     filler = " ".join(
         [
@@ -2167,38 +1801,6 @@ def test_polish_rejects_overcompressed_rewrite_even_when_numbers_and_citations_a
     assert "patient-level reasoning" in polished
     assert report["rejected_chunks"] >= 1
     assert any(issue.get("code") == "rewrite_overcompressed" for issue in report["issues"])
-
-
-def test_post_write_polish_reverts_publication_body_cleanup_when_it_changes_crossrefs(tmp_path) -> None:
-    project = Project("post write publication body cleanup guarded", output_dir=tmp_path)
-    draft = (
-        "# 中文Meta分析稿件\n\n"
-        "## 讨论\n\n"
-        "图2提供研究流程、主要效应、敏感性分析和偏倚风险信息的可视化摘要，"
-        "应与表格结果一起解释。\n\n"
-        "另一个优势是清晰区分主要分析行和更广泛的提取记录。相关记录仍可用于"
-        "背景、偏倚风险解释或试验语境。\n\n"
-        "安全性解释尤其需要独立处理。泌尿生殖感染、容量不足、肾功能短期变化、"
-        "酮症酸中毒风险以及治疗中断等安全性结局仍可能影响临床选择。\n\n"
-        "## 参考文献\n\n"
-        "［1］ Trial report.\n"
-    )
-    project.save_text("draft.md", draft, subdir="manuscript")
-
-    polished = main_module._polish_project_manuscript(
-        project,
-        SimpleNamespace(polish_manuscript=True, no_polish_manuscript=False, manuscript_polish_scope="targeted"),
-        model=None,
-        lang="zh",
-    )
-
-    assert polished is not None
-    saved = project.load_text("draft.md", subdir="manuscript")
-    assert saved == draft
-    audit = project.load_json("manuscript_polish_audit.json", subdir="manuscript")
-    assert audit["publication_body_cleanup"]["applied"] is True
-    assert audit["final_preservation_guard"]["applied"] is True
-    assert "cross_references_changed" in audit["final_preservation_guard"]["issue_codes"]
 
 
 def test_generic_meta_report_uses_specific_figure_refs_and_avoids_process_appendix_notes() -> None:
@@ -4222,33 +3824,6 @@ def test_publication_inline_citation_backfill_recognizes_real_sglt2_trial_titles
     assert "The pooled HR was 0.81 (95% CI 0.75 to 0.88) [1-3]." in results
 
 
-def test_covid_contextual_citation_repair_keeps_who_react_and_source_claims_grounded() -> None:
-    manuscript = "\n\n".join([
-        "# Manuscript",
-        "## Introduction",
-        "The WHO REACT prospective meta-analysis provided a major published synthesis of this trial set [1-3,13]. "
-        "The present analysis links the mortality values used for pooling to primary trial reports, trial registries, or living-data records [17,18].",
-        "This systematic review and meta-analysis therefore asks whether systemic corticosteroids, compared with usual care or placebo, reduce all-cause mortality at 28 days or the closest compatible short-term mortality window in critically ill adults with COVID-19 [13,17,19].",
-        "## Discussion",
-        "The pooled estimate was concordant with the published WHO REACT prospective meta-analysis for critically ill COVID-19 patients treated with systemic corticosteroids [1-3,13].",
-        "## References",
-        "[1] Horby P. Dexamethasone in Hospitalized Patients with Covid-19.",
-        "[2] Tomazini BM. CoDEX randomized clinical trial.",
-        "[3] Angus DC. REMAP-CAP randomized clinical trial.",
-        "[13] WHO REACT Working Group. Association Between Administration of Systemic Corticosteroids and Mortality Among Critically Ill Patients With COVID-19: A Meta-analysis.",
-        "[17] Chaudhuri D. Corticosteroids in COVID-19 and non-COVID-19 ARDS.",
-        "[18] Fernandes M. COVID-19, corticosteroids and public health.",
-        "[19] Ferreto L. Dexamethasone for treating SARS-CoV-2 infection.",
-    ])
-
-    updated = WritingAgent._repair_covid_contextual_citation_attribution(manuscript)
-
-    assert "WHO REACT prospective meta-analysis provided a major published synthesis of this trial set[13]" in updated
-    assert "WHO REACT prospective meta-analysis for critically ill COVID-19 patients treated with systemic corticosteroids[13]" in updated
-    assert "living-data records [17,18]" not in updated
-    assert "critical COVID-19 [13,17,19]" not in updated
-
-
 def test_polish_manuscript_accepts_conservative_bilingual_rewrite_and_saves_audit() -> None:
     manuscript = (
         "# Title\n\n"
@@ -4766,59 +4341,6 @@ def test_polish_manuscript_varies_known_repeated_method_openings_without_llm_bud
     assert "The certainty profile is reported as a companion to the statistical result [1]." in polished
     assert "when the selected endpoint was" not in audit["repeated_sentence_openings"]
     assert "the manuscript therefore reports the" not in audit["repeated_sentence_openings"]
-    assert report["polish_budget_exhausted"] is True
-
-
-def test_publication_body_language_removes_manuscript_self_reference_without_rewriting_result() -> None:
-    manuscript = (
-        "# Title\n\n"
-        "## Discussion\n\n"
-        "The source reconciliation step affected presentation more than the final direction of effect. "
-        "Some rows required registry or source-figure recovery, but the accepted selected rows still supplied "
-        "the same four count fields needed for the odds-ratio calculation [1]. "
-        "The manuscript therefore distinguishes between difficulty verifying a row and instability of the "
-        "pooled estimate; these are related quality issues but not the same finding.\n\n"
-        "## References\n\n"
-        "[1] Example reference.\n"
-    )
-
-    cleaned = WritingAgent._polish_publication_body_language(manuscript, compress_discussion=False)
-
-    assert "The manuscript therefore" not in cleaned
-    assert "the analysis therefore distinguishes" in cleaned.lower()
-    assert "the same four count fields needed for the odds-ratio calculation [1]" in cleaned
-
-
-def test_polish_manuscript_varies_known_chinese_repeated_openings_without_llm_budget() -> None:
-    manuscript = (
-        "# 中文Meta分析稿件\n\n"
-        "## 引言\n\n"
-        "对于心血管死亡或心力衰竭住院，单项试验常报告复合终点［1］。"
-        "对于心血管死亡或心力衰竭住院这类临床复合终点，解释时还需要关注组成事件［1］。\n\n"
-        "本研究在各章节统一报告研究数量、参与者总数、效应量和GRADE判断［1］。"
-        "本研究在各章节统一报告这些字段，以减少跨章节不一致［1］。\n\n"
-        "即使SGLT2抑制剂在总体合并结果中显示有利方向，仍需结合基线风险解释［1］。"
-        "即使SGLT2抑制剂在主要复合结局上显示出有利方向，安全性仍需独立处理［1］。\n\n"
-        "## 参考文献\n\n"
-        "［1］ Trial report.\n"
-    )
-
-    polished, report = polish_manuscript_text(
-        manuscript,
-        rewrite_fn=lambda section_text, meta: section_text,
-        enabled=True,
-        max_rewrite_chars=1200,
-        max_rewrite_chunks=0,
-    )
-    audit = audit_manuscript_style(polished)
-    issue_codes = {issue["code"] for issue in audit["ai_style_signal"]["issues"]}
-
-    assert "repeated_sentence_starts" not in issue_codes
-    assert "对于心血管死" not in audit["repeated_sentence_openings"]
-    assert "本研究在各章" not in audit["repeated_sentence_openings"]
-    assert "即使抑制剂在" not in audit["repeated_sentence_openings"]
-    assert "［1］" in polished
-    assert "SGLT2抑制剂" in polished
     assert report["polish_budget_exhausted"] is True
 
 
@@ -5991,7 +5513,7 @@ def test_polish_manuscript_rejects_rewrite_that_changes_clinical_outcome_terms()
     assert polished == manuscript
     assert report["accepted_sections"] == 0
     assert report["rejected_sections"] == 2
-    assert entity_issue["original_clinical_entities"] == ["heart_failure_hospitalization"]
+    assert entity_issue["original_clinical_entities"] == ["hospitalization"]
     assert entity_issue["candidate_clinical_entities"] == ["cardiovascular_death"]
     assert "cardiovascular mortality" in entity_issue["candidate_text"]
 

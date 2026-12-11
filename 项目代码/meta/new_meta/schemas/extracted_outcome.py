@@ -28,6 +28,28 @@ class ExtractedOutcomeData(OutcomeData):
             "A clinical judgment about the endpoint; keep outcome_name as the source names it."
         ),
     )
+    protocol_outcome_ref: str = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "The id of the protocol outcome this source result reports, as a clinical judgment "
+            "in any language or abbreviation: 'primary', 'secondary_<n>' for the n-th listed "
+            "Secondary Outcome (use the ids shown in the prompt), or 'other'. Keep outcome_name "
+            "as the source names it; this field carries the mapping."
+        ),
+    )
+    population_scope: Literal["overall", "review_population", "other_subgroup", ""] = Field(
+        "",
+        exclude_if=lambda value: not value,
+        description=(
+            "Whom this row reports on, judged against the protocol's Population: overall when it "
+            "reports the whole analysed population of the trial; review_population when the trial "
+            "enrolled a broader population and the row reports the stratum that is the review's own "
+            "population (for example the subset the protocol's population definition names); "
+            "other_subgroup for any other stratum. Empty only for a row carried over from before "
+            "this field."
+        ),
+    )
     measurement_unit: str = Field(
         "",
         exclude_if=lambda value: not value,

@@ -23,7 +23,6 @@ def run_quality_gate(project_dir: str | Path, *, require_real_smoke: bool | None
     checks.append(_check_citation_contract(base))
     checks.append(_check_claim_source_alignment(base))
     checks.append(_check_claim_map_authoring(base))
-    checks.append(_check_golden_benchmarks())
     checks.append(_check_real_smoke_manifest(base, required=require_real))
     failed = [item for item in checks if item["status"] == "fail"]
     warnings = [item for item in checks if item["status"] == "warn"]
@@ -281,18 +280,6 @@ def _writable_claims(claim_map: list[Any]) -> list[dict[str, Any]]:
         and claim.get("can_write_main_text", True) is not False
         and str(claim.get("manuscript_use") or "main").lower() != "exclude"
     ]
-
-
-def _check_golden_benchmarks() -> dict[str, Any]:
-    root = Path(__file__).resolve().parents[2] / "docs" / "benchmarks"
-    expected = [
-        root / "corticosteroids_covid_2020.manifest.json",
-        root / "sglt2_hfpef_2022.manifest.json",
-    ]
-    missing = [str(path) for path in expected if not path.exists()]
-    if missing:
-        return _fail("golden_benchmarks", "Golden benchmark manifests are missing.", rows=missing)
-    return _pass("golden_benchmarks", f"{len(expected)} golden benchmark manifest(s) are present.")
 
 
 def _check_real_smoke_manifest(base: Path, *, required: bool) -> dict[str, Any]:

@@ -139,148 +139,6 @@ class CitationRepairMixin:
         return updated
 
     @staticmethod
-    def _repair_covid_contextual_citation_attribution(manuscript: str) -> str:
-        """Keep COVID WHO REACT/contextual-source claims from inheriting generic citations.
-
-        The citation-density fallback is deliberately conservative for ordinary
-        drafts, but for this benchmark topic it can attach background reviews to
-        sentences about source provenance. Those sentences are about how trial
-        counts were traced, not claims supported by background reviews.
-        """
-        text = str(manuscript or "")
-        if "WHO REACT" not in text:
-            return text
-        entries = CitationRepairMixin._reference_entries_from_references_section(text)
-        reference_match = CitationRepairMixin._reference_heading_match(text)
-        body_text = text[: reference_match.start()] if reference_match else text
-        reference_tail = text[reference_match.start():] if reference_match else ""
-
-        def first_number(patterns: list[str]) -> int | None:
-            for pattern in patterns:
-                for entry in entries:
-                    number = int(entry.get("number") or 0)
-                    body = str(entry.get("text") or "")
-                    if number > 0 and re.search(pattern, body, flags=re.I):
-                        return number
-            return None
-
-        def citation_for(patterns: list[str]) -> str:
-            number = first_number(patterns)
-            return CitationRepairMixin._citation_cluster([number]) if number else ""
-
-        def citation_for_many(patterns_by_role: list[list[str]]) -> str:
-            numbers: list[int] = []
-            for patterns in patterns_by_role:
-                number = first_number(patterns)
-                if number:
-                    numbers.append(number)
-            return CitationRepairMixin._citation_cluster(sorted(dict.fromkeys(numbers))) if numbers else ""
-
-        def attach(stem: str, cite: str) -> str:
-            if not cite:
-                return stem.rstrip()
-            stripped = stem.rstrip()
-            if re.search(r"WHO REACT prospective meta-analysis", stripped, flags=re.I):
-                return stripped + cite
-            separator = "" if re.search(r"[\u4e00-\u9fff]$", stripped) else " "
-            return stripped + separator + cite
-
-        who_cite = citation_for([r"WHO REACT", r"10\.1001/jama\.2020\.17023"])
-        if not who_cite:
-            return text
-        recovery_cite = citation_for([r"NEJMoa2021436", r"Dexamethasone in Hospitalized Patients with Covid-19"])
-        codex_cite = citation_for([r"CoDEX", r"Tomazini", r"10\.1001/jama\.2020\.17021"])
-        remap_cite = citation_for([r"REMAP-CAP", r"10\.1001/jama\.2020\.17022"])
-        cape_cite = citation_for([r"CAPE COVID", r"10\.1001/jama\.2020\.16761"])
-        dexa_cite = citation_for([r"DEXA-COVID", r"10\.1186/s13063-020-04643-1"])
-        covid_steroid_cite = citation_for([r"COVID STEROID", r"NCT04348305", r"2020-001395-15"])
-        non_oxygen_cite = citation_for([r"Not Receiving Oxygen", r"EVIDoa2200283"])
-        dexamethasone_cite = citation_for_many([
-            [r"NEJMoa2021436", r"Dexamethasone in Hospitalized Patients with Covid-19"],
-            [r"CoDEX", r"Tomazini", r"10\.1001/jama\.2020\.17021"],
-        ])
-        hydrocortisone_cite = citation_for_many([
-            [r"REMAP-CAP", r"10\.1001/jama\.2020\.17022"],
-            [r"CAPE COVID", r"10\.1001/jama\.2020\.16761"],
-        ])
-        small_opposite_cite = citation_for_many([
-            [r"DEXA-COVID", r"10\.1186/s13063-020-04643-1"],
-            [r"COVID STEROID", r"NCT04348305", r"2020-001395-15"],
-        ])
-        citation_cluster = r"(?:\s*(?:\[[0-9,\s;\-–—]+\]|［[0-9，,\s;\-–—]+］))+"
-
-        def replace_sentence_citation(
-            source: str,
-            sentence_pattern: str,
-            cite: str,
-            *,
-            skip_if: tuple[str, ...] = (),
-        ) -> str:
-            if not cite:
-                return source
-
-            def repl(match: re.Match[str]) -> str:
-                stem = match.group(1)
-                lower = stem.lower()
-                if any(token.lower() in lower for token in skip_if):
-                    return match.group(0)
-                return attach(stem, cite)
-
-            return re.sub(rf"([^\n。]*{sentence_pattern}[^\n。]*?){citation_cluster}", repl, source, flags=re.I)
-
-        def enforce_phrase_citation(source: str, phrase_pattern: str, cite: str) -> str:
-            if not cite:
-                return source
-
-            def repl(match: re.Match[str]) -> str:
-                return attach(match.group(1), cite)
-
-            return re.sub(rf"({phrase_pattern})(?:{citation_cluster})?", repl, source, flags=re.I)
-
-        # WHO REACT is a contextual comparator, so sentences naming it should
-        # cite the WHO REACT publication itself, not nearby primary trials or
-        # generic background reviews added by density backfill.
-        body_text = replace_sentence_citation(body_text, r"WHO REACT", who_cite)
-
-        # Trial-named claims must cite the named primary trial or registry row.
-        # This reverses any later density/capping repair that drifts a CoDEX or
-        # RECOVERY sentence toward broad corticosteroid background reviews.
-        body_text = replace_sentence_citation(body_text, r"(?:Dexamethasone evidence|地塞米松[^。\n]*资料)[^.\n。]*(?:RECOVERY|CoDEX)", dexamethasone_cite)
-        body_text = replace_sentence_citation(body_text, r"RECOVERY[^.\n。]*CoDEX", dexamethasone_cite)
-        body_text = replace_sentence_citation(body_text, r"(?:REMAP-CAP[^.\n。]*CAPE COVID|CAPE COVID[^.\n。]*REMAP-CAP)", hydrocortisone_cite)
-        body_text = replace_sentence_citation(body_text, r"(?:DEXA-COVID[^.\n。]*COVID STEROID|COVID STEROID[^.\n。]*DEXA-COVID)", small_opposite_cite)
-        body_text = replace_sentence_citation(body_text, r"RECOVERY", recovery_cite, skip_if=("CoDEX",))
-        body_text = replace_sentence_citation(body_text, r"CoDEX", codex_cite, skip_if=("RECOVERY",))
-        body_text = replace_sentence_citation(body_text, r"REMAP-CAP", remap_cite, skip_if=("CAPE COVID",))
-        body_text = replace_sentence_citation(body_text, r"CAPE COVID", cape_cite, skip_if=("REMAP-CAP",))
-        body_text = replace_sentence_citation(body_text, r"DEXA-COVID", dexa_cite, skip_if=("COVID STEROID",))
-        body_text = replace_sentence_citation(body_text, r"COVID STEROID", covid_steroid_cite, skip_if=("DEXA-COVID",))
-        body_text = replace_sentence_citation(body_text, r"(?:patients not receiving oxygen|未接受氧疗|不需要氧疗)", non_oxygen_cite)
-        body_text = enforce_phrase_citation(body_text, r"not the full hospitalized RECOVERY population", recovery_cite)
-        body_text = enforce_phrase_citation(body_text, r"RECOVERY contributed the invasive-mechanical-ventilation subgroup, which carried [^\n。]*?weight in this run", recovery_cite)
-        body_text = enforce_phrase_citation(body_text, r"而不是完整住院人群", recovery_cite)
-        body_text = enforce_phrase_citation(body_text, r"RECOVERY采用机械通气亚组，贡献[^\n。]*?权重", recovery_cite)
-        body_text = enforce_phrase_citation(body_text, r"not the trial's main endpoint", codex_cite)
-        body_text = enforce_phrase_citation(body_text, r"not the sole trial-defining endpoint", codex_cite)
-        body_text = enforce_phrase_citation(body_text, r"死亡率在本综述中作为(?:可兼容的重要临床结局使用|重要兼容结局解释)", codex_cite)
-        body_text = enforce_phrase_citation(body_text, r"dexamethasone-dominant critical-care practice", dexamethasone_cite)
-        body_text = enforce_phrase_citation(body_text, r"RECOVERY机械通气亚组和CoDEX", dexamethasone_cite)
-
-        provenance_patterns = [
-            r"(linking the mortality values used for pooling to primary trial reports, trial registries, or living-data records)",
-            r"(links the mortality values used for pooling to primary trial reports, trial registries, or living-data records)",
-            r"(clinical window in early COVID-19 trials was reported as 21-day, 28-day, in-hospital, or 60-day mortality depending on the platform and registry)",
-            r"(This systematic review and meta-analysis therefore asks whether systemic corticosteroids, compared with usual care or placebo, reduce all-cause mortality at 28 days or the closest compatible short-term mortality window in critically ill adults with COVID-19)",
-            r"(把入池死亡率数值连接到原始试验报告、试验注册结果或living-data记录)",
-            r"(本系统综述和Meta分析评价全身性糖皮质激素相较于常规治疗或安慰剂，对危重型COVID-19成人28天或最接近短期全因死亡率的影响)",
-            r"(本系统综述和Meta分析显示，全身性糖皮质激素与危重型COVID-19成人短期死亡率降低相关（[^。\n]+）)",
-            r"(本系统综述和Meta分析显示，全身性糖皮质激素与危重型COVID-19成人短期死亡率降低相关（[^。\n]+）。两组死亡事件均较多（糖皮质激素组[^。\n]+），因此该相对效应在需要呼吸支持或ICU级治疗的人群中具有明确临床意义)",
-        ]
-        for pattern in provenance_patterns:
-            body_text = re.sub(rf"{pattern}{citation_cluster}", r"\1", body_text)
-        return body_text + reference_tail
-
-    @staticmethod
     def _backfill_citation_audit_recommendations(manuscript: str, audit: dict | None) -> tuple[str, int]:
         """Apply conservative citation-audit recommendations to the exact claim sentence."""
         if not isinstance(audit, dict):
@@ -572,7 +430,7 @@ class CitationRepairMixin:
                 (
                     "guideline", "systematic review", "prospective meta-analysis",
                     "network meta-analysis", "meta-analysis",
-                    "prior", "who react", "surviving sepsis", "consensus",
+                    "prior", "consensus",
                     "practice guideline", "clinical practice", "recommendation",
                     "recommendations", "guidance", "scientific statement",
                     "position statement",
@@ -805,7 +663,7 @@ class CitationRepairMixin:
                 entries,
                 (
                     "guideline", "systematic review", "prospective meta-analysis",
-                    "network meta-analysis", "meta-analysis", "prior", "who react",
+                    "network meta-analysis", "meta-analysis", "prior",
                     "surviving sepsis", "consensus", "practice guideline",
                     "clinical practice", "recommendation", "recommendations",
                     "guidance", "scientific statement", "position statement",
@@ -940,7 +798,7 @@ class CitationRepairMixin:
             entries,
             (
                 "guideline", "systematic review", "prospective meta-analysis",
-                "network meta-analysis", "meta-analysis", "prior", "who react",
+                "network meta-analysis", "meta-analysis", "prior",
                 "surviving sepsis", "consensus", "practice guideline",
                 "clinical practice", "recommendation", "recommendations",
                 "guidance", "scientific statement", "position statement",
@@ -1067,16 +925,13 @@ class CitationRepairMixin:
             ),
             (
                 (
-                    "composite endpoint", "component", "hospitalization", "quality of life",
-                    "ejection fraction", "subgroup", "baseline risk", "absolute benefit",
-                    "heart failure spectrum", "hfpef", "hfmref", "复合终点", "组成事件",
-                    "住院", "生活质量", "射血分数", "亚组", "基线风险", "绝对获益",
-                    "心衰谱系",
+                    "composite endpoint", "component", "quality of life",
+                    "subgroup", "baseline risk", "absolute benefit",
+                    "复合终点", "组成事件", "生活质量", "亚组", "基线风险", "绝对获益",
                 ),
                 (
-                    "systematic review", "meta-analysis", "heart failure", "hfpef",
-                    "hfmref", "ejection fraction", "preserved ejection fraction",
-                    "mildly reduced", "prior", "clinical", "lancet", "nature medicine",
+                    "systematic review", "meta-analysis", "prior", "clinical",
+                    "lancet", "nature medicine",
                 ),
             ),
         ]
@@ -1114,11 +969,6 @@ class CitationRepairMixin:
                     specific_numbers = CitationRepairMixin._source_specific_reference_numbers_for_sentence(raw, entries, trial_numbers)
                     if specific_numbers:
                         return specific_numbers
-                    if any(term in raw for term in ("who react", "published reference", "external reference", "锚点", "已发表")):
-                        return CitationRepairMixin._reference_numbers_matching(
-                            entries,
-                            ("who react", "prospective meta-analysis", "meta-analysis"),
-                        )
                     return []
                 return trial_numbers
         if heading_lower in {"discussion", "讨论"}:
@@ -1210,17 +1060,14 @@ class CitationRepairMixin:
 
         stopwords = {
             "a", "an", "and", "among", "analysis", "association", "between",
-            "care", "clinical", "controlled", "coronavirus", "corticosteroid",
-            "corticosteroids", "covid", "covid-19", "critically", "disease",
-            "effect", "effects", "group", "hospitalized", "ill", "journal",
+            "care", "clinical", "controlled", "disease",
+            "effect", "effects", "group", "journal",
             "medicine", "mortality", "patients", "placebo", "randomised",
-            "randomized", "report", "reports", "review", "severe", "systemic",
+            "randomized", "report", "reports", "review", "severe",
             "the", "therapy", "trial", "trials", "treatment", "usual", "with",
-            "dexamethasone", "hydrocortisone", "methylprednisolone", "prednisone",
-            "prednisolone",
             "jama", "nejm", "bmj", "doi", "et", "al",
             "研究", "试验", "患者", "治疗", "死亡", "结局", "随机", "临床",
-            "糖皮质激素", "新冠", "重症", "危重", "对照", "常规",
+            "对照", "常规",
         }
         anchors: set[str] = set()
 

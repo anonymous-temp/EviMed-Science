@@ -76,10 +76,11 @@ def test_clinicaltrials_search_sanitizes_pubmed_style_long_query(monkeypatch) ->
     assert len(captured["query"]) <= 240
     assert "[mh]" not in captured["query"]
     assert "," not in captured["query"]
-    assert "SARS-CoV-2" not in captured["query"]
-    assert "non-invasive" not in captured["query"]
-    assert "dexamethasone" in captured["query"]
-    assert "hydrocortisone" in captured["query"]
+    # No topic vocabulary decides what is kept: the query keeps the leading terms of
+    # the raw query in their original order, up to the length limit.
+    assert captured["query"].startswith("SARS-CoV-2 COVID-19 Coronavirus")
+    assert captured["query"].split() == [t for t in raw_query.replace('"', "").replace("[mh]", "").replace(",", "").split()
+                                          if t in captured["query"].split()]
 
 
 def test_clinicaltrials_search_cache_reuses_successful_payload(monkeypatch, tmp_path) -> None:
