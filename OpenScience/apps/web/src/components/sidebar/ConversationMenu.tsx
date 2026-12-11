@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { archiveWebAgentRun, cancelWebAgentRun, deleteWebAgentRun, fetchWebMe, renameWebAgentRun, webErrorMessage, type WebAgentRun } from "@/lib/apiClient";
+import { cancelWebAgentRun, fetchWebMe, renameWebAgentRun, setWebConversationState, webErrorMessage, type WebAgentRun } from "@/lib/apiClient";
+import { clearRunTitle, hideConversation, overrideRunTitle, showConversation } from "@/lib/conversationOverlay";
 import type { Conversation } from "@/lib/conversations";
 import { announceRunsChanged, runTitle } from "@/lib/runPresentation";
 import { chatPath } from "@/lib/runLocation";
@@ -30,7 +31,8 @@ import { toast } from "@/lib/toast";
  * identifiers support asks for are behind 「复制诊断信息」, for operators only
  * (2026-09-23 inventory §1.1): a conversation is named by its question.
  *
- * Archiving and deleting are flags on the control plane's ledger: the
+ * Archiving and deleting are one request for the whole conversation, drawn at once and
+ * taken back with a message when refused (UX-14). They are flags on the control plane's ledger: the
  * conversation leaves the lists, and what it spent, wrote and was told stays
  * readable. Deleting is the word people use, so it is not undone; archiving
  * is.
@@ -90,22 +92,61 @@ export function ConversationMenu({ conversation, onRenamed, className, overlayOw
     for (const run of list) await act(run.id);
   };
   const stop = () => perform(each((id) => cancelWebAgentRun(id), working), "已停止。", "没能停止，请稍后重试。");
-  const archive = () => perform(async () => { await each((id) => archiveWebAgentRun(id, true), runs)(); leaveIfOpen(); }, "已归档。", "没能归档，请稍后重试。");
-  const remove = () => perform(async () => { await each((id) => deleteWebAgentRun(id), runs)(); leaveIfOpen(); }, "已删除。", "没能删除，请稍后重试。");
 
+  // Put away: reversible and almost always accepted, so the row leaves at once and the message offers the
+  // way back; a refusal puts it back with a word (UX-14, optimistic UI graded by reversibility). One
+  // request covers every turn of the conversation, all or none.
+  const archive = async () => {
+    hideConversation(conversation.sessionId);
+    try {
+      await setWebConversationState(conversation.sessionId, { archived: true });
+      leaveIfOpen();
+      announceRunsChanged();
+      toast.success("已归档", { action: { label: "撤销", onClick: () => void undoArchive() } });
+    } catch (error) {
+      showConversation(conversation.sessionId);
+      announceRunsChanged();
+      toast.error(`没能归档，已放回：${webErrorMessage(error)}`);
+    }
+  };
+  const undoArchive = async () => {
+    try {
+      await setWebConversationState(conversation.sessionId, { archived: false });
+      showConversation(conversation.sessionId);
+      announceRunsChanged();
+    } catch (error) {
+      toast.error(`没能撤销归档：${webErrorMessage(error)}`);
+    }
+  };
+  // Delete is final, so it keeps its confirmation; once confirmed the row leaves at once and returns if refused.
+  const remove = async () => {
+    setConfirming(null);
+    hideConversation(conversation.sessionId);
+    try {
+      await setWebConversationState(conversation.sessionId, { deleted: true });
+      leaveIfOpen();
+      announceRunsChanged();
+      toast.success("已删除");
+    } catch (error) {
+      showConversation(conversation.sessionId);
+      announceRunsChanged();
+      toast.error(`没能删除，已放回：${webErrorMessage(error)}`);
+    }
+  };
+
+  // Rename shows the new name at once; a refusal restores the old one.
   const submitRename = async () => {
     const next = draft.trim();
     if (!next || next === title) { setRenaming(false); return; }
-    setBusy(true);
+    setRenaming(false);
+    overrideRunTitle(titleRun.id, next);
     try {
       const renamed = await renameWebAgentRun(titleRun.id, next);
       onRenamed?.(renamed);
       announceRunsChanged();
-      setRenaming(false);
     } catch (error) {
-      toast.error(webErrorMessage(error, { fallback: "名称没有改成功，请稍后重试。" }));
-    } finally {
-      setBusy(false);
+      clearRunTitle(titleRun.id);
+      toast.error(`名称没有改成功，已恢复原名：${webErrorMessage(error)}`);
     }
   };
 

@@ -68,6 +68,7 @@ export interface SourceCardEntry {
 
 export const STATUS_MARK: Record<string, { mark: string; label: string; className: string }> = {
   verified: { mark: "✓", label: "引文已核对", className: "text-verify-ok" },
+  number_not_in_quote: { mark: "⚠", label: "结论里的数字不在这段引文中", className: "text-verify-pending" },
   quote_not_found: { mark: "⚠", label: "引文未在原文中找到", className: "text-verify-pending" },
   source_unavailable: { mark: "⚠", label: "原文未保存，无法核对", className: "text-verify-pending" },
   no_quote: { mark: "⚠", label: "没有可核对的引文", className: "text-verify-pending" },

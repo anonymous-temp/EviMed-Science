@@ -68,7 +68,8 @@ describe("the 虚拟临床研究 chip", () => {
     expect(view.container.querySelector("[aria-haspopup]")).toBeNull();
     fireEvent.click(view.getByRole("button", { name: "试验" }));
     expect(f.drafts).toEqual(["用虚拟临床研究比较临床试验设计。研究是："]);
-    expect(f.sent).toEqual([]);
+    // The hero seat tells the shell whether it is on screen (`home-visibility`); nothing else may be sent.
+    expect(f.sent.filter(([type]) => type !== "home-visibility")).toEqual([]);
     act(() => f.kit.hub.deliver("vcr", frameVcrOptions("session-a", study(["read", "write", "manage_study"]))));
     fireEvent.click(view.getByRole("button", { name: "虚拟临床研究，设置" }));
     const menu = view.getByRole("dialog", { name: "虚拟临床研究设置" });
@@ -111,6 +112,7 @@ describe("the 虚拟临床研究 chip", () => {
       expect(view.getByText("虚拟临床研究")).toBeInTheDocument();
       expect(view.getByRole("button", { name: "匹配" })).toBeInTheDocument();
     }
-    expect(f.sent).toEqual([]);
+    // The hero seat tells the shell whether it is on screen (`home-visibility`); nothing else may be sent.
+    expect(f.sent.filter(([type]) => type !== "home-visibility")).toEqual([]);
   });
 });

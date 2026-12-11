@@ -82,7 +82,7 @@ export interface ClaimMatrixDocument {
  * preserved source the claim names (`claim_verification`, 2026-09-17). The gate
  * used to withhold a whole package over these; they are shown per claim now.
  */
-export type ClaimStatus = "verified" | "quote_not_found" | "source_unavailable" | "no_quote" | "derived";
+export type ClaimStatus = "verified" | "number_not_in_quote" | "quote_not_found" | "source_unavailable" | "no_quote" | "derived";
 
 /**
  * A retraction or correction notice on a cited work, from Crossref (plan
@@ -121,6 +121,8 @@ export interface ClaimVerification {
     claimId: string;
     claimType: string;
     status: ClaimStatus | string;
+    /** For `number_not_in_quote`: the quantities the claim states that the quotation lacks. */
+    missingNumbers?: string[];
     /**
      * `sourceType` is what the preserving tool stamped beside the capture (C8),
      * added by the control plane; `doi` and `updates` are the work's Crossref
@@ -136,6 +138,7 @@ export interface ClaimVerification {
  *  unchecked rather than as verified. */
 export const CLAIM_STATUS_TEXT: Record<string, { label: string; tone: "ok" | "warn" | "muted" }> = {
   verified: { label: "引文已在保存的原文中核对", tone: "ok" },
+  number_not_in_quote: { label: "结论里的数字不在这段引文中", tone: "warn" },
   quote_not_found: { label: "引文未在保存的原文中找到，请对照来源核实", tone: "warn" },
   source_unavailable: { label: "来源原文没有保存，引文无法核对", tone: "warn" },
   no_quote: { label: "这条结论没有给出可核对的引文", tone: "warn" },
@@ -177,7 +180,7 @@ export function claimStatuses(verification: ClaimVerification | null | undefined
  *  beside each sentence carry the rest. */
 export function claimVerificationSummary(verification: ClaimVerification | null | undefined): { text: string; attention: boolean } | null {
   const counts = verification?.counts ?? {};
-  const pending = (counts.quote_not_found ?? 0) + (counts.source_unavailable ?? 0) + (counts.no_quote ?? 0);
+  const pending = (counts.quote_not_found ?? 0) + (counts.source_unavailable ?? 0) + (counts.no_quote ?? 0) + (counts.number_not_in_quote ?? 0);
   if (pending === 0) return null;
   return { text: `⚠ ${pending} 条未核对`, attention: true };
 }
@@ -216,6 +219,7 @@ export interface ClaimCheckMark {
  */
 const CHECK_MARKS: Record<string, ClaimCheckMark> = {
   verified: { kind: "verified", text: "✓ 引文已核对", tone: "ok" },
+  number_not_in_quote: { kind: "attention", text: "⚠ 结论里的数字不在这段引文中", tone: "warn" },
   quote_not_found: { kind: "attention", text: "⚠ 引文未在原文中找到", tone: "warn" },
   source_unavailable: { kind: "attention", text: "⚠ 原文未保存，无法核对", tone: "warn" },
   no_quote: { kind: "attention", text: "⚠ 没有可核对的引文", tone: "warn" },
@@ -400,6 +404,11 @@ export function claimGuidance(
   verified: ClaimVerification["claims"][number] | undefined,
 ): string | null {
   if (!verified || verified.status === "verified" || verified.status === "derived") return null;
+  // The quotation is in the source, but a number the claim states is not in it (W1-12): say which number to look for.
+  if (verified.status === "number_not_in_quote") {
+    const numbers = verified.missingNumbers?.length ? `（${verified.missingNumbers.slice(0, 4).join("、")}）` : "";
+    return `引文在保存的原文中，但结论里的数字${numbers}不在这段引文中：请打开原文核对数字。`;
+  }
   const count = verified.sources.length;
   const which = (index: number) => (count > 1 ? `第 ${index + 1} 段引文` : "这段引文");
   const lines = verified.sources

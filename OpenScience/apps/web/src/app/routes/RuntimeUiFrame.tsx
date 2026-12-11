@@ -15,6 +15,7 @@ import { listPath } from "@/lib/knowledgeNav";
 import { getWebSessionSourceScope, putWebSessionSourceScope } from "@/lib/apiClient";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
+import { announceRunsChanged } from "@/lib/runPresentation";
 import { CONVERSATION_SETTLED_EVENT, provideFrameSessionSearch, reportPathOf, searchKnowledgeSources, useFrameRunBinding, type FrameSessionSearchResult } from "@/lib/runtimeUiBridge";
 import { useFrameReplyChecks } from "@/lib/replyChecks";
 import { useResearchBilling } from "@/lib/useResearchBilling";
@@ -329,7 +330,21 @@ const RENEW_RETRY_MS = [1_000, 3_000, 10_000, 30_000] as const;
  * the kernel, and made every project switch read as a restart (UI plan §2.2
  * #3); how long each moment may take still decides when this gives up.
  */
+/** What a cold open says about its time once it has been going a while (UX-16): an expectation, never a list of steps. */
+export const OPEN_EXPECTATION_AFTER_MS = 15_000;
+export const OPEN_SLOW_AFTER_MS = 90_000;
+const OPEN_EXPECTATION_TEXT = "首次打开通常需要 1–2 分钟";
+const OPEN_SLOW_TEXT = "比平时慢，仍在打开";
+
 export function FrameSkeleton({ title = null, line = "正在打开" }: { title?: string | null; line?: string }) {
+  // Only the plain opening line grows a second one; a caller with a line of its own has said what it is waiting for.
+  const [waited, setWaited] = useState<0 | 1 | 2>(0);
+  useEffect(() => {
+    if (line !== "正在打开") return undefined;
+    const first = setTimeout(() => setWaited(1), OPEN_EXPECTATION_AFTER_MS);
+    const second = setTimeout(() => setWaited(2), OPEN_SLOW_AFTER_MS);
+    return () => { clearTimeout(first); clearTimeout(second); };
+  }, [line]);
   return (
     <div role="status" aria-live="polite" data-frame-skeleton="" className="absolute inset-0 z-sticky flex flex-col items-center justify-center gap-3 bg-bg px-6 text-center">
       <div aria-hidden="true" className="grid h-11 w-11 place-items-center rounded-panel border border-border bg-surface text-accent shadow-e1">
@@ -338,6 +353,7 @@ export function FrameSkeleton({ title = null, line = "正在打开" }: { title?:
       <div className="flex flex-col items-center gap-1">
         {title && <p className="line-clamp-2 max-w-content-narrow text-section font-semibold text-text">{title}</p>}
         <p className="text-ui text-text-3">{line}</p>
+        {waited > 0 && <p className="text-caption text-muted">{waited === 2 ? OPEN_SLOW_TEXT : OPEN_EXPECTATION_TEXT}</p>}
       </div>
     </div>
   );
@@ -387,9 +403,9 @@ function ConversationCover({ line, draft, onDraft, generalHome, displayName }: {
               onChange={event => onDraft(event.target.value)} />
             <div className="home-draft-toolbar">
               <div className="home-draft-toolbar-left">
-                <button type="button" data-home-workflow-pending="" disabled aria-label="科研工作流正在准备">
+                <button type="button" data-home-workflow-pending="" disabled aria-label="科研工具正在准备">
                   <Layers size={16} aria-hidden="true" />
-                  <span>科研工作流</span>
+                  <span>科研工具</span>
                 </button>
               </div>
               <span className="home-draft-opening" aria-hidden="true">
@@ -539,6 +555,11 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
   const capabilityAgentsRead = useRef<Promise<Map<string, { agentId: string; agentVersion: string }> | null> | null>(null);
   const capabilityAgentsOwner = useRef<string | null>(null);
   const confirmedCapability = useRef<string | null>(null);
+  // The session `confirmedCapability` is the control plane's answer for. `confirmedCapability` alone cannot say "bound to
+  // nothing" from "not read yet", and a pick in a conversation whose binding is known needs no read (UX-6c).
+  const confirmedFor = useRef<string | null>(null);
+  // Asks again for the binding of the conversation on screen; set by the effect that reads it (UX-8).
+  const rereadCapability = useRef<(() => void) | null>(null);
   const knownBoundCapability = useRef<{ sessionId: string; capabilityId: string | null } | null>(null);
   const capabilitySelection = useRef(0);
   const capabilityBindingQueue = useRef<Promise<void>>(Promise.resolve());
@@ -1188,12 +1209,25 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
           : { ok: false, items: [], hasMore: false, error: typeof message.error === "string" ? message.error.slice(0, 80) : "search_failed" });
       } else if (message.type === "evimed.runtime-ui.stop-run" && typeof message.runId === "string" && SESSION_ID.test(message.runId)) {
         incoming.current = message.seq;
+        // Stopping is not undone, so nothing is shown until the control plane has answered; every end is told to the frame
+        // (UX-15): stopped, already over, or could not.
+        const reply = (result: { ok: boolean; reason?: "finished" }) => postToFrame("stop-run-result", result);
         void readCurrentRuns().then(async runs => {
           const run = runs.find(item => item.id === message.runId && item.sessionId === (sessionId ?? frameTask));
-          if (!run?.availableActions?.some(action => action.kind === "stop" && action.targetId === run.id)) return;
+          if (!run?.availableActions?.some(action => action.kind === "stop" && action.targetId === run.id)) { reply({ ok: false, reason: "finished" }); return; }
           // A module conversation's run is stopped under the module's authority: it is in the owner's project, not the person's.
           await (scope ? stopGeoConversationRun(scope, run.id) : cancelWebAgentRun(run.id));
-        }).catch(failure => toast.error(webErrorMessage(failure)));
+          announceRunsChanged();
+          reply({ ok: true });
+        }).catch(failure => {
+          // A stop for a run that is no longer active is the answer 「已经结束」, not a failure.
+          if (failure instanceof WebApiError && failure.status === 409) { announceRunsChanged(); reply({ ok: false, reason: "finished" }); return; }
+          toast.error(webErrorMessage(failure));
+          reply({ ok: false });
+        });
+      } else if (message.type === "evimed.runtime-ui.capability-reread") {
+        incoming.current = message.seq;
+        rereadCapability.current?.();
       } else if (message.type === "evimed.runtime-ui.source-citations"
         && typeof message.requestId === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(message.requestId)
         && Array.isArray(message.references) && message.references.length <= 20
@@ -1281,14 +1315,16 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
           const write = capabilityBindingQueue.current.then(() => {
             if (!isCurrent()) return null;
             if (capabilityId && !agent) throw new Error("Research tool unavailable");
-            return bindConversationCapability(from, agent);
+            // A binding the host already confirmed for this conversation is not asked for again: the pick is one write.
+            const known = from && confirmedFor.current === from ? { capabilityId: confirmedCapability.current } : undefined;
+            return bindConversationCapability(from, agent, known);
           });
           capabilityBindingQueue.current = write.then(() => {}, () => {});
           return write;
         })()
           .then((bound) => {
             if (!bound || !isCurrent()) return;
-            confirmedCapability.current = capabilityId; setFrameCapability(capabilityId);
+            confirmedCapability.current = capabilityId; confirmedFor.current = bound.sessionId; setFrameCapability(capabilityId);
             if (!bound.rebound) { postToFrame("capability", { capabilityId, sessionId: bound.sessionId }); return; }
             knownBoundCapability.current = { sessionId: bound.sessionId, capabilityId };
             // Address the bound session directly with its project scope so the
@@ -1309,7 +1345,7 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
             // pending. Read the control plane before restoring the chip.
             const actual = from ? await conversationCapability(from).catch(() => confirmedCapability.current) : null;
             if (!isCurrent()) return;
-            confirmedCapability.current = actual; setFrameCapability(actual);
+            confirmedCapability.current = actual; confirmedFor.current = from; setFrameCapability(actual);
             postToFrame("capability", { capabilityId: actual, sessionId: from });
             toast.error("科研工具暂时无法选择，请重试。");
           });
@@ -1525,25 +1561,37 @@ export function RuntimeUiFrame({ projectId, displayName, origin, scope: scopeInp
     if (!booted || error || !frameId) return undefined;
     let active = true;
     confirmedCapability.current = null;
-    if (!frameTask) { confirmedCapability.current = null; postToFrame("capability", { capabilityId: null, sessionId: null }); setFrameCapability(null); return undefined; }
+    confirmedFor.current = null;
+    if (!frameTask) { confirmedCapability.current = null; postToFrame("capability", { capabilityId: null, sessionId: null }); setFrameCapability(null); rereadCapability.current = null; return undefined; }
     const known = knownBoundCapability.current;
     if (known && known.sessionId === frameTask) {
       knownBoundCapability.current = null;
       confirmedCapability.current = known.capabilityId;
+      confirmedFor.current = frameTask;
       postToFrame("capability", { capabilityId: known.capabilityId, sessionId: frameTask });
       setFrameCapability(known.capabilityId);
       return undefined;
     }
     const selection = capabilitySelection.current;
-    void (scope ? geoConversationCapability(scope) : conversationCapability(frameTask))
-      .then((capabilityId) => {
-        if (!active || selection !== capabilitySelection.current) return;
-        confirmedCapability.current = capabilityId;
-        postToFrame("capability", { capabilityId, sessionId: frameTask });
-        setFrameCapability(capabilityId);
-      })
-      .catch(() => { /* the chip stays absent rather than wrong */ });
-    return () => { active = false; };
+    const read = () => {
+      void (scope ? geoConversationCapability(scope) : conversationCapability(frameTask))
+        .then((capabilityId) => {
+          if (!active || selection !== capabilitySelection.current) return;
+          confirmedCapability.current = capabilityId;
+          confirmedFor.current = frameTask;
+          postToFrame("capability", { capabilityId, sessionId: frameTask });
+          setFrameCapability(capabilityId);
+        })
+        // A binding that could not be read is "not known", never "none": the frame draws a retry in place of the
+        // picker, because choosing again would open a different conversation (UX-8).
+        .catch(() => {
+          if (!active || selection !== capabilitySelection.current) return;
+          postToFrame("capability", { capabilityId: null, sessionId: frameTask, unknown: true });
+        });
+    };
+    rereadCapability.current = read;
+    read();
+    return () => { active = false; if (rereadCapability.current === read) rereadCapability.current = null; };
   }, [booted, error, frameId, frameTask, postToFrame, scope]);
 
   // 循证 GEO's options beside its chip, for a conversation bound to one of the

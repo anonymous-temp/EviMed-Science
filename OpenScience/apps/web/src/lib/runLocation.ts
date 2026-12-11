@@ -39,6 +39,16 @@ export function chatSessionId(pathname: string): string | null {
 }
 
 /**
+ * Where a link that names a run leads: the conversation it happened in, nowhere (the run is not in any
+ * ledger of this account), or not known (a ledger could not be read). The three are different facts and the
+ * page says each in its own words — a read that failed is never drawn as a run that is gone (UX-11).
+ */
+export type RunSessionLookup =
+  | { kind: "found"; sessionId: string }
+  | { kind: "missing" }
+  | { kind: "unreadable" };
+
+/**
  * The conversation a run happened in, for the links that name a run.
  *
  * Notifications, Feishu cards and old bookmarks name a run id — the ledger's
@@ -46,22 +56,26 @@ export function chatSessionId(pathname: string): string | null {
  * conversation it happened in. The ledger is still what knows which that is,
  * so the id is resolved through it and never shown.
  */
-export async function findRunSession(runId: string): Promise<string | null> {
+export async function findRunSession(runId: string): Promise<RunSessionLookup> {
   const match = (runs: Awaited<ReturnType<typeof listWebAgentRuns>>) =>
     runs.find((run) => run.id === runId || run.sessionId === runId) ?? null;
-  const here = match(await listWebAgentRuns().catch(() => []));
-  if (here) return ADDRESSABLE_SESSION.test(here.sessionId) ? here.sessionId : null;
+  const answer = (run: ReturnType<typeof match>): RunSessionLookup =>
+    run && ADDRESSABLE_SESSION.test(run.sessionId) ? { kind: "found", sessionId: run.sessionId } : { kind: "missing" };
+  let here;
+  try { here = match(await listWebAgentRuns()); } catch { return { kind: "unreadable" }; }
+  if (here) return answer(here);
   // Another project of the same account may hold it; moving there is what makes
   // the conversation readable, since a workspace is per project.
-  const projectId = await findRunProject(runId).catch(() => null);
-  if (!projectId) return null;
-  await useProjectStore.getState().select(projectId);
-  const found = match(await listWebAgentRuns().catch(() => []));
-  return found && ADDRESSABLE_SESSION.test(found.sessionId) ? found.sessionId : null;
+  let search;
+  try { search = await searchOtherProjects(runId); } catch { return { kind: "unreadable" }; }
+  if (!search.projectId) return { kind: search.unreadable ? "unreadable" : "missing" };
+  await useProjectStore.getState().select(search.projectId);
+  try { return answer(match(await listWebAgentRuns())); } catch { return { kind: "unreadable" }; }
 }
 
 /**
- * Which of the account's other projects holds a run a link names.
+ * Which of the account's other projects holds a run a link names, and whether the search could not look in
+ * every place (`unreadable`): a miss with an unreadable ledger is not a missing run.
  *
  * A link names a run and never a project — the project travels as a request
  * header, in no address — and each tab reads one project. The links that
@@ -71,20 +85,27 @@ export async function findRunSession(runId: string): Promise<string | null> {
  * skipping any the server counts as empty, and the first that has the run
  * answers. Only on that miss: reading every ledger up front is the cost the
  * sidebar refuses to pay (`useProjectRuns`).
- *
- * `runId` matches a run's id or its session, as the reader's own lookup does.
  */
-export async function findRunProject(runId: string): Promise<string | null> {
+async function searchOtherProjects(runId: string): Promise<{ projectId: string | null; unreadable: boolean }> {
   const current = getWebProjectId();
   const candidates = (await listWebProjects())
     .filter((project) => project.id !== current && project.runCount !== 0)
     .sort((a, b) => lastActivity(b) - lastActivity(a));
+  let unreadable = false;
   for (const project of candidates) {
-    // A ledger that cannot be read is one place the run is not known to be.
-    const runs = await listWebAgentRuns({ projectId: project.id }).catch(() => null);
-    if (runs?.some((run) => run.id === runId || run.sessionId === runId)) return project.id;
+    try {
+      const runs = await listWebAgentRuns({ projectId: project.id });
+      if (runs.some((run) => run.id === runId || run.sessionId === runId)) return { projectId: project.id, unreadable };
+    } catch {
+      unreadable = true;
+    }
   }
-  return null;
+  return { projectId: null, unreadable };
+}
+
+/** Which other project holds the run a link names, or null. `runId` matches a run's id or its session. */
+export async function findRunProject(runId: string): Promise<string | null> {
+  return (await searchOtherProjects(runId)).projectId;
 }
 
 /**

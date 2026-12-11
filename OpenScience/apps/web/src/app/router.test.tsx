@@ -12,7 +12,7 @@ vi.mock("./layout/AppShell", () => ({ AppShell: () => <Outlet /> }));
 
 // `/app/runs?run=<id>` is resolved through the ledger, which is a request; the
 // lookup is stubbed so this file stays about addresses.
-const findRunSession = vi.fn<(runId: string) => Promise<string | null>>();
+const findRunSession = vi.fn<(runId: string) => Promise<{ kind: "found"; sessionId: string } | { kind: "missing" } | { kind: "unreadable" }>>();
 vi.mock("@/lib/runLocation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/runLocation")>()),
   findRunSession: (runId: string) => findRunSession(runId),
@@ -182,16 +182,30 @@ describe("every address people already have still arrives", () => {
 
   // What a Feishu card, a pushed notice and an old bookmark carry is a run id.
   it("opens a link that names a run in the conversation that run happened in", async () => {
-    findRunSession.mockResolvedValue("ses_7");
+    findRunSession.mockResolvedValue({ kind: "found", sessionId: "ses_7" });
     landOn("/app/runs?run=run_1");
     expect(await screen.findByTestId("landed")).toHaveTextContent("/app/chat/ses_7");
     expect(findRunSession).toHaveBeenCalledWith("run_1");
   });
 
-  it("lands a run nothing can be found for on the conversation surface", async () => {
-    findRunSession.mockResolvedValue(null);
+  // UX-11: a missing run and an unreadable ledger are told apart, and neither lands on an empty conversation.
+  it("says 「找不到这次运行」 with a way on for a run nothing can be found for", async () => {
+    findRunSession.mockResolvedValue({ kind: "missing" });
     landOn("/app/runs?run=run_gone");
-    expect(await screen.findByTestId("landed")).toHaveTextContent(/^\/app\/chat$/);
+    expect(await screen.findByText("找不到这次运行")).toBeInTheDocument();
+    expect(screen.getByText("它可能已被删除或属于其他账号")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "新建对话" })).toHaveAttribute("href", "/app/chat");
+    expect(screen.queryByTestId("landed")).toBeNull();
+  });
+
+  it("says 「这次运行的记录暂时读不到」 with 重试 when the ledger could not be read, and retries", async () => {
+    findRunSession.mockResolvedValueOnce({ kind: "unreadable" });
+    landOn("/app/runs?run=run_1");
+    expect(await screen.findByText("这次运行的记录暂时读不到")).toBeInTheDocument();
+    expect(screen.queryByTestId("landed")).toBeNull();
+    findRunSession.mockResolvedValueOnce({ kind: "found", sessionId: "ses_9" });
+    await userEvent.click(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByTestId("landed")).toHaveTextContent("/app/chat/ses_9");
   });
 });
 

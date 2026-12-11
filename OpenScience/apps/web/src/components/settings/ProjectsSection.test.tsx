@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteWebProject: vi.fn(),
   getProjectLibraryLoss: vi.fn(),
   listWebAgentRuns: vi.fn(),
-  archiveWebAgentRun: vi.fn(),
+  setWebConversationState: vi.fn(),
   select: vi.fn(),
   load: vi.fn(),
   create: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock("@/lib/apiClient", async (importOriginal) => ({
   exportWebProject: mocks.exportWebProject,
   deleteWebProject: mocks.deleteWebProject,
   listWebAgentRuns: mocks.listWebAgentRuns,
-  archiveWebAgentRun: mocks.archiveWebAgentRun,
+  setWebConversationState: mocks.setWebConversationState,
 }));
 
 vi.mock("@/lib/sourceClient", () => ({ getProjectLibraryLoss: mocks.getProjectLibraryLoss }));
@@ -261,13 +261,13 @@ describe("项目", () => {
       id: "run_1", sessionId: "ses_1", title: "阿司匹林一级预防", startedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
       finishedAt: null, archived: true,
     }]);
-    mocks.archiveWebAgentRun.mockResolvedValue({});
+    mocks.setWebConversationState.mockResolvedValue(undefined);
     open();
     const link = await screen.findByRole("link", { name: "阿司匹林一级预防" });
     expect(link).toHaveAttribute("href", "/app/chat/ses_1");
     expect(mocks.listWebAgentRuns).toHaveBeenCalledWith({ projectId: "default", archived: true });
     fireEvent.click(screen.getByRole("button", { name: "恢复“阿司匹林一级预防”" }));
-    await waitFor(() => expect(mocks.archiveWebAgentRun).toHaveBeenCalledWith("run_1", false));
+    await waitFor(() => expect(mocks.setWebConversationState).toHaveBeenCalledWith("ses_1", { archived: false }));
     expect(mocks.toastSuccess).toHaveBeenCalledWith("已恢复到对话列表");
   });
 

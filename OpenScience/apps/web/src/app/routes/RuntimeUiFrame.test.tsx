@@ -42,6 +42,8 @@ vi.mock("@/lib/apiClient", async importOriginal => ({
   renewWebRuntimeUiFrame: mocks.renew, listWebAgentRuns: mocks.listRuns, warmWebRuntime: mocks.warm,
   startWebRuntime: mocks.start, fetchWebRuntimeStatus: mocks.status,
   listWebResearchAgents: mocks.listAgents, listWebResearchSessions: mocks.listSessions, putWebResearchSession: mocks.putSession,
+  // One conversation's binding is a read of one session (UX-8); the tests describe the account's sessions and this picks the one asked for.
+  getWebResearchSession: async (sessionId: string) => ((await mocks.listSessions()) as Array<{ sessionId: string }>).find(item => item.sessionId === sessionId) ?? null,
   fetchWebResearchAllowance: mocks.allowance, getWebSessionSourceScope: mocks.getSourceScope, putWebSessionSourceScope: mocks.putSourceScope,
   // The strip for a data source a run went without reads the account's connectors, saves one, and posts the follow-up.
   fetchWebConnectors: mocks.connectors, saveWebConnectorCredential: mocks.saveConnector, dispatchWebAgentRun: mocks.dispatch,
@@ -1597,14 +1599,14 @@ describe("the run behind the task, in the frame", () => {
       expect(bar.compareDocumentPosition(frame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(container.querySelectorAll("iframe")).toHaveLength(1);
 
-      // The strip is there before the connector list is: until it is read 去配置
+      // The strip is there before the connector list is: until it is read 填写凭据
       // is a link to the settings page, and the button in place comes with it.
-      await user.click(await screen.findByRole("button", { name: "去配置" }));
+      await user.click(await screen.findByRole("button", { name: "填写凭据" }));
       await user.type(screen.getByLabelText("UMLS 凭据"), "umls-secret-key-123");
       mocks.connectors.mockResolvedValue([connector("user")]);
       await user.click(screen.getByRole("button", { name: "保存 UMLS 凭据" }));
       await waitFor(() => expect(mocks.saveConnector).toHaveBeenCalledWith("umls", "umls-secret-key-123"));
-      await user.click(await screen.findByRole("button", { name: "继续" }));
+      await user.click(await screen.findByRole("button", { name: "补做跳过的部分" }));
       await waitFor(() => expect(mocks.dispatch).toHaveBeenCalledTimes(1));
       // The same conversation, on the line the run was on, as one turn.
       expect(mocks.dispatch).toHaveBeenCalledWith("session-a", expect.stringContaining("UMLS"), expect.stringMatching(/^web-/), "answer");
@@ -2430,6 +2432,73 @@ describe("which research tool a conversation runs", () => {
   });
 });
 
+describe("UX-6c / UX-8 / UX-15 the host's side of the research-tool surface", () => {
+  async function openBound() {
+    const view = mount(null, "/app/chat/session-a");
+    await waitFor(() => expect(view.container.querySelector("iframe")).not.toBeNull());
+    const frame = view.container.querySelector("iframe")!;
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    emit(frame, { type: "evimed.runtime-ui.booted" });
+    emit(frame, { type: "evimed.runtime-ui.ready", seq: 2 });
+    const command = post.mock.calls.map(call => call[0]).find(data => data.type === "evimed.runtime-ui.navigate");
+    emit(frame, { type: "evimed.runtime-ui.ack", seq: 3, requestId: command.requestId, ok: true, sessionId: "session-a" });
+    return { view, frame, post };
+  }
+  const capabilityPosts = (post: { mock: { calls: unknown[][] } }) => post.mock.calls.map(call => call[0] as Record<string, unknown>).filter(data => data.type === "evimed.runtime-ui.capability");
+
+  it("UX-6c: a pick in a conversation whose binding is known is one write and reads no session", async () => {
+    mocks.listAgents.mockResolvedValue([{ id: "adr-analysis", version: "1.0.0" }]);
+    mocks.listSessions.mockResolvedValue([]);
+    const { view, frame, post } = await openBound();
+    await waitFor(() => expect(capabilityPosts(post).length).toBeGreaterThan(0));
+    mocks.listSessions.mockClear();
+    emit(frame, { type: "evimed.runtime-ui.bind-capability", seq: 4, capabilityId: "adr-analysis", sessionId: "session-a" });
+    await waitFor(() => expect(mocks.putSession).toHaveBeenCalledTimes(1));
+    expect(mocks.listSessions).not.toHaveBeenCalled();
+    await waitFor(() => expect(capabilityPosts(post).at(-1)).toMatchObject({ capabilityId: "adr-analysis", sessionId: "session-a" }));
+    view.unmount();
+  });
+
+  it("UX-8: a binding that could not be read is told as unknown, never as none, and 重试 asks again", async () => {
+    mocks.listSessions.mockRejectedValueOnce(new Error("down"));
+    const { view, frame, post } = await openBound();
+    await waitFor(() => expect(capabilityPosts(post).at(-1)).toMatchObject({ capabilityId: null, sessionId: "session-a", unknown: true }));
+    mocks.listSessions.mockResolvedValue([{ sessionId: "session-a", mode: "specialist", agentId: "adr-analysis", agentVersion: "1.0.0" }]);
+    emit(frame, { type: "evimed.runtime-ui.capability-reread", seq: 4, sessionId: "session-a" });
+    await waitFor(() => expect(capabilityPosts(post).at(-1)).toMatchObject({ capabilityId: "adr-analysis", sessionId: "session-a" }));
+    expect(capabilityPosts(post).at(-1)).not.toHaveProperty("unknown");
+    view.unmount();
+  });
+
+  it("UX-15: a stop is told to the frame as stopped, and the lists read again", async () => {
+    mocks.listRuns.mockResolvedValue([{ id: "run-1", sessionId: "session-a", status: "running", availableActions: [{ kind: "stop", scope: "run", targetId: "run-1" }] }]);
+    mocks.cancel.mockResolvedValue({ id: "run-1" });
+    const changed = vi.fn();
+    window.addEventListener("evimed:runs-changed", changed);
+    const { view, frame, post } = await openBound();
+    emit(frame, { type: "evimed.runtime-ui.stop-run", seq: 4, runId: "run-1" });
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).some(data => data.type === "evimed.runtime-ui.stop-run-result" && data.ok === true)).toBe(true));
+    expect(mocks.cancel).toHaveBeenCalledWith("run-1");
+    expect(changed).toHaveBeenCalledTimes(1);
+    window.removeEventListener("evimed:runs-changed", changed);
+    view.unmount();
+  });
+
+  it("UX-15: a run that is already over, and a stop that failed, are each told to the frame in their own words", async () => {
+    mocks.listRuns.mockResolvedValue([{ id: "run-1", sessionId: "session-a", status: "succeeded", availableActions: [] }]);
+    const { view, frame, post } = await openBound();
+    emit(frame, { type: "evimed.runtime-ui.stop-run", seq: 4, runId: "run-1" });
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).some(data => data.type === "evimed.runtime-ui.stop-run-result" && data.ok === false && data.reason === "finished")).toBe(true));
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    mocks.listRuns.mockResolvedValue([{ id: "run-1", sessionId: "session-a", status: "running", availableActions: [{ kind: "stop", scope: "run", targetId: "run-1" }] }]);
+    mocks.cancel.mockRejectedValue(new Error("down"));
+    emit(frame, { type: "evimed.runtime-ui.stop-run", seq: 5, runId: "run-1" });
+    await waitFor(() => expect(post.mock.calls.map(call => call[0]).some(data => data.type === "evimed.runtime-ui.stop-run-result" && data.ok === false && data.reason === undefined)).toBe(true));
+    expect(mocks.toastError).toHaveBeenCalled();
+    view.unmount();
+  });
+});
+
 describe("the cover of a new conversation", () => {
   const typed = () => screen.queryByRole("textbox", { name: "输入你想做的事" });
   const open = async (state: unknown, path = "/app/chat") => {
@@ -2477,7 +2546,7 @@ describe("the cover of a new conversation", () => {
     mocks.me.mockResolvedValue({ project: { id: "default" }, user: { name: "Alex" } });
     const frame = await open(created);
     await screen.findByRole("heading", { name: "Alex，我能帮你做些什么？" });
-    expect(screen.getByRole("button", { name: "科研工作流正在准备" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "科研工具正在准备" })).toBeDisabled();
     const examples = screen.getByRole("list", { name: "任务建议" });
     expect(within(examples).getAllByRole("button")).toHaveLength(3);
     fireEvent.click(within(examples).getByRole("button", { name: "做预算表" }));

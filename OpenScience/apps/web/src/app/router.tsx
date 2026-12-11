@@ -1,7 +1,11 @@
 import { lazy, useEffect, useState } from "react";
-import { createBrowserRouter, Navigate, useParams, useSearchParams, type RouteObject } from "react-router";
+import { SearchX } from "lucide-react";
+import { createBrowserRouter, Link, Navigate, useParams, useSearchParams, type RouteObject } from "react-router";
 import "@/lib/historyPopCapture";
-import { chatPath, findRunSession } from "@/lib/runLocation";
+import { EmptyState } from "@/components/cards/EmptyState";
+import { LoadError } from "@/components/cards/LoadError";
+import { buttonClasses } from "@/components/ui/Button";
+import { chatPath, findRunSession, type RunSessionLookup } from "@/lib/runLocation";
 import { AppShell } from "./layout/AppShell";
 import { FrameSkeleton } from "./routes/RuntimeUiFrame";
 import { LoginPage } from "./routes/LoginPage";
@@ -237,22 +241,41 @@ function ChatRedirect() {
  * notice and a bookmark carry, and a run id is not a conversation id — the
  * ledger is the only thing that knows which conversation a run belongs to, and
  * that run may be in another of the account's projects. So this resolves
- * rather than rewrites, and lands on the bare surface when it cannot: a run
- * nothing can be found for is not a 404 the reader can act on.
+ * rather than rewrites, and says so when it cannot: a run that is not there
+ * (「找不到这次运行」) and a ledger that could not be read (「这次运行的记录暂时读不到」,
+ * with a retry) are different words, and neither is an empty conversation.
  */
 function RunRedirect() {
   const [params] = useSearchParams();
   const runId = params.get("run") ?? "";
-  const [to, setTo] = useState<string | null>(runId ? null : "/app/chat");
+  const [attempt, setAttempt] = useState(0);
+  const [lookup, setLookup] = useState<RunSessionLookup | null>(null);
   useEffect(() => {
     if (!runId) return;
     let live = true;
+    setLookup(null);
     void findRunSession(runId)
-      .then((sessionId) => { if (live) setTo(chatPath(sessionId)); })
-      .catch(() => { if (live) setTo("/app/chat"); });
+      .then((found) => { if (live) setLookup(found); })
+      .catch(() => { if (live) setLookup({ kind: "unreadable" }); });
     return () => { live = false; };
-  }, [runId]);
-  return to ? <Navigate to={to} replace /> : <FrameSkeleton />;
+  }, [runId, attempt]);
+  // The old ledger address with no run named has nothing to resolve: it is the conversation surface.
+  if (!runId) return <Navigate to="/app/chat" replace />;
+  if (!lookup) return <FrameSkeleton />;
+  if (lookup.kind === "found") return <Navigate to={chatPath(lookup.sessionId)} replace />;
+  // A run nothing can be found for is told, with the way on — never an empty conversation with no word.
+  if (lookup.kind === "unreadable") {
+    return <div className="mx-auto max-w-xl p-6"><LoadError message="这次运行的记录暂时读不到" onRetry={() => setAttempt((count) => count + 1)} /></div>;
+  }
+  return (
+    <EmptyState
+      icon={SearchX}
+      title="找不到这次运行"
+      description="它可能已被删除或属于其他账号"
+      action={<Link to="/app/chat" replace className={buttonClasses({ variant: "secondary" })}>新建对话</Link>}
+      className="h-full"
+    />
+  );
 }
 
 export const router = createBrowserRouter(routes);

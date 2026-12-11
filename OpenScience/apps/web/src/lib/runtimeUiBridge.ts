@@ -26,6 +26,7 @@ import type { GeoConversationScope } from "./geoNativeClient";
  */
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { listWebAgentRuns, type WebAgentRun } from "./apiClient";
+import { runDidNotDeliver } from "./runPresentation";
 import { subscribeRunEvents, type RunStreamEvent } from "./runEvents";
 import type { SourceRecord } from "./sourceClient";
 import { listAllSources } from "./sourceList";
@@ -48,6 +49,9 @@ export interface FrameRunState {
   artifactRoles?: Record<string, import("@evimed/domain").ArtifactRole>;
   availableActions?: import("@evimed/domain").RunAction[];
   stalled?: boolean;
+  /** The run ended without handing over an analysis (`runDidNotDeliver`): the frame titles its files 「已写出的文件」 (UX-21). */
+  didNotDeliver?: boolean;
+  errorCode?: string | null;
   runId: string | null;
   sessionId?: string;
   state?: string;
@@ -131,6 +135,7 @@ export function runStateFromRecord(run: WebAgentRun): FrameRunState {
   return {
     runId: run.id,
     stepActions: run.stepActions ?? {}, availableActions: run.availableActions ?? [], stalled: run.stalled === true,
+    didNotDeliver: runDidNotDeliver(run), errorCode: run.errorCode ?? null,
     sessionId: run.sessionId,
     state: run.status,
     phase: run.phase ?? null,
@@ -155,6 +160,14 @@ function payloadOf(event: RunStreamEvent): Record<string, unknown> {
   return Object.fromEntries(Object.entries(event).filter(([key]) => key !== "seq" && key !== "time" && key !== "type"));
 }
 
+/** Whether the run did not deliver, as the state's own status, code and verification say — never guessed from the files. */
+function foldDelivery(state: FrameRunState, event: RunStreamEvent): Pick<FrameRunState, "didNotDeliver" | "errorCode"> {
+  const status = typeof event.state === "string" ? event.state : state.state;
+  const errorCode = typeof event.errorCode === "string" ? event.errorCode : state.errorCode ?? null;
+  const verification = typeof event.verification === "string" ? event.verification : state.verification ?? null;
+  return { errorCode, didNotDeliver: runDidNotDeliver({ status, errorCode, verification } as unknown as WebAgentRun) };
+}
+
 /** Folds one stream event into the frame's state; events it does not read leave the state as it was. */
 export function foldRunEvent(state: FrameRunState, event: RunStreamEvent): FrameRunState {
   const at = event.time || state.updatedAt;
@@ -168,6 +181,7 @@ export function foldRunEvent(state: FrameRunState, event: RunStreamEvent): Frame
       stalled: event.stalled === true,
       phase: typeof event.phase === "string" ? event.phase : state.phase ?? null,
       verification: typeof event.verification === "string" ? event.verification : state.verification ?? null,
+      ...foldDelivery(state, event),
       updatedAt: at,
     };
   }

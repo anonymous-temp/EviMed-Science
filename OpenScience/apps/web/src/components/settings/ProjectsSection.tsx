@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { createPortal } from "react-dom";
 import { ArchiveRestore, Download, Pencil, Plus } from "lucide-react";
 import {
-  archiveWebAgentRun,
+  setWebConversationState,
   deleteWebProject,
   exportWebProject,
   getWebProjectId,
@@ -360,7 +360,7 @@ function ArchivedConversations() {
   const restore = async (conversation: Conversation) => {
     setBusy(conversation.sessionId);
     try {
-      for (const run of conversation.runs) await archiveWebAgentRun(run.id, false);
+      await setWebConversationState(conversation.sessionId, { archived: false });
       announceRunsChanged();
       toast.success("已恢复到对话列表");
       await load();

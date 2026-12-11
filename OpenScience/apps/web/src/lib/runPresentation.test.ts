@@ -168,3 +168,43 @@ describe("one vocabulary for a run's state (module workspace audit, D9)", () => 
     expect(Object.keys(presentation)).not.toContain("WEB_RUN_STATUS_LABEL");
   });
 });
+
+describe("UX-5 one word for a run's state on every surface", () => {
+  it("is the domain's runStatusWord for any record, and 'unchecked' with no claims reads 待核对", async () => {
+    const { runStatusWord } = await import("@evimed/domain");
+    let seed = 20261211;
+    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+    const pick = <T,>(items: readonly T[]) => items[Math.floor(next() * items.length)];
+    for (let index = 0; index < 300; index += 1) {
+      const record = run({
+        status: pick(["running", "succeeded", "failed", "canceled"] as const),
+        errorCode: pick([null, null, "runtime_canceled", "specialist_analysis_not_run", "run_stalled"]),
+        verification: pick([null, "unverified", "unchecked"] as const),
+        phase: pick([undefined, "degraded"] as unknown as readonly WebAgentRun["phase"][]),
+        claimSummary: pick([null, { total: 3, verified: 3, unverified: 0 }, { total: 3, verified: 1, unverified: 2 }]),
+      } as Partial<WebAgentRun>);
+      expect(runState(record), `case ${index}`).toEqual(runStatusWord(record));
+    }
+    // The original case: claims never checked, nothing counted.
+    expect(runState(run({ status: "succeeded", verification: "unchecked", claimSummary: null }))).toEqual({ key: "review", label: "待核对" });
+  });
+
+  it("never reads a run whose analysis did not run as 已完成 or 待核对", () => {
+    for (const verification of [null, "unverified", "unchecked"] as const) {
+      const label = runState(run({ status: "succeeded", errorCode: "specialist_analysis_not_run", verification } as Partial<WebAgentRun>)).label;
+      expect(label).toBe("未完成");
+    }
+  });
+});
+
+describe("UX-4 a run whose analysis did not run says so, with the engine's reason", () => {
+  it("names the reason for the two recorded cases and keeps the files in the sentence", () => {
+    const peer = webRunOutcome(run({ status: "succeeded", errorCode: "specialist_analysis_not_run", errorSubCode: "not_started_missing_input" } as Partial<WebAgentRun>));
+    expect(peer.headline).toContain("没有拿到需要的输入文件");
+    expect(peer.headline).toContain("已写出的文件仍在对话里");
+    expect(peer.kind).not.toBe("delivered");
+    const mr = webRunOutcome(run({ status: "succeeded", errorCode: "specialist_analysis_not_run", errorSubCode: "failed_at_source_resolution" } as Partial<WebAgentRun>));
+    expect(mr.headline).toContain("没能读到所需的公开数据");
+    expect(webRunOutcome(run({ status: "succeeded", errorCode: "specialist_analysis_not_run", errorSubCode: "something_new" } as Partial<WebAgentRun>)).headline).toContain("分析没有开始或中途停止");
+  });
+});

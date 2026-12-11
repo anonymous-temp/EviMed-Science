@@ -16,6 +16,7 @@ import { EvidenceReferences } from "./EvidenceContent";
 
 /** What a ⚠ means for one quotation, in a sentence. */
 export const CLAIM_STATUS_TEXT: Record<string, string> = {
+  number_not_in_quote: "结论里的数字不在这段引文中",
   quote_not_found: "来源里没有找到这段引文",
   source_unavailable: "来源原文不可用，无法核对",
   no_quote: "没有附引文，无法核对",

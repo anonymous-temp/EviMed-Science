@@ -237,8 +237,8 @@ describe("the tools on a blank conversation", () => {
     applyCommands(f.ctx, {}, { __EVIMED_FRAME__: {} }, undefined, f.kit);
     const Workflows = f.registrations.find((entry) => entry.options.name === "conversation.input.left" && entry.options.id === "evimed-workflows")!.component;
     const view = render(<Workflows />);
-    fireEvent.click(view.getByRole("button", { name: "科研工作流" }));
-    expect(view.getByRole("status")).toHaveTextContent("暂无可选择的科研工作流");
+    fireEvent.click(view.getByRole("button", { name: "选择科研工具" }));
+    expect(view.getByRole("status")).toHaveTextContent("暂无可选择的科研工具");
   });
 
   it("offer a few things to start from until a tool is chosen, then a chip and its starters under the composer on the same unified home, which can be left", () => {
@@ -280,20 +280,20 @@ describe("the tools on a blank conversation", () => {
     expect(drafts).toEqual([BLANK_EXAMPLES[1].draft]);
     expect(sent.some(([type]) => type === "bind-capability")).toBe(false);
     drafts.length = 0;
-    const workflowTrigger = heroView.getByRole("button", { name: "科研工作流" });
+    const workflowTrigger = heroView.getByRole("button", { name: "选择科研工具" });
     expect(workflowTrigger).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(workflowTrigger);
     expect(workflowTrigger).toHaveAttribute("aria-expanded", "true");
-    const workflows = heroView.getByRole("dialog", { name: "可选科研工作流" });
+    const workflows = heroView.getByRole("dialog", { name: "选择科研工具" });
     expect(workflows).toBeInTheDocument();
     expect(heroView.queryByText("隐藏工作流")).toBeNull();
     expect(heroView.queryByText("内部工作流")).toBeNull();
     // Escape closes the popover and returns focus to the trigger.
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(heroView.queryByRole("dialog", { name: "可选科研工作流" })).toBeNull();
+    expect(heroView.queryByRole("dialog", { name: "选择科研工具" })).toBeNull();
     expect(workflowTrigger).toHaveFocus();
     fireEvent.click(workflowTrigger);
-    fireEvent.click(heroView.getByRole("button", { name: "临床证据深度分析" }));
+    fireEvent.click(heroView.getByRole("button", { name: /^临床证据深度分析/ }));
     expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a", draft: "老年房颤该不该抗凝？" }]);
     act(() => kit.hub.deliver("capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a" }));
     expect(heroView.container.querySelector("[data-evimed-blank-examples]")).toBeNull();
@@ -311,10 +311,10 @@ describe("the tools on a blank conversation", () => {
     expect(components.has("evimed-tool-starters")).toBe(false);
     const Chip = components.get("evimed-tool") as (props: Record<string, unknown>) => React.ReactElement;
     const view = render(<><Workflows /><Chip /></>);
-    expect(view.getByRole("button", { name: "科研工作流" })).toBeInTheDocument();
+    expect(view.getByRole("button", { name: "选择科研工具" })).toBeInTheDocument();
     expect(view.container.querySelector("[data-evimed-tool-chip]")).toBeNull();
     act(() => kit.hub.deliver("capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a" }));
-    expect(view.queryByRole("button", { name: "科研工作流" })).toBeNull();
+    expect(view.queryByRole("button", { name: "选择科研工具" })).toBeNull();
     expect(screen.getByText("临床证据深度分析")).toBeInTheDocument();
     // The tool's name alone: how long it takes was said on 科研工具.
     expect(view.container.textContent).toBe("临床证据深度分析×");
@@ -329,12 +329,12 @@ describe("the tools on a blank conversation", () => {
     // A tool with no settings has no menu: just its name and the way out.
     expect(view.container.querySelector("[aria-haspopup]")).toBeNull();
     // Leaving the tool is the chip's ×, one click: the shell is told, with the draft.
-    const leave = screen.getByRole("button", { name: "移除“临床证据深度分析”" });
+    const leave = screen.getByRole("button", { name: "不用“临床证据深度分析”，新开对话" });
     expect(leave).not.toHaveAttribute("title");
     fireEvent.click(leave);
     expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: null, sessionId: "session-a", draft: "老年房颤该不该抗凝？" }]);
     act(() => kit.hub.deliver("capability", { capabilityId: null, sessionId: "session-a" }));
-    expect(view.getByRole("button", { name: "科研工作流" })).toBeInTheDocument();
+    expect(view.getByRole("button", { name: "选择科研工具" })).toBeInTheDocument();
   });
 
   it("portals the workflow menu to document.body when react-dom is available so clicks inside bind without occlusion", async () => {
@@ -382,18 +382,18 @@ describe("the tools on a blank conversation", () => {
     applyCommands(ctx, {}, target, requireModule, kit);
     const Workflows = components.get("evimed-workflows") as (props: Record<string, unknown>) => React.ReactElement;
     const view = render(<div data-testid="clipped-host"><Workflows /></div>);
-    fireEvent.click(view.getByRole("button", { name: "科研工作流" }));
-    const dialog = screen.getByRole("dialog", { name: "可选科研工作流" });
+    fireEvent.click(view.getByRole("button", { name: "选择科研工具" }));
+    const dialog = screen.getByRole("dialog", { name: "选择科研工具" });
     expect(dialog.parentElement).toBe(document.body);
     expect(dialog).toHaveAttribute("data-portal", "");
     expect(view.getByTestId("clipped-host").contains(dialog)).toBe(false);
     // Pointerdown inside the portaled menu must not close it before click binds.
-    const item = screen.getByRole("button", { name: "临床证据深度分析" });
+    const item = screen.getByRole("button", { name: /^临床证据深度分析/ });
     fireEvent.pointerDown(item);
-    expect(screen.getByRole("dialog", { name: "可选科研工作流" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "选择科研工具" })).toBeInTheDocument();
     fireEvent.click(item);
     expect(sent.at(-1)).toEqual(["bind-capability", { capabilityId: "clinical-evidence-synthesis", sessionId: "session-a", draft: "" }]);
-    expect(screen.queryByRole("dialog", { name: "可选科研工作流" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "选择科研工具" })).toBeNull();
   });
 });
 

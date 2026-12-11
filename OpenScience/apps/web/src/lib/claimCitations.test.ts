@@ -231,7 +231,7 @@ describe("the matrix's check mark", () => {
   });
 
   it("uses the words the source cards and the 依据 popover use", () => {
-    for (const status of ["verified", "quote_not_found", "source_unavailable", "no_quote"]) {
+    for (const status of ["verified", "number_not_in_quote", "quote_not_found", "source_unavailable", "no_quote"]) {
       expect(claimCheckMark(direct, check(status)).text).toBe(`${STATUS_MARK[status].mark} ${STATUS_MARK[status].label}`);
     }
   });
@@ -254,5 +254,36 @@ describe("the matrix's check mark", () => {
     ] })).get("CLM-007")!;
     const text = claimMatrixSearchText(claim);
     for (const part of ["clm-007", "mace", "aspree trial", "doi:10.1056/x", "did not result", "arrive", "event rate"]) expect(text).toContain(part);
+  });
+});
+
+// W1-12 / D3-3: a quotation that is in its source, whose claim states a number the quotation lacks, is a ⚠ label — counted, never a withholding.
+describe("number_not_in_quote", () => {
+  const direct = { claimType: "direct" };
+  const check = (status: string) => ({ claimId: "CLM-001", claimType: "direct", status, sources: [] });
+  it("is drawn ⚠ with the sentence 「结论里的数字不在这段引文中」, is counted as unchecked, and is sent to review", () => {
+    const mark = claimCheckMark(direct, check("number_not_in_quote"));
+    expect(mark).toMatchObject({ kind: "attention", text: "⚠ 结论里的数字不在这段引文中", tone: "warn" });
+    expect(claimNeedsReview(mark)).toBe(true);
+    expect(CLAIM_STATUS_TEXT.number_not_in_quote.label).toBe("结论里的数字不在这段引文中");
+    expect(claimVerificationSummary({ claims: [], counts: { verified: 3, number_not_in_quote: 2 } })).toEqual({ text: "⚠ 2 条未核对", attention: true });
+  });
+
+  it("names the missing numbers in the claim's guidance", () => {
+    const verified = { claimId: "CLM-001", claimType: "direct", status: "number_not_in_quote", missingNumbers: ["38%", "2.1 倍"], sources: [{ artifactPath: "a.md", status: "verified" }] };
+    expect(claimGuidance(undefined, verified)).toContain("38%、2.1 倍");
+  });
+
+  it("property: any status the table names has a mark, a sentence and a place in the summary rule", () => {
+    const statuses = ["verified", "number_not_in_quote", "quote_not_found", "source_unavailable", "no_quote", "derived"];
+    let seed = 5;
+    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+    for (let index = 0; index < 250; index += 1) {
+      const status = statuses[Math.floor(next() * statuses.length)];
+      expect(CLAIM_STATUS_TEXT[status], `case ${index} ${status}`).toBeDefined();
+      const flagged = ["number_not_in_quote", "quote_not_found", "source_unavailable", "no_quote"].includes(status);
+      const summary = claimVerificationSummary({ claims: [], counts: { [status]: 1 + Math.floor(next() * 5) } });
+      expect(summary !== null, `case ${index} ${status}`).toBe(flagged);
+    }
   });
 });

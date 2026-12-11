@@ -140,6 +140,8 @@ export interface EvidenceClaimCounts {
   total: number;
   verified: number;
   quote_not_found: number;
+  /** The quotation is found but a number the claim states is not in it (W1-12); present only when non-zero. */
+  number_not_in_quote?: number;
   source_unavailable: number;
   no_quote: number;
   /** The quotation is in an excerpt its author supplied; the platform has not read the source. */
@@ -149,7 +151,7 @@ export interface EvidenceClaimCounts {
 export interface EvidenceClaimVerification {
   claimId: string;
   claimType: string;
-  status: "verified" | "quote_not_found" | "source_unavailable" | "no_quote" | "author_excerpt_only" | "derived" | "calculation_unverified";
+  status: "verified" | "number_not_in_quote" | "quote_not_found" | "source_unavailable" | "no_quote" | "author_excerpt_only" | "derived" | "calculation_unverified";
   mark: EvidenceClaimMark;
   /** Why a calculated claim could not be checked against its receipt (`EVIDENCE_CALCULATION_REASONS`). */
   reason?: string;

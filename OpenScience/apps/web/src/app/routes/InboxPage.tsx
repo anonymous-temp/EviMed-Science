@@ -14,6 +14,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Drawer } from "@/components/ui/Drawer";
 import { IconButton } from "@/components/ui/IconButton";
 import { List, ListRow } from "@/components/ui/ListRow";
+import { Note } from "@/components/ui/Note";
 import { Menu } from "@/components/ui/Menu";
 import { ShowMore } from "@/components/ui/ShowMore";
 import { Tag } from "@/components/ui/Tag";
@@ -113,6 +114,8 @@ export function InboxPage() {
   const [unreadTotal, setUnreadTotal] = useState<number | null>(null);
   /** The unread clinical-safety findings as the server counts them; null until the page that asks for them answers (or when it cannot). */
   const [safety, setSafety] = useState<{ items: InboxItem[]; cursor: string | null; total: number } | null>(null);
+  /** The last read of the safety list failed: the section above may be missing or out of date. */
+  const [safetyUnreadable, setSafetyUnreadable] = useState(false);
   const [loadingSafety, setLoadingSafety] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -141,7 +144,7 @@ export function InboxPage() {
    */
   const readList = useCallback(async (pages: number) => {
     // The pinned class is its own request: a failure there leaves the loaded page to pin what it holds, as before.
-    const pinned = listInbox({ unread: true, severity: "safety" }).catch(() => null);
+    const pinned = listInbox({ unread: true, severity: "safety" }).catch(() => "failed" as const);
     let page = await listInbox({ unread: filter === "unread" });
     let reached = 1;
     while (reached < pages && page.nextCursor) {
@@ -158,8 +161,13 @@ export function InboxPage() {
     setItems(page.items);
     setCursor(page.nextCursor);
     setUnreadTotal(typeof page.unreadTotal === "number" ? page.unreadTotal : null);
-    setSafety(found && typeof found.unreadTotal === "number"
-      ? { items: found.items, cursor: found.nextCursor, total: found.unreadTotal } : null);
+    // A safety list that could not be read keeps what the page last held and says so (UX-17): an unread
+    // clinical finding must never disappear because a request failed.
+    setSafetyUnreadable(found === "failed");
+    if (found !== "failed") {
+      setSafety(found && typeof found.unreadTotal === "number"
+        ? { items: found.items, cursor: found.nextCursor, total: found.unreadTotal } : null);
+    }
     const freshEligible = new Set(page.items.filter((item) => !item.readAt && severityOf(item) !== "safety").map((item) => item.id));
     setSelection((existing) => {
       if (existing.scope !== currentBatchScope.current || existing.ids.length === 0) return existing;
@@ -500,6 +508,11 @@ export function InboxPage() {
         </div>
       )}
       {error && <LoadError className="mb-4" message={error} onRetry={() => void reload()} />}
+      {!error && safetyUnreadable && items !== null && (
+        <div className="mb-4">
+          <Note action={<Button size="sm" variant="secondary" onClick={() => void refresh()}>重试</Button>}>需要优先查看的消息暂时读不到</Note>
+        </div>
+      )}
       <div className="space-y-4">
         {items === null || order === null ? (
           <div data-inbox-sheet="messages">

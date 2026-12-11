@@ -1,31 +1,4 @@
-import {
-  cancelWebAgentRun,
-  dispatchWebAgentRun,
-  listWebResearchSessions,
-  putWebResearchSession,
-  WebApiError,
-  type WebAgentRun,
-  type WebResearchAgent,
-} from "@/lib/apiClient";
-import { announceRunsChanged } from "@/lib/runPresentation";
-
-/**
- * Where a request goes when the shell starts it.
- *
- * `capability` binds a fresh research session to one capability, and the
- * control plane then skips routing entirely (`session-binding`): the
- * researcher chose, and a classifier second-guessing that choice would be the
- * defect. `open-domain` leaves the choice to the router — a structured choice
- * by name, then the classifier, whose answer is final — and the ordinary
- * conversation when neither claims the request.
- */
-export type DispatchTarget =
-  | { kind: "capability"; agentId: string; agentVersion: string }
-  | { kind: "open-domain" };
-
-export function capabilityTarget(agent: Pick<WebResearchAgent, "id" | "version">): DispatchTarget {
-  return { kind: "capability", agentId: agent.id, agentVersion: agent.version };
-}
+import { getWebResearchSession, putWebResearchSession, WebApiError } from "@/lib/apiClient";
 
 /**
  * A session id the control plane and the frame both accept: the server's
@@ -37,50 +10,6 @@ export function newResearchSessionId(): string {
 }
 
 /**
- * Starts a run from the shell: bind a new session, then dispatch into it.
- *
- * A new session every time, because a session's binding cannot change once it
- * exists (`research_session_identity_conflict`) — which is also why changing
- * the line after a dispatch starts over in a new session rather than
- * rebinding the old one. The dispatch id is minted once per call, so a retry
- * of the same request is the same run, not a second one (the route answers a
- * known dispatch id with the run it already made).
- */
-export async function dispatchResearch(target: DispatchTarget, text: string): Promise<WebAgentRun> {
-  const question = text.trim();
-  if (!question) throw new Error("empty_question");
-  const sessionId = newResearchSessionId();
-  await putWebResearchSession(
-    sessionId,
-    target.kind === "capability"
-      ? { mode: "specialist", agentId: target.agentId, agentVersion: target.agentVersion }
-      : { mode: "open-domain" },
-  );
-  const run = await dispatchWebAgentRun(sessionId, question, `web-${crypto.randomUUID().replace(/-/g, "")}`);
-  announceRunsChanged();
-  return run;
-}
-
-/**
- * Changes the line of a run that was just started: stop it, and start the
- * same question on the other line (plan §9.6, appendix E §5.3 — the endpoint
- * that honours a binding already existed; nothing reached it).
- *
- * A run that already ended cannot be cancelled and does not need to be; the
- * control plane says so with 409, and the new run starts regardless.
- */
-export async function rerouteRun(run: WebAgentRun, target: DispatchTarget, text: string): Promise<WebAgentRun> {
-  if (run.status === "running") {
-    try {
-      await cancelWebAgentRun(run.id);
-    } catch (error) {
-      if (!(error instanceof WebApiError && error.status === 409)) throw error;
-    }
-  }
-  return dispatchResearch(target, text);
-}
-
-/**
  * Which research tool a conversation runs, as the control plane holds it.
  *
  * The frame shows it above the composer and offers the way out of it, but the
@@ -89,8 +18,9 @@ export async function rerouteRun(run: WebAgentRun, target: DispatchTarget, text:
  * whose promise the run does not keep.
  */
 export async function conversationCapability(sessionId: string): Promise<string | null> {
-  const sessions = await listWebResearchSessions().catch(() => []);
-  const bound = sessions.find((session) => session.sessionId === sessionId);
+  // One session, not the whole list; and a read that failed rejects — a conversation that could not
+  // be read is "not known", never "bound to nothing" (UX-8).
+  const bound = await getWebResearchSession(sessionId);
   return bound && bound.mode === "specialist" ? bound.agentId ?? null : null;
 }
 
@@ -102,13 +32,19 @@ export async function conversationCapability(sessionId: string): Promise<string 
  * dropping one — is a fresh conversation rather than an edit. The caller
  * carries the draft across, because the researcher may have typed the question
  * before picking the tool.
+ *
+ * `known` is what the caller already confirmed for `sessionId` (null: bound to nothing): the control
+ * plane is then not asked again, so a pick in a blank conversation is one write (UX-6c). A stale
+ * value costs nothing — the write itself answers 409 for a conversation that already runs another
+ * tool, and that opens a fresh one below.
  */
 export async function bindConversationCapability(
   sessionId: string | null,
   agent: { agentId: string; agentVersion: string } | null,
+  known?: { capabilityId: string | null },
 ): Promise<{ sessionId: string; rebound: boolean }> {
   const current = sessionId && /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(sessionId) ? sessionId : null;
-  const bound = current ? await conversationCapability(current) : null;
+  const bound = !current ? null : known ? known.capabilityId : await conversationCapability(current);
   const wanted = agent?.agentId ?? null;
   if (bound === wanted && current) return { sessionId: current, rebound: false };
   // Clearing a specialist opens an unrecorded blank conversation (matching a

@@ -898,6 +898,12 @@ function ProjectGroup({
               <button type="button" onClick={onRetry} className="shrink-0 rounded px-1 text-link hover:underline">重试</button>
             </li>
           )}
+          {runs?.status === "ready" && runs.refreshFailed && (
+            <li className="flex items-center gap-2 py-1 pl-11 pr-2 text-caption text-muted">
+              <span className="min-w-0 flex-1">未能刷新</span>
+              <button type="button" onClick={onRetry} className="shrink-0 rounded px-1 text-link hover:underline">重试</button>
+            </li>
+          )}
           {runs?.status === "ready" && rows.length === 0 && !placeholder && (
             <li className="py-1 pl-11 pr-2 text-caption text-muted">还没有对话</li>
           )}

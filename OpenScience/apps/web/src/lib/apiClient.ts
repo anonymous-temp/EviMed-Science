@@ -333,6 +333,7 @@ export interface WebErrorMessageOverrides {
 export function webErrorMessage(error: unknown, overrides: WebErrorMessageOverrides = {}): string {
   if (!(error instanceof WebApiError)) return overrides.fallback ?? "操作未完成，请重试。";
   const code = error.code ?? "";
+  if (code === "request_timeout") return "网络超时，请重试。";
   const head = error.details
     ? describeWebUsageBudget(error.details)
     : knownErrorCodeMessage(code)
@@ -869,6 +870,8 @@ export interface WebAgentRun {
   progress?: WebRunProgress | null;
   /** The finer code under `errorCode`, when the ledger recorded one. */
   errorSubCode?: string | null;
+  /** For a run whose analysis did not run: the engine's own word (`not_started_missing_input`, …). */
+  errorDetail?: string | null;
   /**
    * The data sources a finished run went without — nobody had configured them
    * for this researcher — as registry ids (`CONNECTOR_CREDENTIALS`). The run went
@@ -1292,7 +1295,34 @@ export function getWebApiRequestHeaders(): Record<string, string> {
 
 const responseOwners = new WeakMap<Response, number>();
 
-export async function fetchWithWebAuth(input: RequestInfo | URL, init: RequestInit = {}, isCurrent?: () => boolean, silentUnauthorized = false): Promise<Response> {
+/**
+ * How long a request may wait for the control plane's answer (its status line and headers) before
+ * the person is told it timed out. A reading is quick (20 s); a write may take a moment longer (30 s);
+ * a body that is a file or a stream is an upload or a transfer and keeps its own pace. A call that
+ * knows better says so with `timeoutMs` (a number, or `null` for none). Once the answer has begun
+ * to arrive the deadline is over: a download or an event stream is not cut off by it.
+ */
+export const WEB_READ_TIMEOUT_MS = 20_000;
+export const WEB_WRITE_TIMEOUT_MS = 30_000;
+
+function defaultWebTimeoutMs(method: string, body: BodyInit | null | undefined): number | null {
+  if (method === "GET" || method === "HEAD" || method === "OPTIONS") return WEB_READ_TIMEOUT_MS;
+  if (body === undefined || body === null || typeof body === "string" || body instanceof URLSearchParams) return WEB_WRITE_TIMEOUT_MS;
+  return null;
+}
+
+/** A named timeout the caller can show: `webErrorMessage` says 「网络超时，请重试。」. */
+export function webRequestTimeout(): WebApiError {
+  return new WebApiError("request_timeout", { status: 0, code: "request_timeout" });
+}
+
+export async function fetchWithWebAuth(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  isCurrent?: () => boolean,
+  silentUnauthorized = false,
+  options: { timeoutMs?: number | null } = {},
+): Promise<Response> {
   const owner = sessionGeneration();
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
@@ -1305,16 +1335,33 @@ export async function fetchWithWebAuth(input: RequestInfo | URL, init: RequestIn
     if (webCsrfToken && !headers.has(CSRF_HEADER)) headers.set(CSRF_HEADER, webCsrfToken);
   }
   if (isCurrent && !isCurrent()) throw new StaleSessionError();
+  const timeoutMs = options.timeoutMs === undefined ? defaultWebTimeoutMs(method, init.body) : options.timeoutMs;
+  // One controller ends the request on whichever comes first: the caller's own abort, or the deadline.
+  const controller = timeoutMs === null ? null : new AbortController();
+  let timedOut = false;
+  const timer = controller && timeoutMs !== null
+    ? setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs)
+    : null;
+  const forward = () => controller?.abort(init.signal?.reason);
+  if (controller && init.signal) {
+    if (init.signal.aborted) forward(); else init.signal.addEventListener("abort", forward, { once: true });
+  }
+  const signal = controller?.signal ?? init.signal ?? undefined;
   let response: Response;
   try {
     response = await fetch(input, {
       ...init,
       credentials: init.credentials ?? "include",
       headers,
+      ...(signal ? { signal } : {}),
     });
   } catch (error) {
     assertSessionGeneration(owner);
+    if (timedOut && !init.signal?.aborted) throw webRequestTimeout();
     throw error;
+  } finally {
+    // The deadline ends with the answer's head; the caller's abort stays wired, so it still stops a stream.
+    if (timer) clearTimeout(timer);
   }
   assertSessionGeneration(owner);
   if (response.status === 401) {
@@ -2024,6 +2071,16 @@ export async function listWebResearchSessions(): Promise<WebResearchSession[]> {
   return parseApiResponse<WebResearchSession[]>(res);
 }
 
+/**
+ * One conversation's binding: the session, or null when it is bound to nothing yet. A failed read
+ * rejects — a conversation that could not be read is not an unbound one (UX-8).
+ */
+export async function getWebResearchSession(sessionId: string): Promise<WebResearchSession | null> {
+  if (!hasWebApi) throw new BackendUnavailableError("researchSessions.get");
+  const res = await fetchWithWebAuth(apiUrl(`/research-sessions/${encodeURIComponent(sessionId)}`));
+  return parseApiResponse<WebResearchSession | null>(res);
+}
+
 export async function putWebResearchSession(
   sessionId: string,
   selection: WebResearchSessionSelection,
@@ -2097,35 +2154,30 @@ export async function cancelWebAgentRun(runId: string): Promise<WebAgentRun> {
 }
 
 /**
+ * Put a whole conversation away, take it back, or remove it for good: one request for every run of the
+ * session, all or none on the control plane, so a failure in the middle can never leave it half done.
+ * Setting the same state twice is a no-op, which is what makes a retry safe. A put-away conversation is
+ * out of the lists and still in the ledger — what it spent and wrote stays readable by id; a deleted one
+ * is not undone, and a running turn is stopped first.
+ */
+export async function setWebConversationState(
+  sessionId: string,
+  change: { archived: boolean } | { deleted: true },
+): Promise<void> {
+  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.conversation");
+  const res = await fetchWithWebAuth(apiUrl(`/agent-runs?${new URLSearchParams({ sessionId })}`), {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(change),
+  });
+  await parseApiResponse<unknown>(res);
+}
+
+/**
  * Names a run by hand. The server records it as `titleSource: "user"`, and no
  * automatic title may overwrite it afterwards — the lesson of every product
  * whose auto-rename kept undoing its users (appendix C, A3).
  */
-/**
- * Put a conversation away, or take it back out. Out of the lists, still in
- * the ledger: what it spent and wrote stays readable by id.
- */
-export async function archiveWebAgentRun(runId: string, archived = true): Promise<WebAgentRun> {
-  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.archive");
-  const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ archived }),
-  });
-  return parseApiResponse<WebAgentRun>(res);
-}
-
-/** Remove a conversation from every list, for good. A running one is stopped first. */
-export async function deleteWebAgentRun(runId: string): Promise<WebAgentRun> {
-  if (!hasWebApi) throw new BackendUnavailableError("agentRuns.delete");
-  const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ deleted: true }),
-  });
-  return parseApiResponse<WebAgentRun>(res);
-}
-
 export async function renameWebAgentRun(runId: string, title: string): Promise<WebAgentRun> {
   if (!hasWebApi) throw new BackendUnavailableError("agentRuns.rename");
   const res = await fetchWithWebAuth(apiUrl(`/agent-runs/${encodeURIComponent(runId)}`), {

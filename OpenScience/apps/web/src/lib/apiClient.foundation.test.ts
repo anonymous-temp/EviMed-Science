@@ -21,7 +21,8 @@ it("account session changes use CSRF and retaining this login does not clear the
       if (String(url).includes("?")) return json({ items: [], nextCursor: "next" });
       return json({ revoked: 2, current: false });
     });
-    const signal = new AbortController().signal;
+    const controller = new AbortController();
+    const signal = controller.signal;
     api.setWebProjectId("deleted-project");
     expect(await api.listWebLoginSessions({ limit: 2, cursor: "opaque", signal })).toEqual({ items: [], nextCursor: "next" });
     await api.revokeWebLoginSession(reference, signal);
@@ -30,11 +31,14 @@ it("account session changes use CSRF and retaining this login does not clear the
     expect(changes.map(([url]) => url)).toEqual(["/api/account/sessions?limit=2&cursor=opaque", `/api/account/sessions/${reference}`, "/api/account/sessions/revoke-others"]);
     expect(changes.map(([, init]) => init?.method ?? "GET")).toEqual(["GET", "DELETE", "POST"]);
     for (const [, init] of changes) {
-      expect(init?.signal).toBe(signal);
+      // The request carries the caller's cancellation: it ends when the caller's signal does (the deadline composes with it, UX-7).
+      expect(init?.signal?.aborted).toBe(false);
       expect(init?.credentials).toBe("include");
       if (init?.method) expect(new Headers(init.headers).get("X-Open-Science-CSRF")).toBe("csrf-test-only");
       expect(init?.body).toBeUndefined();
     }
+    controller.abort();
+    for (const [, init] of changes) expect(init?.signal?.aborted).toBe(true);
     expect(ended).not.toHaveBeenCalled();
   } finally { window.removeEventListener(api.WEB_SESSION_ENDED_EVENT, ended); }
 });

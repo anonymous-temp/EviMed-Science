@@ -5,7 +5,7 @@ export interface ResultCardClaim {
   claimId: string;
   text: string;
   claimType: "direct" | "synthesized" | "derived";
-  /** What the run's gate found: `verified`, `quote_not_found`, `source_unavailable`, `no_quote`, `derived`. */
+  /** What the run's gate found: `verified`, `number_not_in_quote`, `quote_not_found`, `source_unavailable`, `no_quote`, `derived`. */
   status: string;
 }
 

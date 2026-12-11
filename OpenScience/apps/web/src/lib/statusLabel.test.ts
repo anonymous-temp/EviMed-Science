@@ -9,7 +9,8 @@ function writtenStatuses(): Set<string> {
   const found = new Set<string>();
   const call = /\b(?:audit|securityAudit)\??\.?\(\s*(?:[A-Za-z_.{}, :]+?,\s*)?["`'][a-z][a-z0-9_.]*["`']\s*,\s*["`']([a-z_]+)["`']/g;
   const runtime = /auditRuntimeLifecycle\(\s*[A-Za-z_.]+\s*,\s*[A-Za-z_.]+\s*,\s*"([a-z_]+)"/g;
-  const settle = /\bsettle\(\s*"([a-z_]+)"/g;
+  // The download's own `settle("status")`, a bare function — not a method named `settle` on some other object (`stageRest.settle("embed", …)`).
+  const settle = /(?<![.\w])settle\(\s*"([a-z_]+)"/g;
   for (const name of fs.readdirSync(dir).filter((file) => file.endsWith(".mjs"))) {
     const text = fs.readFileSync(path.join(dir, name), "utf8");
     for (const pattern of [call, runtime, settle]) for (const match of text.matchAll(pattern)) found.add(match[1]);

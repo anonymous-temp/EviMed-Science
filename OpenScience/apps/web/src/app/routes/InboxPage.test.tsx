@@ -868,3 +868,20 @@ describe("the inbox's composition", () => {
     expect(await screen.findByText("第二页简报")).toBeInTheDocument();
   });
 });
+
+// UX-17: a failed read of the safety list is said, and the loaded page stays.
+it("UX-17 says the priority messages could not be read, keeps the page, and retries", async () => {
+  const list = { items: [{ ...review, id: "briefing", title: "主动科研简报：GLP-1" }], nextCursor: null, unreadTotal: 1 };
+  vi.mocked(api.listInbox).mockImplementation(async (args) => {
+    if (args?.severity === "safety") throw new Error("down");
+    return list;
+  });
+  open();
+  expect(await screen.findByText("主动科研简报：GLP-1")).toBeInTheDocument();
+  expect(await screen.findByText("需要优先查看的消息暂时读不到")).toBeInTheDocument();
+  const finding = runNotice({ id: "s1", title: "Kimi 把玛仕度肽说成口服药", severity: "safety", createdAt: yesterdayNoon });
+  serve(list, { items: [finding], nextCursor: null, unreadTotal: 1 });
+  await userEvent.click(screen.getByRole("button", { name: "重试" }));
+  expect(await screen.findByRole("heading", { name: "需要优先查看 · 未读 1 条" })).toBeInTheDocument();
+  expect(screen.queryByText("需要优先查看的消息暂时读不到")).not.toBeInTheDocument();
+});

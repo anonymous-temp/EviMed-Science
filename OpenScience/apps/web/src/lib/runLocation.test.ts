@@ -111,21 +111,52 @@ describe("the conversation's address", () => {
 describe("findRunSession", () => {
   it("answers from the tab's own project without asking another", async () => {
     ledgers({ "p-current": [{ id: "run-x", sessionId: "ses-x" }] });
-    expect(await findRunSession("run-x")).toBe("ses-x");
+    expect(await findRunSession("run-x")).toEqual({ kind: "found", sessionId: "ses-x" });
     expect(mocks.select).not.toHaveBeenCalled();
   });
 
   it("moves to the project that has it, and answers from there", async () => {
     ledgers({ "p-current": [], "p-recent": [{ id: "run-y", sessionId: "ses-y" }] });
     mocks.select.mockImplementation(async () => { ledgers({ "p-current": [{ id: "run-y", sessionId: "ses-y" }] }); });
-    expect(await findRunSession("run-y")).toBe("ses-y");
+    expect(await findRunSession("run-y")).toEqual({ kind: "found", sessionId: "ses-y" });
     expect(mocks.select).toHaveBeenCalledWith("p-recent");
   });
 
-  it("answers null for a run no project has, and for one with no addressable conversation", async () => {
+  it("answers missing for a run no project has, and for one with no addressable conversation", async () => {
     ledgers({});
-    expect(await findRunSession("run-gone")).toBeNull();
+    expect(await findRunSession("run-gone")).toEqual({ kind: "missing" });
     ledgers({ "p-current": [{ id: "run-z", sessionId: "not a session id" }] });
-    expect(await findRunSession("run-z")).toBeNull();
+    expect(await findRunSession("run-z")).toEqual({ kind: "missing" });
+  });
+
+  // UX-11: a ledger that could not be read is not a run that is gone.
+  it("UX-11 answers unreadable, never missing, when a ledger could not be read", async () => {
+    ledgers({ "p-current": new Error("down") });
+    expect(await findRunSession("run-1")).toEqual({ kind: "unreadable" });
+    // The tab's ledger is empty and another cannot be read: the run may be there.
+    ledgers({ "p-current": [], "p-recent": new Error("offline"), "p-old": [] });
+    expect(await findRunSession("run-1")).toEqual({ kind: "unreadable" });
+    // The list of projects itself cannot be read.
+    ledgers({ "p-current": [] });
+    mocks.listWebProjects.mockRejectedValue(new Error("down"));
+    expect(await findRunSession("run-1")).toEqual({ kind: "unreadable" });
+  });
+
+  it("UX-11 property: missing only when every ledger was read and none has the run", async () => {
+    let seed = 11;
+    const next = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+    for (let index = 0; index < 250; index += 1) {
+      const ledger = (): Array<{ id: string; sessionId: string }> | Error => (next() < 0.3 ? new Error("down") : next() < 0.3 ? [{ id: "run-q", sessionId: "ses-q" }] : []);
+      const byProject = { "p-current": next() < 0.8 ? [] : new Error("down"), "p-recent": ledger(), "p-old": ledger() } as Record<string, Array<{ id: string; sessionId: string }> | Error>;
+      mocks.listWebProjects.mockResolvedValue(PROJECTS);
+      ledgers(byProject);
+      mocks.select.mockImplementation(async () => { ledgers({ "p-current": [{ id: "run-q", sessionId: "ses-q" }] }); });
+      const result = await findRunSession("run-q");
+      const anyFailed = Object.values(byProject).some((value) => value instanceof Error);
+      const held = Object.entries(byProject).some(([id, value]) => id !== "p-current" && Array.isArray(value) && value.length > 0);
+      if (byProject["p-current"] instanceof Error) expect(result.kind, `case ${index}`).toBe("unreadable");
+      else if (held) expect(result.kind === "found" || result.kind === "unreadable", `case ${index}`).toBe(true);
+      else expect(result.kind, `case ${index}`).toBe(anyFailed ? "unreadable" : "missing");
+    }
   });
 });
