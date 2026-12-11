@@ -408,13 +408,17 @@ export class EvimedAuthService {
    * The whole exchange: introspect, provision on first sight, mint our session.
    * Only a session-bound ciphertext may outlive this call for browser search.
    * @param {any} req @param {any} res @param {unknown} body
+   * @param {(phase: "introspect" | "upsert" | "create") => void} [onPhase]
    * @returns {Promise<{ user: { id: string, name: string, tenantId: string }, csrfToken: string }>}
    */
-  async createSession(req, res, body) {
+  async createSession(req, res, body, onPhase) {
     const settings = this.settings();
     const credential = evimedCredentialFrom(req, body, settings.credentialCookieName);
+    onPhase?.("introspect");
     const identity = await this.introspect(credential, isObject(body) && body.reauthenticate === true);
+    onPhase?.("upsert");
     const user = await this.store.upsertEvimedUser(evimedUserId(settings, identity.userId), identity.name, identity.userId);
+    onPhase?.("create");
     const session = await this.store.createSession(user, req, res, { evimedCredential: credential });
     return { user: this.store.publicUser(user), csrfToken: session.csrfToken };
   }

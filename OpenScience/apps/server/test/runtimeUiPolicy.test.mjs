@@ -12,6 +12,7 @@ import { allowanceRefusalSentence } from "@evimed/domain";
 import { FRAME_VOCABULARY } from "@evimed/harness-port/runtime-ui-frame";
 import { HttpError } from "../src/security.mjs";
 import { PluginService } from '../src/pluginService.mjs';
+import { ConversationSourceDeletionService } from '../src/conversationSourceDeletionService.mjs';
 import { AgentRunStore } from "../src/agentRuns.mjs";
 import { loadConfig } from "../src/config.mjs";
 import { MODEL_REASONING_EFFORTS } from "../src/modelReasoningPolicy.mjs";
@@ -2176,10 +2177,10 @@ test("one active follow carries a 257-frame replay across a slow projection with
   assert.equal(c.ws.readyState, WebSocket.OPEN);
 });
 
-test("a stalled response projection still enforces the queued frame limit", { timeout: 8000 }, async t => {
+test("a response projection with no progress releases the carrier even below its memory limit", { timeout: 5000 }, async t => {
   const entered = Promise.withResolvers();
   const projection = Promise.withResolvers();
-  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+  const f = await fixture(t, {}, { responseStallMs: 400, projectItem: async (_endpoint, _payload, value) => {
     entered.resolve(); await projection.promise; return { forward: true, value };
   } });
   const c = f.connect();
@@ -2189,11 +2190,157 @@ test("a stalled response projection still enforces the queued frame limit", { ti
   const kernel = [...f.peers][0];
   const closed = once(c.ws, "close");
   try {
-    for (let index = 0; index < 1025; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
+    for (let index = 0; index < 9; index++) kernel.send(JSON.stringify({ type: "item", streamId: "read", value: index }));
     const [code, reason] = await closed;
-    assert.equal(code, 1009);
-    assert.equal(String(reason), "runtime_ui_queue_limit");
+    assert.equal(code, 1011);
+    assert.equal(String(reason), "runtime_ui_response_stalled");
+    await eventually(() => f.manager.activeProxyCount() === 0);
   } finally { projection.resolve(); }
+});
+
+test("a sustained native follow remains live through a slow sibling and variable per-delta fence reads", { timeout: 17000 }, async t => {
+  const hold = Promise.withResolvers();
+  let reads = 0;
+  const deletion = new ConversationSourceDeletionService({ ledger: { hasProjectFences: async () => {
+    reads++;
+    if (reads % 16 === 0) await delay(12);
+    return false;
+  } } });
+  const project = { userId: 'owner', id: 'project', accountCreatedAt: '2026-01-01', projectCreatedAt: '2026-02-01' };
+  const f = await fixture(t, {}, { projectItem: async (endpoint, payload, value) => {
+    if (value?.slow) await hold.promise;
+    if (value?.type === 'assistant-stream') return deletion.projectValue(project, endpoint, payload, value);
+    return { forward: true, value };
+  } });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow', { request: { address: { kind: 'session', sessionId: 'qa' } } }));
+  c.send(open('control', 'session/control')); await c.next(); await c.next();
+  const kernel = [...f.peers][0];
+  const closed = once(c.ws, 'close').then(([code, reason]) => `closed ${code} ${reason}`);
+  const sent = [], observed = [];
+  let producerDone = false, firstTextDuringGeneration = false, queuedBytes = 0;
+  c.ws.on('message', raw => {
+    const msg = JSON.parse(raw.toString());
+    observed.push(msg);
+    if (!firstTextDuringGeneration && msg.value?.frame?.chunk.type === 'text-delta' && !producerDone) {
+      firstTextDuringGeneration = true;
+    }
+  });
+  function write(item) { sent.push(item); kernel.send(JSON.stringify(item)); }
+  function delta(index, size = 368) {
+    const chunk = { type: index === 0 || index % 5 === 3 ? 'reasoning-delta' : 'text-delta', text: '' };
+    const item = { type: 'item', streamId: 'watch', value: { type: 'assistant-stream',
+      frame: { type: 'chunk', revision: index + 1, attemptId: 'qa-attempt', index, chunk } } };
+    chunk.text = 'x'.repeat(size - Buffer.byteLength(JSON.stringify(item)));
+    return item;
+  }
+  try {
+    write(delta(0));
+    assert.equal((await c.next()).value.frame.chunk.type, 'reasoning-delta');
+    const control = { type: 'item', streamId: 'control', value: { slow: true } };
+    write(control); queuedBytes += Buffer.byteLength(JSON.stringify(control));
+    // Match the observed high-water sample, including the sibling at the head.
+    const remaining = 376359 - queuedBytes;
+    for (let index = 1; index <= 1024; index++) {
+      const item = delta(index, Math.floor(remaining / 1024) + (index <= remaining % 1024 ? 1 : 0));
+      queuedBytes += Buffer.byteLength(JSON.stringify(item)); write(item);
+      if (index % 8 === 0) await delay(12);
+    }
+    assert.equal(queuedBytes, 376359);
+    const pong = once(kernel, 'pong').then(([data]) => data.toString());
+    kernel.ping('behind-1025');
+    assert.equal(await Promise.race([pong, closed]), 'behind-1025');
+    hold.resolve();
+    for (let index = 1025; index < 2304; index++) {
+      write(delta(index));
+      if (index % 37 === 0) write({ type: 'item', streamId: 'control', value: { tick: index } });
+      if (index % 8 === 0) await delay(12);
+    }
+    producerDone = true;
+    assert.equal(firstTextDuringGeneration, true, 'the first visible text must follow the slow sibling before generation finishes');
+    write({ type: 'end', streamId: 'control' }); write({ type: 'end', streamId: 'watch' });
+    await within(7000, () => observed.length === sent.length || c.ws.readyState !== WebSocket.OPEN, 'follow did not drain');
+    assert.deepEqual(observed, sent);
+    assert.equal(reads, 2304, 'every native delta must cross the live deletion check');
+    assert.equal(c.ws.readyState, WebSocket.OPEN);
+  } finally { hold.resolve(); }
+});
+
+test("a full-size single response fits while multiple records must fit their wire bytes and metadata", { timeout: 12000 }, async t => {
+  const limit = 32 * 1024 * 1024;
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers();
+  let hold = false;
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (hold) { entered.resolve(); await gate.promise; }
+    return { forward: true, value };
+  } });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow')); await c.next();
+  const kernel = [...f.peers][0];
+  const item = { type: 'item', streamId: 'watch', value: '' };
+  const header = Buffer.byteLength(JSON.stringify(item));
+  const wire = size => JSON.stringify({ ...item, value: 'x'.repeat(size - header) });
+  kernel.send(wire(limit));
+  assert.equal((await c.next()).value.length, limit - header);
+  hold = true;
+  const close = once(c.ws, 'close');
+  try {
+    kernel.send(wire(limit / 2)); await entered.promise;
+    kernel.send(wire(limit / 2 - 32));
+    const [code, reason] = await close;
+    assert.equal(code, 1009); assert.equal(String(reason), 'runtime_ui_queue_limit');
+  } finally { gate.resolve(); }
+});
+
+test("a browser cancel after a raw terminal still discards the retiring stream's projected and queued items", { timeout: 5000 }, async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers(), ended = [], discarded = [], projected = [];
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value, context) => {
+    if (value?.seq) { projected.push(value.seq); entered.resolve(context.signal); await gate.promise; }
+    return { forward: true, value };
+  }, onStreamClosed: (_method, id) => ended.push(id), onProjectionDiscarded: (_method, id) => discarded.push(id) });
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('watch', 'session/follow')); await c.next();
+  const kernel = [...f.peers][0];
+  // The native peer has finished the operation, so cancel has no reply.
+  kernel.removeAllListeners('message');
+  try {
+    for (const seq of [1, 2]) kernel.send(JSON.stringify({ type: 'item', streamId: 'watch', value: { seq } }));
+    const signal = await entered.promise;
+    kernel.send(JSON.stringify({ type: 'end', streamId: 'watch' }));
+    const pong = once(kernel, 'pong'); kernel.ping('past-terminal'); await pong;
+    c.send({ type: 'cancel', streamId: 'watch' });
+    await eventually(() => signal.aborted);
+  } finally { gate.resolve(); }
+  assert.deepEqual(await c.next(), { type: 'end', streamId: 'watch' });
+  assert.deepEqual(projected, [1]); assert.deepEqual(ended, ['watch']); assert.deepEqual(discarded, ['watch']);
+});
+
+test("a queued sibling cannot hold a prompt admission after its raw acceptance and terminal", { timeout: 5000 }, async t => {
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers(), released = Promise.withResolvers();
+  const f = await fixture(t, {}, { projectItem: async (_endpoint, _payload, value) => {
+    if (value?.hold) { entered.resolve(); await gate.promise; }
+    return { forward: true, value };
+  } });
+  f.manager.pluginService = { withAdmission: async (_project, operation) => {
+    try { return await operation(); } finally { released.resolve(); }
+  } };
+  const c = f.connect(); assert.equal(await c.opened, 101);
+  c.send(open('sibling', 'session/control')); await c.next();
+  const kernel = [...f.peers][0];
+  kernel.send(JSON.stringify({ type: 'item', streamId: 'sibling', value: { hold: true } })); await entered.promise;
+  try {
+    c.send(open('prompt', 'session/prompt', { request: { requestId: 'request', sessionId: 'test', mode: 'queue',
+      content: [{ type: 'text', text: 'fixture' }] } }));
+    await eventually(() => f.received.some(frame => frame.streamId === 'prompt'));
+    kernel.send(JSON.stringify({ type: 'item', streamId: 'prompt', value: { accepted: true } }));
+    kernel.send(JSON.stringify({ type: 'end', streamId: 'prompt' }));
+    await released.promise;
+  } finally { gate.resolve(); }
+  assert.deepEqual((await c.next()).value, { hold: true });
+  assert.equal((await c.next()).value.reached, 'session/prompt');
+  assert.equal((await c.next()).value.accepted, true);
+  assert.equal((await c.next()).type, 'end');
+  assert.equal(f.received.filter(frame => frame.streamId === 'prompt').length, 1);
 });
 
 test("a reading browser receives a long answer replay in order on the same connection", { timeout: 12000 }, async t => {

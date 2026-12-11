@@ -7307,7 +7307,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
       if (maintenanceService && requestStartsMutation(req, pathname)) {
         releaseMutation = await maintenanceService.admitMutation();
       }
-      if (await evimedAuthRoutes(req, res)) return;
+      if (await evimedAuthRoutes(req, res, operation.startedAt)) return;
       if (await evimedSearchRoutes(req, res)) return;
       if (await evimedEvidenceZoneRoutes(req, res)) return;
       if (await evimedEvidenceCardsRoutes(req, res)) return;

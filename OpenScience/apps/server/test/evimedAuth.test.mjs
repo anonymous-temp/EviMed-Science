@@ -19,10 +19,12 @@ import { createServer } from "node:http";
 import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import test from "node:test";
 
 import { createWebApiApp } from "../src/server.mjs";
-import { evimedIdentityOf, evimedUserId, validateEvimedAuthSettings } from "../src/evimedAuthService.mjs";
+import { EvimedAuthService, evimedIdentityOf, evimedUserId, validateEvimedAuthSettings } from "../src/evimedAuthService.mjs";
+import { createEvimedAuthRoutes } from "../src/evimedAuthRoutes.mjs";
 
 /** Obviously not a key: the platform credential only has to be present and
  *  observable on the wire for these tests. */
@@ -30,6 +32,45 @@ const platformKey = "evimed-platform-key-for-tests";
 /** The shell's own credential. Every stored byte is searched for this string. */
 const shellCredential = "evimed-shell-credential-0e1f2a3b4c5d6e7f";
 const introspectPath = "/system/v2/profile/info";
+
+test("the session audit adds only monotonic phase durations to slow successes and failures", async () => {
+  const settings = { evimedAuthEnabled: true, evimedUserIntrospectUrl: "https://issuer.example/profile",
+    evimedIntrospectCacheTtlMs: 0, evimedIntrospectTimeoutMs: 3000 };
+  for (const { upstreamMs, rejected, createFails, detail } of [
+    { upstreamMs: 15 },
+    { upstreamMs: 15, rejected: true },
+    { upstreamMs: 4900, detail: "preAuditMs=5000 entryMs=20 introspectMs=4900 upsertMs=65 createMs=15" },
+    { upstreamMs: 98000, rejected: true, detail: "preAuditMs=98020 entryMs=20 introspectMs=98000 upsertMs=0 createMs=0" },
+    { upstreamMs: 4900, createFails: true, detail: "preAuditMs=5000 entryMs=20 introspectMs=4900 upsertMs=65 createMs=15" },
+  ]) {
+    let ms = 20;
+    const logs = [];
+    const store = {
+      upsertEvimedUser: async () => { ms += 65; return { id: "existing-audit-user" }; },
+      createSession: async () => {
+        ms += 15;
+        if (createFails) throw new Error("private upstream error text");
+        return { csrfToken: "private-csrf" };
+      },
+      publicUser: user => user,
+    };
+    const service = new EvimedAuthService(settings, store, { fetchImpl: async () => {
+      ms += upstreamMs;
+      return Response.json({ code: 200, data: { userId: "private-id", nickName: "private-name" } }, { status: rejected ? 401 : 200 });
+    } });
+    const route = createEvimedAuthRoutes({ store, service, maxJsonBytes: 1024, now: () => BigInt(ms) * 1_000_000n,
+      audit: async (action, status, fields) => { logs.push({ action, status, fields }); } });
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({ token: shellCredential }))]),
+      { method: "POST", url: "/api/auth/evimed/session", headers: { "content-type": "application/json" } });
+    const res = { writeHead() {}, end() {} };
+    const handled = route(req, res, 0n);
+    if (rejected || createFails) await assert.rejects(handled);
+    else assert.equal(await handled, true);
+    const fields = rejected || createFails ? { code: rejected ? "evimed_credential_rejected" : "internal_error" } : { userId: "existing-audit-user" };
+    assert.deepEqual(logs, [{ action: "auth.evimed.session", status: rejected || createFails ? "failed" : "completed",
+      fields: { ...fields, ...(detail ? { detail } : {}) } }]);
+  }
+});
 
 /** A stand-in for EviMed's user endpoint that records what it was asked. */
 async function startEvimedUserEndpoint(answer) {
