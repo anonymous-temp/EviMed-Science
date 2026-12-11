@@ -113,6 +113,10 @@ def prepare_local_replay(
             instruments_preclumped=source.instruments_preclumped,
             clumping_provenance=source.clumping_provenance,
             selection=source.selection,
+            # The script is built from this copy: without the scale it wrote no
+            # odds ratio for a binary outcome and treated both traits as
+            # quantitative in the Steiger test.
+            effect_type=source.effect_type, population=source.population,
         )
         sources[role] = {
             "file": name,

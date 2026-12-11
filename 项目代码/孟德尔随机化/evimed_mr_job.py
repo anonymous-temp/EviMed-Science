@@ -412,9 +412,13 @@ def _publish(inputs: Any, source: int, output: int, prefix: Path) -> tuple[list[
     return artifacts, receipts
 
 
+#: The prepared catalogue studies a run keeps (evimed_local_inputs.OPEN_INPUT_NAMES; the reverse pair only on a bidirectional run).
+_OPEN_INPUT_FILES = frozenset({"open-exposure.csv", "open-outcome.csv", "open-reverse-exposure.csv", "open-reverse-outcome.csv"})
+
+
 def _scientific_rows(body: bytes, name: str) -> tuple[bytes, int]:
     """Project complete numerical rows; an unfinished primary row is never an estimate."""
-    variants = name in {"selected-source-rows.csv", "harmonised-rows.csv", "open-exposure.csv", "open-outcome.csv"}
+    variants = name in {"selected-source-rows.csv", "harmonised-rows.csv", *_OPEN_INPUT_FILES}
     allowed = (_SCIENTIFIC_NUMERIC_COLUMNS | {"samplesize", "samplesize.exposure", "samplesize.outcome", "beta.exposure", "beta.outcome",
                                   "se.exposure", "se.outcome", "pval.exposure", "pval.outcome", "eaf", "pval", "f_statistic"})
     labels = {"SNP", "snp", "method"}
@@ -512,7 +516,7 @@ def _publish_partial_failure(inputs, stage, output, prefix, error_code, environm
     try:
         candidates = [(parts, size) for parts, size in _inventory(inputs, stage)
                       if (len(parts) == 3 and parts[0] == "analysis-data" and parts[-1] in _NUMERIC_FILES | {"selected-source-rows.csv", "harmonised-rows.csv"})
-                      or (len(parts) == 2 and parts[0] == "inputs" and parts[-1] in {"open-exposure.csv", "open-outcome.csv"})]
+                      or (len(parts) == 2 and parts[0] == "inputs" and parts[-1] in _OPEN_INPUT_FILES)]
         if len(candidates) > MAX_DIAGNOSTIC_FILES or sum(size for _, size in candidates) > MAX_DIAGNOSTIC_BYTES:
             raise ValueError("bounded projection exceeded")
     except (OSError, ValueError, inputs.MRInputError):

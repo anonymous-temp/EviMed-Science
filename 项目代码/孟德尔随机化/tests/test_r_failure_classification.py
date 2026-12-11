@@ -93,7 +93,6 @@ def test_a_genuinely_empty_result_is_still_no_instruments(tmp_path):
     "MR_LOCAL_EXPOSURE_TEMPLATE",
     "MR_LOCAL_OUTCOME_TEMPLATE",
     "MR_LOCAL_BOTH_TEMPLATE",
-    "MR_MVMR_TEMPLATE",
 ])
 def test_no_template_writes_an_uncoded_failure(template_name):
     template = getattr(templates, template_name)
@@ -158,12 +157,6 @@ def test_the_unrunnable_methods_are_gone():
     assert not hasattr(templates, "MR_MRLAP_TEMPLATE")
     assert not hasattr(mr_executor, "run_mr_moe")
     assert not hasattr(mr_executor, "run_mr_mrlap")
-
-
-def test_the_method_vocabulary_only_offers_reachable_methods():
-    from mr_agent.models import MRMethod
-
-    assert {m.value for m in MRMethod} == {"standard", "mvmr"}
 
 
 # --------------------------------------------------------------------- R025

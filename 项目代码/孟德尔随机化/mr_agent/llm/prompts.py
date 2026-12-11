@@ -47,78 +47,6 @@ Formatting standards (STRICTLY enforced):
 
 Always provide scientifically rigorous, evidence-based responses."""
 
-SYSTEM_DIALOG = """You are a conversational MR analysis assistant. \
-Help users design and execute Mendelian Randomization studies. \
-Ask clarifying questions when needed. Be concise but thorough. \
-Respond in the same language the user uses."""
-
-# --- Intent Recognition ---
-
-INTENT_RECOGNITION = """Analyze the user's message and determine their intent.
-
-User message: {message}
-
-Classify into exactly ONE of these intents:
-- mr_analysis: User wants to perform a new MR analysis
-- explain_results: User wants to understand MR results
-- generate_paper: User wants to generate a paper/report
-- modify_analysis: User wants to change analysis parameters
-- general_question: General question about MR methodology
-
-Also extract any mentioned:
-- exposure variable (if any)
-- outcome variable (if any) — extract the FIRST/PRIMARY outcome
-- outcomes array: extract ALL outcome variables mentioned (including the primary one)
-- specific analysis preferences"""
-
-INTENT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "intent": {
-            "type": "string",
-            "enum": [
-                "mr_analysis", "explain_results", "generate_paper",
-                "modify_analysis", "general_question",
-            ],
-        },
-        "exposure": {"type": "string", "description": "Exposure variable if mentioned"},
-        "outcome": {"type": "string", "description": "Primary outcome variable if mentioned"},
-        "outcomes": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": "All outcome variables mentioned (including the primary one)",
-        },
-        "preferences": {
-            "type": "object",
-            "properties": {
-                "bidirectional": {"type": "boolean"},
-                "population": {"type": "string"},
-                "method": {"type": "string"},
-            },
-        },
-        "data_source_preference": {
-            "type": "string",
-            "description": "Data source preference: opengwas, local_file, eqtl, pqtl, vcf",
-        },
-        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-    },
-    "required": ["intent", "confidence"],
-}
-
-# --- Slot Filling ---
-
-SLOT_CLARIFICATION = """Based on the current analysis setup, generate a \
-clarifying question to fill missing information.
-
-Current state:
-- Exposure: {exposure}
-- Outcome: {outcome}
-- Mode: {mode}
-- Missing: {missing}
-
-Generate a natural, friendly question in the user's language ({language}) \
-to ask for the missing information. Be specific about what you need."""
-
 # --- Literature Mining ---
 
 EXTRACT_EO_PAIRS = """Read this PubMed paper and extract potential \
@@ -225,10 +153,14 @@ Number of instrumental variables: {n_ivs}
 Mean F-statistic: {f_stat}
 
 Instructions:
-1. State whether a causal effect was found (IVW p < 0.05); use "suggested a
-   significant causal effect" or "found no significant causal evidence"
-   — NEVER use "proved" or "caused"
-2. Report exact effect size: OR (or beta), 95% CI, p-value
+1. The first line of the MR results is the verdict, decided by code from the
+   primary estimate, its interval and the number of pairs analysed. State it
+   as given: write a direction only when that line gives one; when it says no
+   association was detected, write that, with no direction and no causal
+   reading. Never re-derive significance or direction from beta or p, and
+   NEVER use "proved" or "caused"
+2. Report the effect size, 95% CI and p-value exactly as given (OR for a binary
+   outcome, beta otherwise); never compute an interval or a ratio yourself
 3. Assess consistency across MR methods (IVW, MR-Egger, Weighted Median);
    use "Consistent with the IVW result," or "However, MR-Egger suggested..."
 4. Evaluate heterogeneity (Cochran's Q p-value); if p<0.05 note "significant
@@ -445,56 +377,6 @@ Add a horizontal separator row before sensitivity analysis rows.
 Add rows for: Cochran's Q (heterogeneity), MR-Egger intercept (pleiotropy).
 Formatting rules: do NOT bold column headers; use the exact values from the data above
 (beta: 4dp, OR/CI: 3dp, p-value: scientific notation e.g. 2.34×10⁻³); align all columns uniformly."""
-
-PAPER_OUTLINE = """Generate a paper outline for this MR study.
-
-Exposure: {exposure}
-Outcome: {outcome}
-Key findings: {findings}
-Number of results: {n_results}
-Bidirectional: {bidirectional}
-
-Create a structured outline showing:
-1. Title (suggested)
-2. Abstract structure (Background, Methods, Results, Conclusions)
-3. Introduction (3-4 key points to cover)
-4. Methods (subsections)
-5. Results (order of reporting)
-6. Discussion (key comparisons)
-7. Limitations (main points)
-8. Conclusion (1-2 key takeaways)
-9. Tables (Table 1: data sources, Table 2: MR results)
-10. Figures (list of plots)"""
-
-PAPER_OUTLINE_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "title": {"type": "string"},
-        "sections": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "key_points": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                    },
-                },
-                "required": ["name", "key_points"],
-            },
-        },
-        "tables": {
-            "type": "array",
-            "items": {"type": "string"},
-        },
-        "figures": {
-            "type": "array",
-            "items": {"type": "string"},
-        },
-    },
-    "required": ["title", "sections"],
-}
 
 # --- New paper prompts ---
 

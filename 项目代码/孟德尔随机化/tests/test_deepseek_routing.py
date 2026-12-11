@@ -5,7 +5,6 @@ import openai
 import pytest
 
 from mr_agent.analysis.pipeline import MRPipeline
-from mr_agent.dialog.intent import recognize_intent
 from mr_agent.llm.client import LLMClient
 
 
@@ -66,20 +65,6 @@ def test_json_mode_uses_deepseek_json_output(monkeypatch):
         [{"role": "user", "content": "json"}], model_tier="flash"
     ) == {"ok": True}
     assert completions.requests[0]["response_format"] == {"type": "json_object"}
-
-
-def test_intent_recognition_requests_flash_model():
-    class FakeLLM:
-        def __init__(self):
-            self.kwargs = None
-
-        def chat_structured(self, **kwargs):
-            self.kwargs = kwargs
-            return {"intent": "start_analysis", "confidence": 1.0}
-
-    llm = FakeLLM()
-    recognize_intent("BMI 对糖尿病的因果影响", llm)
-    assert llm.kwargs["model_tier"] == "flash"
 
 
 def test_medical_term_translation_requests_flash_model():

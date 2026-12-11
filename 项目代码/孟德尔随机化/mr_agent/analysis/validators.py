@@ -57,8 +57,11 @@ def _check_no_results(result: MRAnalysisResult, report: ValidationReport) -> Non
 def _check_instruments(result: MRAnalysisResult, report: ValidationReport) -> None:
     """Check instrumental variable quality."""
     if result.n_instruments < 3:
-        report.errors.append(
-            f"Too few instruments: {result.n_instruments} (minimum 3)"
+        # One instrument gives a Wald ratio and two give the IVW estimate; what
+        # needs more is declined by name in the analysis, not an error of the run.
+        report.warnings.append(
+            f"Only {result.n_instruments} instrument(s): MR-Egger, the weighted median, the modes and the "
+            "heterogeneity and pleiotropy tests that need more were declined (see the skipped analyses)"
         )
     elif result.n_instruments < 10:
         report.warnings.append(

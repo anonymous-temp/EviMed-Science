@@ -22,13 +22,12 @@ from mr_agent.llm.prompts import (
     PAPER_INTRODUCTION,
     PAPER_LIMITATIONS,
     PAPER_METHODS,
-    PAPER_OUTLINE,
-    PAPER_OUTLINE_SCHEMA,
     PAPER_RESULTS,
     PAPER_TABLE1,
     PAPER_TABLE2,
     SYSTEM_MR_SCIENTIST,
 )
+from mr_agent import verdict as rules
 from mr_agent.models import AnalysisSlots, MRAnalysisResult, PaperReference, find_ivw
 from mr_agent.paper.references import build_reference_context
 
@@ -229,12 +228,7 @@ def _build_results_summary(results: list[MRAnalysisResult]) -> str:
             part += f"Mean F-statistic: {r.f_statistic_mean:.2f}\n"
         part += "\nMR Results:\n"
         for m in r.mr_results:
-            line = f"  {m.method}: beta={m.beta:.4f}, p={m.pval:.2e}"
-            if m.or_value is not None:
-                ci_lo = f"{m.ci_lower:.3f}" if m.ci_lower is not None else "?"
-                ci_hi = f"{m.ci_upper:.3f}" if m.ci_upper is not None else "?"
-                line += f", OR={m.or_value:.3f} [{ci_lo}-{ci_hi}]"
-            part += line + "\n"
+            part += f"  {m.method}: {_estimate_line(m)}\n"
         if r.heterogeneity:
             part += "\nHeterogeneity:\n"
             for h in r.heterogeneity:
@@ -318,62 +312,44 @@ def write_table2(
     return _generate_section(llm, prompt, max_tokens=2000, language=language)
 
 
-def generate_outline(
-    llm: LLMClient,
-    exposure: str,
-    outcome: str,
-    results: list[MRAnalysisResult],
-    bidirectional: bool = False,
-    feedback: str = "",
-) -> dict:
-    """Generate paper outline for user confirmation."""
-    findings = _format_key_findings(results)
-    prompt = PAPER_OUTLINE.format(
-        exposure=exposure, outcome=outcome, findings=findings,
-        n_results=len(results), bidirectional=bidirectional,
-    )
-    if feedback:
-        prompt += f"\n\nUser revision feedback: {feedback}"
-    return llm.chat_structured(
-        prompt=prompt, schema=PAPER_OUTLINE_SCHEMA,
-        system=SYSTEM_MR_SCIENTIST,
-    )
+def _estimate_line(m, *, with_se: bool = False) -> str:
+    """One estimator's numbers as recorded: the ratio interval for a binary outcome, the beta interval otherwise."""
+    line = f"beta={m.beta:.4f}" + (f", SE={m.se:.4f}" if with_se else "") + f", p={m.pval:.2e}"
+    if m.or_value is not None:
+        ci_lo = f"{m.ci_lower:.3f}" if m.ci_lower is not None else "N/A"
+        ci_hi = f"{m.ci_upper:.3f}" if m.ci_upper is not None else "N/A"
+        return line + f", OR={m.or_value:.3f} (95% CI: {ci_lo}-{ci_hi})"
+    if m.beta_ci_lower is not None and m.beta_ci_upper is not None:
+        return line + f", 95% CI: {m.beta_ci_lower:.4f} to {m.beta_ci_upper:.4f}"
+    return line + ", 95% CI not recorded"
 
 
 def _format_key_findings(results: list[MRAnalysisResult]) -> str:
     """Format key MR findings with complete numerical values.
 
-    Single source of truth for all prompts — every section receives
-    this identical text so IVW/Egger/Median numbers stay consistent
-    across Results, Discussion, Conclusion, Abstract, and Tables.
+    Single source of truth for all prompts: every section receives this
+    identical text so the numbers stay consistent across Results, Discussion,
+    Conclusion, Abstract and Tables. The first line of each result is the
+    code-decided verdict (`mr_agent.verdict`): a direction is stated only for an
+    estimate whose interval excludes the null, so the model is handed the
+    finding and never has to derive it from the sign of beta.
     """
     lines = []
-    for r in results:
+    count = rules.pair_count(results)
+    if count > 1:
+        lines.append(rules.multiplicity_sentence(count, zh=False))
+    for r, f in zip(results, rules.findings(results)):
         ivw = find_ivw(r.mr_results)
-        if not ivw:
+        if not ivw or f is None:
             continue
-        sig = "significant" if ivw.pval < 0.05 else "non-significant"
-        direction = "positive" if ivw.beta > 0 else "negative/protective"
-        line = (
-            f"{r.exposure_name} → {r.outcome_name}: "
-            f"{sig} {direction} effect"
-        )
-        line += f"\n  IVW: beta={ivw.beta:.4f}, SE={ivw.se:.4f}, p={ivw.pval:.2e}"
-        if ivw.or_value is not None:
-            ci_lo = f"{ivw.ci_lower:.3f}" if ivw.ci_lower is not None else "N/A"
-            ci_hi = f"{ivw.ci_upper:.3f}" if ivw.ci_upper is not None else "N/A"
-            line += f"\n  IVW: OR={ivw.or_value:.3f} (95% CI: {ci_lo}-{ci_hi})"
+        line = rules.key_findings_line(f"{r.exposure_name} → {r.outcome_name}", f)
+        line += f"\n  {ivw.method}: {_estimate_line(ivw, with_se=True)}"
         for m in r.mr_results:
-            if m == ivw:
+            if m is ivw:
                 continue
-            m_line = f"  {m.method}: beta={m.beta:.4f}, p={m.pval:.2e}"
-            if m.or_value is not None:
-                ci_lo = f"{m.ci_lower:.3f}" if m.ci_lower is not None else "N/A"
-                ci_hi = f"{m.ci_upper:.3f}" if m.ci_upper is not None else "N/A"
-                m_line += f", OR={m.or_value:.3f} (95% CI: {ci_lo}-{ci_hi})"
-            line += "\n" + m_line
+            line += f"\n  {m.method}: {_estimate_line(m)}"
         lines.append(line)
-    return "\n".join(lines) if lines else "No significant findings."
+    return "\n".join(lines) if lines else "No primary estimate was available."
 
 
 def write_abstract_connected(

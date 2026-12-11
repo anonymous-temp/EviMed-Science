@@ -1,4 +1,4 @@
-# [IN] dialog/manager.py, analysis/pipeline.py, paper/generator.py, core/state.py
+# [IN] analysis/pipeline.py, paper/generator.py, core/state.py
 # [OUT] Complete conversation loop
 # [POS] mr_agent/core/engine.py - Main agent engine
 """Main agent engine - the brain that ties everything together."""
@@ -12,7 +12,6 @@ from typing import Callable
 from mr_agent.analysis.pipeline import MRPipeline
 from mr_agent.analysis.validators import format_validation_report, validate_result
 from mr_agent.core.state import create_session, save_session
-from mr_agent.dialog.manager import DialogManager, DialogResponse
 from mr_agent.llm.client import LLMClient, get_llm
 from mr_agent.models import SessionPhase, SessionState
 from mr_agent.output.figures import (
@@ -41,72 +40,6 @@ class MRAgent:
         self.language = language
         self.on_message = on_message or (lambda msg: None)
         self.state = create_session()
-        self.dialog = DialogManager(self.llm, language)
-
-    def greet(self) -> str:
-        """Generate initial greeting message."""
-        if self.language == "zh":
-            msg = self._greet_zh()
-        else:
-            msg = self._greet_en()
-        self.state.add_message("assistant", msg)
-        return msg
-
-    def _greet_zh(self) -> str:
-        return (
-            "你好！我是MR分析助手，可以帮你完成孟德尔随机化分析并生成论文。\n\n"
-            "支持的数据来源：\n"
-            "- OpenGWAS在线API\n"
-            "- 本地GWAS汇总统计数据文件\n"
-            "- eQTL数据 (eQTLGen, GTEx)\n"
-            "- pQTL数据 (UKB-PPP)\n"
-            "- VCF格式文件\n\n"
-            "你可以告诉我：\n"
-            "- 你想研究什么暴露变量和结局变量之间的因果关系\n"
-            "- 例如：「我想研究BMI和冠心病的因果关系」\n"
-            "- 例如：「我想用本地GWAS文件分析维生素D和糖尿病」\n\n"
-            "请问你想做什么分析？"
-        )
-
-    def _greet_en(self) -> str:
-        return (
-            "Hello! I'm the MR Analysis Agent. I can help you perform "
-            "Mendelian Randomization analysis and generate papers.\n\n"
-            "Supported data sources:\n"
-            "- OpenGWAS online API\n"
-            "- Local GWAS summary statistics files\n"
-            "- eQTL data (eQTLGen, GTEx)\n"
-            "- pQTL data (UKB-PPP)\n"
-            "- VCF format files\n\n"
-            "Tell me:\n"
-            "- What causal relationship you want to study\n"
-            "- e.g., 'I want to study the causal effect of BMI on CHD'\n"
-            "- e.g., 'Analyze vitamin D and diabetes using my local file'\n\n"
-            "What would you like to analyze?"
-        )
-
-    def process_message(self, user_msg: str) -> str:
-        """Process a user message and return response."""
-        response = self.dialog.process(user_msg, self.state)
-        self.state.phase = response.next_phase
-        if response.should_execute:
-            return self._execute_action(response)
-        self.state.add_message("assistant", response.message)
-        save_session(self.state)
-        return response.message
-
-    def _execute_action(self, response: DialogResponse) -> str:
-        """Execute analysis, outline, revision, or paper generation."""
-        metadata = response.metadata or {}
-        action = metadata.get("action", "")
-        if action == "generate_outline":
-            return self._run_outline_generation()
-        if action == "revise_outline":
-            feedback = metadata.get("user_feedback", "")
-            return self._run_outline_revision(feedback)
-        if action == "generate_paper":
-            return self._run_paper_generation()
-        return self._run_analysis()
 
     def _run_analysis(self) -> str:
         """Execute MR analysis pipeline."""
@@ -171,55 +104,6 @@ class MRAgent:
             return ""
         header = "中间结果:" if self.language == "zh" else "Intermediate:"
         return header + "\n" + "\n".join(lines)
-
-    def _run_outline_generation(self) -> str:
-        """Generate paper outline for user confirmation."""
-        generator = PaperGenerator(self.llm, self.state, language=self.language)
-        try:
-            outline = generator.generate_outline()
-            outline_text = generator.format_outline(outline)
-        except Exception as e:
-            logger.error(f"Outline generation failed: {e}")
-            msg = f"大纲生成出错: {e}" if self.language == "zh" else f"Outline error: {e}"
-            self.state.add_message("assistant", msg)
-            save_session(self.state)
-            return msg
-        if self.language == "zh":
-            header = "以下是论文大纲，请确认是否可以开始撰写：\n\n"
-            footer = "\n\n确认请回复「好的」，如需修改请直接说明。"
-        else:
-            header = "Here is the paper outline. Please confirm:\n\n"
-            footer = "\n\nReply 'yes' to proceed, or suggest changes."
-        msg = header + outline_text + footer
-        self.state.phase = SessionPhase.PAPER_OUTLINE
-        self.state.add_message("assistant", msg)
-        save_session(self.state)
-        return msg
-
-    def _run_outline_revision(self, feedback: str) -> str:
-        """Revise outline based on user feedback."""
-        self.on_message("正在根据反馈修改大纲...")
-        generator = PaperGenerator(self.llm, self.state, language=self.language)
-        try:
-            outline = generator.generate_outline(feedback=feedback)
-            outline_text = generator.format_outline(outline)
-        except Exception as e:
-            logger.error(f"Outline revision failed: {e}")
-            msg = f"大纲修改出错: {e}" if self.language == "zh" else f"Outline revision error: {e}"
-            self.state.add_message("assistant", msg)
-            save_session(self.state)
-            return msg
-        if self.language == "zh":
-            header = "根据您的意见修改后的大纲如下：\n\n"
-            footer = "\n\n确认请回复「好的」，如需继续修改请说明。"
-        else:
-            header = "Revised outline based on your feedback:\n\n"
-            footer = "\n\nReply 'yes' to proceed, or suggest more changes."
-        msg = header + outline_text + footer
-        self.state.phase = SessionPhase.PAPER_OUTLINE
-        self.state.add_message("assistant", msg)
-        save_session(self.state)
-        return msg
 
     def _run_paper_generation(self) -> str:
         """Execute paper generation."""

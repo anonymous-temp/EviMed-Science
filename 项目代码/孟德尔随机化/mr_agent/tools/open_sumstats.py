@@ -65,13 +65,14 @@ import urllib.parse
 import urllib.request
 import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import TimeoutError as FuturesTimeout
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from http import client as http_client
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
-from .ld_reference import LDReference, ReferenceUnavailable, load_reference, resolve_population
+from .ld_reference import LDReference, ReferenceUnavailable, ancestry_match, load_reference, resolve_population
 
 import yaml
 
@@ -114,6 +115,17 @@ class OpenSourceError(RuntimeError):
         self.partial_pair = partial_pair
 
 
+class OpenSourceDown(OpenSourceError):
+    """A host that never answered in this job and could not be connected to.
+
+    The first request to it spent its bounded attempts; every later request in the
+    job, from any thread, raises this at once instead of spending its own. One
+    unreachable source is reported once, in about a minute, not once per range
+    request after an hour (a run with no network waited 105 minutes for no
+    computation on 2026-12-09).
+    """
+
+
 def _sleep(seconds: float) -> None:
     """A wait between attempts of one byte range (patched out in tests)."""
     time.sleep(seconds)
@@ -139,7 +151,23 @@ def _stream_limit() -> int:
 
 
 def _timeout() -> int:
-    return _int_env("EVIMED_MR_OPEN_HTTP_TIMEOUT_SECONDS", 60)
+    """Seconds one connect or one socket read may take (EVIMED_MR_OPEN_HTTP_TIMEOUT_SECONDS, default 20).
+
+    60 s made an unreachable host cost three minutes a request; a stream that is
+    alive delivers bytes well inside 20 s even at the measured ~30 KB/s.
+    """
+    return _int_env("EVIMED_MR_OPEN_HTTP_TIMEOUT_SECONDS", 20)
+
+
+#: Time a whole-file download is allowed beyond its size at the slowest tolerated rate.
+_DEADLINE_SLACK_SECONDS = 120
+
+
+def _min_bytes_per_second() -> int:
+    """The slowest aggregate rate a whole-file download may sink to before it is given up
+    (EVIMED_MR_OPEN_MIN_BYTES_PER_SECOND, default 20 KB/s; measured 270-503 KB/s over 6-16
+    connections, 30 KB/s over one). A file's deadline is its size at this rate plus two minutes."""
+    return _int_env("EVIMED_MR_OPEN_MIN_BYTES_PER_SECOND", 20 * 1024)
 
 
 # --- Connections to EBI ------------------------------------------------------------
@@ -242,6 +270,9 @@ class _Http:
         self._open = opener or urllib.request.urlopen
         self.requests = 0
         self.bytes = 0
+        #: Hosts that have answered at least once, and hosts that never did and could not be reached.
+        self._reached: set[str] = set()
+        self._down: dict[str, str] = {}
         # Range requests of one file and tabix positions run on several threads.
         self._lock = threading.Lock()
 
@@ -257,12 +288,22 @@ class _Http:
         as long as bytes keep arriving.
         """
         merged = {"User-Agent": USER_AGENT, **(headers or {})}
+        host = urllib.parse.urlsplit(url).netloc
+        with self._lock:
+            known_down = self._down.get(host)
+        if known_down is not None:
+            raise OpenSourceDown("mr_open_source_unavailable", known_down)
         for attempt in range(attempts):
             with self._lock:
                 self.requests += 1
             try:
-                return self._open(urllib.request.Request(url, headers=merged), timeout=_timeout())
+                opened = self._open(urllib.request.Request(url, headers=merged), timeout=_timeout())
+                with self._lock:
+                    self._reached.add(host)
+                return opened
             except urllib.error.HTTPError as error:
+                with self._lock:
+                    self._reached.add(host)
                 if error.code in _RETRY_STATUSES and attempt < attempts - 1:
                     time.sleep(2 ** attempt)
                     continue
@@ -275,10 +316,11 @@ class _Http:
                 if attempt < attempts - 1:
                     time.sleep(2 ** attempt)
                     continue
-                raise OpenSourceError(
-                    "mr_open_source_unavailable",
-                    f"{urllib.parse.urlsplit(url).netloc} could not be reached ({type(error).__name__}).",
-                ) from None
+                message = f"{host} could not be reached ({type(error).__name__})."
+                with self._lock:
+                    if host not in self._reached:
+                        self._down[host] = message
+                raise OpenSourceError("mr_open_source_unavailable", message) from None
         raise AssertionError("unreachable")
 
     def read(self, url: str, *, headers: dict[str, str] | None = None, limit: int = 64 * 1024 * 1024) -> bytes:
@@ -607,9 +649,15 @@ class _Columns:
             low, high = _number(cell(self.ci_low)), _number(cell(self.ci_high))
             if low is not None and high is not None and beta is not None and high > low:
                 on_ratio = self.beta is None or _number(cell(self.beta)) is None
-                if on_ratio and low > 0:
-                    low, high = math.log(low), math.log(high)
-                se = (high - low) / (2 * 1.959963984540054)
+                if on_ratio:
+                    # The interval is on the ratio scale and the SE belongs to the log
+                    # odds ratio. A bound at or below 0 (a rounded "0.00") has no
+                    # logarithm: the SE stays undefined and the variant is dropped, not
+                    # given a ratio-scale width as if it were a log-scale one.
+                    if low > 0:
+                        se = (math.log(high) - math.log(low)) / (2 * 1.959963984540054)
+                else:
+                    se = (high - low) / (2 * 1.959963984540054)
         p = _number(cell(self.p))
         if p is None:
             mlog = _number(cell(self.mlog10p))
@@ -807,6 +855,8 @@ def _fetch_span(
                         raise http_client.IncompleteRead(b"", want - written)
                     _write_at(descriptor, data, first + written)
                     written += len(data)
+        except OpenSourceDown:
+            raise
         except OpenSourceError as error:
             # http.open with one attempt: retried when a retry can change the answer, or there was none.
             if error.status not in (None, *_RETRY_STATUSES) or attempt == _SPAN_ATTEMPTS - 1:
@@ -833,10 +883,19 @@ def _fetch_ranges(url: str, size: int, http: _Http, descriptor: int, chunk: int,
     workers = min(workers, len(spans))
     stop, tally = threading.Event(), _Tally()
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-range")
+    # The whole file has a deadline: its size at the slowest tolerated aggregate rate, plus two minutes.
+    allowed = size / _min_bytes_per_second() + _DEADLINE_SLACK_SECONDS
     try:
         futures = [pool.submit(_fetch_span, http, url, a, b, size, descriptor, stop, tally) for a, b in spans]
-        for future in as_completed(futures):
-            future.result()
+        try:
+            for future in as_completed(futures, timeout=allowed):
+                future.result()
+        except FuturesTimeout:
+            raise OpenSourceError(
+                "mr_open_source_unavailable",
+                f"{url}: {tally.bytes} of {size} bytes arrived in {int(allowed)} s, below the "
+                f"{_min_bytes_per_second() // 1024} KB/s this download is held to. Nothing of it was used.",
+            ) from None
     except BaseException:
         stop.set()  # the first failure is the one reported; the others stop at their next read
         raise
@@ -1389,10 +1448,13 @@ def build_pair(
     for variant in sorted(candidates, key=lambda item: item.pval):
         unique.setdefault(variant.snp, variant)
     candidates = list(unique.values())
-    if len(candidates) < 3:
+    # One instrument gives a Wald ratio and two give the inverse-variance weighted
+    # estimate: only a study with none at all has nothing to analyse. The methods
+    # that need more instruments are declined by name in the analysis.
+    if len(candidates) < 1:
         raise OpenSourceError(
             "mr_open_no_instruments",
-            f"{exposure.accession} has {len(candidates)} variant(s) at p < {p_threshold:g}; at least 3 are needed.",
+            f"{exposure.accession} has no variant at p < {p_threshold:g}; at least 1 is needed.",
             partial_pair=OpenPair(candidates, [], {"schemaVersion": 1, "analysisStatus": "not_computed",
                 "exposure": {**exposure.record(), "read": exposure_read}, "outcome": outcome.record(),
                 "instrumentSelection": {"stage": "candidates_before_clumping", "ldChecked": False, "pThreshold": p_threshold, "genomeWideSignificantVariants": len(candidates)}}),
@@ -1427,9 +1489,9 @@ def build_pair(
                     "10,000 kb window was kept as an approximation. Distance pruning does not measure LD "
                     "or establish instrument independence.",
         }
-    if len(instruments) < 3:
+    if len(instruments) < 1:
         raise OpenSourceError(
-            "mr_open_no_instruments", f"{len(instruments)} instrument(s) remained after clumping; at least 3 are needed.",
+            "mr_open_no_instruments", "No instrument remained after clumping; at least 1 is needed.",
             partial_pair=OpenPair(instruments, [], {"schemaVersion": 1, "analysisStatus": "not_computed",
                 "exposure": {**exposure.record(), "read": exposure_read}, "outcome": outcome.record(),
                 "instrumentSelection": {"stage": "selected_after_clumping", "pThreshold": p_threshold, "genomeWideSignificantVariants": len(candidates), "afterClumping": len(instruments), **clumping}})
@@ -1458,6 +1520,7 @@ def build_pair(
         "schemaVersion": 1,
         "dataSource": "gwas_catalog",
         "retrievedAt": _now(),
+        "ancestryMatch": ancestry_match(population_label(exposure.record()), population_label(outcome.record())),
         "exposure": {**exposure.record(), "read": exposure_read, "sampleSize": exposure_sizes, "referencePopulation": exposure_population},
         "outcome": {**outcome.record(), "read": outcome_read, "sampleSize": outcome_sizes, "referencePopulation": outcome_population},
         "instrumentSelection": {
@@ -1501,6 +1564,12 @@ def selection_record(record: dict[str, Any]) -> dict[str, Any]:
         ) if key in selection},
         **({"r2": selection["r2"], "reference": selection["reference"]}
            if selection.get("method") == "plink_ld_clumping" else {}),
+        # With a tabix index the candidates are the study's curated associations,
+        # not a genome-wide scan: the methods say which.
+        **({"candidateSource": record["exposure"]["read"]["candidateSource"],
+            "candidatesListed": record["exposure"]["read"].get("candidatesListed")}
+           if (record["exposure"].get("read") or {}).get("candidateSource") else {}),
+        **({"ancestryMatch": record["ancestryMatch"]} if record.get("ancestryMatch") else {}),
     }
 
 

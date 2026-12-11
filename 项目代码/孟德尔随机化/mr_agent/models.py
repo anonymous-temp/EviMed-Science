@@ -24,18 +24,6 @@ class AnalysisMode(str, Enum):
     VALIDATION = "validation"
 
 
-class MRMethod(str, Enum):
-    """Methods this engine can actually run.
-
-    MOE and MR-LAP were removed on 2026-09-10: neither had ever produced a
-    result (see the note in r_scripts/templates.py). Restoring a method means
-    shipping its reference data and an end-to-end test, not re-adding a name.
-    """
-
-    STANDARD = "standard"
-    MVMR = "mvmr"
-
-
 class DataSourceType(str, Enum):
     OPENGWAS = "opengwas"
     LOCAL_FILE = "local_file"
@@ -46,16 +34,6 @@ class DataSourceType(str, Enum):
     #: mr_agent/tools/open_sumstats.py into local files: analysed on the local
     #: path, reported as the catalogue study it came from.
     GWAS_CATALOG = "gwas_catalog"
-
-
-class ColumnPreset(str, Enum):
-    TWOSAMPLEMR = "twosamplemr"
-    EQTLGEN = "eqtlgen"
-    GTEX = "gtex"
-    FINNGEN = "finngen"
-    UKB_PPP = "ukb_ppp"
-    GWAS_CATALOG = "gwas_catalog"
-    CUSTOM = "custom"
 
 
 class SessionPhase(str, Enum):
@@ -70,15 +48,6 @@ class SessionPhase(str, Enum):
     PAPER_OUTLINE = "paper_outline"
     PAPER_GENERATION = "paper_generation"
     COMPLETED = "completed"
-
-
-class Intent(str, Enum):
-    MR_ANALYSIS = "mr_analysis"
-    EXPLAIN_RESULTS = "explain_results"
-    GENERATE_PAPER = "generate_paper"
-    MODIFY_ANALYSIS = "modify_analysis"
-    GENERAL_QUESTION = "general_question"
-    UNKNOWN = "unknown"
 
 
 # --- Core Data Models ---
@@ -163,7 +132,33 @@ class GWASEntry(BaseModel):
 # written in scientific notation.
 
 
+def beta_interval(estimate: float | None, lower: float | None, upper: float | None) -> dict[str, str | None]:
+    """A beta-scale estimate and interval as strings.
+
+    `number_display.interval` sizes its decimals from the estimate, which for an
+    effect below 1e-4 asks for more decimals than a number can carry; such an
+    effect is written in scientific notation, as `number_display.estimate` does.
+    """
+    if estimate is not None and 0 < abs(estimate) < 1e-4:
+        def sci(value):
+            return None if value is None else shown.scientific(value, 3)
+        low, high = sci(lower), sci(upper)
+        return {"estimate": sci(estimate), "lower": low, "upper": high,
+                "interval": None if low is None or high is None else f"{low} to {high}"}
+    return shown.interval(estimate, lower, upper, kind="estimate")
+
+
 class MRResult(BaseModel):
+    """One estimator's row. Every interval is the R side's, written once.
+
+    `beta_ci_*` is the 95% interval on the beta scale, on the distribution that
+    carries the estimator's own p value (`ci_distribution`: t with `ci_df`
+    degrees of freedom for MR-Egger and the modes, normal for the others), so
+    "the interval excludes the null" and "p < 0.05" agree. `or_value` and
+    `ci_lower`/`ci_upper` are the same estimate and interval on the ratio scale
+    and exist only for a binary outcome. None means "not recorded", never "zero".
+    """
+
     method: str
     nsnp: int
     beta: float
@@ -172,11 +167,19 @@ class MRResult(BaseModel):
     or_value: float | None = None
     ci_lower: float | None = None
     ci_upper: float | None = None
+    beta_ci_lower: float | None = None
+    beta_ci_upper: float | None = None
+    ci_distribution: Literal["z", "t", "unknown"] = "unknown"
+    ci_df: float | None = None
 
     @computed_field
     @property
     def display(self) -> dict[str, str | None]:
         odds = shown.interval(self.or_value, self.ci_lower, self.ci_upper, kind="ratio")
+        # Exactly one interval is displayed, decided by the scale: the ratio
+        # interval for a binary outcome, the beta interval for any other.
+        on_ratio_scale = self.or_value is not None
+        beta = beta_interval(self.beta, self.beta_ci_lower, self.beta_ci_upper)
         return {
             "nsnp": shown.count(self.nsnp),
             "beta": shown.estimate(self.beta),
@@ -185,17 +188,25 @@ class MRResult(BaseModel):
             "or_value": odds["estimate"],
             "ci_lower": odds["lower"],
             "ci_upper": odds["upper"],
-            "or_ci": odds["interval"],
+            "or_ci": odds["interval"] if on_ratio_scale else None,
+            "beta_ci": None if on_ratio_scale else beta["interval"],
         }
 
 
 def find_ivw(mr_results: list[MRResult]) -> MRResult | None:
-    """Find the IVW result from a list of MR results, with fallback to first."""
+    """The primary estimate: inverse-variance weighted, else the Wald ratio of a single instrument.
+
+    Never another estimator: the first row used to stand in for a missing IVW,
+    so MR-Egger could be written up as "the IVW estimate".
+    """
     for mr in mr_results:
         method_lower = mr.method.lower()
         if "inverse variance weighted" in method_lower or "ivw" in method_lower:
             return mr
-    return mr_results[0] if mr_results else None
+    for mr in mr_results:
+        if mr.method.lower() == "wald ratio":
+            return mr
+    return None
 
 
 class HeterogeneityResult(BaseModel):
@@ -248,6 +259,9 @@ class MRPressoCorrection(BaseModel):
     or_value: float | None = None
     ci_lower: float | None = None
     ci_upper: float | None = None
+    #: Beta-scale interval, t with (variants kept - 1) degrees of freedom.
+    beta_ci_lower: float | None = None
+    beta_ci_upper: float | None = None
     distortion_coefficient: float | None = None
     distortion_pval: float | None = Field(default=None, ge=0, le=1)
     distortion_pval_relation: Literal["=", "<"] = "="
@@ -295,11 +309,16 @@ class MRAnalysisResult(BaseModel):
     pleiotropy: PleiotopyResult | None = None
     n_instruments: int = 0
     f_statistic_mean: float | None = None
+    #: I2GX (Bowden 2016): how well the SNP-exposure estimates are measured; the
+    #: MR-Egger slope is diluted toward the null below 0.9. Present when an Egger row is.
+    i2_gx: float | None = None
     pval_threshold: float = 5e-8
     #: True when too few instruments passed the first threshold and a laxer one was used.
     instrument_threshold_relaxed: bool = False
     #: Scale of the outcome; odds ratios exist only when it is "binary".
     outcome_effect_type: Literal["binary", "continuous", "unknown"] = "unknown"
+    #: Scale of the exposure; a binary exposure's estimate is per unit of log-odds of the exposure.
+    exposure_effect_type: Literal["binary", "continuous", "unknown"] = "unknown"
     plots: dict[str, Path] = Field(default_factory=dict)
     raw_data_path: Path | None = None
     interpretation: str = ""
@@ -312,6 +331,9 @@ class MRAnalysisResult(BaseModel):
     # "not_computable" names the input the test lacks, never an empty result.
     steiger_status: Literal["not_run", "computed", "not_computable", "failed"] = "not_run"
     steiger_reason: str = ""
+    #: "liability" when a binary trait's r2 was computed from case/control counts
+    #: and prevalence; "quantitative" for the p-value / sample-size approximation.
+    steiger_scale: Literal["quantitative", "liability"] | None = None
     steiger_r2_exposure: float | None = None
     steiger_r2_outcome: float | None = None
     presso_global_pval: float | None = Field(default=None, ge=0, le=1)
@@ -359,6 +381,16 @@ class MRAnalysisResult(BaseModel):
 
     @computed_field
     @property
+    def ancestry_match(self) -> dict[str, str]:
+        """Exposure against outcome population, from the recorded metadata."""
+        from mr_agent.tools.ld_reference import ancestry_match
+        return ancestry_match(
+            (self.exposure_metadata or {}).get("population"),
+            (self.outcome_metadata or {}).get("population"),
+        )
+
+    @computed_field
+    @property
     def display(self) -> dict[str, Any]:
         """The strings a report states for this result's scalar findings.
 
@@ -371,6 +403,11 @@ class MRAnalysisResult(BaseModel):
             *((correction.or_value, correction.ci_lower, correction.ci_upper) if correction else (None,) * 3),
             kind="ratio",
         )
+        corrected_beta = beta_interval(
+            correction.beta if correction else None,
+            correction.beta_ci_lower if correction else None,
+            correction.beta_ci_upper if correction else None,
+        )
         conmix = shown.interval(self.conmix_estimate, self.conmix_ci_lower, self.conmix_ci_upper, kind="estimate")
         global_p = shown.bounded_p_value(
             f"<{self.presso_global_pval!r}" if self.presso_global_pval_relation == "<" else self.presso_global_pval,
@@ -382,6 +419,7 @@ class MRAnalysisResult(BaseModel):
             "sample_size_exposure": shown.count(self.sample_size_exposure),
             "sample_size_outcome": shown.count(self.sample_size_outcome),
             "f_statistic_mean": shown.estimate(self.f_statistic_mean),
+            "i2_gx": shown.estimate(self.i2_gx),
             "instrument_strength": {
                 key: (shown.count(value) if key in {"n", "below_10"} else shown.estimate(value))
                 for key, value in strength.items() if not key.endswith("_snp")
@@ -389,6 +427,7 @@ class MRAnalysisResult(BaseModel):
             "steiger": {
                 "status": self.steiger_status,
                 "reason": self.steiger_reason,
+                "scale": self.steiger_scale,
                 "correct_causal_direction": self.steiger_correct,
                 "pval": shown.p_value(self.steiger_pval, **genetic),
                 "r2_exposure": shown.estimate(self.steiger_r2_exposure),
@@ -402,6 +441,7 @@ class MRAnalysisResult(BaseModel):
                 "corrected_beta": shown.estimate(correction.beta) if correction else None,
                 "corrected_se": shown.estimate(correction.se) if correction else None,
                 "corrected_pval": shown.p_value(correction.pval, **genetic) if correction else None,
+                "corrected_beta_ci": corrected_beta["interval"],
                 "corrected_or": corrected["estimate"],
                 "corrected_or_ci": corrected["interval"],
                 "distortion_pval": None if correction is None else shown.bounded_p_value(
@@ -442,7 +482,6 @@ class AnalysisSlots(BaseModel):
     outcome: str | None = None
     additional_outcomes: list[str] = Field(default_factory=list)
     mode: AnalysisMode = AnalysisMode.VALIDATION
-    mr_method: MRMethod = MRMethod.STANDARD
     bidirectional: bool = False
     use_synonyms: bool = True
     population: str | None = None
@@ -450,6 +489,10 @@ class AnalysisSlots(BaseModel):
     gwas_token: str | None = None
     exposure_source: DataSource | None = None
     outcome_source: DataSource | None = None
+    #: A bidirectional run on catalogue studies reads the swapped pair itself:
+    #: the outcome study's own instruments and the exposure study's rows at them.
+    reverse_exposure_source: DataSource | None = None
+    reverse_outcome_source: DataSource | None = None
     covariates: list[str] = Field(default_factory=list)
 
     def all_outcomes(self) -> list[str]:

@@ -55,6 +55,20 @@ _SOURCE_FAILURE_CODES = frozenset({
 })
 
 
+def _analysis_failure_code(results: list) -> str:
+    """A named input failure of the analysis itself (e.g. an effect size that cannot be derived).
+
+    Only the engine's own `mr_input_*` family passes through: the other
+    analysis codes (no instruments, no outcome rows) keep reading as "no valid
+    instruments", which is what they are for the researcher.
+    """
+    for result in results:
+        code = str(getattr(result, "analysis_error_code", "") or "")
+        if code.startswith("mr_input_"):
+            return code
+    return ""
+
+
 def _write_result(output_dir: Path, value: dict) -> None:
     # What the job spent at the provider travels with every outcome: a failed
     # job's tokens were paid for too. The adapter forwards it to EviMed's
@@ -97,6 +111,27 @@ def _module_ledger(results: list, bidirectional: bool, notes: list | None = None
         "primaryEstimate": _module("ok"),
         "interpretation": _module("ok"),
     }
+    # Instruments chosen below genome-wide significance, or clumped on a panel of
+    # another ancestry, are a departure from the stated method, recorded as such.
+    selection_notes: list[str] = []
+    for result in results:
+        if result.instrument_threshold_relaxed:
+            selection_notes.append(f"threshold relaxed to p<{result.pval_threshold:.1e} (not genome-wide significance)")
+        if (result.instrument_selection or {}).get("reference_status") == "unmatched_ancestry":
+            selection_notes.append(
+                f"LD clumped on the {result.instrument_selection.get('reference')} panel although the exposure "
+                f"population is {result.instrument_selection.get('exposure_population') or 'unreported'}"
+            )
+    if selection_notes:
+        modules["instrumentSelection"] = _module("degraded", "; ".join(dict.fromkeys(selection_notes)))
+    mismatched = [
+        f"{match['exposure']} vs {match['outcome']}"
+        for result in results for match in [result.ancestry_match] if match["status"] == "mismatched"
+    ]
+    if mismatched:
+        modules["ancestryMatch"] = _module(
+            "degraded", "exposure and outcome GWAS populations differ: " + "; ".join(dict.fromkeys(mismatched)),
+        )
     try:
         require_interpretations(results)
     except MRDeliveryError as error:
@@ -450,7 +485,7 @@ def run(
             agent.state.slots.outcome = outcome
             agent.state.slots.bidirectional = request.get("analysisDirection") == "bidirectional"
             for role, source in sources.items():
-                setattr(agent.state.slots, f"{role}_source", source)
+                setattr(agent.state.slots, f"{role}_source", source)  # also reverse_exposure / reverse_outcome
             token = os.environ.get("OPENGWAS_JWT", "").strip()
             if token:
                 agent.state.slots.gwas_token = token
@@ -473,7 +508,7 @@ def run(
                 if source_code else
                 ("MR analysis produced no valid instruments: %s" % detail)
             )
-            failure.code = source_code or "mr_no_instruments"
+            failure.code = source_code or _analysis_failure_code(agent.state.analysis_results) or "mr_no_instruments"
             raise failure
         if provenance:
             bind_result_provenance(valid_results, provenance, request)
@@ -533,7 +568,7 @@ def run(
             )
         if open_record is not None:
             copied_artifacts.extend(
-                [MANIFEST_NAME, OPEN_PROVENANCE_NAME, *[f"inputs/{name}" for name in OPEN_INPUT_NAMES.values()]]
+                [MANIFEST_NAME, OPEN_PROVENANCE_NAME, *[f"inputs/{OPEN_INPUT_NAMES[role]}" for role in sources]]
             )
         analysis_path = output_dir / "mendelian-randomization-run.json"
         analysis_path.write_text(

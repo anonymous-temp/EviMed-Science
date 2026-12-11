@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from mr_agent import verdict as rules
 from mr_agent.models import MRAnalysisResult, find_ivw
 
 
@@ -25,8 +26,8 @@ def format_results_table(results: list[MRAnalysisResult]) -> str:
             ci = ""
             if mr.ci_lower is not None and mr.ci_upper is not None:
                 ci = f"[{mr.ci_lower:.3f}-{mr.ci_upper:.3f}]"
-            elif not with_or:
-                ci = f"[{mr.beta - 1.96 * mr.se:.4f}-{mr.beta + 1.96 * mr.se:.4f}]"
+            elif mr.beta_ci_lower is not None and mr.beta_ci_upper is not None:
+                ci = f"[{mr.beta_ci_lower:.4f}-{mr.beta_ci_upper:.4f}]"
             or_val = f"{mr.or_value:.3f}" if mr.or_value is not None else ("N/A" if with_or else "")
             line = (
                 f"{mr.method:<25} {mr.nsnp:>5} {mr.beta:>10.4f} "
@@ -52,7 +53,7 @@ def format_summary_card(result: MRAnalysisResult, lang: str = "zh") -> str:
     if ivw:
         sig = "***" if ivw.pval < 0.001 else "**" if ivw.pval < 0.01 else "*" if ivw.pval < 0.05 else "ns"
         or_str = f"OR={ivw.or_value:.3f}" if ivw.or_value is not None else f"beta={ivw.beta:.4f}"
-        lines.append(f"IVW: {or_str}, p={ivw.pval:.2e} {sig}")
+        lines.append(f"{ivw.method}: {or_str}, p={ivw.pval:.2e} {sig}")
     if result.pleiotropy:
         p = result.pleiotropy
         lines.append(f"Pleiotropy: p={p.pval:.4f}")
@@ -70,9 +71,9 @@ def format_forest_summary(results: list[MRAnalysisResult]) -> str:
     )
     separator = "-" * len(header)
     lines = [separator, "Summary Forest Plot (IVW)", separator, header, separator]
-    for r in results:
+    for r, finding in zip(results, rules.findings(results)):
         ivw = find_ivw(r.mr_results)
-        if not ivw:
+        if not ivw or finding is None:
             continue
         pair = f"{r.exposure_name} → {r.outcome_name}"
         if len(pair) > 38:
@@ -81,13 +82,13 @@ def format_forest_summary(results: list[MRAnalysisResult]) -> str:
         ci = ""
         if ivw.ci_lower is not None and ivw.ci_upper is not None:
             ci = f"[{ivw.ci_lower:.3f}-{ivw.ci_upper:.3f}]"
-        elif not with_or:
-            ci = f"[{ivw.beta - 1.96 * ivw.se:.4f}-{ivw.beta + 1.96 * ivw.se:.4f}]"
-        direction = "+" if ivw.beta > 0 else "-"
-        sig = "*" if ivw.pval < 0.05 else ""
+        elif ivw.beta_ci_lower is not None and ivw.beta_ci_upper is not None:
+            ci = f"[{ivw.beta_ci_lower:.4f}-{ivw.beta_ci_upper:.4f}]"
+        # A direction mark only for an estimate whose interval excludes the null.
+        mark = {"positive": "+", "negative": "-", None: "ns"}[finding.direction]
         line = (
             f"{pair:<40} {or_str:>8} {ci:>18} "
-            f"{ivw.pval:>12.2e} {direction+sig:>5}"
+            f"{ivw.pval:>12.2e} {mark:>5}"
         )
         lines.append(line)
     lines.append(separator)

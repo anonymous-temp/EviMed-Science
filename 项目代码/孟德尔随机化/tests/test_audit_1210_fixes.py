@@ -54,7 +54,7 @@ def test_ratio_columns_are_written_only_for_a_binary_outcome(kind, has_or):
         "both": _local_both(kind),
     }
     for name, script in scripts.items():
-        assert ("mr_res$or <- exp(mr_res$b)" in script) is has_or, name
+        assert ("mr_table$or <- exp(mr_table$b)" in script) is has_or, name
         assert ("corrected_or" in script) is has_or, name
         assert "mr_res <- mr(dat)\n" in script, name
 
@@ -203,7 +203,9 @@ def test_z_with_se_keeps_the_se_and_derives_beta(tmp_path):
 def test_the_template_records_the_threshold_actually_used():
     from pathlib import Path
     standard = ex._build_standard_script("a", "b", Path("/tmp/o"), "", [5e-8, 5e-6, 5e-5], "binary")
-    assert "pval_threshold=thresh, pval_threshold_relaxed=(thresh > thresholds[1])" in standard
+    assert "used_pval_threshold <- thresh" in standard
+    assert "used_pval_relaxed <- (thresh > thresholds[1])" in standard
+    assert "pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed" in standard
     outcome_local = ex._build_local_outcome_script(
         DataSource(gwas_id="a", trait_name="a"),
         DataSource(source_type="local_file", file_path="/tmp/o.csv", trait_name="o", column_mapping=ColumnMapping()),

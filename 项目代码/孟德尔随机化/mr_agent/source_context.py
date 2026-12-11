@@ -66,6 +66,16 @@ def effect_type_sentence(result, *, zh=False) -> str:
             "The outcome's effect scale (binary or continuous) could not be established from the dataset metadata, so only beta with 95% CI is reported and no odds ratio is given.")
 
 
+def exposure_unit_sentence(result, *, zh=False) -> str:
+    """A binary exposure's estimate is per unit of its log-odds, not per person or per SD."""
+    if getattr(result, "exposure_effect_type", "unknown") != "binary":
+        return ""
+    return ("暴露为二分类性状：效应按暴露的对数比值（log-odds）每增加1个单位报告；"
+            "暴露比值翻倍对应log-odds增加0.693（ln 2），不应解释为“有暴露与无暴露”之比。" if zh else
+            "The exposure is binary: effects are per one-unit increase in the log-odds of the exposure (a doubling "
+            "of the odds is 0.693 log-odds units, ln 2), not a contrast of exposed against unexposed people.")
+
+
 def threshold_sentence(result, *, zh=False) -> str:
     """Say so when instruments were selected below genome-wide significance."""
     if not getattr(result, "instrument_threshold_relaxed", False):

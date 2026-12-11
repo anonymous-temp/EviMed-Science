@@ -16,8 +16,10 @@ except ImportError:
 
 
 import logging
+import os
 import re
 import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable
@@ -45,7 +47,6 @@ from mr_agent.models import (
     GWASEntry,
     InterpretationFailure,
     MRAnalysisResult,
-    MRMethod,
     SessionState,
 )
 from mr_agent import source_notes
@@ -53,13 +54,27 @@ from mr_agent.tools import gwas, pubmed, umls
 from mr_agent.tools.gwas import sanitize_gwas_id
 from mr_agent.tools.mr_executor import (
     check_r_environment,
-    run_mr_analysis, run_mr_local, run_mr_mvmr,
+    run_mr_analysis, run_mr_local,
     run_summary_forest,
 )
 
 logger = logging.getLogger(__name__)
 
 ProgressCallback = Callable[..., None]
+
+
+def pair_concurrency() -> int:
+    """Exposure-outcome pairs run at once (EVIMED_MR_PAIR_CONCURRENCY, default 3, at least 1).
+
+    Each is its own Rscript (about 120 s on OpenGWAS, mostly waiting for the
+    API), so three at once cost three R sessions of memory and cut a six-pair job
+    from about twelve minutes toward four.
+    """
+    try:
+        value = int(os.getenv("EVIMED_MR_PAIR_CONCURRENCY", "").strip() or 3)
+    except ValueError:
+        return 3
+    return max(1, value)
 
 _CJK_RE = re.compile(r'[\u4e00-\u9fff\u3400-\u4dbf\uac00-\ud7af'
                       r'\u3040-\u309f\u30a0-\u30ff]')
@@ -84,6 +99,7 @@ class MRPipeline:
         self.state = state
         self.on_progress = on_progress or (lambda *args: None)
         self.language = language
+        self._progress_lock = threading.Lock()
 
     def run(self) -> list[MRAnalysisResult]:
         """Execute the full MR pipeline.
@@ -185,8 +201,12 @@ class MRPipeline:
         if not slots.bidirectional:
             return results
         self.on_progress("反向分析...", 0.60)
+        if slots.reverse_exposure_source and slots.reverse_outcome_source:
+            reverse_exposure, reverse_outcome = slots.reverse_exposure_source, slots.reverse_outcome_source
+        else:
+            reverse_exposure, reverse_outcome = out_source, exp_source
         rev = self._run_single_with_sources(
-            out_source, exp_source, output_dir, slots,
+            reverse_exposure, reverse_outcome, output_dir, slots,
         )
         rev.exposure_name = slots.outcome or out_source.trait_name
         rev.outcome_name = slots.exposure or exp_source.trait_name
@@ -542,42 +562,69 @@ class MRPipeline:
         self, pairs: list[tuple[str, str, str, str]],
         output_dir: Path, slots: AnalysisSlots,
     ) -> list[MRAnalysisResult]:
-        """Step 7: Execute MR analysis for each pair.
+        """Step 7: Execute MR analysis for each exposure-outcome combination.
 
-        Pairs may include fallback IDs for the same E-O combination.
-        Stop trying alternatives once a valid result (n_instruments > 0) is found.
+        Pairs may include fallback IDs for the same E-O combination: they are
+        tried in order and the rest are skipped once one gives a valid result
+        (n_instruments > 0). Different E-O combinations are independent R runs
+        in their own directories, so they run concurrently (at most
+        ``pair_concurrency()``, 3 by default); the returned list is in the
+        order of ``pairs``, exactly as the serial loop returned it.
         """
-        results = []
         total = len(pairs)
-        succeeded: set[tuple[str, str]] = set()  # (exp_name, out_name) already done
-        for i, (eid, oid, exp_name, out_name) in enumerate(pairs):
-            eo_key = (exp_name, out_name)
-            if eo_key in succeeded:
-                logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
-                continue
-            pct = 0.55 + (0.2 * (i / max(total, 1)))
-            self.on_progress(f"分析 {eid} → {oid} ({i+1}/{total})", pct)
-            result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
-            if result.n_instruments > 0:
-                self.on_progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
-                succeeded.add(eo_key)
-            results.append(result)
-        return results
+        groups: dict[tuple[str, str], list[int]] = {}
+        for index, (_eid, _oid, exp_name, out_name) in enumerate(pairs):
+            groups.setdefault((exp_name, out_name), []).append(index)
+
+        def run_group(indexes: list[int]) -> list[tuple[int, MRAnalysisResult]]:
+            produced: list[tuple[int, MRAnalysisResult]] = []
+            for position, index in enumerate(indexes):
+                eid, oid, exp_name, out_name = pairs[index]
+                if position and any(result.n_instruments > 0 for _, result in produced):
+                    logger.info(f"跳过备选 {eid}→{oid}，同E-O对已有有效结果")
+                    continue
+                pct = 0.55 + (0.2 * (index / max(total, 1)))
+                self._progress(f"分析 {eid} → {oid} ({index + 1}/{total})", pct)
+                result = self._run_single(eid, oid, exp_name, out_name, output_dir, slots)
+                if result.n_instruments > 0:
+                    self._progress(f"{eid} → {oid}: {result.n_instruments} IVs", pct)
+                produced.append((index, result))
+            return produced
+
+        workers = min(pair_concurrency(), len(groups)) or 1
+        if workers <= 1:
+            collected = [item for indexes in groups.values() for item in run_group(indexes)]
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
+                collected = [item for batch in pool.map(run_group, groups.values()) for item in batch]
+        return [result for _, result in sorted(collected, key=lambda item: item[0])]
+
+    def _progress(self, message: str, pct: float) -> None:
+        """Progress from any pair thread, one at a time (the callback is the caller's, not thread-safe)."""
+        with self._progress_lock:
+            self.on_progress(message, pct)
 
     def _step8_bidirectional(
         self, results: list[MRAnalysisResult],
         pairs: list[tuple[str, str, str, str]],
         output_dir: Path, slots: AnalysisSlots,
     ) -> list[MRAnalysisResult]:
-        """Step 8: Run reverse MR if bidirectional is enabled."""
+        """Step 8: Run reverse MR if bidirectional is enabled (concurrently, results in pair order)."""
         if not slots.bidirectional:
             return results
         total = len(pairs)
-        for i, (eid, oid, exp_name, out_name) in enumerate(pairs):
-            pct = 0.75 + (0.1 * (i / max(total, 1)))
-            self.on_progress(f"反向分析 {oid} → {eid} ({i+1}/{total})", pct)
-            rev = self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
-            results.append(rev)
+
+        def reverse(item: tuple[int, tuple[str, str, str, str]]) -> MRAnalysisResult:
+            i, (eid, oid, exp_name, out_name) = item
+            self._progress(f"反向分析 {oid} → {eid} ({i + 1}/{total})", 0.75 + (0.1 * (i / max(total, 1))))
+            return self._run_single(oid, eid, out_name, exp_name, output_dir, slots)
+
+        workers = min(pair_concurrency(), total) or 1
+        if workers <= 1:
+            results.extend(reverse(item) for item in enumerate(pairs))
+        else:
+            with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="evimed-mr-pair") as pool:
+                results.extend(pool.map(reverse, enumerate(pairs)))
         return results
 
     def _run_single(
@@ -586,23 +633,15 @@ class MRPipeline:
     ) -> MRAnalysisResult:
         """Run MR for a single exposure-outcome GWAS ID pair."""
         pair_dir = output_dir / f"{eid}_{oid}"
+        exposure_metadata = self._metadata_for_gwas_id(eid)
         outcome_type = self._metadata_for_gwas_id(oid).get("effect_type") or "unknown"
-        if slots.mr_method == MRMethod.MVMR:
-            logger.warning(
-                "MVMR requires multiple exposures; falling back to standard MR "
-                f"for single pair {eid} → {oid}"
-            )
-            result = run_mr_analysis(
-                exposure_id=eid, outcome_id=oid,
-                output_dir=pair_dir, gwas_token=slots.gwas_token or "",
-                outcome_effect_type=outcome_type,
-            )
-        else:
-            result = run_mr_analysis(
-                exposure_id=eid, outcome_id=oid,
-                output_dir=pair_dir, gwas_token=slots.gwas_token or "",
-                outcome_effect_type=outcome_type,
-            )
+        result = run_mr_analysis(
+            exposure_id=eid, outcome_id=oid,
+            output_dir=pair_dir, gwas_token=slots.gwas_token or "",
+            outcome_effect_type=outcome_type,
+            exposure_effect_type=exposure_metadata.get("effect_type") or "unknown",
+            exposure_population=exposure_metadata.get("population"),
+        )
         result.exposure_name = exp_name
         result.outcome_name = out_name
         result.exposure_metadata = self._metadata_for_gwas_id(eid)
@@ -719,15 +758,15 @@ class MRPipeline:
 
 
 def _format_mr_for_prompt(r: MRAnalysisResult) -> str:
-    """Format MR results for the interpretation prompt."""
+    """Format MR results for the interpretation prompt, led by the code-decided verdict."""
+    from mr_agent import verdict as rules
+    from mr_agent.paper.sections import _estimate_line
     lines = []
+    primary = rules.finding(r)
+    if primary is not None:
+        lines.append(rules.key_findings_line(f"{r.exposure_name} → {r.outcome_name}", primary))
     for m in r.mr_results:
-        line = f"{m.method}: beta={m.beta:.4f}, SE={m.se:.4f}, p={m.pval:.2e}"
-        if m.or_value is not None:
-            ci_lo = f"{m.ci_lower:.3f}" if m.ci_lower is not None else "?"
-            ci_hi = f"{m.ci_upper:.3f}" if m.ci_upper is not None else "?"
-            line += f", OR={m.or_value:.3f} [{ci_lo}-{ci_hi}]"
-        lines.append(line)
+        lines.append(f"{m.method}: {_estimate_line(m, with_se=True)}")
     return "\n".join(lines)
 
 

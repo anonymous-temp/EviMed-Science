@@ -69,12 +69,121 @@ note_skip <- function(name, reason) {{
 }}
 """
 
+# --- How many instruments each estimator needs ---
+
+# TwoSampleMR::mr() returns a Wald ratio for one instrument, the inverse-variance
+# weighted estimate from two, and MR-Egger, the weighted median and the modes
+# from three (each returns NA below that, and mr() drops the NA rows).
+# mr_heterogeneity() needs two; MR-PRESSO stops below four (it requires more
+# variants than parameters + 2); contamination mixture needs five. Fewer
+# instruments than a method needs decline that method with its reason; they do
+# not decline the pair (an instrument count of one or two used to stop the whole
+# job with "Insufficient harmonized SNPs (< 3)").
+METHOD_MINIMUM_INSTRUMENTS = {
+    "inverse_variance_weighted": 2,
+    "heterogeneity": 2,
+    "mr_egger": 3,
+    "egger_intercept": 3,
+    "weighted_median": 3,
+    "simple_mode": 3,
+    "weighted_mode": 3,
+    "radial_mr": 3,
+    "mr_presso": 4,
+    "contamination_mixture": 5,
+}
+
+_INSTRUMENT_FLOOR_BLOCK = (
+    "\nmethod_minimum <- c("
+    + ", ".join(f"{name} = {count}L" for name, count in METHOD_MINIMUM_INSTRUMENTS.items())
+    + ")"
+    + """
+declined_methods <- character(0)
+# Records, once, every method this many instruments cannot support.
+decline_below_minimum <- function(k) {{
+    for (name in names(method_minimum)) {{
+        if (k < method_minimum[[name]]) {{
+            declined_methods <<- c(declined_methods, name)
+            note_skip(name, sprintf("needs at least %d instruments, have %d", method_minimum[[name]], k))
+        }}
+    }}
+}}
+runs <- function(name) !(name %in% declined_methods)
+"""
+)
+
+# --- Interval on the distribution that carries each estimator's p value ---
+
+# A reader checks the interval against the p value. TwoSampleMR gives the
+# MR-Egger slope a t distribution on k - 2 degrees of freedom and the simple and
+# weighted modes one on k - 1 (mr_egger_regression, mr_simple_mode,
+# mr_weighted_mode); the inverse-variance weighted, Wald ratio and weighted
+# median p values use the normal. b +/- 1.96 se is therefore the wrong interval
+# for the first two groups: with three variants, MR-Egger b = 0.6, se = 0.2 has
+# p = 0.205 and the t interval -1.94 to 3.14, where 1.96 gave 0.21 to 0.99.
+# Written once here, as beta-scale columns; every writer reads these columns.
+# A method this table does not name gets no interval rather than a guessed one.
+_INTERVAL_BLOCK = """
+interval_normal_methods <- c("Inverse variance weighted",
+    "Inverse variance weighted (multiplicative random effects)",
+    "Inverse variance weighted (fixed effects)", "Weighted median",
+    "Simple median", "Penalised weighted median", "Maximum likelihood")
+interval_mode_methods <- c("Simple mode", "Weighted mode", "Simple mode (NOME)", "Weighted mode (NOME)")
+interval_basis <- function(method, nsnp) {{
+    if (identical(method, "MR Egger")) return(list(dist = "t", df = nsnp - 2))
+    if (method %in% interval_mode_methods) return(list(dist = "t", df = nsnp - 1))
+    if (method %in% interval_normal_methods || grepl("^Wald ratio", method)) {{
+        return(list(dist = "z", df = NA_real_))
+    }}
+    list(dist = "unknown", df = NA_real_)
+}}
+add_intervals <- function(res) {{
+    res$ci_dist <- rep("unknown", nrow(res))
+    res$ci_df <- rep(NA_real_, nrow(res))
+    res$lo_ci <- rep(NA_real_, nrow(res))
+    res$up_ci <- rep(NA_real_, nrow(res))
+    for (i in seq_len(nrow(res))) {{
+        basis <- interval_basis(as.character(res$method[i]), res$nsnp[i])
+        quantile_95 <- if (basis$dist == "t" && basis$df >= 1) {{
+            qt(0.975, basis$df)
+        }} else if (basis$dist == "z") {{
+            qnorm(0.975)
+        }} else NA_real_
+        if (is.na(quantile_95)) next
+        res$ci_dist[i] <- basis$dist
+        res$ci_df[i] <- basis$df
+        res$lo_ci[i] <- res$b[i] - quantile_95 * res$se[i]
+        res$up_ci[i] <- res$b[i] + quantile_95 * res$se[i]
+    }}
+    res
+}}
+"""
+
+# --- I2GX: whether the no-measurement-error assumption of MR-Egger holds ---
+
+# Bowden, Del Greco, Minelli, Davey Smith, Sheehan, Thompson (2016) Int J
+# Epidemiol 45:1961-1974: I2GX = (Q_GX - (K - 1)) / Q_GX, with Q_GX the
+# inverse-variance weighted heterogeneity of the K SNP-exposure estimates
+# (oriented to be positive), floored at 0. Below 0.9 the MR-Egger slope is
+# diluted toward the null and the intercept is unreliable.
+_ISQ_BLOCK = """
+isq_gx <- function(beta_exposure, se_exposure) {{
+    k <- length(beta_exposure)
+    weight <- 1 / se_exposure^2
+    centre <- sum(abs(beta_exposure) * weight) / sum(weight)
+    q <- sum(weight * (abs(beta_exposure) - centre)^2)
+    if (!is.finite(q) || q <= 0) return(NA_real_)
+    max(0, (q - (k - 1)) / q)
+}}
+"""
+
 # --- Optional sensitivity analyses, shared by the local templates ---
 
 _SENSITIVITY_BLOCK = """
 # --- Radial MR ---
 tryCatch({{
-    if (!requireNamespace("RadialMR", quietly = TRUE)) {{
+    if (!runs("radial_mr")) {{
+        # declined above, with its reason
+    }} else if (!requireNamespace("RadialMR", quietly = TRUE)) {{
         note_skip("radial_mr", "RadialMR package not installed")
     }} else {{
         radial_dat <- RadialMR::format_radial(
@@ -102,12 +211,11 @@ tryCatch({{
 # The method is MendelianRandomization::mr_conmix, reached through an MRInput
 # object rather than loose vectors.
 tryCatch({{
-    if (!requireNamespace("MendelianRandomization", quietly = TRUE)) {{
+    if (!runs("contamination_mixture")) {{
+        # declined above, with its reason
+    }} else if (!requireNamespace("MendelianRandomization", quietly = TRUE)) {{
         note_skip("contamination_mixture",
             "MendelianRandomization package not installed")
-    }} else if (nrow(dat) < 5) {{
-        note_skip("contamination_mixture",
-            sprintf("needs at least 5 instruments, have %d", nrow(dat)))
     }} else {{
         conmix_res <- MendelianRandomization::mr_conmix(
             MendelianRandomization::mr_input(
@@ -157,13 +265,42 @@ steiger_values <- as.data.frame(lapply(steiger_fields, function(field) {{
 names(steiger_values) <- steiger_fields
 steiger_absent <- steiger_fields[vapply(steiger_values, function(column) all(is.na(column)), logical(1))]
 steiger_rows <- complete.cases(steiger_values)
+steiger_scale <- "quantitative"
 write_steiger <- function(status, reason, verdict=NA, pval=NA, r2_exposure=NA, r2_outcome=NA) {{
     write.csv(data.frame(status=status, reason=reason, n_variants=sum(steiger_rows),
+        scale=steiger_scale,
         correct_causal_direction=verdict, steiger_pval=pval,
         snp_r2.exposure=r2_exposure, snp_r2.outcome=r2_outcome),
         file.path(output_dir, "steiger.csv"), row.names=FALSE)
 }}
-if (length(steiger_absent) > 0L) {{
+# A binary trait's variance explained is defined on the liability scale, which
+# needs the case and control counts and the population prevalence
+# (TwoSampleMR::add_rsq -> get_r_from_lor when units = "log odds"). Without all
+# three, the p-value / sample-size approximation would treat the trait as
+# quantitative and understate the observed-scale r2 (BMI -> CHD with 6%
+# prevalence passes "correct direction" that way), so the test is declined.
+steiger_binary <- c(exposure = {exposure_binary}, outcome = {outcome_binary})
+steiger_blocked <- character(0)
+for (role in names(steiger_binary)) {{
+    if (!isTRUE(steiger_binary[[role]])) next
+    needed <- paste0(c("ncase.", "ncontrol.", "prevalence."), role)
+    usable <- needed[vapply(needed, function(name) {{
+        name %in% names(dat) && all(is.finite(suppressWarnings(as.numeric(dat[[name]]))))
+    }}, logical(1))]
+    if (length(usable) == length(needed)) {{
+        dat[[paste0("units.", role)]] <- "log odds"
+        steiger_scale <- "liability"
+    }} else {{
+        steiger_blocked <- c(steiger_blocked, sprintf(
+            "the %s is binary and its liability-scale r2 needs %s (missing: %s)",
+            role, paste(needed, collapse = ", "), paste(setdiff(needed, usable), collapse = ", ")))
+    }}
+}}
+if (length(steiger_blocked) > 0L) {{
+    steiger_reason <- paste(steiger_blocked, collapse = "; ")
+    write_steiger("not_computable", steiger_reason)
+    note_skip("steiger", paste("not computable:", steiger_reason))
+}} else if (length(steiger_absent) > 0L) {{
     steiger_reason <- sprintf("no instrument has %s", paste(steiger_absent, collapse=", "))
     write_steiger("not_computable", steiger_reason)
     note_skip("steiger", paste("not computable:", steiger_reason))
@@ -176,8 +313,8 @@ if (length(steiger_absent) > 0L) {{
                 sum(!steiger_rows), nrow(dat)),
             steiger$correct_causal_direction, steiger$steiger_pval,
             steiger$snp_r2.exposure, steiger$snp_r2.outcome)
-        cat(sprintf("Steiger: correct_causal_direction=%s, p=%.4e\\n",
-            steiger$correct_causal_direction, steiger$steiger_pval))
+        cat(sprintf("Steiger (%s scale): correct_causal_direction=%s, p=%.4e\\n",
+            steiger_scale, steiger$correct_causal_direction, steiger$steiger_pval))
     }}, error = function(e) {{
         write_steiger("failed", e$message)
         note_skip("steiger", e$message)
@@ -185,7 +322,9 @@ if (length(steiger_absent) > 0L) {{
 }}
 
 tryCatch({{
-    if (!requireNamespace("MRPRESSO", quietly = TRUE)) {{
+    if (!runs("mr_presso")) {{
+        # declined above, with its reason
+    }} else if (!requireNamespace("MRPRESSO", quietly = TRUE)) {{
         note_skip("mr_presso", "MRPRESSO package not installed")
     }} else {{
         presso_columns <- c("beta.outcome", "beta.exposure", "se.outcome", "se.exposure")
@@ -215,6 +354,12 @@ tryCatch({{
             "the outlier test flagged every variant, so no estimate remains"
         }} else ""
         corrected <- length(outlier_snps) > 0L
+        # MR-PRESSO's own p values come from lm() on the remaining variants (t,
+        # variants - 1 degrees of freedom), so its interval uses the same t.
+        presso_corrected_df <- nrow(presso_dat) - length(outlier_snps) - 1L
+        presso_corrected_q <- if (corrected && presso_corrected_df >= 1L) qt(0.975, presso_corrected_df) else NA_real_
+        presso_corrected_lo <- presso_fixed$`Causal Estimate` - presso_corrected_q * presso_fixed$Sd
+        presso_corrected_up <- presso_fixed$`Causal Estimate` + presso_corrected_q * presso_fixed$Sd
         write.csv(data.frame(
             global_p = presso_tests$`Global Test`$Pvalue,
             n_outliers = length(outlier_snps),
@@ -226,6 +371,9 @@ tryCatch({{
             corrected_beta = if (corrected) presso_fixed$`Causal Estimate` else NA,
             corrected_se = if (corrected) presso_fixed$Sd else NA,
             corrected_p = if (corrected) presso_fixed$`P-value` else NA,
+            corrected_df = if (corrected) presso_corrected_df else NA,
+            corrected_lo_ci = if (corrected) presso_corrected_lo else NA,
+            corrected_up_ci = if (corrected) presso_corrected_up else NA,
 {presso_or_columns}            distortion_coefficient = if (corrected) unname(presso_tests$`Distortion Test`$`Distortion Coefficient`) else NA,
             distortion_p = if (corrected) presso_tests$`Distortion Test`$Pvalue else NA,
             corrected_reason = presso_reason),
@@ -295,50 +443,69 @@ write(toJSON(diagnostic_plots, auto_unbox=TRUE),
 
 # --- Effect scale: odds ratios exist only for a binary outcome ---
 
-_OR_LINES = """mr_res$or <- exp(mr_res$b)
-mr_res$ci_lower <- exp(mr_res$b - 1.96 * mr_res$se)
-mr_res$ci_upper <- exp(mr_res$b + 1.96 * mr_res$se)
+_OR_LINES = """mr_table$or <- exp(mr_table$b)
+mr_table$ci_lower <- exp(mr_table$lo_ci)
+mr_table$ci_upper <- exp(mr_table$up_ci)
 """
 
 _PRESSO_OR_COLUMNS = """            # On the ratio scale, as mr_results.csv states its estimates.
             corrected_or = if (corrected) exp(presso_fixed$`Causal Estimate`) else NA,
-            corrected_ci_lower = if (corrected) exp(presso_fixed$`Causal Estimate` - 1.96 * presso_fixed$Sd) else NA,
-            corrected_ci_upper = if (corrected) exp(presso_fixed$`Causal Estimate` + 1.96 * presso_fixed$Sd) else NA,
+            corrected_ci_lower = if (corrected) exp(presso_corrected_lo) else NA,
+            corrected_ci_upper = if (corrected) exp(presso_corrected_up) else NA,
 """
 
 
-def effect_format_args(outcome_effect_type: str = "unknown") -> dict[str, str]:
-    """Template fields that write ratio-scale columns only for a binary outcome.
+def effect_format_args(
+    outcome_effect_type: str = "unknown", exposure_effect_type: str = "unknown",
+) -> dict[str, str]:
+    """Template fields that depend on the scale of the two traits.
 
-    A continuous or unknown outcome keeps beta/se alone, so no writer downstream
-    can print exp(beta) as an odds ratio.
+    Ratio-scale columns are written only for a binary outcome: a continuous or
+    unknown outcome keeps beta/se alone, so no writer downstream can print
+    exp(beta) as an odds ratio. The Steiger test needs to know which trait is
+    binary, because a binary trait's variance explained is a liability-scale
+    quantity.
     """
     binary = outcome_effect_type == "binary"
     return {
         "or_lines": _OR_LINES if binary else "",
         "presso_or_columns": _PRESSO_OR_COLUMNS if binary else "",
+        "exposure_binary": "TRUE" if exposure_effect_type == "binary" else "FALSE",
+        "outcome_binary": "TRUE" if binary else "FALSE",
     }
 
 
-MR_STANDARD_TEMPLATE = """
-library(TwoSampleMR)
-library(ieugwasr)
-library(jsonlite)
+# --- Instrument extraction from OpenGWAS, shared by the standard and the local-outcome template ---
 
-{token_line}
-
-output_dir <- "{output_dir}"
-""" + _ERROR_HANDLING_BLOCK + """
+# extract_instruments() has no population argument and clumps against the
+# European panel, so an East-Asian exposure GWAS (BBJ) kept variants that are
+# correlated in East Asians as "independent" and the report still said LD
+# clumping was completed. The variants are therefore extracted unclumped and
+# clumped with clump_data(pop = ...), against the 1000 Genomes super-population
+# of the exposure GWAS (EUR, EAS, SAS, AFR, AMR; mr_agent.tools.ld_reference).
+# An ancestry that maps to none of them is clumped on the EUR panel and says so.
+# Fewer than three instruments at every threshold no longer ends the job: the
+# strictest non-empty selection is kept, and the methods it can support run
+# (a Wald ratio for one instrument, the inverse-variance weighted estimate for two).
+_OPENGWAS_INSTRUMENTS_BLOCK = """
 thresholds <- c({thresholds})
 exposure_dat <- NULL
+strictest_selection <- NULL
+strictest_threshold <- NA_real_
 
 for (thresh in thresholds) {{
     tryCatch({{
-        exposure_dat <- extract_instruments(
-            outcomes = "{exposure_id}", p1 = thresh,
-            clump = TRUE, r2 = 0.001, kb = 10000)
-        if (!is.null(exposure_dat) && nrow(exposure_dat) >= 3) {{
-            cat(sprintf("Found %d IVs at p < %e\\n", nrow(exposure_dat), thresh))
+        candidate <- extract_instruments(outcomes = "{exposure_id}", p1 = thresh, clump = FALSE)
+        if (!is.null(candidate) && nrow(candidate) > 0) {{
+            candidate <- clump_data(candidate, clump_r2 = 0.001, clump_kb = 10000, pop = "{ld_panel}")
+        }}
+        exposure_dat <- candidate
+        if (!is.null(candidate) && nrow(candidate) > 0 && is.null(strictest_selection)) {{
+            strictest_selection <- candidate
+            strictest_threshold <- thresh
+        }}
+        if (!is.null(candidate) && nrow(candidate) >= 3) {{
+            cat(sprintf("Found %d IVs at p < %e\\n", nrow(candidate), thresh))
             break
         }}
     }}, error = function(e) {{
@@ -350,24 +517,114 @@ for (thresh in thresholds) {{
     }})
 }}
 
+if ((is.null(exposure_dat) || nrow(exposure_dat) < 3) && !is.null(strictest_selection)) {{
+    exposure_dat <- strictest_selection
+    thresh <- strictest_threshold
+}}
 if (!is.null(exposure_dat)) write.csv(exposure_dat, file.path(output_dir, "selected-source-rows.csv"), row.names=FALSE)
-if (is.null(exposure_dat) || nrow(exposure_dat) < 3) {{
+if (is.null(exposure_dat) || nrow(exposure_dat) < 1) {{
     if (nzchar(last_extraction_error)) {{
         mr_fail("analysis_failed", sprintf(
             "instrument extraction failed at every threshold: %s", last_extraction_error))
     }}
-    mr_fail("no_instruments", "Insufficient instrumental variables (< 3)")
+    mr_fail("no_instruments", "No instrumental variable reached the selection threshold")
 }}
+# The threshold that actually selected the instruments, and whether it was relaxed.
+used_pval_threshold <- thresh
+used_pval_relaxed <- (thresh > thresholds[1])
+instrument_selection <- list(mode="opengwas", r2=0.001, kb=10000, ld_rechecked=TRUE,
+    reference="{ld_panel}", reference_status="{ld_status}", exposure_population="{ld_label}")
+write(toJSON(instrument_selection, auto_unbox=TRUE), file.path(output_dir, "instrument-selection.json"))
+"""
 
-exposure_dat$F_stat <- (exposure_dat$beta.exposure / exposure_dat$se.exposure)^2
-f_stats <- data.frame(snp=exposure_dat$SNP, f_statistic=exposure_dat$F_stat,
-    beta=exposure_dat$beta.exposure, se=exposure_dat$se.exposure,
-    pval=exposure_dat$pval.exposure)
+# --- Shared downstream analysis block (reused by every template) ---
+
+_MR_DOWNSTREAM_BLOCK = _SKIP_TRACKING_BLOCK + _INSTRUMENT_FLOOR_BLOCK + _INTERVAL_BLOCK + _ISQ_BLOCK + """
+dat <- harmonise_data(exposure_dat, outcome_dat)
+# How many instruments reached the analysis and why the others did not: the
+# counts a STROBE-MR report states, recorded before the rows are dropped.
+harmonisation <- list(
+    exposure_instruments = length(unique(exposure_dat$SNP)),
+    unavailable_in_outcome = length(setdiff(unique(exposure_dat$SNP), unique(outcome_dat$SNP))),
+    harmonised_pairs = nrow(dat),
+    palindromic = sum(dat$palindromic %in% TRUE),
+    dropped_palindromic_ambiguous = sum(dat$ambiguous %in% TRUE & !(dat$mr_keep %in% TRUE)),
+    dropped_other = sum(!(dat$mr_keep %in% TRUE) & !(dat$ambiguous %in% TRUE)),
+    retained = sum(dat$mr_keep %in% TRUE))
+write(toJSON(harmonisation, auto_unbox=TRUE), file.path(output_dir, "harmonisation.json"))
+dat <- dat[dat$mr_keep %in% TRUE, ]
+write.csv(dat, file.path(output_dir, "harmonised-rows.csv"), row.names=FALSE)
+k <- nrow(dat)
+if (k < 1) {{
+    mr_fail("insufficient_harmonised_snps", "No harmonized instrument remains for the analysis")
+}}
+decline_below_minimum(k)
+
+# F statistics of the instruments that were analysed (after harmonisation), so
+# the count and the mean describe the same set.
+f_values <- (dat$beta.exposure / dat$se.exposure)^2
+f_stats <- data.frame(snp=dat$SNP, f_statistic=f_values,
+    beta=dat$beta.exposure, se=dat$se.exposure, pval=dat$pval.exposure)
 write.csv(f_stats, file.path(output_dir, "f_statistics.csv"), row.names=FALSE)
+cat(sprintf("Mean F-statistic: %.2f\\n", mean(f_values)))
+cat(sprintf("Weak instruments (F<10): %d\\n", sum(f_values < 10)))
 
-cat(sprintf("Mean F-statistic: %.2f\\n", mean(exposure_dat$F_stat)))
-cat(sprintf("Weak instruments (F<10): %d\\n", sum(exposure_dat$F_stat < 10)))
+mr_res <- mr(dat)
+mr_table <- mr_res
+# Two instruments: the inverse-variance weighted estimate and each instrument's
+# own Wald ratio (Wald 1940; first-order standard error se_out / |beta_exp|).
+if (k == 2L && nrow(mr_res) > 0) {{
+    tryCatch({{
+        wald <- data.frame(
+            id.exposure = dat$id.exposure, id.outcome = dat$id.outcome,
+            outcome = dat$outcome, exposure = dat$exposure,
+            method = paste0("Wald ratio (", dat$SNP, ")"), nsnp = 1L,
+            b = dat$beta.outcome / dat$beta.exposure,
+            se = dat$se.outcome / abs(dat$beta.exposure), stringsAsFactors = FALSE)
+        wald$pval <- 2 * pnorm(abs(wald$b / wald$se), lower.tail = FALSE)
+        mr_table <- rbind(mr_res[, names(wald)], wald)
+    }}, error = function(e) note_skip("per_instrument_wald_ratio", e$message))
+}}
+mr_table <- add_intervals(mr_table)
+{or_lines}write.csv(mr_table, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
 
+tryCatch({{
+    het <- if (k >= 3) mr_heterogeneity(dat) else if (k == 2L) mr_heterogeneity(dat, method_list = c("mr_ivw")) else NULL
+    if (!is.null(het)) write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
+}}, error = function(e) note_skip("heterogeneity", e$message))
+
+tryCatch({{
+    if (runs("egger_intercept")) {{
+        plt <- mr_pleiotropy_test(dat)
+        write.csv(plt, file.path(output_dir, "pleiotropy.csv"), row.names=FALSE)
+    }}
+}}, error = function(e) note_skip("egger_intercept", e$message))
+
+# I2GX is recorded whenever an MR-Egger row exists.
+i2_gx <- if (k >= 3) isq_gx(dat$beta.exposure, dat$se.exposure) else NA_real_
+""" + _DIRECTION_AND_OUTLIER_BLOCK + _SENSITIVITY_BLOCK + _PLOT_BLOCK + """
+summary <- list(
+    exposure_id="{exposure_label}", outcome_id="{outcome_label}",
+    n_instruments=k,
+    mean_f_statistic=mean(f_values),
+    i2_gx=if (is.na(i2_gx)) NULL else i2_gx,
+    pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed,
+    status="success", skipped_analyses=I(sensitivity_skipped))
+write(toJSON(summary, auto_unbox=TRUE, null="null"), file.path(output_dir, "mr_summary.json"))
+cat("MR analysis completed successfully\\n")
+"""
+
+_HEAD = """
+library(TwoSampleMR)
+library(ieugwasr)
+library(jsonlite)
+
+{token_line}
+
+output_dir <- "{output_dir}"
+""" + _ERROR_HANDLING_BLOCK
+
+MR_STANDARD_TEMPLATE = _HEAD + _OPENGWAS_INSTRUMENTS_BLOCK + """
 outcome_dat <- tryCatch(
     extract_outcome_data(snps=exposure_dat$SNP, outcomes="{outcome_id}"),
     error = function(e) {{
@@ -377,101 +634,15 @@ outcome_dat <- tryCatch(
 if (is.null(outcome_dat) || nrow(outcome_dat) == 0) {{
     mr_fail("no_outcome_data", "No outcome data available")
 }}
+""" + _MR_DOWNSTREAM_BLOCK
 
-dat <- harmonise_data(exposure_dat, outcome_dat)
-# How many instruments reached the analysis and why the others did not: the
-# counts a STROBE-MR report states, recorded before the rows are dropped.
-harmonisation <- list(
-    exposure_instruments = length(unique(exposure_dat$SNP)),
-    unavailable_in_outcome = length(setdiff(unique(exposure_dat$SNP), unique(outcome_dat$SNP))),
-    harmonised_pairs = nrow(dat),
-    palindromic = sum(dat$palindromic %in% TRUE),
-    dropped_palindromic_ambiguous = sum(dat$ambiguous %in% TRUE & !(dat$mr_keep %in% TRUE)),
-    dropped_other = sum(!(dat$mr_keep %in% TRUE) & !(dat$ambiguous %in% TRUE)),
-    retained = sum(dat$mr_keep %in% TRUE))
-write(toJSON(harmonisation, auto_unbox=TRUE), file.path(output_dir, "harmonisation.json"))
-dat <- dat[dat$mr_keep == TRUE, ]
-write.csv(dat, file.path(output_dir, "harmonised-rows.csv"), row.names=FALSE)
-if (nrow(dat) < 3) {{
-    mr_fail("insufficient_harmonised_snps", "Insufficient harmonized SNPs (< 3)")
-}}
-
-mr_res <- mr(dat)
-{or_lines}write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
-
-het <- mr_heterogeneity(dat)
-write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
-
-plt <- mr_pleiotropy_test(dat)
-write.csv(plt, file.path(output_dir, "pleiotropy.csv"), row.names=FALSE)
-
-""" + _SKIP_TRACKING_BLOCK + _DIRECTION_AND_OUTLIER_BLOCK + _SENSITIVITY_BLOCK + _PLOT_BLOCK + """
-summary <- list(exposure_id="{exposure_id}", outcome_id="{outcome_id}",
-    n_instruments=nrow(dat), mean_f_statistic=mean(exposure_dat$F_stat),
-    pval_threshold=thresh, pval_threshold_relaxed=(thresh > thresholds[1]),
-    status="success", skipped_analyses=I(sensitivity_skipped))
-write(toJSON(summary, auto_unbox=TRUE), file.path(output_dir, "mr_summary.json"))
-cat("MR analysis completed successfully\\n")
-"""
-
-# --- Removed: MOE and MR-LAP ---
+# --- Removed: MOE, MR-LAP and multivariable MR ---
 #
-# MR_MOE_TEMPLATE loaded rf.rdata from
-# system.file("extdata", "rf.rdata", package = "TwoSampleMR"), which returns ""
-# because that file is not published with the package; load("") always raised
-# "cannot open the connection", so no MOE run has ever produced a result.
-#
-# MR_MRLAP_TEMPLATE called MRlap::MRlap(exposure=, outcome=, exposure_data=,
-# outcome_data=). MRlap::MRlap has no exposure_data/outcome_data arguments and
-# requires ld= and hm3= reference paths that nothing in this repository
-# provisions, so the call raised "unused arguments" inside a tryCatch that only
-# cat()'d the message.
-#
-# Neither can be made to work without shipping data this repository does not
-# have (the ~700 MB MR-Base random forest, and LD-score/HapMap3 references), so
-# both are removed rather than left reachable. Restoring either means shipping
-# its reference data and adding an end-to-end test that runs it.
-
-# --- Shared downstream analysis block (reused by all local templates) ---
-
-_MR_DOWNSTREAM_BLOCK = """
-dat <- harmonise_data(exposure_dat, outcome_dat)
-# How many instruments reached the analysis and why the others did not: the
-# counts a STROBE-MR report states, recorded before the rows are dropped.
-harmonisation <- list(
-    exposure_instruments = length(unique(exposure_dat$SNP)),
-    unavailable_in_outcome = length(setdiff(unique(exposure_dat$SNP), unique(outcome_dat$SNP))),
-    harmonised_pairs = nrow(dat),
-    palindromic = sum(dat$palindromic %in% TRUE),
-    dropped_palindromic_ambiguous = sum(dat$ambiguous %in% TRUE & !(dat$mr_keep %in% TRUE)),
-    dropped_other = sum(!(dat$mr_keep %in% TRUE) & !(dat$ambiguous %in% TRUE)),
-    retained = sum(dat$mr_keep %in% TRUE))
-write(toJSON(harmonisation, auto_unbox=TRUE), file.path(output_dir, "harmonisation.json"))
-dat <- dat[dat$mr_keep == TRUE, ]
-write.csv(dat, file.path(output_dir, "harmonised-rows.csv"), row.names=FALSE)
-if (nrow(dat) < 3) {{
-    mr_fail("insufficient_harmonised_snps", "Insufficient harmonized SNPs (< 3)")
-}}
-
-mr_res <- mr(dat)
-{or_lines}write.csv(mr_res, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
-
-het <- mr_heterogeneity(dat)
-write.csv(het, file.path(output_dir, "heterogeneity.csv"), row.names=FALSE)
-
-plt <- mr_pleiotropy_test(dat)
-write.csv(plt, file.path(output_dir, "pleiotropy.csv"), row.names=FALSE)
-
-""" + _SKIP_TRACKING_BLOCK + _DIRECTION_AND_OUTLIER_BLOCK + _SENSITIVITY_BLOCK + _PLOT_BLOCK + """
-summary <- list(
-    exposure_id="{exposure_label}", outcome_id="{outcome_label}",
-    n_instruments=nrow(dat),
-    mean_f_statistic=mean(exposure_dat$F_stat),
-    pval_threshold=used_pval_threshold, pval_threshold_relaxed=used_pval_relaxed,
-    status="success", skipped_analyses=I(sensitivity_skipped))
-write(toJSON(summary, auto_unbox=TRUE), file.path(output_dir, "mr_summary.json"))
-cat("MR analysis completed successfully\\n")
-"""
+# MOE loaded a random forest that TwoSampleMR does not publish and MR-LAP called
+# a function of the MRlap package with arguments it does not have; neither ever
+# produced a result.
+# The multivariable template was never called by any entry point. Restoring one
+# means shipping its reference data and an end-to-end test that runs it.
 
 # --- Local exposure read block ---
 
@@ -499,28 +670,20 @@ exposure_dat <- format_data(
     {extra_format_args}
 )
 
-# Filter by p-value threshold
-exposure_dat <- exposure_dat[exposure_dat$pval.exposure < {pval_threshold}, ]
+# Filter by p-value threshold; a missing p-value never passes.
+exposure_dat <- exposure_dat[which(exposure_dat$pval.exposure < {pval_threshold}), ]
 write.csv(exposure_dat, file.path(output_dir, "selected-source-rows.csv"), row.names=FALSE)
-if (nrow(exposure_dat) < 3) {{
-    mr_fail("no_instruments", "Insufficient IVs after p-value filtering (< 3)")
+if (nrow(exposure_dat) < 1) {{
+    mr_fail("no_instruments", "No instrumental variable remains after p-value filtering")
 }}
 
 # Clump via LD reference or explicitly supplied instrument selection
 {clumping_block}
 
 write.csv(exposure_dat, file.path(output_dir, "selected-source-rows.csv"), row.names=FALSE)
-if (nrow(exposure_dat) < 3) {{
-    mr_fail("no_instruments", "Insufficient IVs after clumping (< 3)")
+if (nrow(exposure_dat) < 1) {{
+    mr_fail("no_instruments", "No instrumental variable remains after clumping")
 }}
-
-exposure_dat$F_stat <- (exposure_dat$beta.exposure / exposure_dat$se.exposure)^2
-f_stats <- data.frame(
-    snp=exposure_dat$SNP, f_statistic=exposure_dat$F_stat,
-    beta=exposure_dat$beta.exposure, se=exposure_dat$se.exposure,
-    pval=exposure_dat$pval.exposure)
-write.csv(f_stats, file.path(output_dir, "f_statistics.csv"), row.names=FALSE)
-cat(sprintf("Mean F-statistic: %.2f\\n", mean(exposure_dat$F_stat)))
 """
 
 # --- Local outcome read block ---
@@ -556,6 +719,12 @@ if (nrow(outcome_dat) == 0) {{
 
 # --- Z-score derivation block ---
 
+# A Z-score alone carries no scale. Beta and se come from it only with an se
+# column (beta = z * se) or with the sample size and the effect-allele frequency
+# (Zhu et al. 2016, Nat Genet 48:481, eq. 1: beta = z / sqrt(2p(1-p)(n+z^2)),
+# se = 1 / sqrt(2p(1-p)(n+z^2))). With neither, the file cannot be used as an
+# exposure or outcome, and the run says that: it used to fall through to
+# format_data with no beta column and end as "Insufficient IVs".
 ZSCORE_DERIVE_BLOCK = """
 # Derive beta (and se) from Z when the file has no beta column.
 if ("{z_col}" %in% colnames({data_var}) && !("{col_beta}" %in% colnames({data_var}))) {{
@@ -563,8 +732,7 @@ if ("{z_col}" %in% colnames({data_var}) && !("{col_beta}" %in% colnames({data_va
     if ("{col_se}" %in% colnames({data_var})) {{
         {data_var}[["{col_beta}"]] <- z_vals * as.numeric({data_var}[["{col_se}"]])
         cat("Derived beta from Z-score and se\\n")
-    }} else if (nzchar("{n_col}") && "{n_col}" %in% colnames({data_var}) && "{col_eaf}" %in% colnames({data_var})) {{
-        # Zhu et al. 2016: beta = z / sqrt(2p(1-p)(n+z^2)), se = 1 / sqrt(2p(1-p)(n+z^2))
+    }} else if (nzchar("{n_col}") && "{n_col}" %in% colnames({data_var}) && nzchar("{col_eaf}") && "{col_eaf}" %in% colnames({data_var})) {{
         af <- as.numeric({data_var}[["{col_eaf}"]])
         n_vals <- as.numeric({data_var}[["{n_col}"]])
         denom <- sqrt(2 * af * (1 - af) * (n_vals + z_vals^2))
@@ -572,7 +740,8 @@ if ("{z_col}" %in% colnames({data_var}) && !("{col_beta}" %in% colnames({data_va
         {data_var}[["{col_se}"]] <- 1 / denom
         cat("Derived beta and se from Z-score, sample size and allele frequency\\n")
     }} else {{
-        cat("Z-score present but neither se nor sample size with allele frequency is available; beta not derived\\n")
+        mr_fail("mr_input_effect_underivable",
+            "The file has a Z-score but no beta, no standard error, and no sample size with an effect-allele frequency; beta cannot be derived")
     }}
 }}
 """
@@ -591,16 +760,7 @@ if ("{log10p_col}" %in% colnames({data_var})) {{
 # --- Combined templates ---
 
 MR_LOCAL_EXPOSURE_TEMPLATE = (
-    """
-library(TwoSampleMR)
-library(ieugwasr)
-library(jsonlite)
-
-{token_line}
-
-output_dir <- "{output_dir}"
-"""
-    + _ERROR_HANDLING_BLOCK
+    _HEAD
     + _LOCAL_EXPOSURE_READ
     + """
 # --- Outcome from OpenGWAS ---
@@ -618,150 +778,28 @@ if (is.null(outcome_dat) || nrow(outcome_dat) == 0) {{
 )
 
 MR_LOCAL_OUTCOME_TEMPLATE = (
-    """
-library(TwoSampleMR)
-library(ieugwasr)
-library(jsonlite)
-
-{token_line}
-
-output_dir <- "{output_dir}"
-"""
-    + _ERROR_HANDLING_BLOCK
-    + """
-thresholds <- c({thresholds})
-exposure_dat <- NULL
-
-for (thresh in thresholds) {{
-    tryCatch({{
-        exposure_dat <- extract_instruments(
-            outcomes = "{exposure_id}", p1 = thresh,
-            clump = TRUE, r2 = 0.001, kb = 10000)
-        if (!is.null(exposure_dat) && nrow(exposure_dat) >= 3) {{
-            cat(sprintf("Found %d IVs at p < %e\\n", nrow(exposure_dat), thresh))
-            break
-        }}
-    }}, error = function(e) {{
-        cat(sprintf("Threshold %e failed: %s\\n", thresh, e$message))
-        guard_source_failure("instrument extraction failed", e$message)
-        last_extraction_error <<- as.character(e$message)
-    }})
-}}
-
-if (!is.null(exposure_dat)) write.csv(exposure_dat, file.path(output_dir, "selected-source-rows.csv"), row.names=FALSE)
-if (is.null(exposure_dat) || nrow(exposure_dat) < 3) {{
-    if (nzchar(last_extraction_error)) {{
-        mr_fail("analysis_failed", sprintf(
-            "instrument extraction failed at every threshold: %s", last_extraction_error))
-    }}
-    mr_fail("no_instruments", "Insufficient IVs from OpenGWAS")
-}}
-# The threshold that actually selected the instruments, and whether it was relaxed.
-used_pval_threshold <- thresh
-used_pval_relaxed <- (thresh > thresholds[1])
-
-exposure_dat$F_stat <- (exposure_dat$beta.exposure / exposure_dat$se.exposure)^2
-f_stats <- data.frame(
-    snp=exposure_dat$SNP, f_statistic=exposure_dat$F_stat,
-    beta=exposure_dat$beta.exposure, se=exposure_dat$se.exposure,
-    pval=exposure_dat$pval.exposure)
-write.csv(f_stats, file.path(output_dir, "f_statistics.csv"), row.names=FALSE)
-"""
+    _HEAD
+    + _OPENGWAS_INSTRUMENTS_BLOCK
     + _LOCAL_OUTCOME_READ
     + _MR_DOWNSTREAM_BLOCK
 )
 
 MR_LOCAL_BOTH_TEMPLATE = (
-    """
-library(TwoSampleMR)
-library(ieugwasr)
-library(jsonlite)
-
-{token_line}
-
-output_dir <- "{output_dir}"
-"""
-    + _ERROR_HANDLING_BLOCK
+    _HEAD
     + _LOCAL_EXPOSURE_READ
     + _LOCAL_OUTCOME_READ
     + _MR_DOWNSTREAM_BLOCK
 )
 
-# --- MVMR template ---
-
-MR_MVMR_TEMPLATE = """
-library(TwoSampleMR)
-library(MVMR)
-library(ieugwasr)
-library(jsonlite)
-
-{token_line}
-
-output_dir <- "{output_dir}"
-""" + _ERROR_HANDLING_BLOCK + """
-exposures <- c({exposure_ids})
-outcome_id <- "{outcome_id}"
-
-# Extract instruments for all exposures
-mv_exposures <- tryCatch(
-    mv_extract_exposures(exposures, clump_r2 = 0.001),
-    error = function(e) {{
-        guard_source_failure("multivariable instrument extraction failed", e$message)
-        mr_fail("analysis_failed", sprintf(
-            "multivariable instrument extraction failed: %s", e$message))
-    }})
-if (is.null(mv_exposures) || nrow(mv_exposures) < 3) {{
-    mr_fail("no_instruments", "Insufficient IVs for MVMR")
-}}
-
-mv_outcome <- tryCatch(
-    extract_outcome_data(snps=mv_exposures$SNP, outcomes=outcome_id),
-    error = function(e) {{
-        guard_source_failure("outcome extraction failed", e$message)
-        mr_fail("analysis_failed", sprintf("outcome extraction failed: %s", e$message))
-    }})
-mvdat <- mv_harmonise_data(mv_exposures, mv_outcome)
-
-# MVMR-IVW
-mvmr_res <- mv_multiple(mvdat)
-mvmr_df <- as.data.frame(mvmr_res$result)
-mvmr_df$method <- "Multivariable IVW"
-write.csv(mvmr_df, file.path(output_dir, "mr_results.csv"), row.names=FALSE)
-
-# MVMR sensitivity via MVMR package
-tryCatch({{
-    F_dat <- MVMR::format_mvmr(
-        BXGs = mvdat$exposure_beta,
-        BYG = mvdat$outcome_beta,
-        seBXGs = mvdat$exposure_se,
-        seBYG = mvdat$outcome_se)
-    mvmr_ivw <- MVMR::ivw_mvmr(F_dat)
-    mvmr_q <- MVMR::qhet_mvmr(F_dat, pcrit = 0.05)
-    write.csv(as.data.frame(mvmr_q), file.path(output_dir, "mvmr_qhet.csv"),
-        row.names=FALSE)
-    cond_f <- MVMR::strength_mvmr(F_dat, gencov = 0)
-    write.csv(as.data.frame(cond_f), file.path(output_dir, "mvmr_cond_f.csv"),
-        row.names=FALSE)
-}}, error = function(e) {{
-    cat(sprintf("MVMR sensitivity failed: %s\\n", e$message))
-}})
-
-summary <- list(outcome_id=outcome_id, exposures=exposures,
-    n_instruments=nrow(mvdat$exposure_beta),
-    status="success")
-write(toJSON(summary, auto_unbox=TRUE), file.path(output_dir, "mr_summary.json"))
-cat("MVMR analysis completed\\n")
-"""
-
 # --- Summary forest plot template ---
 
 _FOREST_RATIO = """    all_data$est <- exp(all_data$b)
-    all_data$ci_lo <- exp(all_data$b - 1.96 * all_data$se)
-    all_data$ci_hi <- exp(all_data$b + 1.96 * all_data$se)"""
+    all_data$ci_lo <- exp(all_data$lo_ci)
+    all_data$ci_hi <- exp(all_data$up_ci)"""
 
 _FOREST_BETA = """    all_data$est <- all_data$b
-    all_data$ci_lo <- all_data$b - 1.96 * all_data$se
-    all_data$ci_hi <- all_data$b + 1.96 * all_data$se"""
+    all_data$ci_lo <- all_data$lo_ci
+    all_data$ci_hi <- all_data$up_ci"""
 
 
 def forest_format_args(outcome_effect_types) -> dict[str, str]:
@@ -783,10 +821,12 @@ all_data <- data.frame()
 for (i in seq_along(result_files)) {{
     tryCatch({{
         df <- read.csv(result_files[i])
-        ivw <- df[grep("Inverse variance weighted", df$method), ]
-        if (nrow(ivw) > 0) {{
-            ivw$pair <- pair_labels[i]
-            all_data <- rbind(all_data, ivw[1, ])
+        # The inverse-variance weighted estimate; a single instrument has only its Wald ratio.
+        primary <- df[df$method == "Inverse variance weighted", ]
+        if (nrow(primary) == 0) primary <- df[df$method == "Wald ratio", ]
+        if (nrow(primary) > 0) {{
+            primary$pair <- pair_labels[i]
+            all_data <- rbind(all_data, primary[1, ])
         }}
     }}, error = function(e) {{
         cat(sprintf("Skipping %s: %s\\n", result_files[i], e$message))
