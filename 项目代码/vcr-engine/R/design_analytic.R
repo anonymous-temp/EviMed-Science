@@ -191,6 +191,71 @@ vcr_hypothesis_note <- function(h) list(
   nullValue = if (identical(h$endpoint, "time_to_event")) h$nullHr else h[["null"]],
   test = switch(h$endpoint, continuous = "t_test_against_margin", binary = "farrington_manning_score", time_to_event = "logrank_score_at_margin", NA_character_))
 
+#' Which way a mean or a risk difference is better, for the two-arm designs whose one-sided test needs it (E1-1).
+#'
+#' Hidden knowledge: a one-sided superiority test rejects for a benefit, and for a mean or a risk the sign of a benefit is the researcher's:
+#' a mortality or a blood pressure that falls is the benefit. Until 2026-12-11 the tests rejected for a rise only, so a scenario that lowers
+#' an event rate got a power near zero beside a sample size (which squares the difference) that was right. The direction is
+#' `hypothesis.direction` (a superiority hypothesis states it as a non-inferiority one does; no request carries a separate "higher is
+#' better" flag of the endpoint). When none is stated the engine's older convention applies, higher is better, and the result says the
+#' direction was a default (`source`), because a default silently changes the question. A time-to-event endpoint has its own direction
+#' (a hazard ratio below 1), and a single-arm design compares with a benchmark: both return NULL. With `refuse`, a one-sided test whose
+#' direction is only the default and whose expected effect is negative is declined with its reason instead of being computed against the
+#' wrong tail; a stated direction is honoured whichever way the effect points (the power against a harm is a legitimate, small number).
+vcr_direction <- function(sc, sided = 1, refuse = FALSE) {
+  e <- as.character(sc$endpoint$type %||% "")
+  kind <- as.character(sc$design$kind %||% "two_arm_fixed")
+  if (!(e %in% c("continuous", "binary")) || !(kind %in% c("two_arm_fixed", "group_sequential"))) return(NULL)
+  h <- sc[["hypothesis"]]
+  stated <- if (is.list(h)) as.character(h[["direction"]] %||% "") else ""
+  if (!(stated %in% c("higher_better", "lower_better"))) {
+    if (nzchar(stated)) vcr_abort("scenario_value_invalid", "scenario.hypothesis.direction", "The direction is higher_better or lower_better.")
+    stated <- ""
+  }
+  direction <- if (nzchar(stated)) stated else "higher_better"
+  source <- if (nzchar(stated)) "hypothesis" else "default"
+  if (refuse && vcr_check_sided(sided) == 1L && !identical(h[["kind"]], "non_inferiority")) {
+    effect <- vcr_expected_difference(sc)
+    # a default direction with a negative effect: the question was never asked, so it is asked
+    if (identical(source, "default") && !is.null(effect) && effect < 0) {
+      vcr_abort("scenario_field_missing", "scenario.hypothesis.direction", paste(
+        "A one-sided superiority test rejects for a benefit, and this scenario's expected effect is negative while no direction is stated:",
+        "if a lower value is better (an event rate, a blood pressure) state hypothesis {kind: superiority, direction: lower_better}; if a higher value is better the effect",
+        "is a harm and the power is not the question. The two-sided test needs no direction."))
+    }
+  }
+  list(direction = direction, source = source)
+}
+
+#' The signed expected difference (treatment minus control) of a two-arm mean or risk scenario, or NULL when the scenario does not state one
+#' the engine can read (a time-to-event endpoint, a rate scenario with none of the three ways to state the treatment rate).
+vcr_expected_difference <- function(sc) {
+  tr <- sc$truth
+  out <- if (identical(as.character(sc$endpoint$type %||% ""), "continuous")) vcr_scalar(tr$effect, NULL) else {
+    p0 <- vcr_scalar(tr[["controlRate"]], NULL)
+    p1 <- tryCatch(vcr_binary_treatment_rate(p0, vcr_scalar(tr[["treatmentRate"]], NULL), vcr_scalar(tr$riskDifference, NULL), vcr_scalar(tr$oddsRatio, NULL)),
+                   vcr_refusal = function(err) NULL)
+    if (is.null(p1)) NULL else p1 - p0
+  }
+  if (is.null(out) || !is.finite(out)) NULL else out
+}
+
+#' A closed-form size is planned for a benefit: with a STATED direction on a one-sided superiority test an effect on the wrong side has a
+#' finite size (the formulas square the distance) and a power that FALLS as patients are added, so it is declined as `effect_against_direction`,
+#' the one code of the other sizing designs (`design.confirmatory`). A default direction is `vcr_direction`'s refusal.
+vcr_direction_sizing_guard <- function(sc, dir, sided) {
+  if (is.null(dir) || !identical(dir$source, "hypothesis") || vcr_check_sided(sided) != 1L || identical(sc[["hypothesis"]][["kind"]], "non_inferiority")) return(invisible(NULL))
+  effect <- vcr_expected_difference(sc)
+  if (!is.null(effect) && vcr_direction_sign(dir$direction) * effect < 0) {
+    vcr_abort("effect_against_direction", "scenario.truth", sprintf(
+      "A size is planned for a benefit, and this effect is on the wrong side of hypothesis.direction (%s): a design cannot be sized to reach power for it. Change the sign of the effect or the direction; the power against a harm at a stated size is design.simulate's measure.", dir$direction))
+  }
+  invisible(NULL)
+}
+
+#' The direction as the result states it: what was tested, and whether it was stated or the engine's default.
+vcr_direction_note <- function(d) if (is.null(d)) NULL else list(direction = d$direction, source = d$source)
+
 # --- a design is sized for an effect ---------------------------------------
 
 #' Refuse a closed-form sample size for a scenario whose effect is exactly null.
@@ -393,12 +458,13 @@ vcr_integer_allocation <- function(n) {
   list(treatment = treatment, control = control, total = treatment + control)
 }
 
-vcr_power_means <- function(delta, sd, n_treat, n_control, alpha = 0.025, sided = 1, null = 0) {
+vcr_power_means <- function(delta, sd, n_treat, n_control, alpha = 0.025, sided = 1, null = 0, direction = "higher_better") {
   se <- sd * sqrt(1 / n_treat + 1 / n_control)
   df <- n_treat + n_control - 2
   crit <- qt(1 - if (sided == 1) alpha else alpha / 2, df)
-  # a positive null is a "lower is better" margin: the test rejects when the difference is far enough BELOW it
-  ncp <- (if (null > 0) null - delta else delta - null) / se
+  # a positive null is a "lower is better" margin: the test rejects when the difference is far enough BELOW it; a one-sided superiority
+  # test reads `direction` the same way (E1-1); the orientation is `vcr_orientation`'s, the one the simulated test uses
+  ncp <- vcr_orientation(null, sided, direction) * (delta - null) / se
   pt(crit, df, ncp = ncp, lower.tail = FALSE) +
     (if (sided == 2 && null == 0) pt(-crit, df, ncp = ncp) else 0)
 }
@@ -458,23 +524,23 @@ vcr_n_proportions <- function(p_control, p_treat, alpha = 0.025, power = 0.9,
 }
 
 vcr_power_proportions <- function(p_control, p_treat, n_treat, n_control,
-                                  alpha = 0.025, sided = 1, null = 0) {
+                                  alpha = 0.025, sided = 1, null = 0, direction = "higher_better") {
   za <- qnorm(1 - if (sided == 1) alpha else alpha / 2)
   d <- p_treat - p_control
   se1 <- sqrt(p_treat * (1 - p_treat) / n_treat + p_control * (1 - p_control) / n_control)
   if (null != 0) {
     tilde <- vcr_fm_restricted(p_treat, p_control, n_treat, n_control, null)
     se0 <- sqrt(tilde[["treat"]] * (1 - tilde[["treat"]]) / n_treat + tilde[["control"]] * (1 - tilde[["control"]]) / n_control)
-    return(pnorm(((if (null > 0) null - d else d - null) - za * se0) / se1))   # a positive null: lower is better, the test is on the lower tail
+    return(pnorm((vcr_orientation(null, sided, direction) * (d - null) - za * se0) / se1))   # a positive null: lower is better, the test is on the lower tail
   }
   pbar <- (n_treat * p_treat + n_control * p_control) / (n_treat + n_control)
   se0 <- sqrt(pbar * (1 - pbar) * (1 / n_treat + 1 / n_control))
-  # Signed: a one-sided test rejects only when the treated arm is better, so a
+  # Signed: a one-sided test rejects only when the treated arm is better (better = higher, unless `direction` says lower), so a
   # treatment that is worse has power near zero, not the power of the same
   # benefit (the absolute value belongs to the two-sided test, whose second
   # tail is added here). An assurance over a design prior that reaches negative
   # risk differences depends on this.
-  up <- pnorm((d - za * se0) / se1)
+  up <- pnorm((vcr_orientation(0, sided, direction) * d - za * se0) / se1)
   if (sided == 2) up + pnorm((-d - za * se0) / se1) else up
 }
 

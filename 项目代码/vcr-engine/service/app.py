@@ -18,8 +18,8 @@ job_already_submitted / job_canceled / job_still_running / result_not_ready /
 job_directory_conflict, 413 job_body_too_large / table_too_large, 404 table_not_found, 422 job_body_invalid /
 job_id_invalid / job_field_invalid / job_replicates_too_large, 503
 job_directory_unavailable / engine_self_check_failed. A job's `error` is
-one of engine_crashed, cpu_limit_exceeded, memory_limit_exceeded, canceled,
-result_unreadable, spawn_failed. No response ever carries R's stderr or a
+one of engine_crashed, cpu_limit_exceeded, wall_clock_exceeded, memory_limit_exceeded,
+canceled, result_unreadable, spawn_failed. No response ever carries R's stderr or a
 Python traceback: the stderr tail goes to this process's log.
 
 Configuration (environment; secrets only ever as files):
@@ -36,6 +36,7 @@ Configuration (environment; secrets only ever as files):
     VCR_ENGINE_MAX_TABLE_BYTES=536870912 (the largest output table this service will hand out)
     VCR_ENGINE_MAX_BODY_BYTES=8 MiB, VCR_ENGINE_KEEP_JOBS=500 (finished jobs held in memory)
     VCR_ENGINE_CANCEL_GRACE_SECONDS=15, VCR_ENGINE_KILL_GRACE_SECONDS=5 (CANCEL -> SIGTERM -> SIGKILL)
+    VCR_ENGINE_WALL_FACTOR=4, VCR_ENGINE_WALL_FLOOR_SECONDS=60 (a job's wall-clock bound: its CPU limit times the factor, at least the floor)
 
 Hidden knowledge:
 
@@ -44,8 +45,14 @@ Hidden knowledge:
   job would not halve anyone's wall clock, it would double both jobs' and make
   the CPU ceiling meaningless. When the engine moves to its own compute node
   the number becomes a config value; the interface does not change.
-- **The CPU ceiling is an rlimit on the child, not a timer in the parent.** A
-  wall-clock timer punishes a job for being descheduled by a noisy neighbour.
+- **The CPU ceiling is an rlimit on the child, and the wall clock is a second, much wider bound.** A
+  tight wall-clock timer punishes a job for being descheduled by a noisy neighbour, so the CPU is what
+  is metered. But a CPU limit alone never ends a job that uses none: a wedged parallel worker, a
+  blocked read or a deadlock sleeps forever, stays `running`, and (concurrency being one) stops every
+  job behind it. So a job also has a wall-clock bound, `cpuSecondsLimit` times
+  `VCR_ENGINE_WALL_FACTOR` and never below `VCR_ENGINE_WALL_FLOOR_SECONDS`, and at its end the job is
+  cancelled the way a person's cancel is (CANCEL file, SIGTERM, SIGKILL) and ends as a named failure,
+  `wall_clock_exceeded`, with R's partial result kept when it wrote one.
   `RLIMIT_CPU` counts the CPU the job actually used. R is told the limit
   (`VCR_ENGINE_CPU_LIMIT`) and stops itself at 0.9 of it with its partial
   result; SIGXCPU at the soft limit and SIGKILL at the hard one are for a
@@ -182,6 +189,8 @@ class Settings:
     keep_jobs: int
     cancel_grace_seconds: float
     kill_grace_seconds: float
+    wall_factor: float
+    wall_floor_seconds: float
     path: str
     lang: str
     tmpdir: str
@@ -291,6 +300,8 @@ def load_settings(environ: Mapping[str, str]) -> Settings:
         keep_jobs=_number(environ, "VCR_ENGINE_KEEP_JOBS", 500, integer=True),
         cancel_grace_seconds=_number(environ, "VCR_ENGINE_CANCEL_GRACE_SECONDS", 15.0),
         kill_grace_seconds=_number(environ, "VCR_ENGINE_KILL_GRACE_SECONDS", 5.0),
+        wall_factor=_number(environ, "VCR_ENGINE_WALL_FACTOR", 4.0, minimum=1.0),
+        wall_floor_seconds=_number(environ, "VCR_ENGINE_WALL_FLOOR_SECONDS", 60.0, exclusive=True),
         path=environ.get("PATH") or "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         lang=environ.get("LANG") or "C.UTF-8",
         tmpdir=environ.get("TMPDIR") or "/tmp",
@@ -334,6 +345,11 @@ def child_environment(settings: Settings, *, home: Path | str, cpu_limit: int | 
 
 
 # --- files -----------------------------------------------------------------
+
+
+def wall_limit_seconds(settings: Settings, cpu_limit: float) -> float:
+    """A job's wall-clock bound: generous against a job that is merely descheduled, finite against one that is wedged."""
+    return max(settings.wall_floor_seconds, cpu_limit * settings.wall_factor)
 
 
 def valid_job_id(value: Any) -> bool:
@@ -556,6 +572,8 @@ class Job:
     # signal to the group safe.
     running: bool = False
     cancel_requested: bool = False
+    # Set when the wall-clock bound ended the job: the job's own answer is then named by it.
+    wall_exceeded: bool = False
     cpu_used: float | None = None
     started_at: float | None = None
     finished_at: float | None = None
@@ -919,6 +937,23 @@ class Engine:
             with contextlib.suppress(ProcessLookupError, PermissionError):
                 os.killpg(job.pid, sig)
 
+    def _expire(self, job: Job) -> None:
+        """The wall-clock bound has run out: stop the job the way a cancel does, and remember why.
+
+        Runs on the timer's own thread (the escalation waits out the grace periods). A job that
+        ended in the meantime is left alone: `running` turns false under the job's lock.
+        """
+        with job.lock:
+            if not job.running or job.done.is_set():
+                return
+            job.wall_exceeded = True
+            try:
+                write_atomically(job.directory / "CANCEL", b"1")
+            except OSError as exc:
+                LOG.error("job %s: CANCEL could not be written (%s); signals follow", job.job_id, exc.__class__.__name__)
+        LOG.warning("job %s: the wall-clock bound of %.0f s ran out; stopping it", job.job_id, wall_limit_seconds(self.settings, job.cpu_limit))
+        self._escalate(job)
+
     def _record_finished(self, job: Job) -> None:
         with self.lock:
             self.finished.append(job)
@@ -969,6 +1004,10 @@ class Engine:
         with job.lock:
             job.pid, job.running = proc.pid, True
         limits_applied = True
+        # A job that uses no CPU (a wedged worker, a blocked read) is never ended by the CPU limit: the wall clock is the other bound.
+        wall_timer = threading.Timer(wall_limit_seconds(s, job.cpu_limit), self._expire, args=(job,))
+        wall_timer.daemon = True
+        wall_timer.start()
         try:
             output = OutputTail(proc.stdout)
             try:
@@ -983,6 +1022,7 @@ class Engine:
         finally:
             # Sweep the group, then reap: whatever the job forked ends with it,
             # and whatever went wrong above, no R outlives this call.
+            wall_timer.cancel()
             with job.lock:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -990,7 +1030,7 @@ class Engine:
                 job.running = False
                 proc.returncode = os.waitstatus_to_exitcode(wait_status)
                 job.cpu_used = round(usage.ru_utime + usage.ru_stime, 3)
-                cancel_requested = job.cancel_requested
+                cancel_requested, wall_exceeded = job.cancel_requested, job.wall_exceeded
         tail = output.text()
         code = proc.returncode
 
@@ -998,8 +1038,13 @@ class Engine:
             state, error = "failed", "spawn_failed"
         elif os.path.lexists(job.directory / "result.json"):
             state, error = self._seal(job)
+            # R answered the stop it was asked for with its partial result: the result stands, and the reason is named
+            if wall_exceeded and state == "canceled" and error is None and not cancel_requested:
+                error = "wall_clock_exceeded"
         elif cancel_requested:
             state, error = "canceled", "canceled"
+        elif wall_exceeded:
+            state, error = "failed", "wall_clock_exceeded"
         elif code == -signal.SIGXCPU or (job.cpu_used or 0.0) >= job.cpu_limit:
             state, error = "failed", "cpu_limit_exceeded"
         elif code == -signal.SIGKILL:

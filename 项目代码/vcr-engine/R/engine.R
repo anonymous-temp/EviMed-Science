@@ -1777,6 +1777,14 @@ vcr_job_maic <- function(job, output_dir = NULL, ...) {
     hazard_ratio = if (rare) x else (1 - 0.5^sqrt(x)) / (1 - 0.5^sqrt(1 / x)))
 }
 
+#' The E-value of a confidence limit (VanderWeele & Ding 2017): 1 whenever the interval includes the null, because no confounding is then needed to
+#' move the limit to it; the limit's own E-value otherwise. An estimate of exactly 1 has an interval that includes the null whatever limit is
+#' given (E1-2: the limit alone would have said 1.81 for a limit of 0.8, a bound stronger than the point's 1). `ratio` is the estimate and
+#' `cl` its limit nearer the null, both on the reported `scale`.
+.vcr_evalue_limit <- function(ratio, cl, scale, rare) {
+  if (ratio == 1 || (ratio > 1 && cl <= 1) || (ratio < 1 && cl >= 1)) 1 else .vcr_evalue_rr(.vcr_rr_from_scale(cl, scale, rare))
+}
+
 vcr_job_evalue <- function(job, ...) {
   sc <- job$scenario
   scale <- as.character(sc$scale %||% "risk_ratio")
@@ -1793,9 +1801,7 @@ vcr_job_evalue <- function(job, ...) {
   }
   rr_app <- .vcr_rr_from_scale(rr, scale, rare)
   point <- .vcr_evalue_rr(rr_app)
-  bound <- if (!is.null(cl)) {
-    if ((rr > 1 && cl <= 1) || (rr < 1 && cl >= 1)) 1 else .vcr_evalue_rr(.vcr_rr_from_scale(cl, scale, rare))
-  } else NULL
+  bound <- if (!is.null(cl)) .vcr_evalue_limit(rr, cl, scale, rare) else NULL
   measures <- list(vcr_measure("e_value", point, source = "calculated"))
   if (!is.null(bound)) measures[[2]] <- vcr_measure("e_value_confidence_limit", bound, source = "calculated")
   list(status = "succeeded", measures = measures, counts = vcr_counts(),
@@ -1825,7 +1831,7 @@ vcr_evalue_after <- function(ratio, low = NULL, high = NULL, scale = "risk_ratio
     if (length(cl) != 1L || !is.finite(cl) || cl <= 0 || (ratio > 1 && cl > ratio) || (ratio < 1 && cl < ratio)) cl <- NULL
     rr <- .vcr_rr_from_scale(ratio, scale, isTRUE(rare))
     point <- .vcr_evalue_rr(rr)
-    bound <- if (is.null(cl)) NULL else if ((ratio > 1 && cl <= 1) || (ratio < 1 && cl >= 1)) 1 else .vcr_evalue_rr(.vcr_rr_from_scale(cl, scale, isTRUE(rare)))
+    bound <- if (is.null(cl)) NULL else .vcr_evalue_limit(ratio, cl, scale, isTRUE(rare))
     if (!is.finite(point) || (!is.null(bound) && !is.finite(bound))) return(NULL)
     list(measures = c(list(vcr_measure("e_value", point, source = source)),
                       if (!is.null(bound)) list(vcr_measure("e_value_confidence_limit", bound, source = source))),
@@ -1954,6 +1960,11 @@ vcr_job_design_analytic <- function(job, ...) {
   nl <- if (is.null(hyp)) 0 else hyp[["null"]]
   nh <- if (is.null(hyp)) 1 else hyp$nullHr
   vcr_analytic_effect_guard(kind, e, tr, hyp)
+  # which way a mean or a risk is better (E1-1): the power at the allocated size is the one-sided test's, oriented by it, and a default
+  # direction with a negative effect is declined, as the simulation declines it
+  dir <- vcr_direction(sc, sided, refuse = TRUE)
+  vcr_direction_sizing_guard(sc, dir, sided)
+  dsign <- if (is.null(dir)) "higher_better" else dir$direction
   if(identical(kind,"single_arm")) {
     if(!identical(e,"binary"))vcr_abort("design_not_supported","scenario.endpoint.type","Exact single-arm analysis requires a binary endpoint.")
     ex<-vcr_exact_binomial(vcr_scalar(d$n),vcr_scalar(tr$nullRate),vcr_scalar(tr$responseRate),alpha,sc$analysis$alternative)
@@ -1963,6 +1974,7 @@ vcr_job_design_analytic <- function(job, ...) {
   }
   measures <- list(); diag <- list()
   if (!is.null(hyp)) diag$hypothesis <- vcr_hypothesis_note(hyp)
+  if (!is.null(dir)) diag$direction <- vcr_direction_note(dir)
   # 1.0/1.1 replay the historical totals and aliases unchanged. Version 1.2 sizes each integer arm first.
   # (a job with no label, a handler called directly, replays the oldest release: only a labelled job is counted as having a later one)
   labelled_at_least <- function(from) { mv <- job[["methodVersion"]]; is.character(mv) && length(mv) == 1L && nzchar(mv) && utils::compareVersion(mv, from) >= 0L }
@@ -2054,7 +2066,7 @@ vcr_job_design_analytic <- function(job, ...) {
         rounding = "ceiling_each_arm_then_sum", unrounded = n, targetPower = power,
         nTreatment = allocated$treatment, nControl = allocated$control, total = allocated$total,
         allocationRequested = alloc, allocationAchieved = allocated$treatment / allocated$total,
-        powerCheckBasis = "pooled_two_sample_t", powerAtAllocatedN = vcr_power_means(eff, vcr_scalar(tr$sd, 1), allocated$treatment, allocated$control, alpha, sided, nl))
+        powerCheckBasis = "pooled_two_sample_t", powerAtAllocatedN = vcr_power_means(eff, vcr_scalar(tr$sd, 1), allocated$treatment, allocated$control, alpha, sided, nl, dsign))
     } else { add("required_total", ceiling(n$total)); add("required_per_arm", ceiling(n$total * alloc)) }
   } else if (identical(e, "binary") && identical(kind, "two_arm_fixed")) {
     p0 <- vcr_scalar(tr[["controlRate"]], NULL)
@@ -2068,7 +2080,7 @@ vcr_job_design_analytic <- function(job, ...) {
         rounding = "ceiling_each_arm_then_sum", unrounded = n, targetPower = power,
         nTreatment = allocated$treatment, nControl = allocated$control, total = allocated$total,
         allocationRequested = alloc, allocationAchieved = allocated$treatment / allocated$total,
-        powerCheckBasis = if (is.null(hyp)) "two_proportion_normal_approximation" else "farrington_manning_score_test", powerAtAllocatedN = vcr_power_proportions(p0, p1, allocated$treatment, allocated$control, alpha, sided, nl))
+        powerCheckBasis = if (is.null(hyp)) "two_proportion_normal_approximation" else "farrington_manning_score_test", powerAtAllocatedN = vcr_power_proportions(p0, p1, allocated$treatment, allocated$control, alpha, sided, nl, dsign))
     } else { add("required_total", ceiling(n$total)); add("required_control", ceiling(n$control)) }
   }
   if (identical(kind, "simon_two_stage")) {
