@@ -457,7 +457,7 @@ def differential(arguments):
     diagnostics = results["diagnostics"]
     warnings = list(results["transformation"].get("warnings", []))
     if diagnostics["probesTested"] == 0:
-        warnings.append("No probe could be tested (each had fewer than two values in a group, or no variance); there is no top table.")
+        warnings.append("No probe could be tested (each had fewer than %d values in a group, or no variance); there is no top table." % engine.MIN_VALUES_PER_GROUP)
     glance = [{key: row[key] for key in ("rank", "probe", "geneSymbols", "multiGene")} for row in top[:10]]
     data = {
         "resultsPath": files["results"]["path"], "receiptPath": files["receipt"]["path"], "tablePath": files["table"]["path"],

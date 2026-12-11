@@ -227,47 +227,6 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["source"], "evimed-literature")
         self.assertEqual(request.call_args.kwargs["credential_profile"], "evimed-evidence")
 
-    def test_composite_evimed_literature_filters_candidates_by_every_required_concept(self):
-        payload = {
-            "code": 200,
-            "data": {
-                "total": 2,
-                "list": [
-                    {"id": "irrelevant", "title": "Metformin and preeclampsia prevention"},
-                    {
-                        "id": "background-only",
-                        "title": "Glucose screening in polycystic ovary syndrome",
-                        "abstract": "Participants had previously received metformin.",
-                    },
-                    {
-                        "id": "relevant",
-                        "title": "Metformin for polycystic ovary syndrome",
-                        "abstract": "A randomized study in participants with PCOS.",
-                    },
-                ],
-            },
-        }
-        with mock.patch.object(sources, "evimed_evidence_configured", return_value=True), \
-             mock.patch.object(sources, "_get_json", return_value=payload) as request:
-            result = sources._evimed_literature_records({
-                "query": "metformin polycystic ovary syndrome",
-                "requiredConcepts": ["metformin", "polycystic ovary syndrome"],
-                "requiredTitleConcepts": ["metformin"],
-                "limit": 3,
-            })
-        self.assertEqual([item["id"] for item in result["data"]["items"]], ["EVIMED-LITERATURE:relevant"])
-        self.assertEqual(request.call_args.kwargs["json_body"]["count"], 15)
-        self.assertTrue(any("Excluded 1" in warning for warning in result["warnings"]))
-        self.assertTrue(any("titles" in warning for warning in result["warnings"]))
-
-    def test_relevance_filter_does_not_match_ascii_concepts_inside_other_words(self):
-        records, filtered = sources._filter_evimed_records(
-            [{"title": "Cardiovascular heart outcomes"}],
-            ["art"],
-        )
-        self.assertEqual(records, [])
-        self.assertEqual(filtered, 1)
-
     def test_empty_evimed_us_label_result_falls_back_to_openfda(self):
         empty = {"status": "warning", "data": {"items": []}, "sources": [], "warnings": []}
         payload = {"results": [{
@@ -282,29 +241,6 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertEqual(result["sources"][0]["source"], "openfda-label")
         self.assertTrue(any("no records" in warning for warning in result["warnings"]))
         self.assertTrue(any("No exact product" in warning for warning in result["warnings"]))
-
-    def test_pubmed_fallback_keeps_only_titles_that_identify_the_medicine(self):
-        empty = {"status": "warning", "data": {"items": []}, "sources": [], "warnings": []}
-        fallback = {
-            "summary": "Retrieved records.",
-            "data": {"items": [
-                {"id": "PMID:1", "title": "Weight management outcomes"},
-                {"id": "PMID:2", "title": "Semaglutide for chronic weight management"},
-            ]},
-            "sources": [{"id": "PMID:1"}, {"id": "PMID:2"}],
-        }
-        with mock.patch.object(sources, "_evimed_literature_records", return_value=empty):
-            with mock.patch.object(sources, "_pubmed", return_value=fallback):
-                result = sources.literature({
-                    "query": "semaglutide obesity",
-                    "databases": ["internal", "pubmed"],
-                    "requiredConcepts": ["semaglutide", "obesity"],
-                    "requiredTitleConcepts": ["semaglutide"],
-                    "limit": 2,
-                })
-        self.assertEqual([item["id"] for item in result["data"]["items"]], ["PMID:2"])
-        self.assertEqual([item["id"] for item in result["sources"]], ["PMID:2"])
-        self.assertTrue(any("bibliographic candidates" in warning for warning in result["warnings"]))
 
     def test_evimed_guideline_never_inherits_the_requested_jurisdiction(self):
         payload = {
@@ -326,27 +262,6 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertEqual(result["data"]["requestedJurisdiction"], "United States")
         self.assertEqual(result["data"]["items"][0]["jurisdiction"], "European Union")
 
-    def test_trial_relevance_requires_drug_intervention_and_condition(self):
-        records = [
-            {
-                "title": "Exercise for polycystic ovary syndrome",
-                "conditions": ["polycystic ovary syndrome"],
-                "interventions": ["exercise"],
-                "description": "Past metformin use was permitted.",
-            },
-            {
-                "title": "Metformin for polycystic ovary syndrome",
-                "conditions": ["polycystic ovary syndrome"],
-                "interventions": ["metformin"],
-            },
-        ]
-        filtered, count = sources._filter_trial_records(
-            records,
-            ["metformin", "polycystic ovary syndrome"],
-        )
-        self.assertEqual([item["title"] for item in filtered], ["Metformin for polycystic ovary syndrome"])
-        self.assertEqual(count, 1)
-
     def test_composite_drug_workflows_keep_evimed_evidence_enabled_by_default(self):
         empty = {"status": "warning", "data": {"items": []}, "sources": [], "warnings": []}
         with mock.patch.object(sources, "labels", return_value=empty):
@@ -360,11 +275,11 @@ class PublicSourceConnectorTests(unittest.TestCase):
                             "jurisdiction": "China",
                         }, "comprehensive-drug-evaluation")
         self.assertEqual(literature.call_args.args[0]["databases"], ["internal", "pubmed"])
-        self.assertEqual(
-            literature.call_args.args[0]["requiredConcepts"],
-            ["观察药", "观察适应证"],
-        )
-        self.assertEqual(literature.call_args.args[0]["requiredTitleConcepts"], ["观察药"])
+        # CL-52: the composite never turns the free-text drug and indication into a record filter;
+        # it passes them as the query and the model reads the titles that come back.
+        self.assertNotIn("requiredConcepts", literature.call_args.args[0])
+        self.assertNotIn("requiredTitleConcepts", literature.call_args.args[0])
+        self.assertIn("观察药", literature.call_args.args[0]["query"])
 
     def test_the_gateway_token_is_read_from_the_bare_token_file(self):
         """The runtime writes the gateway token on its own, one line.
@@ -1199,7 +1114,7 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertTrue(any("bibliographic metadata only" in item for item in output["next_actions"]))
         self.assertTrue(any("abstract or full text" in item for item in output["next_actions"]))
 
-    def test_an_empty_evimed_answer_says_whether_concepts_or_the_query_emptied_it(self):
+    def test_an_empty_evimed_answer_says_the_query_returned_no_records(self):
         # Production 2026-09-14..28: twelve clinical-trial fallbacks said "no
         # records matching all required concepts" for calls that carried none.
         registry = {"studies": [{"protocolSection": {
@@ -1207,22 +1122,13 @@ class PublicSourceConnectorTests(unittest.TestCase):
             "conditionsModule": {"conditions": ["polycystic ovary syndrome"]},
             "armsInterventionsModule": {"interventions": [{"name": "metformin"}]},
         }}]}
-        unrelated = [{"title": "Exercise for PCOS", "registrationNo": "ChiCTR1", "conditions": ["polycystic ovary syndrome"],
-                      "interventions": ["exercise"]}]
-        cases = [
-            ({"total": 0, "list": []}, None, "EviMed clinical-trial search returned no records for this query."),
-            ({"total": 1, "list": unrelated}, ["metformin"], "EviMed clinical-trial search returned 1 records, none matching every required concept."),
-        ]
-        for evimed, concepts, expected in cases:
-            arguments = {"query": "metformin polycystic ovary syndrome", "limit": 2}
-            if concepts:
-                arguments["requiredConcepts"] = concepts
-            with mock.patch.object(sources, "_evimed_post", return_value=(evimed, "review/api/clinical-trial")), \
-                 mock.patch.object(sources, "_get_json", return_value=registry):
-                result = sources.trials(arguments)
-            self.assertEqual(result["sources"][0]["source"], "clinicaltrials.gov")
-            self.assertIn(expected, result["warnings"])
-            self.assertFalse(any("matching all required concepts" in warning for warning in result["warnings"]))
+        arguments = {"query": "metformin polycystic ovary syndrome", "limit": 2}
+        with mock.patch.object(sources, "_evimed_post", return_value=({"total": 0, "list": []}, "review/api/clinical-trial")), \
+             mock.patch.object(sources, "_get_json", return_value=registry):
+            result = sources.trials(arguments)
+        self.assertEqual(result["sources"][0]["source"], "clinicaltrials.gov")
+        self.assertIn("EviMed clinical-trial search returned no records for this query.", result["warnings"])
+        self.assertFalse(any("required concept" in warning for warning in result["warnings"]))
 
         with mock.patch.object(sources, "_evimed_post", return_value=({"total": 0, "list": []}, "review/api/guide")), \
              mock.patch.object(sources, "_pubmed", return_value={"status": "warning", "data": {"items": []}, "sources": [], "warnings": []}):
@@ -1314,7 +1220,7 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertIn("exact", scope["reactionMatch"])
         self.assertIn("suspect", scope["drugRoles"])
 
-    def test_prr_confidence_interval_and_chi_square_enable_the_evans_signal_flag(self):
+    def test_prr_confidence_interval_and_chi_square_enable_the_signal_flag(self):
         totals = [
             (10, "https://source.test/joint"),
             (100, "https://source.test/drug"),
@@ -1336,10 +1242,11 @@ class PublicSourceConnectorTests(unittest.TestCase):
         expected_chi = (1000 * (abs(10 * 860 - 90 * 40) - 500) ** 2) / (100 * 900 * 50 * 950)
         self.assertTrue(math.isclose(metrics["chiSquaredYates"], expected_chi))
         self.assertGreaterEqual(metrics["chiSquaredYates"], 4)
-        # PRR>=2 and chi2>=4 and a>=3 -> EVANS signal true.
-        self.assertTrue(metrics["evansSignal"])
+        # PRR>=2 and chi2>=4 and a>=3 -> the managed engine's signal rule holds.
+        self.assertTrue(result["data"]["signal"]["isSignal"])
+        self.assertIn("managed", result["data"]["signalRule"]["definition"])
 
-    def test_evans_signal_is_false_when_disproportionality_is_weak(self):
+    def test_signal_is_false_when_disproportionality_is_weak(self):
         # a=3, b=97, c=40, d=860 -> PRR small, no EVANS signal even though estimable.
         totals = [
             (3, "https://source.test/joint"),
@@ -1356,7 +1263,7 @@ class PublicSourceConnectorTests(unittest.TestCase):
         metrics = result["data"]["metrics"]
         self.assertIn("prr95CI", metrics)
         self.assertIn("chiSquaredYates", metrics)
-        self.assertFalse(metrics["evansSignal"])
+        self.assertFalse(result["data"]["signal"]["isSignal"])
 
     def test_faers_statistics_preserve_query_identity_when_reads_complete_in_reverse_order(self):
         totals = [
@@ -1375,7 +1282,7 @@ class PublicSourceConnectorTests(unittest.TestCase):
         self.assertEqual(result["data"]["cells"], {"a": 3, "b": 97, "c": 40, "d": 860})
         self.assertTrue(math.isclose(result["data"]["metrics"]["prr"], (3 / 100) / (40 / 900)))
         self.assertIn("prr95CI", result["data"]["metrics"])
-        self.assertFalse(result["data"]["metrics"]["evansSignal"])
+        self.assertFalse(result["data"]["signal"]["isSignal"])
         self.assertEqual([source["url"] for source in result["sources"]], [url for _, url in totals])
 
     def test_zero_faers_cells_are_reported_as_not_estimable_without_corrected_pseudo_signals(self):
@@ -2011,21 +1918,6 @@ class LiteratureDefaultMergesPubMedAndTheIndex(unittest.TestCase):
         self.assertEqual(pubmed.call_args.kwargs["offset"], 5)
         self.assertEqual([item["id"] for item in result["data"]["items"]], ["PMID:7"])
         self.assertIn("the EviMed index was not asked", " ".join(result["warnings"]))
-
-    def test_the_required_concept_filters_work_on_both_parts(self):
-        result = self.search(
-            _pubmed_result(("1", "Weight management outcomes", None), ("2", "Semaglutide for chronic weight management", None)),
-            _index_payload(
-                {"id": "off", "title": "Liraglutide and weight", "abstract": "Semaglutide is mentioned in passing."},
-                {"id": "on", "title": "Semaglutide in obesity", "abstract": "A randomised study of obesity."},
-            ),
-            requiredConcepts=["semaglutide", "obesity"],
-            requiredTitleConcepts=["semaglutide"],
-        )
-        self.assertEqual([item["id"] for item in result["data"]["items"]], ["PMID:2", "EVIMED-LITERATURE:on"])
-        self.assertTrue(any("bibliographic candidates" in warning for warning in result["warnings"]), "PubMed titles filtered")
-        self.assertTrue(any("Excluded 1" in warning for warning in result["warnings"]), "index candidates filtered")
-        self.assertEqual(result["data"]["excludedByRequiredConcepts"], 1)
 
     def test_when_the_index_fails_pubmed_is_returned_with_the_reason(self):
         outage = sources.PublicSourceError("public_source_http_error", "Public source returned HTTP 502.", True)

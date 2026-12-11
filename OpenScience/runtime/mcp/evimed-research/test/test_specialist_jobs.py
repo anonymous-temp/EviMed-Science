@@ -102,6 +102,41 @@ class SpecialistJobContractTests(unittest.TestCase):
         self.assertEqual(second["status"], "error")
         self.assertEqual(second["error"]["code"], "specialist_job_id_conflict")
 
+    def test_inv21_two_concurrent_starts_with_one_job_id_start_one_worker(self):
+        """INV-21: the id is claimed by one exclusive create, so a double submit never runs the engine twice in one directory."""
+        import threading
+        self.install_fake_specialist("research_topic_selection")
+        request = {"action": "start", "jobId": "topic-invariant-race-0001", "researchDirection": "Dialysis adherence"}
+        for attempt in range(3):
+            request["jobId"] = "topic-invariant-race-%04d" % attempt
+            started = []
+            barrier = threading.Barrier(2, timeout=0.5)
+            ensure = self.jobs._ensure_directory
+            seen = threading.local()
+
+            def held(workspace, target, ensure=ensure, barrier=barrier, seen=seen, job_id=request["jobId"]):
+                # Hold both calls at the job's own directory, after the id has been checked and before anything of it is written: the
+                # interleaving a thread pool allows. With the exclusive claim the loser never gets here and the barrier times out.
+                if os.path.basename(str(target)) == job_id and not getattr(seen, "passed", False):
+                    seen.passed = True
+                    try:
+                        barrier.wait()
+                    except threading.BrokenBarrierError:
+                        pass
+                return ensure(workspace, target)
+
+            results = []
+            with mock.patch.object(self.jobs, "_ensure_directory", held), \
+                    mock.patch.object(self.jobs.subprocess, "Popen", side_effect=lambda *a, **k: started.append(1) or mock.Mock()):
+                threads = [threading.Thread(target=lambda: results.append(self.jobs.call("research_topic_selection", dict(request)))) for _ in range(2)]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(10)
+            self.assertEqual(len(started), 1, "one job id, one worker")
+            self.assertEqual(sorted(item["status"] for item in results), ["error", "warning"])
+            self.assertEqual([item["error"]["code"] for item in results if item["status"] == "error"], ["specialist_job_id_conflict"])
+
     def test_topic_capabilities_publish_the_exact_start_contract(self):
         self.install_fake_specialist("research_topic_selection")
         result = self.jobs.call("research_topic_selection", {"action": "capabilities"})
@@ -368,6 +403,37 @@ class SpecialistJobContractTests(unittest.TestCase):
         self.assertNotIn("data", result)
         self.assertNotIn("sources", result)
         self.assertEqual(result["error"]["message"], "upstream model unavailable")
+
+    def test_peer_review_forwards_the_checklist_choice_and_the_declared_design_and_surfaces_no_input(self):
+        # W4-2b: `rubrics` and the person's own `articleType` wording reach the engine; the engine's own `no_input`
+        # (nothing to review) is returned as `specialist_no_input` with what is missing, not as "exited with code 1".
+        root = self.install_fake_specialist("peer_review")
+        (root / "evimed_runner.py").write_text(
+            "import json, sys\n"
+            "args = sys.argv\n"
+            "request = json.load(open(args[args.index('--request') + 1]))\n"
+            "out = args[args.index('--output-dir') + 1]\n"
+            "json.dump({'status': 'no_input', 'error': 'No readable text.', 'missing': ['manuscript text'],\n"
+            "           'howToSupply': 'Upload a text-layer PDF.', 'seen': request}, open(out + '/result.json', 'w'))\n"
+            "sys.exit(1)\n",
+            encoding="utf-8",
+        )
+        (self.workspace / "paper.txt").write_text("x", encoding="utf-8")
+        with mock.patch.object(self.jobs.subprocess, "Popen", return_value=mock.Mock()):
+            started = self.jobs.call("peer_review", {
+                "action": "start", "manuscript": "paper.txt", "rubrics": ["strobe", "universal_rubric"],
+                "articleType": "observational cohort study", "outputLanguage": "en",
+            })
+        self.assertEqual(started["status"], "warning", started)
+        job_id = started["data"]["jobId"]
+        state_path = self.workspace / "peer-review-runs" / ".jobs" / (job_id + ".json")
+        self.assertEqual(json.loads(state_path.read_text())["request"]["rubrics"], ["strobe", "universal_rubric"])
+        self.jobs._run_job(str(state_path))
+        result = self.jobs.status_job("peer_review", {"jobId": job_id})
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["error"]["code"], "specialist_no_input")
+        self.assertIn("manuscript text", result["error"]["message"])
+        self.assertIn("Upload a text-layer PDF", result["error"]["message"])
 
     def test_a_job_whose_worker_died_stops_answering_still_running(self):
         # A SIGKILL or an OOM kill left the state file saying "running" and

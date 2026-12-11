@@ -8,6 +8,7 @@ later polling.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -376,7 +378,46 @@ def capabilities():
     }
 
 
+def _request_digest(topic, arguments, user_pdf_directory, ipd_data):
+    """What makes two starts the same request: the topic and every option that changes the run."""
+    canonical = {
+        "topic": " ".join(topic.split()),
+        "outputLanguage": arguments.get("outputLanguage") or None,
+        "maxPapers": arguments.get("maxPapers") or None,
+        "analysisType": arguments.get("analysisType") or None,
+        "userPdfDirectory": str(user_pdf_directory) if user_pdf_directory else None,
+        "ipdData": str(ipd_data) if ipd_data else None,
+    }
+    return hashlib.sha256(json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _running_job_for(run_root, request_sha256):
+    """The queued or running job of this workspace that was started with this exact request, if its worker is not known dead."""
+    jobs = run_root / ".jobs"
+    if not jobs.is_dir() or jobs.is_symlink():
+        return None
+    for path in sorted(jobs.glob(JOB_ID_PATTERN + "*.json")):
+        try:
+            state = _read_json_no_follow(path)
+        except (MetaAgentError, OSError, ValueError):
+            continue
+        if state.get("requestSha256") == request_sha256 and state.get("status") in {"queued", "running"} and isinstance(state.get("jobId"), str):
+            if _worker_is_alive(state["jobId"], state) is not False:
+                return state
+    return None
+
+
+# Two starts of one request can arrive together (tool calls run on worker threads): the check for a running twin and the
+# write of the new job's state are one step.
+_START_LOCK = threading.Lock()
+
+
 def start_job(arguments, execution_context=None):
+    with _START_LOCK:
+        return _start_job(arguments, execution_context)
+
+
+def _start_job(arguments, execution_context=None):
     topic = str(arguments.get("topic") or "").strip()
     if not topic:
         raise MetaAgentError("meta_topic_required", "A concrete meta-analysis topic is required.")
@@ -384,7 +425,6 @@ def start_job(arguments, execution_context=None):
     python = _meta_python(root)
     model_environment = _model_environment(execution_context)
     workspace = _workspace()
-    job_id = "%s%s-%s" % (JOB_ID_PATTERN, time.strftime("%Y%m%d%H%M%S"), secrets.token_hex(6))
     run_root = workspace / "meta-analysis-runs"
     user_pdf_directory = _workspace_input(
         workspace, arguments.get("userPdfDirectory"), directory=True
@@ -392,6 +432,20 @@ def start_job(arguments, execution_context=None):
     ipd_data = _workspace_input(
         workspace, arguments.get("ipdData"), directory=False, suffix=".json"
     )
+    request_sha256 = _request_digest(topic, arguments, user_pdf_directory, ipd_data)
+    running = _running_job_for(run_root, request_sha256)
+    if running is not None:
+        # The same request, already queued or running in this workspace: a repeated start (a response that never arrived, a
+        # model that asks twice) returns that job instead of paying for a second multi-hour run.
+        return {
+            "status": "warning",
+            "summary": "MetaAgent job %s is already %s for this identical request; it was not started again." % (running["jobId"], running["status"]),
+            "data": {"jobId": running["jobId"], "jobStatus": running["status"], "duplicateOf": running["jobId"]},
+            "sources": [_source(running["jobId"])],
+            "warnings": ["The evidence synthesis is still running; do not present interim files as final results."],
+            "next_actions": ["Call evimed_meta_analysis with action=status and this jobId until it finishes."],
+        }
+    job_id = "%s%s-%s" % (JOB_ID_PATTERN, time.strftime("%Y%m%d%H%M%S"), secrets.token_hex(6))
     _ensure_managed_directory(workspace, run_root)
     _ensure_managed_directory(workspace, run_root / ".jobs")
     job_root = run_root / job_id
@@ -404,6 +458,7 @@ def start_job(arguments, execution_context=None):
         "schemaVersion": 1,
         "jobId": job_id,
         "status": "queued",
+        "requestSha256": request_sha256,
         "topic": topic,
         "outputLanguage": arguments.get("outputLanguage") or None,
         "maxPapers": arguments.get("maxPapers") or None,

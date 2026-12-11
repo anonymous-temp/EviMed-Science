@@ -588,10 +588,10 @@ class DifferentialTests(Workspace):
         self.assertEqual(answer["answer"]["files"]["results"]["sha256"].__class__, str)
 
     def test_the_capabilitys_independent_verifier_agrees_and_notices_an_edit(self):
-        """`capabilities/gene-expression-analysis/scripts/verify_result.py` recomputes every probe with scipy.stats.ttest_ind and statsmodels
+        """`capability-skills/gene-expression-analysis/scripts/verify_result.py` recomputes every probe with scipy.stats.ttest_ind and statsmodels
         and checks the receipt's hashes, needing nothing of this server; it is what a recipient runs."""
         result = self.compute(self.capture)
-        verifier = ROOT.parents[2] / "capabilities" / "gene-expression-analysis" / "scripts" / "verify_result.py"
+        verifier = ROOT.parents[2] / "capability-skills" / "gene-expression-analysis" / "scripts" / "verify_result.py"
         directory = self.workspace / "deliverables" / "hdac1"
         command = [sys.executable, str(verifier), str(directory), "--workspace", str(self.workspace)]
         completed = subprocess.run(command, capture_output=True, check=False)

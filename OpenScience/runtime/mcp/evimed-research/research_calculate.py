@@ -42,7 +42,9 @@ METHOD_INPUTS = {
                               {"id": "s2", "label": "Study 2", "yi": 0.3, "vi": 0.09}],
                   "effectMeasure": ("MD", "SMD", "RD", "OR", "RR", "HR", "IRR"), "outcome": "Outcome"},
         "note": "two or more studies with distinct ids; yi is a study's effect on the analysis scale (the natural log "
-                "for OR, RR, HR, IRR) and vi its variance, above 0",
+                "for OR, RR, HR, IRR) and vi its variance, above 0. Two studies are pooled with their own estimated "
+                "between-study variance (that estimate is very imprecise at two); a prediction interval needs three "
+                "studies and is withheld below that, with the reason",
     },
     "faers.signals": {
         "input": {"tables": [{"id": "T1", "a": 10, "b": 90, "c": 20, "d": 1880}]},

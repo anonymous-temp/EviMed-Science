@@ -24,6 +24,8 @@ from execution_evidence import evidence_note, execution_evidence, observe_execut
 import job_heartbeat
 
 
+#: The engine's own `status: no_input`: the request had nothing to work on (the adapter reports the same code).
+NO_INPUT_CODE = "specialist_no_input"
 MAX_STATE_BYTES = 256 * 1024
 MAX_LOG_TAIL_BYTES = 16 * 1024
 _BACKGROUND_WORKERS = {}
@@ -97,7 +99,7 @@ SPECS = {
         "marker": "src/main_v2.py",
         "directory": "peer-review-runs",
         "required": ("manuscript",),
-        "inputs": ("manuscript", "articleType", "outputLanguage"),
+        "inputs": ("manuscript", "rubrics", "articleType", "outputLanguage"),
     },
     "drug_safety_analysis": {
         "id": "drug-safety-analysis",
@@ -492,9 +494,15 @@ def start_job(tool_name, arguments, execution_context=None):
     _ensure_directory(workspace, run_root / ".jobs")
     job_root = run_root / job_id
     _, state_path, _ = _paths(spec, job_id)
-    if job_root.exists() or state_path.exists():
-        raise SpecialistJobError("specialist_job_id_conflict", "jobId already exists in this project workspace.")
+    # The job id is claimed by one exclusive create before anything else is written (INV-21): a check followed by a create lets two
+    # calls with one id both pass and start two workers in one output directory.
+    try:
+        job_root.mkdir(parents=False, exist_ok=False, mode=0o700)
+    except FileExistsError:
+        raise SpecialistJobError("specialist_job_id_conflict", "jobId already exists in this project workspace.") from None
     _ensure_directory(workspace, job_root)
+    if state_path.exists():
+        raise SpecialistJobError("specialist_job_id_conflict", "jobId already exists in this project workspace.")
     output_root = job_root / "output"
     _ensure_directory(workspace, output_root)
     observed = observe_execution_evidence(root, Path(__file__))
@@ -640,12 +648,22 @@ def status_job(tool_name, arguments):
             state.get("errorCode", "") if tool_name == "mendelian_randomization" else ""
         )
         input_error = input_error if input_error.startswith("mr_input_") else ""
+        no_input = state.get("errorCode") == NO_INPUT_CODE
+        if no_input:
+            input_error = NO_INPUT_CODE
         tail = "" if input_error else _log_tail(log_path)
         message = str(state.get("error") or "%s execution failed." % spec["label"])
+        if no_input:
+            message += "".join(
+                " %s: %s." % (label, state[key] if isinstance(state[key], str) else json.dumps(state[key], ensure_ascii=False))
+                for key, label in (("missing", "Missing"), ("howToSupply", "How to supply it"))
+                if state.get(key)
+            )
         return {
             "status": "error",
             "summary": message,
             "next_actions": [
+                "Supply the missing input named above, then start a new job." if no_input else
                 'Review the bounded job log, correct the reported input or '
                 'service issue, and start a new job.'
             ],
@@ -803,6 +821,24 @@ def _run_job(state_path):
                 errorCode=result["errorCode"],
                 error=str(result.get("error") or "MR input validation failed."),
             )
+            _atomic_json(state_path, state)
+            return completed.returncode or 1
+    if result_path.is_file():
+        result = _read_json(result_path)
+        if result.get("status") == "no_input":
+            # The engine ended because the request had nothing to work on: its own state, not an engine fault.
+            # What is missing and how to supply it are the engine's words and reach the run as they are.
+            state.update({
+                "status": "failed",
+                "updatedAt": _now(),
+                "finishedAt": _now(),
+                "returnCode": completed.returncode,
+                "retryable": False,
+                "errorCode": NO_INPUT_CODE,
+                "error": str(result.get("error") or "%s had no input to work on." % spec["label"]),
+                "missing": result.get("missing"),
+                "howToSupply": result.get("howToSupply"),
+            })
             _atomic_json(state_path, state)
             return completed.returncode or 1
     if completed.returncode != 0 or not result_path.is_file():

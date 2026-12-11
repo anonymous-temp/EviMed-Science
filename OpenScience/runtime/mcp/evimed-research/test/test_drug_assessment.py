@@ -398,7 +398,7 @@ class DrugAssessmentCompilerTests(unittest.TestCase):
             "domainAssessments": rows,
         })
         self.assertEqual(result["status"], "warning")
-        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.4.0")
+        self.assertEqual(result["data"]["audit"]["compilerVersion"], "1.5.0")
 
     def test_off_label_compiles_traceable_evidence_support_by_type(self):
         result = self.server.call_tool("offlabel_evidence_packet", {

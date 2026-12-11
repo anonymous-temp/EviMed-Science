@@ -2946,9 +2946,9 @@
           "path": "hypothesis.direction",
           "type": "string",
           "values": ["higher_better","lower_better"],
-          "required": true,
+          "requiredWhen": [{"path":"hypothesis.kind","in":["non_inferiority"]}],
           "within": "hypothesis",
-          "when": [{"path":"hypothesis.kind","in":["non_inferiority"]},{"path":"endpoint.type","notIn":["time_to_event"]}],
+          "when": [{"path":"endpoint.type","notIn":["time_to_event"]}],
           "fieldRole": "defaultable"
         }
       ],
@@ -3555,9 +3555,9 @@
           "path": "hypothesis.direction",
           "type": "string",
           "values": ["higher_better","lower_better"],
-          "required": true,
+          "requiredWhen": [{"path":"hypothesis.kind","in":["non_inferiority"]}],
           "within": "hypothesis",
-          "when": [{"path":"hypothesis.kind","in":["non_inferiority"]},{"path":"endpoint.type","notIn":["time_to_event"]}],
+          "when": [{"path":"endpoint.type","notIn":["time_to_event"]}],
           "fieldRole": "defaultable"
         },
         {
@@ -5351,9 +5351,9 @@
           "path": "hypothesis.direction",
           "type": "string",
           "values": ["higher_better","lower_better"],
-          "required": true,
+          "requiredWhen": [{"path":"hypothesis.kind","in":["non_inferiority"]}],
           "within": "hypothesis",
-          "when": [{"path":"hypothesis.kind","in":["non_inferiority"]},{"path":"endpoint.type","notIn":["time_to_event"]}],
+          "when": [{"path":"endpoint.type","notIn":["time_to_event"]}],
           "fieldRole": "defaultable"
         },
         {

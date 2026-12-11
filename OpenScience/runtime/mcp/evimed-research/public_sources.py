@@ -6,6 +6,7 @@ import hashlib
 import html
 import io
 import concurrent.futures
+import copy
 import json
 import math
 import os
@@ -19,10 +20,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from datetime import datetime, timezone
 
 import drug_label_index
 import fixtures
+import jurisdictions
+from disproportionality import SIGNAL_RULE, contingency_metrics
 
 
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
@@ -630,14 +634,52 @@ def _ncbi_rate_limited(fetch):
             time.sleep(1 << attempt)
 
 
+class UrlCache:
+    """A small bounded cache of successful answers by URL, for lookups a run repeats (the same DOI or PMID resolved
+    again a moment later). Only a value that was returned is stored: a failure is raised past it, never kept as an answer.
+    Entries expire, so a long-lived runtime does not serve an hours-old record; callers get their own copy."""
+
+    def __init__(self, capacity, ttl_seconds, clock=time.monotonic):
+        self.capacity, self.ttl, self.clock = capacity, ttl_seconds, clock
+        self._items = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, key):
+        with self._lock:
+            entry = self._items.get(key)
+            if entry is None:
+                return None
+            if self.clock() - entry[0] > self.ttl:
+                del self._items[key]
+                return None
+            self._items.move_to_end(key)
+            return copy.deepcopy(entry[1])
+
+    def put(self, key, value):
+        with self._lock:
+            self._items[key] = (self.clock(), copy.deepcopy(value))
+            self._items.move_to_end(key)
+            while len(self._items) > self.capacity:
+                self._items.popitem(last=False)
+
+
+# E-utilities metadata (esearch / esummary JSON) only: the abstract text that a run preserves as a receipt is never served from here.
+_NCBI_JSON_CACHE = UrlCache(capacity=128, ttl_seconds=300)
+
+
 def _ncbi_get_json(url):
     hostname = (urllib.parse.urlsplit(url).hostname or "").casefold()
     if hostname != "eutils.ncbi.nlm.nih.gov":
         return _get_json(url)
+    cached = _NCBI_JSON_CACHE.get(url)
+    if cached is not None:
+        return cached
     # Some NCBI ESummary databases emit literal control characters
     # inside JSON string values. Limit tolerant parsing to the verified
     # NCBI host; all other connectors retain strict RFC JSON parsing.
-    return _ncbi_rate_limited(lambda: _get_json(url, strict_json=False))
+    value = _ncbi_rate_limited(lambda: _get_json(url, strict_json=False))
+    _NCBI_JSON_CACHE.put(url, value)
+    return value
 
 
 def _ncbi_get_text(url):
@@ -1007,147 +1049,8 @@ def _evimed_record_url(value, fallback=None):
     return fallback
 
 
-_RELEVANCE_STOPWORDS = {
-    "a", "an", "and", "for", "in", "of", "on", "or", "the", "to", "with",
-    "analysis", "clinical", "disease", "disorder", "evidence", "patient", "patients",
-    "research", "study", "syndrome", "treatment",
-}
-
-
-def _normalized_relevance_text(value):
-    if isinstance(value, str):
-        text = value
-    else:
-        text = json.dumps(value, ensure_ascii=False, sort_keys=True, default=str)
-    return " ".join(re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]+", text.casefold()))
-
-
-def _concept_is_present(record_text, concept):
-    normalized = _normalized_relevance_text(concept)
-    if not normalized:
-        return True
-    if (
-        normalized in record_text
-        if re.search(r"[\u4e00-\u9fff]", normalized)
-        else bool(re.search(r"(?:^| )%s(?: |$)" % re.escape(normalized), record_text))
-    ):
-        return True
-    terms = [
-        term for term in normalized.split()
-        if term not in _RELEVANCE_STOPWORDS and (len(term) >= 2 or term.isdigit())
-    ]
-    if not terms:
-        return False
-    if all(term.isascii() and term.isalpha() for term in terms) and len(terms) >= 2:
-        acronym = "".join(term[0] for term in terms)
-        if re.search(r"(?:^| )%s(?: |$)" % re.escape(acronym), record_text):
-            return True
-    matches = sum(
-        bool(re.search(r"(?:^| )%s(?: |$)" % re.escape(term), record_text))
-        if term.isascii() else term in record_text
-        for term in terms
-    )
-    required = 1 if len(terms) == 1 else math.ceil(len(terms) * 0.6)
-    return matches >= required
-
-
-def _filter_evimed_records(records, required_concepts):
-    concepts = [
-        value.strip() for value in required_concepts or []
-        if isinstance(value, str) and value.strip()
-    ]
-    if not concepts:
-        return records, 0
-    kept = []
-    for record in records:
-        record_text = _normalized_relevance_text(record)
-        if all(_concept_is_present(record_text, concept) for concept in concepts):
-            kept.append(record)
-    return kept, len(records) - len(kept)
-
-
-def _evimed_empty_warning(label, result):
-    """Why an EviMed search that answered handed back nothing to use.
-
-    Two different facts with two different next steps: every record it
-    returned failed the run's required concepts (loosen or correct them), or
-    it returned none at all (rephrase, or read the fallback). The message used
-    to name the first whether or not any concept had been given -- twelve of
-    the eighteen clinical-trial fallbacks in production between 2026-09-14 and
-    09-28 said "no records matching all required concepts" for calls that
-    carried none, and the platform audit read the fallbacks as the endpoint
-    never serving a run.
-    """
-    excluded = _dict(result.get("data")).get("excludedByRequiredConcepts") or 0
-    if excluded:
-        return "EviMed %s search returned %d records, none matching every required concept." % (label, excluded)
+def _evimed_empty_warning(label):
     return "EviMed %s search returned no records for this query." % label
-
-
-def _filter_evimed_title_records(records, required_concepts):
-    concepts = [
-        value.strip() for value in required_concepts or []
-        if isinstance(value, str) and value.strip()
-    ]
-    if not concepts:
-        return records, 0
-    kept = [
-        record for record in records
-        if all(
-            _concept_is_present(_normalized_relevance_text(_dict(record).get("title", "")), concept)
-            for concept in concepts
-        )
-    ]
-    return kept, len(records) - len(kept)
-
-
-def _filter_trial_records(records, required_concepts):
-    concepts = [
-        value.strip() for value in required_concepts or []
-        if isinstance(value, str) and value.strip()
-    ]
-    if not concepts:
-        return records, 0
-    drug, indications = concepts[0], concepts[1:]
-    kept = []
-    for value in records:
-        record = _dict(value)
-        drug_text = _normalized_relevance_text({
-            "title": record.get("title"),
-            "interventions": record.get("interventions"),
-        })
-        indication_text = _normalized_relevance_text({
-            "title": record.get("title"),
-            "conditions": record.get("conditions"),
-        })
-        if _concept_is_present(drug_text, drug) and all(
-            _concept_is_present(indication_text, concept) for concept in indications
-        ):
-            kept.append(value)
-    return kept, len(records) - len(kept)
-
-
-def _evimed_candidate_limit(arguments, limit):
-    constrained = arguments.get("requiredConcepts") or arguments.get("requiredTitleConcepts")
-    return min(max(limit * 5, limit), 100) if constrained else limit
-
-
-def _filter_bibliographic_title_result(result, required_concepts):
-    items = result.get("data", {}).get("items", [])
-    filtered, filtered_count = _filter_evimed_title_records(items, required_concepts)
-    if not filtered_count:
-        return result
-    identifiers = {str(item.get("id")) for item in filtered if isinstance(item, dict)}
-    result["data"]["items"] = filtered
-    result["sources"] = [
-        source for source in result.get("sources", [])
-        if str(source.get("id")) in identifiers
-    ]
-    result.setdefault("warnings", []).append(
-        "Excluded %d bibliographic candidates whose titles did not identify the required medicine."
-        % filtered_count
-    )
-    return result
 
 
 # What an EviMed index record may weigh in the merged default of literature_search: one record's abstract
@@ -1290,7 +1193,7 @@ def _evimed_literature_records(arguments, compact=False):
     DOI/PMID when it carries them (what the merge matches on). `offset` pages within what the one query can return."""
     limit = min(arguments.get("limit", 10), 100)
     offset = int(arguments.get("offset") or 0)
-    candidate_count = _evimed_candidate_limit(arguments, limit)
+    candidate_count = limit
     if offset:
         candidate_count = min(max(candidate_count, offset + limit + 1), INDEX_REACHABLE_RESULTS)
     body = {"query": arguments["query"][:512], "count": candidate_count}
@@ -1312,10 +1215,7 @@ def _evimed_literature_records(arguments, compact=False):
             body[target_name] = int(value[:4])
     data, endpoint = _evimed_post("review/api/literature", body)
     answered = _list(data.get("list"))
-    records, filtered_count = _filter_evimed_records(answered, arguments.get("requiredConcepts"))
-    records, title_filtered_count = _filter_evimed_title_records(
-        records, arguments.get("requiredTitleConcepts")
-    )
+    records = answered
     wrong_language = [record for record in records if _language_mismatch(record, arguments.get("language"))]
     records = [record for record in records if not _language_mismatch(record, arguments.get("language"))]
     distinct, duplicates = [], 0
@@ -1361,7 +1261,7 @@ def _evimed_literature_records(arguments, compact=False):
         "status": "warning",
         "summary": "Retrieved %d traceable EviMed literature records." % len(items),
         "data": {
-            "items": items, "total": data.get("total"), "excludedByRequiredConcepts": filtered_count + title_filtered_count,
+            "items": items, "total": data.get("total"),
             **({"queryMatch": match} if match else {}),
             **({"excludedForLanguage": len(wrong_language)} if wrong_language else {}),
             **({"duplicatesDropped": duplicates} if duplicates else {}),
@@ -1370,8 +1270,6 @@ def _evimed_literature_records(arguments, compact=False):
         "sources": sources,
         "warnings": [
             *([noise] if noise else []),
-            *(["Excluded %d EviMed literature candidates that did not match every required concept." % filtered_count] if filtered_count else []),
-            *(["Excluded %d additional literature candidates whose titles did not identify the required medicine." % title_filtered_count] if title_filtered_count else []),
         ],
         "next_actions": [
             "AI summaries and indexed metadata are discovery aids. Open the primary record and verify the study design, population, outcomes, and effect estimates.",
@@ -1500,10 +1398,9 @@ def _evimed_guidelines(arguments):
         limit = min(arguments.get("limit", 10), 100)
     else:
         limit = min(arguments.get("limit", 10), 100)
-        body["count"] = _evimed_candidate_limit(arguments, limit)
+        body["count"] = limit
         data, endpoint = _evimed_post_retrying("review/api/guide", body)
         records = _list(data.get("list"))
-    records, filtered_count = _filter_evimed_records(records, arguments.get("requiredConcepts"))
     items, sources, artifact_sha256s = [], [], {}
     for index, value in enumerate(records[:limit]):
         record = _dict(value)
@@ -1541,7 +1438,6 @@ def _evimed_guidelines(arguments):
             "artifactSha256s": artifact_sha256s,
             "items": items,
             "total": data.get("total"),
-            "excludedByRequiredConcepts": filtered_count,
             "keywords": data.get("keywords") if mode == "blocks" else None,
             "enrichedQuery": data.get("enrichedQuery") if mode == "blocks" else None,
             "requestedJurisdiction": arguments.get("jurisdiction"),
@@ -1550,7 +1446,6 @@ def _evimed_guidelines(arguments):
         "sources": sources,
         "warnings": [
             "Verify the guideline version, issuing body, jurisdiction, and original recommendation context before use.",
-            *(["Excluded %d EviMed guideline candidates that did not match every required concept." % filtered_count] if filtered_count else []),
         ],
         "next_actions": ["Open the original guideline and verify the relevant recommendation text and version."],
     }
@@ -1560,7 +1455,7 @@ def _evimed_trial_records(arguments):
     limit = min(arguments.get("limit", 10), 100)
     body = {
         "query": arguments["query"][:512],
-        "count": _evimed_candidate_limit(arguments, limit),
+        "count": limit,
         "registry": arguments.get("registry", 1),
     }
     for name in ("startYear", "endYear", "status", "phase", "studyType", "hasArticles", "source", "minSampleSize", "maxSampleSize"):
@@ -1570,9 +1465,7 @@ def _evimed_trial_records(arguments):
     if arguments.get("recruitmentStatus") and "status" not in body:
         body["status"] = [arguments["recruitmentStatus"]]
     data, endpoint = _evimed_post("review/api/clinical-trial", body)
-    records, filtered_count = _filter_trial_records(
-        _list(data.get("list")), arguments.get("requiredConcepts")
-    )
+    records = _list(data.get("list"))
     items, sources = [], []
     for index, value in enumerate(records[:limit]):
         record = _dict(value)
@@ -1599,17 +1492,9 @@ def _evimed_trial_records(arguments):
         sources.append(_source(identifier, title, record_url, "evimed-clinical-trial"))
     result = {
         "summary": "Retrieved %d traceable EviMed trial records." % len(items),
-        "data": {"items": items, "total": data.get("total"), "registry": body["registry"], "excludedByRequiredConcepts": filtered_count},
+        "data": {"items": items, "total": data.get("total"), "registry": body["registry"]},
         "sources": sources,
     }
-    if filtered_count:
-        result.update({
-            "status": "warning",
-            "warnings": [
-                "Excluded %d EviMed trial candidates that did not match every required concept." % filtered_count
-            ],
-            "next_actions": ["Verify the current registry record and protocol before using trial fields in an assessment."],
-        })
     return result
 
 
@@ -1659,23 +1544,10 @@ def _evimed_instruction_records(arguments):
         "review/api/instruction",
         {"query": query[:512], "count": limit},
     )
-    registry_labels = {
-        "nmpa": "China (NMPA)",
-        "fda": "United States (FDA)",
-        "ema": "European Union (EMA)",
-        "pmda": "Japan (PMDA)",
-    }
+    registry_labels = jurisdictions.REGISTRY_LABELS
     requested = str(arguments.get("jurisdiction") or "").strip()
-    normalized = re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", requested.casefold())
-    aliases = {
-        "nmpa": {"cn", "china", "chinanmpa", "nmpa", "中国", "中國"},
-        "fda": {"us", "usa", "unitedstates", "unitedstatesfda", "fda", "美国", "美國"},
-        "ema": {"eu", "europeanunion", "europeanunionema", "ema", "欧盟", "歐盟"},
-        "pmda": {"jp", "japan", "japanpmda", "pmda", "日本"},
-    }
-    selected = [key for key, values in aliases.items() if normalized in values] if requested else list(registry_labels)
-    if requested and not selected:
-        selected = []
+    key = jurisdictions.registry_key(requested)
+    selected = [key] if key else ([] if requested else list(registry_labels))
     items, sources = [], []
     field_map = {
         "tradeNames": "tradeNames",
@@ -1854,7 +1726,7 @@ def _literature(arguments, left_out):
         fallback = _pubmed(query, limit, arguments.get("dateFrom"), arguments.get("dateTo"))
         fallback = _bibliographic_metadata_only(fallback)
         fallback["warnings"].insert(0, evimed_warning)
-        return _filter_bibliographic_title_result(fallback, arguments.get("requiredTitleConcepts"))
+        return fallback
     if "pubmed" in databases:
         result = _pubmed(query, limit, arguments.get("dateFrom"), arguments.get("dateTo"), offset=offset)
     else:
@@ -1875,7 +1747,7 @@ def _evimed_index_literature(arguments, left_out, query, limit, compact=False):
     """
     try:
         result = _evimed_literature_records(arguments, compact=compact)
-        return result, (None if result.get("data", {}).get("items") else _evimed_empty_warning("literature", result))
+        return result, (None if result.get("data", {}).get("items") else _evimed_empty_warning("literature"))
     except PublicSourceError as error:
         legacy_error = None
         if isinstance(error, SourceNotConfigured):
@@ -1959,9 +1831,7 @@ def _literature_merged(arguments, left_out, query, limit):
         ]
         index["next_actions"] = [_COMPACT_INDEX_WARNING, *_list(index.get("next_actions"))]
         return index
-    result = _filter_bibliographic_title_result(
-        _bibliographic_metadata_only(pubmed), arguments.get("requiredTitleConcepts")
-    )
+    result = _bibliographic_metadata_only(pubmed)
     if not index_items:
         if index_note:
             result["warnings"].insert(0, index_note)
@@ -1977,8 +1847,6 @@ def _literature_merged(arguments, left_out, query, limit):
             kept.append(item)
     kept_ids = {str(item.get("id")) for item in kept if isinstance(item, dict)}
     result["data"] = {**_dict(result.get("data")), "items": pubmed_items + kept}
-    if index["data"].get("excludedByRequiredConcepts"):
-        result["data"]["excludedByRequiredConcepts"] = index["data"]["excludedByRequiredConcepts"]
     result["sources"] = _list(result.get("sources")) + [
         source for source in _list(index.get("sources")) if str(_dict(source).get("id")) in kept_ids
     ]
@@ -2015,7 +1883,7 @@ def _guideline(arguments, left_out):
         result = _evimed_guidelines(arguments)
         if result.get("data", {}).get("items"):
             return result
-        evimed_warning = _evimed_empty_warning("guideline", result)
+        evimed_warning = _evimed_empty_warning("guideline")
     except PublicSourceError as error:
         if isinstance(error, SourceNotConfigured):
             left_out.append(error)
@@ -2190,7 +2058,7 @@ def _trials(arguments, left_out):
             result.setdefault("status", "success")
             result["next_actions"] = [*_list(result.get("next_actions")), _OTHER_REGISTRIES]
             return result
-        evimed_warning = _evimed_empty_warning("clinical-trial", result)
+        evimed_warning = _evimed_empty_warning("clinical-trial")
     except PublicSourceError as error:
         if isinstance(error, SourceNotConfigured):
             left_out.append(error)
@@ -2203,7 +2071,7 @@ def _trials(arguments, left_out):
 def _trials_registry(arguments, evimed_warning):
     base = _base("EVIMED_CLINICAL_TRIALS_BASE_URL", "https://clinicaltrials.gov/api/v2")
     limit = min(arguments.get("limit", 10), 100)
-    candidate_limit = _evimed_candidate_limit(arguments, limit)
+    candidate_limit = limit
     params = {"query.term": arguments["query"], "pageSize": candidate_limit, "format": "json", "countTotal": "true"}
     if arguments.get("recruitmentStatus"):
         params["filter.overallStatus"] = arguments["recruitmentStatus"]
@@ -2236,7 +2104,6 @@ def _trials_registry(arguments, evimed_warning):
             "interventions": [item.get("name") for item in arms.get("interventions", []) if isinstance(item, dict) and item.get("name")],
             "url": record_url,
         })
-    items, filtered_count = _filter_trial_records(items, arguments.get("requiredConcepts"))
     items = items[:limit]
     sources = [
         _source(item["id"], item.get("title"), item.get("url"), "clinicaltrials.gov")
@@ -2244,11 +2111,9 @@ def _trials_registry(arguments, evimed_warning):
     ]
     from source_outcome import complete, more_available, no_results  # lazy: it imports this module
     if next_token:
-        # The registry's total counts every match of the query; this page's `returned`
-        # counts what survived the required-concept filter, so they are named apart.
         outcome = more_available(
             returned=len(items), total=None, next_arguments={"pageToken": next_token},
-            how="This page held %d of %s registry matches for the query (before any required-concept filter); call again with pageToken to continue with the same query." % (len(records), registry_total if registry_total is not None else "an unknown number of"),
+            how="This page held %d of %s registry matches for the query; call again with pageToken to continue with the same query." % (len(records), registry_total if registry_total is not None else "an unknown number of"),
             pageSize=candidate_limit, **({"registryTotal": registry_total} if registry_total is not None else {}),
         )
     elif not records and not arguments.get("pageToken"):
@@ -2262,7 +2127,6 @@ def _trials_registry(arguments, evimed_warning):
         "sources": sources,
         "warnings": [
             evimed_warning,
-            *(["Excluded %d public trial candidates that did not identify the required medicine as an intervention and the required condition." % filtered_count] if filtered_count else []),
         ],
         "next_actions": ["Verify the current trial record and protocol before using registry fields in an assessment."],
     }
@@ -2291,10 +2155,7 @@ def _labels(arguments, left_out):
         else:
             evimed_warning = "EviMed label search was unavailable: %s" % error
     requested_jurisdiction = str(arguments.get("jurisdiction") or "").strip()
-    jurisdiction_key = requested_jurisdiction.casefold()
-    normalized_jurisdiction = re.sub(r"[^a-z0-9]+", "", requested_jurisdiction.casefold())
-    us_jurisdictions = {"us", "usa", "unitedstates", "unitedstatesfda", "fda", "美国", "美國"}
-    if requested_jurisdiction and jurisdiction_key not in us_jurisdictions and normalized_jurisdiction not in us_jurisdictions:
+    if requested_jurisdiction and jurisdictions.registry_key(requested_jurisdiction) != "fda":
         return {
             "status": "warning",
             "summary": "The public label connector cannot retrieve the requested jurisdiction.",
@@ -2382,12 +2243,9 @@ def _labels(arguments, left_out):
     }
 
 
-_CHINA_JURISDICTIONS = {"cn", "china", "chinanmpa", "nmpa", "中国", "中國", "中华人民共和国"}
-
-
 def _china_or_unspecified(arguments):
     requested = str(arguments.get("jurisdiction") or "").strip()
-    return not requested or re.sub(r"[^a-z0-9\u4e00-\u9fff]+", "", requested.casefold()) in _CHINA_JURISDICTIONS
+    return not requested or jurisdictions.registry_key(requested) == "nmpa"
 
 
 def drug_label_lookup(arguments):
@@ -2640,7 +2498,7 @@ def adr_signal(arguments):
     metrics = arguments.get("metrics") or ["ror", "prr", "ic"]
     values = {}
     warnings = ["Disproportionality is a screening signal and does not establish causality or incidence."]
-    estimable = all(value > 0 for value in (a, b, c, d))
+    estimable = a > 0 and drug_total > 0 and event_total > 0
     # A term that matches nothing anywhere in FAERS is a query that missed the
     # vocabulary, not a drug-event pair that was never reported. Those two used
     # to arrive as the same zero.
@@ -2665,31 +2523,26 @@ def adr_signal(arguments):
             "The %s term %r matched no FAERS record at all, so this is an unmatched query rather than an absence of "
             "reports; do not report it as a null finding.%s" % (field, candidates[field]["searched"], suggestion)
         )
+    table = None
     if estimable:
-        n = a + b + c + d
-        ror = (a * d) / (b * c)
-        se = math.sqrt(sum(1 / value for value in (a, b, c, d)))
-        prr = (a / (a + b)) / (c / (c + d))
-        prr_se = math.sqrt(1 / a - 1 / (a + b) + 1 / c - 1 / (c + d))
-        ic = math.log2((a * n) / ((a + b) * (a + c)))
-        # Yates-corrected chi-square on the 2x2 table (screening statistic used
-        # alongside PRR in the EVANS signal criteria: PRR>=2, chi2>=4, a>=3).
-        chi_squared = (n * (abs(a * d - b * c) - n / 2) ** 2) / ((a + b) * (c + d) * (a + c) * (b + d))
-        if "ror" in metrics:
-            values["ror"] = ror
-            values["ror95CI"] = [math.exp(math.log(ror) - 1.96 * se), math.exp(math.log(ror) + 1.96 * se)]
-        if "prr" in metrics:
-            values["prr"] = prr
-            values["prr95CI"] = [math.exp(math.log(prr) - 1.96 * prr_se), math.exp(math.log(prr) + 1.96 * prr_se)]
-            values["chiSquaredYates"] = chi_squared
-            # EVANS: a signal of disproportionate reporting requires PRR>=2 AND
-            # chi-square>=4 AND at least 3 joint reports. Reported as a flag, not
-            # a causal conclusion.
-            values["evansSignal"] = bool(prr >= 2 and chi_squared >= 4 and a >= 3)
-        if "ic" in metrics:
-            values["crudeIc"] = ic
-    else:
-        warnings.append("One or more FAERS contingency-table cells are zero; requested disproportionality metrics are not estimable and were not calculated.")
+        try:
+            table = contingency_metrics(a, b, c, d)
+        except ValueError as error:
+            estimable = False
+            warnings.append("The FAERS table has an empty row or column (%s), so the disproportionality metrics are not estimable and were not calculated." % error)
+    if table:
+        wanted = {
+            "ror": ("ror", "ror95CI"),
+            "prr": ("prr", "prr95CI", "chiSquared", "chiSquaredYates"),
+            "ic": ("crudeIc",),
+        }
+        for metric in metrics:
+            for key in wanted.get(metric, ()):
+                values[key] = table[key]
+        if table["zeroCellCorrection"]["applied"]:
+            warnings.append("A contingency-table cell is zero, so 0.5 was added to every cell for the ratios (Haldane-Anscombe); the cells reported are the observed counts.")
+    elif a == 0 and not unmatched:
+        warnings.append("No suspect-role report of this drug with this reaction exists in the window (joint count 0), so the disproportionality metrics are not estimable and were not calculated.")
     unsupported = [item for item in metrics if item == "ebgm"]
     if unsupported:
         warnings.append("EBGM requires a validated empirical-Bayes implementation and was not calculated by this connector.")
@@ -2717,6 +2570,14 @@ def adr_signal(arguments):
                 "windowAppliesTo": "all four counts" if date_clause else None,
             },
             "metrics": values,
+            **({
+                "signal": table["signal"],
+                "zeroCellCorrection": table["zeroCellCorrection"],
+            } if table else {}),
+            "signalRule": {
+                "definition": SIGNAL_RULE,
+                "drugMatch": "the product name as reported (patient.drug.medicinalproduct), suspect role only; the managed drug-safety engine matches the generic name, so its counts and verdicts can differ for brand names and aliases",
+            },
             "metricStatus": (
                 "term_unmatched" if unmatched else ("estimated" if estimable else "not_estimable")
             ),
@@ -2746,7 +2607,6 @@ def _composite(arguments, mode):
     drug = arguments["drug"]
     indication = arguments.get("proposedUse") or arguments.get("indication") or ""
     query = "%s %s" % (drug, indication)
-    required_concepts = [value for value in (drug, indication) if value]
     label_result = _capture(labels, {
         "drug": drug,
         "product": arguments.get("product"),
@@ -2757,19 +2617,15 @@ def _composite(arguments, mode):
         "query": query,
         "jurisdiction": arguments.get("jurisdiction"),
         "limit": 5,
-        "requiredConcepts": required_concepts,
     }, warnings)
     trial_result = _capture(trials, {
         "query": query,
         "limit": 5,
-        "requiredConcepts": required_concepts,
     }, warnings)
     literature_result = _capture(literature, {
         "query": query,
         "limit": 8,
         "databases": ["internal", "pubmed"],
-        "requiredConcepts": required_concepts,
-        "requiredTitleConcepts": [drug],
     }, warnings)
     data = {
         "mode": mode,

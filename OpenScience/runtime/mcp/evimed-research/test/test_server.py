@@ -1237,7 +1237,10 @@ class AdapterTests(unittest.TestCase):
             httpd.server_close()
 
         self.assertEqual(result["status"], "warning")
-        self.assertEqual(result["data"], {"items": []})
+        self.assertEqual(result["data"]["items"], [])
+        # the empty answer says what was searched and that the source did answer
+        self.assertEqual(result["data"]["outcome"]["state"], "no_results")
+        self.assertEqual(result["data"]["outcome"]["searched"], {"tool": "guideline_search", "asked": {"query": "rare"}})
         self.assertTrue(result["warnings"])
         self.assertTrue(result["next_actions"])
 
