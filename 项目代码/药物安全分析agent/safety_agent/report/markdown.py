@@ -27,9 +27,14 @@ from safety_agent.analysis.models import AnalysisResult, CountBucket, SignalRow
 
 _AGENT_NAME = "EviMed 药品安全性专项 Agent(safety_agent)"
 
+SIGNAL_RULE_TEXT = "a≥3 且(ROR 95%CI 下限>1 或(PRR≥2 且 Yates 校正 χ²≥4))"
+
 _BASE_LIMITATIONS = [
     "本报告为自发报告数据库(FAERS)的失比例信号**筛查**结果;信号不等于因果关系,不能据此判定该药导致某不良反应。",
-    "FAERS 报告数**不能用于推算不良反应发生率**;数据库存在漏报、重复报告、适应证偏倚(protopathic bias)与媒体驱动报告(Weber 效应)等已知偏倚。",
+    "FAERS 报告数**不能用于推算不良反应发生率**;数据库存在漏报、重复报告、适应证偏倚、原病偏倚(protopathic bias)与媒体驱动报告(Weber 效应)等已知偏倚。",
+    "对已有监管警示或广泛报道的药品-事件组合,刺激性报告(notoriety bias)会抬高报告比;"
+    "适应证/用药倾向(channeling)、合并用药与掩蔽效应(masking:报告量大的药品拉高背景)也可能解释比值,"
+    "请结合各年度报告数、适应症分布和合并用药逐项判断。",
     "FAERS 由美国 FDA 管理但包含全球来源的自发报告;本分析不含 WHO VigiBase 与中国国家药品不良反应监测数据库。",
     "live 年龄分布按 patientonsetageunit(800–805)统一换算为年;"
     "其中十年代编码只能近似归类。冻结快照使用已规范化的 age_years。",
@@ -41,6 +46,45 @@ _LLM_DEGRADED_NOTE = (
     "以下内容为纯统计结果:信号表、病例概览与说明书对照状态均由确定性流程产出,"
     "缺失的「重点 ADR 解读」等叙述性段落不影响任何数值的有效性。"
 )
+
+
+def signal_verdict(row: SignalRow) -> str:
+    """The signal column: a pair with no report is a named outcome, not "no signal"."""
+    if row.is_signal:
+        return "**是**"
+    if row.a == 0:
+        return "无该组合报告(a=0,统计量为零格校正值,不构成「无信号」结论)"
+    return "否"
+
+
+def source_label(source: str) -> str:
+    return {"user-specified": "指定", "user-pooled": "合并终点"}.get(source, "top")
+
+
+def _window_text(date_from: str | None, date_to: str | None) -> str:
+    if not date_from and not date_to:
+        return "不限"
+    return f"{date_from or '不限'} 至 {date_to or '不限'}"
+
+
+def cell_definition(result: AnalysisResult) -> str:
+    """What the four cells and N count, with the windows actually used."""
+    study = _window_text(result.study_date_from, result.study_date_to)
+    background = _window_text(
+        result.background_date_from or result.study_date_from,
+        result.background_date_to or result.study_date_to,
+    )
+    if study == "不限" and background == "不限":
+        universe = "N 为参照报告集的报告数(未限定时间窗:FAERS 全库中含目标药的报告加不含目标药的报告,即全库)"
+    else:
+        universe = (
+            f"参照报告集=研究窗({study})内含目标药的报告 + 背景窗({background})内不含目标药的报告;"
+            "目标药在研究窗之外的报告不计入任何单元格;N 为该报告集的报告数"
+        )
+    return (
+        "2×2 列联表定义:a=目标药且目标 ADR 的报告数,b=目标药其他 ADR,"
+        f"c=其他药目标 ADR,d=其他药其他 ADR(d=N−a−b−c);{universe}。"
+    )
 
 
 def render_markdown(result: AnalysisResult) -> str:
@@ -59,7 +103,7 @@ def render_markdown(result: AnalysisResult) -> str:
     )
     add(f"**数据源**:{data_source}  ")
     add("**分析指标**:ROR、PRR、χ²、IC/IC025(BCPNN)、EBGM/EB05(GPS)  ")
-    add("**信号判定规则**:a≥3 且(ROR 95%CI 下限>1 或(PRR≥2 且 χ²≥4))  ")
+    add(f"**信号判定规则**:{SIGNAL_RULE_TEXT}  ")
     add("")
     add("---")
     add("")
@@ -200,6 +244,15 @@ def _section_case_profile(add, result: AnalysisResult) -> None:
     add("### 3.1 年度趋势")
     add("")
     _bucket_table(add, overview.yearly, "年份", "报告数")
+    if overview.yearly_unfiltered:
+        unfiltered = {b.term: b.count for b in overview.yearly_unfiltered}
+        add("未启用角色/给药途径过滤时的年度报告数(对照,用于发现被过滤清空的年份):")
+        add("")
+        _bucket_table(
+            add,
+            [CountBucket(term=b.term, count=unfiltered.get(b.term, 0)) for b in overview.yearly],
+            "年份", "报告数(未过滤)",
+        )
     add("### 3.2 性别与年龄分布")
     add("")
     add("**性别**:")
@@ -229,13 +282,17 @@ def _section_case_profile(add, result: AnalysisResult) -> None:
     add("### 3.6 适应症(top 10)")
     add("")
     _bucket_table(add, overview.indications, "适应症", "报告数")
+    if result.matched_product_names:
+        add("### 3.7 药名检索匹配的 openFDA 通用名(top 10,含复方制剂)")
+        add("")
+        _bucket_table(add, result.matched_product_names, "通用名", "报告数")
 
 
 _SIGNAL_HEADERS = [
     "reaction", "source", "a", "b", "c", "d", "N",
     "ROR", "ROR_lo", "ROR_hi", "PRR", "PRR_lo", "PRR_hi",
     "chi2", "IC", "IC025", "EBGM", "EB05", "expected_count",
-    "haldane_anscombe_applied", "gps_prior_id", "is_signal",
+    "haldane_anscombe_applied", "gps_prior_id", "is_signal", "chi2_yates",
 ]
 #: What a report states for each raw column above: (header, SignalRow.display key).
 _DISPLAY_COLUMNS = [
@@ -251,9 +308,10 @@ def _section_signals(add, result: AnalysisResult) -> None:
     add("## 4. 失比例信号分析")
     add("")
     add(
-        "2×2 列联表定义:a=目标药且目标 ADR 的报告数,b=目标药其他 ADR,"
-        "c=其他药目标 ADR,d=其他药其他 ADR(d=N−a−b−c,N 为 FAERS 全库)。"
-        "任一单元格为 0 时按 Haldane-Anscombe 法(+0.5)校正并在 CSV 中标记。"
+        cell_definition(result)
+        + "任一单元格为 0 时按 Haldane-Anscombe 法(+0.5)校正(ROR/PRR/χ²/IC)并在 CSV 中标记,"
+        "EBGM 与期望数不使用校正。信号判定:" + SIGNAL_RULE_TEXT
+        + ";表中 χ² 为未校正值,判定读取 CSV 的 chi2_yates 列。"
     )
     add("")
     add("| ADR (PT) | 来源 | a | E | ROR [95%CI] | PRR [95%CI] | χ² | IC (IC025) | EBGM (EB05) | 信号 |")
@@ -261,13 +319,13 @@ def _section_signals(add, result: AnalysisResult) -> None:
     for row in result.signals:
         shown = row.display
         add(
-            f"| {row.reaction} | {'指定' if row.source == 'user-specified' else 'top'} "
+            f"| {row.reaction} | {source_label(row.source)} "
             f"| {shown['a']} | {shown['expected_count'] or '—'} "
             f"| {shown['ror']} [{shown['ror_ci95_lower']}, {shown['ror_ci95_upper']}] "
             f"| {shown['prr']} [{shown['prr_ci95_lower']}, {shown['prr_ci95_upper']}] "
             f"| {shown['chi2']} | {shown['ic']} ({shown['ic025']}) "
             f"| {shown['ebgm']} ({shown['eb05']}) "
-            f"| {'**是**' if row.is_signal else '否'} |"
+            f"| {signal_verdict(row)} |"
         )
     add("")
     example = next((row for row in result.signals if row.expected_count_calculation["worked_example"] is not None), None)
@@ -284,6 +342,16 @@ def _section_signals(add, result: AnalysisResult) -> None:
         add("### 4.1 信号解读")
         add("")
         add(result.interpretation.signal_commentary)
+        add("")
+    if result.event_overlaps:
+        add("### 4.2 目标 ADR 的共同报告数(含目标药)")
+        add("")
+        add("| ADR 1 | ADR 2 | 同时报告两者的报告数 |")
+        add("|---|---|---|")
+        for overlap in result.event_overlaps:
+            add(f"| {overlap.reactions[0]} | {overlap.reactions[1]} | {_int(overlap.reports)} |")
+        add("")
+        add("同一份报告可同时计入多个目标 ADR,各 ADR 的 a 不可相加;合并终点行按报告计一次。")
         add("")
 
 
@@ -379,10 +447,24 @@ def _section_limitations(add, result: AnalysisResult) -> None:
         limitations.append(
             "2×2 单元格来自可变的 live count 查询;数据库更新后数值可能漂移。"
         )
+        limitations.append(
+            "live 计数按报告计,未按病例去重:同一病例的多个版本或多个来源的重复报告会各计一次。"
+        )
     else:
         limitations.append(
             "冻结快照可精确绑定同一药品对象,但结果只适用于报告所列快照、时间窗、"
             "药品别名、角色代码和去重规则。"
+        )
+    requested = [r for r in result.signals if r.source == "user-specified"]
+    if requested and not any(r.source == "user-pooled" for r in result.signals):
+        limitations.append(
+            "目标 ADR 按单一 MedDRA PT 计算:语义相近的其他 PT(如同类心脏事件的不同编码)的报告不在 a 内,"
+            "而落在对照组 c/d 中,会使该 PT 的比值偏低;宽泛终点应以明确的 PT 列表提问,报告将同时给出合并终点行。"
+        )
+    if result.top_pt_excluded:
+        limitations.append(
+            "自动筛查的 top PT 已跳过非不良反应术语(" + "、".join(result.top_pt_excluded) + "),"
+            "它们的报告仍在背景中。"
         )
     if not result.gps_prior_fitted:
         limitations.append(
@@ -409,6 +491,11 @@ def _section_appendix(add, result: AnalysisResult) -> None:
         add(f"- 快照 SHA-256:`{result.snapshot_sha256 or '未提供'}`")
         add(f"- 快照提取时间:`{result.snapshot_extracted_at or '未提供'}`")
         add(f"- 去重规则:`{result.snapshot_deduplication or '未提供'}`")
+        if result.snapshot_duplicates_removed is not None:
+            add(
+                f"- 去重计数:收到 {_int(result.snapshot_reports_received or 0)} 份,"
+                f"去除重复病例版本 {_int(result.snapshot_duplicates_removed)} 份"
+            )
         add("")
     add("| 用途 | URL |")
     add("|---|---|")
@@ -445,6 +532,7 @@ def _signal_row_cells(row: SignalRow) -> list[str]:
         "yes" if row.haldane_anscombe_applied else "no",
         row.gps_prior_id or "",
         "yes" if row.is_signal else "no",
+        _raw(row.chi2_yates) if row.chi2_yates is not None else "",
     ]
 
 

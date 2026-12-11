@@ -21,13 +21,13 @@ CLI工具：PubMed检索 → 元数据清洗 → 网络分析 → CiteSpace复�
 ```bash
 cd 项目代码/文献剂量分析   # from the repository root
 source .venv/bin/activate
-PYTHONPATH=src python3 -m bibliometric analyze "topic" --date-range 2018-2025 --max-records 2000
+PYTHONPATH=src python3 -m bibliometric analyze "topic" --date-range 2018-2025 --max-records 5000
 ```
 
 ## CLI参数
 - `topic` (必填) - 研究主题
 - `--date-range / -d` - 日期范围 YYYY-YYYY
-- `--max-records / -n` - 最大检索量 (默认 2000)
+- `--max-records / -n` - 资源上限 (默认 MAX_RECORDS=5000;超过时按年份分层抽样并在报告中说明)
 - `--output-dir / -o` - 输出目录
 - `--modules / -m` - 模块选择 (trend,network,burst,timeline,frontier,insight,report)
 - `--api-key` - NCBI API key (覆盖 .env)

@@ -458,7 +458,7 @@ STEP_SUMMARY = {
 # ─────────────── 管线同步执行（在线程池中运行）───────────────
 
 def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Queue, loop: asyncio.AbstractEventLoop,
-                        lang: str = "en", date_from: str = "", date_to: str = "", max_records: int = 1000):
+                        lang: str = "en", date_from: str = "", date_to: str = "", max_records: int = 0):
     """在线程池中同步运行文献计量分析管线，通过队列推送进度事件。"""
     logger.info(f"_run_pipeline_sync 启动: topic={topic!r}, lang={lang!r}, date={date_from or 'any'}-{date_to or 'any'}, max={max_records}")
     src_path = str(BIBLIOMETRIC_SRC)
@@ -503,9 +503,6 @@ def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Que
     try:
         from bibliometric.config import load_config
         from bibliometric.pipeline import AnalysisPipeline
-        from bibliometric.pubmed.connector import PubMedConnector
-        from bibliometric.pubmed.parser import parse_articles
-        from bibliometric.pubmed.search_strategy import build_search_strategy
 
         # 去除布尔算符与 Windows 文件名非法字符，空白转下划线
         _st = re.sub(r'\b(AND|OR|NOT)\b', ' ', topic, flags=re.IGNORECASE)
@@ -527,41 +524,6 @@ def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Que
 
         class _BibPipeline(AnalysisPipeline):
             """继承自 AnalysisPipeline，重写相关步骤以支持内部数据库与中文报告。"""
-
-            def _step_search(self, progress):
-                from rich.console import Console as _Console
-                _con = _Console()
-                task = progress.add_task("Searching literature...", total=None)
-
-                self.search_strategy = build_search_strategy(
-                    self.query,
-                    date_from=self.date_from,
-                    date_to=self.date_to,
-                    api_key=self.config.ncbi_api_key or "",
-                    email=self.config.ncbi_email or "",
-                )
-                formal_query = self.search_strategy["formal_query"]
-                _con.print(f"  Search strategy: [dim]{formal_query[:120]}...[/]")
-
-                connector = PubMedConnector(self.config)
-                pmids = connector.search(formal_query, self.date_from, self.date_to, self.max_records)
-
-                # 将内部数据库 PMIDs 优先排在前面（去重）
-                if _extra:
-                    seen = set(pmids)
-                    new_internal = [p for p in _extra if p not in seen]
-                    if new_internal:
-                        pmids = new_internal + pmids
-                        pmids = pmids[:self.max_records]
-                        logger.info(f"内部数据库补充 {len(new_internal)} 个 PMID，合计 {len(pmids)} 个")
-
-                xml_chunks = connector.fetch_details(pmids)
-                progress.update(task, completed=True)
-
-                self.articles = parse_articles(xml_chunks)
-                self._save_metadata(len(pmids))
-                self._save_raw(self.articles)
-                _con.print(f"  Retrieved [bold]{len(self.articles)}[/] articles")
 
             def _step_ai_narratives(self, progress):
                 from bibliometric.insight.ai_narrator import generate_ai_narratives
@@ -590,7 +552,8 @@ def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Que
                 )
                 progress.update(task, completed=True)
 
-        pipeline = _BibPipeline(cfg, query=topic, date_from=date_from, date_to=date_to, max_records=max_records)
+        pipeline = _BibPipeline(cfg, query=topic, date_from=date_from, date_to=date_to, max_records=max_records,
+                                extra_pmids=tuple(_extra))
         # 将语言标记注入实例，_step_ai_narratives/_step_report 通过 self._report_lang 读取
         pipeline._report_lang = lang
 
@@ -659,7 +622,7 @@ def _run_pipeline_sync(topic: str, output_dir: Path, progress_queue: asyncio.Que
 # ─────────────── 管线异步驱动（含打字机效果）───────────────
 
 async def _run_pipeline(topic: str, send_msg, session_id: str, message_id: str, user_id: str,
-                        lang: str = "en", date_from: str = "", date_to: str = "", max_records: int = 1000):
+                        lang: str = "en", date_from: str = "", date_to: str = "", max_records: int = 0):
     output_dir = BIBLIOMETRIC_ROOT / "output"
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1040,7 +1003,7 @@ async def _handle_session(
             current_year = current_date.year
             date_from = str(current_year - 9)  # 默认近10年
             date_to = str(current_year)         # 包含当年最新数据
-            max_records = 1000  # 默认1000篇
+            max_records = 0  # 0 = the deployment bound (MAX_RECORDS, default 5000)
 
             # ── 5. 执行文献计量分析 ──
             try:

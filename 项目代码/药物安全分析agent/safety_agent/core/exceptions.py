@@ -28,10 +28,6 @@ class SafetyAgentError(Exception):
         return self.message
 
 
-class ConfigError(SafetyAgentError):
-    """Invalid or missing configuration."""
-
-
 class OpenFDAError(SafetyAgentError):
     """An openFDA request failed in a non-retryable way."""
 

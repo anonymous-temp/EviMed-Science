@@ -6,7 +6,9 @@ Default rule (documented in the rewrite plan):
                        OR ( PRR >= prr_gte AND chi2 >= chi2_gte ) )
 
 Defaults: min_cases=3, ror_ci_lower_gt=1.0, prr_gte=2.0, chi2_gte=4.0
-(the PRR part matches the classic Evans et al. 2001 criteria).
+(the PRR part is the classic Evans et al. 2001 criterion, whose chi2 is the
+Yates-corrected one: the rule reads ``metrics.chi2_yates``; the uncorrected
+chi2 stays a reported metric).
 All thresholds are injectable; rules never mutate the metrics.
 """
 
@@ -50,7 +52,7 @@ def evaluate(metrics: SignalMetrics, criteria: SignalCriteria = DEFAULT_CRITERIA
         "a>=min_cases": observed_cases >= criteria.min_cases,
         "ror_ci95_lower>threshold": metrics.ror.ci95_lower > criteria.ror_ci_lower_gt,
         "prr>=threshold": metrics.prr.value >= criteria.prr_gte,
-        "chi2>=threshold": metrics.chi2.value >= criteria.chi2_gte,
+        "chi2>=threshold": metrics.chi2_yates.value >= criteria.chi2_gte,
     }
     is_signal = checks["a>=min_cases"] and (
         checks["ror_ci95_lower>threshold"]

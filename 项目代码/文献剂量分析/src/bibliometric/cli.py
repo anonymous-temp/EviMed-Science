@@ -39,8 +39,9 @@ def main():
 @click.argument("topic")
 @click.option("--date-range", "-d", default="",
               help="Date range as YYYY-YYYY (e.g. 2018-2025)")
-@click.option("--max-records", "-n", type=int, default=2000,
-              help="Maximum number of records to fetch")
+@click.option("--max-records", "-n", type=int, default=0,
+              help="Resource bound on records analysed (0 = MAX_RECORDS, default 5000); "
+                   "a larger result set is cut by year-stratified sampling and the report says so")
 @click.option("--output-dir", "-o", default="",
               help="Output directory path")
 @click.option("--api-key", default="", help="NCBI API key (overrides .env)")
@@ -69,7 +70,7 @@ def analyze(topic, date_range, max_records, output_dir, api_key,
     console.print(f"\n[bold blue]Bibliometric Analysis[/]")
     console.print(f"  Topic: [bold]{topic}[/]")
     console.print(f"  Date range: {date_from or 'any'} — {date_to or 'any'}")
-    console.print(f"  Max records: {max_records}")
+    console.print(f"  Max records: {max_records or config.max_records}")
     console.print(f"  Output: {config.output_dir}\n")
 
     pipeline = AnalysisPipeline(

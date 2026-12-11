@@ -17,7 +17,7 @@ from pathlib import Path
 
 from safety_agent.analysis.models import AnalysisResult, CountBucket
 from safety_agent.core.logging import get_logger
-from safety_agent.report.markdown import _int
+from safety_agent.report.markdown import SIGNAL_RULE_TEXT, _int, cell_definition, signal_verdict, source_label
 
 logger = get_logger(__name__)
 
@@ -166,10 +166,7 @@ def _docx_case_profile(document, result: AnalysisResult) -> None:
 
 def _docx_signals(document, result: AnalysisResult) -> None:
     document.add_heading("3. 失比例信号分析", level=1)
-    document.add_paragraph(
-        "2×2 定义:a=目标药且目标 ADR,b=目标药其他 ADR,c=其他药目标 ADR,d=N−a−b−c。"
-        "信号判定:a≥3 且(ROR 95%CI 下限>1 或(PRR≥2 且 χ²≥4))。"
-    )
+    document.add_paragraph(cell_definition(result) + "信号判定:" + SIGNAL_RULE_TEXT + "。")
     headers = ["ADR", "来源", "a", "E", "ROR [95%CI]", "PRR", "χ²", "IC (IC025)", "EBGM (EB05)", "信号"]
     table = document.add_table(rows=1, cols=len(headers))
     table.style = "Table Grid"
@@ -180,7 +177,7 @@ def _docx_signals(document, result: AnalysisResult) -> None:
         shown = row.display
         values = [
             row.reaction,
-            "指定" if row.source == "user-specified" else "top",
+            source_label(row.source),
             shown["a"],
             shown["expected_count"] or "—",
             f"{shown['ror']} [{shown['ror_ci95_lower']}, {shown['ror_ci95_upper']}]",
@@ -188,7 +185,7 @@ def _docx_signals(document, result: AnalysisResult) -> None:
             shown["chi2"],
             f"{shown['ic']} ({shown['ic025']})",
             f"{shown['ebgm']} ({shown['eb05']})",
-            "是" if row.is_signal else "否",
+            signal_verdict(row).replace("**", ""),
         ]
         for cell, text in zip(cells, values, strict=True):
             cell.text = text

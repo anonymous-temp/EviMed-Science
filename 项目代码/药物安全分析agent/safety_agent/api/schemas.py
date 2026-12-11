@@ -141,3 +141,5 @@ class SignalsResponse(BaseModel):
     gps_prior_id: str | None = None
     rows: list[SignalRowOut]
     query_urls: dict[str, str]
+    #: Requested terms that matched no FAERS report (no row is produced for them).
+    unmatched_reactions: list[str] = Field(default_factory=list)

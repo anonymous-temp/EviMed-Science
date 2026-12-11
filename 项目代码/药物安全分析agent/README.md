@@ -31,7 +31,6 @@ P6(OpenScience 开放域技能路由)**。
 │       ├── ws_client.py       # 出站 Java WS 客户端(clientType=drug-safety-analysis)
 │       └── oss.py             # OSS 报告上传(失败降级 base64)
 ├── tests/                     # pytest 离线单测 + 冻结 FAERS/论文回归基准
-├── samples/                   # 真实管线样例报告(md+csv+docx+pdf)
 ├── start.py                   # 服务入口(uvicorn + lifespan 内 WS 客户端)
 ├── evimed_runner.py           # OpenScience specialist_jobs 契约适配器
 ├── requirements.txt  pytest.ini  conftest.py  .env.example  .gitignore
@@ -106,7 +105,7 @@ EviMed 证据检索默认连接
 ```bash
 .venv/bin/python -m safety_agent.analysis.runner \
     --drug atorvastatin --reactions myalgia,myopathy,rhabdomyolysis \
-    --language zh --outdir samples/atorvastatin
+    --language zh --outdir out/atorvastatin
 ```
 
 ### 跑一份完整分析(P4 管线,真实 openFDA + DeepSeek)
@@ -114,7 +113,7 @@ EviMed 证据检索默认连接
 ```bash
 .venv/bin/python -m safety_agent.analysis.runner \
     --drug atorvastatin --reactions myalgia,myopathy,rhabdomyolysis \
-    --language zh --outdir samples/atorvastatin
+    --language zh --outdir out/atorvastatin
 # 产出:report.md + signals.csv + report.docx + report.pdf(有 LibreOffice 时)
 ```
 
@@ -270,12 +269,6 @@ SQLite v1/v2 仍可运行信号分析,但会明示降级跳过只有 v3 时间�
 - live openFDA 的单次 count 查询仍用于连通性与探索性筛查;由于数组字段无法绑定同一
   drug 对象,历史实测值不再作为 PS-only 或论文级验收结果。论文级结果必须来自冻结
   逐报告快照并携带 snapshot hash。
-
-## 样例报告(samples/,真实管线产出)
-
-- `samples/atorvastatin/report.md`(13 个 PT 信号表、说明书对照三项均已标注并附原文引用)
-- `samples/rituximab/report.md`(11 个 PT;pneumonia 信号筛查)
-- 每份含:真实 ROR/PRR/χ²/IC/EBGM 数值表、signals.csv、docx、pdf、可追溯查询 URL。
 
 ## P5 冒烟结论(2026-07-20 本机实测)
 

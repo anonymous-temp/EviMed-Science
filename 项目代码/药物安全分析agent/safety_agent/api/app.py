@@ -187,6 +187,7 @@ def create_app(
             gps_prior_id=computation.gps_prior_id,
             rows=computation.rows,
             query_urls=computation.query_urls,
+            unmatched_reactions=computation.unmatched_reactions or [],
         )
 
     @app.get("/api/v1/adr/classes", response_model=None)

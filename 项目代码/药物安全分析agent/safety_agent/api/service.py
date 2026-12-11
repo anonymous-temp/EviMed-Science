@@ -13,6 +13,7 @@ from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
+from safety_agent.analysis.live_counts import build_live_universe
 from safety_agent.analysis.models import AnalysisResult
 from safety_agent.analysis.pipeline import AnalysisPipeline, explain_empty_scope
 from safety_agent.analysis.runner import write_artifacts
@@ -79,6 +80,8 @@ class SignalComputationResult:
     statistics_version: str = "gps-v2"
     gps_prior_fitted: bool = False
     gps_prior_id: str | None = None
+    #: Requested terms that matched no report: named, never turned into a row.
+    unmatched_reactions: list[str] | None = None
 
 
 class ServiceContext:
@@ -422,29 +425,23 @@ class ServiceContext:
             raise NormalizationError(
                 f"药品名无法归一为 FAERS 可检索的拉丁字符名称: {drug}"
             )
+        # Validated at construction: the background window contains the study window.
+        study_from, study_to = self.study_date_from, self.study_date_to
+        bg_from, bg_to = self.background_date_from, self.background_date_to
         live_scope = LiveDrugScope(
             drug_name=drug_norm.normalized,
             aliases=self.drug_aliases,
             role_codes=self.suspect_roles if ps_only else None,
             routes=self.drug_routes,
-            date_from=self.study_date_from,
-            date_to=self.study_date_to,
+            date_from=study_from,
+            date_to=study_to,
         )
         requested_field = drug_field
         drug_search = live_scope.search(drug_field)
-        background_search = (
-            date_range_clause(self.background_date_from, self.background_date_to)
-            if self.background_date_from is not None or self.background_date_to is not None
-            else None
-        )
         try:
-            drug_total, grand_total = await asyncio.gather(
-                self.openfda.count_total(drug_search),
-                self.openfda.count_total(background_search),
-            )
+            drug_total = await self.openfda.count_total(drug_search)
         except NoResults:
             drug_total = 0
-            grand_total = await self.openfda.count_total(background_search)
         if drug_total == 0 and drug_field == DRUG_FIELD_OPENFDA_GENERIC:
             # same documented fallback as the full pipeline
             logger.warning(
@@ -466,35 +463,46 @@ class ServiceContext:
                 )
             )
 
-        async def one(reaction: str) -> dict:
-            clause = reaction_clause(reaction)
+        async def count(search: str | None) -> int:
+            return await _count_or_zero(self.openfda, search)
+
+        # The same universe construction as the full pipeline (analysis.live_counts).
+        universe = await build_live_universe(
+            count,
+            drug_search=drug_search,
+            drug_total=drug_total,
+            background_search=(
+                date_range_clause(bg_from, bg_to) if bg_from is not None or bg_to is not None else None
+            ),
+            background_drug_search=(
+                live_scope.with_window(bg_from, bg_to).search(drug_field)
+                if (bg_from, bg_to) != (study_from, study_to)
+                else None
+            ),
+        )
+        unmatched: list[str] = []
+
+        async def one(reaction: str) -> dict | None:
             async with self._sem:
-                joint, event_total = await asyncio.gather(
-                    _count_or_zero(
-                        self.openfda, f"({drug_search}) AND ({clause})"
-                    ),
-                    _count_or_zero(
-                        self.openfda,
-                        f"({clause}) AND ({background_search})"
-                        if background_search is not None
-                        else clause,
-                    ),
-                )
-            table = build_table_from_counts(joint, drug_total, event_total, grand_total)
+                table, _ = await universe.table(count, reaction_clause(reaction, exact=True))
+            if table is None:
+                unmatched.append(reaction)  # not a PT as spelled: no zero-corrected row
+                return None
             metrics = analyze(table, prior=self.gps_prior)
             decision = evaluate(metrics)
             return _signal_dict(reaction, table, metrics, decision.is_signal)
 
-        rows = list(await asyncio.gather(*(one(r) for r in normalized)))
+        rows = [row for row in await asyncio.gather(*(one(r) for r in normalized)) if row is not None]
         base = self.settings.openfda_base_url.rstrip("/")
         urls = {
             "drug_total": f"{base}/drug/event.json?limit=1&search=" + quote(drug_search),
-            "grand_total": f"{base}/drug/event.json?limit=1",
+            "grand_total": f"{base}/drug/event.json?limit=1"
+            + ("&search=" + quote(universe.background_search) if universe.background_search else ""),
         }
         for reaction in normalized:
             urls[f"signal_joint[{reaction}]"] = (
                 f"{base}/drug/event.json?limit=1&search="
-                + quote(f"({drug_search}) AND ({reaction_clause(reaction)})")
+                + quote(f"({drug_search}) AND ({reaction_clause(reaction, exact=True)})")
             )
         return SignalComputationResult(
             drug_normalized=drug_norm.normalized,
@@ -514,28 +522,13 @@ class ServiceContext:
             ),
             administration_routes=list(self.drug_routes),
             snapshot_id=None,
-            study_date_from=(
-                self.study_date_from.isoformat() if self.study_date_from is not None else None
-            ),
-            study_date_to=(
-                self.study_date_to.isoformat() if self.study_date_to is not None else None
-            ),
-            background_date_from=(
-                self.background_date_from.isoformat()
-                if self.background_date_from is not None
-                else self.study_date_from.isoformat()
-                if self.study_date_from is not None
-                else None
-            ),
-            background_date_to=(
-                self.background_date_to.isoformat()
-                if self.background_date_to is not None
-                else self.study_date_to.isoformat()
-                if self.study_date_to is not None
-                else None
-            ),
+            study_date_from=study_from.isoformat() if study_from is not None else None,
+            study_date_to=study_to.isoformat() if study_to is not None else None,
+            background_date_from=bg_from.isoformat() if bg_from is not None else None,
+            background_date_to=bg_to.isoformat() if bg_to is not None else None,
             gps_prior_fitted=False,
             gps_prior_id=None,
+            unmatched_reactions=unmatched,
         )
 
 

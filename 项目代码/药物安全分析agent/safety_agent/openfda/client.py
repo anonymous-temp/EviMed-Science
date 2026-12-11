@@ -20,7 +20,7 @@ import asyncio
 import logging
 import random
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -33,8 +33,6 @@ from safety_agent.core.exceptions import (
     OpenFDARateLimited,
     OpenFDAUnavailable,
 )
-
-from .queries import EventQuery
 
 logger = logging.getLogger("safety_agent.openfda")
 
@@ -54,13 +52,6 @@ _LABEL_SECTION_FIELDS = (
 class CountTerm:
     term: str
     count: int
-
-
-@dataclass(frozen=True)
-class EventSearchResult:
-    total: int
-    search: str
-    reports: tuple[dict[str, Any], ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -192,31 +183,6 @@ class OpenFDAClient:
             elif isinstance(term, int) and not isinstance(term, bool) and isinstance(count, int):
                 terms.append(CountTerm(term=str(term), count=count))
         return terms
-
-    async def search_events(
-        self,
-        query: EventQuery,
-        *,
-        limit: int = 10,
-        skip: int = 0,
-    ) -> EventSearchResult:
-        """Fetch de-identified FAERS reports matching the structured query."""
-        if not 1 <= limit <= 1000:
-            raise OpenFDAError(f"limit {limit} out of openFDA range 1..1000")
-        if skip < 0:
-            raise OpenFDAError(f"skip {skip} must be >= 0")
-        search = query.build_search()
-        payload = await self._get_cached(
-            EVENT_ENDPOINT, {"search": search, "limit": limit, "skip": skip}
-        )
-        total = self._payload_total(payload)
-        reports = tuple(
-            report
-            for record in self._payload_results(payload)
-            for report in [_parse_event_record(record)]
-            if report is not None
-        )
-        return EventSearchResult(total=total, search=search, reports=reports)
 
     async def search_labels(
         self,
@@ -402,37 +368,6 @@ def _string_list(value: Any) -> tuple[str, ...]:
     if not isinstance(value, list):
         return ()
     return tuple(item for item in value if isinstance(item, str))
-
-
-def _parse_event_record(record: Any) -> dict[str, Any] | None:
-    if not isinstance(record, dict):
-        return None
-    report_id = record.get("safetyreportid")
-    if not isinstance(report_id, str) or not report_id.strip():
-        return None
-    patient = record.get("patient")
-    patient = patient if isinstance(patient, dict) else {}
-    reactions = patient.get("reaction")
-    drugs = patient.get("drug")
-    return {
-        "safetyreportid": report_id.strip(),
-        "receivedate": record.get("receivedate"),
-        "serious": record.get("serious"),
-        "occurcountry": record.get("occurcountry"),
-        "patientsex": patient.get("patientsex"),
-        "patientonsetage": patient.get("patientonsetage"),
-        "patientonsetageunit": patient.get("patientonsetageunit"),
-        "reactions": [
-            item.get("reactionmeddrapt")
-            for item in (reactions if isinstance(reactions, list) else [])
-            if isinstance(item, dict) and isinstance(item.get("reactionmeddrapt"), str)
-        ],
-        "drugs": [
-            item.get("medicinalproduct")
-            for item in (drugs if isinstance(drugs, list) else [])
-            if isinstance(item, dict) and isinstance(item.get("medicinalproduct"), str)
-        ],
-    }
 
 
 def _parse_label_record(record: Any) -> DrugLabel | None:

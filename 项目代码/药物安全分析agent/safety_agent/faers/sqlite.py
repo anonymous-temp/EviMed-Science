@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from urllib.parse import quote
 
@@ -20,6 +20,7 @@ from .frozen import (
     TherapyStrataCounts,
     TimeToOnsetData,
     _primary_id_is_newer,
+    _reaction_terms,
     _term,
     _validate_comparative_scopes,
 )
@@ -136,35 +137,75 @@ class SQLiteFAERSSnapshot:
             raise ValueError("frozen FAERS SQLite snapshot changed after validation")
         return _connect_readonly(self.path)
 
-    def contingency(self, scope: DrugScope, reaction: str) -> ContingencyCounts:
+    def contingency(self, scope: DrugScope, reaction: "str | Sequence[str]") -> ContingencyCounts:
+        """Cells over one report set (see FrozenFAERSSnapshot.contingency).
+
+        The drug's own reports outside the study window are taken out of the
+        background counts, so N and the event count describe the exposed
+        reports plus the background reports without the drug.
+        """
         self._ensure_scope_supported(scope)
         target_sql, target_params = _target_report_predicate(scope)
         target_date_sql, target_date_params = _date_predicate(scope)
         background_date_sql, background_date_params = _date_predicate(
             scope, background=True
         )
-        event_sql = "EXISTS (SELECT 1 FROM reactions rx WHERE rx.report_id = r.primary_id AND rx.term = ?)"
-        reaction_term = _term(reaction)
+        terms = _reaction_terms(reaction)
+        marks = ",".join("?" for _ in terms)
+        event_sql = (
+            "EXISTS (SELECT 1 FROM reactions rx WHERE rx.report_id = r.primary_id "
+            f"AND rx.term IN ({marks}))"
+        )
         with self._connect() as connection:
-            grand_total = _count(
-                connection, background_date_sql, background_date_params
+            grand_background = _count(connection, background_date_sql, background_date_params)
+            drug_background = _count(
+                connection,
+                _and(background_date_sql, target_sql),
+                (*background_date_params, *target_params),
             )
             drug_total = _count(
                 connection,
                 _and(target_date_sql, target_sql),
                 (*target_date_params, *target_params),
             )
-            event_total = _count(
+            event_background = _count(
                 connection,
                 _and(background_date_sql, event_sql),
-                (*background_date_params, reaction_term),
+                (*background_date_params, *terms),
+            )
+            drug_event_background = _count(
+                connection,
+                _and(background_date_sql, target_sql, event_sql),
+                (*background_date_params, *target_params, *terms),
             )
             joint = _count(
                 connection,
                 _and(target_date_sql, target_sql, event_sql),
-                (*target_date_params, *target_params, reaction_term),
+                (*target_date_params, *target_params, *terms),
             )
-        return ContingencyCounts(joint, drug_total, event_total, grand_total)
+        return ContingencyCounts(
+            joint,
+            drug_total,
+            event_background - drug_event_background + joint,
+            grand_background - drug_background + drug_total,
+        )
+
+    def co_reporting(self, scope: DrugScope, reactions: Sequence[str]) -> int:
+        """Reports with the drug (study window) that carry every one of ``reactions``."""
+        self._ensure_scope_supported(scope)
+        target_sql, target_params = _target_report_predicate(scope)
+        date_sql, date_params = _date_predicate(scope)
+        terms = _reaction_terms(reactions)
+        each = " AND ".join(
+            "EXISTS (SELECT 1 FROM reactions rx WHERE rx.report_id = r.primary_id AND rx.term = ?)"
+            for _ in terms
+        )
+        with self._connect() as connection:
+            return _count(
+                connection,
+                _and(date_sql, target_sql, each),
+                (*date_params, *target_params, *terms),
+            )
 
     def comparative_contingency(
         self,

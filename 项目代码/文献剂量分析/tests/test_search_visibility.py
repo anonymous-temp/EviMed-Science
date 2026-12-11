@@ -14,38 +14,54 @@ from bibliometric.pubmed.search_strategy import (
     _compile_query,
 )
 
-_ESEARCH = (
-    b'<?xml version="1.0"?><eSearchResult><Count>48213</Count><RetMax>0</RetMax>'
-    b"<RetStart>0</RetStart><QueryKey>1</QueryKey><WebEnv>NCID_TEST</WebEnv>"
-    b"</eSearchResult>"
-)
-_IDS = (
-    b'<?xml version="1.0"?><eSearchResult><IdList>'
-    + b"".join(b"<Id>%d</Id>" % i for i in range(1, 11))
-    + b"</IdList></eSearchResult>"
-)
-
-
 class _Resp:
     def __init__(self, body):
         self.content = body
         self.text = body.decode()
 
 
-class _Connector(connector_module.PubMedConnector):
-    def __init__(self, config):
+def _year_window(params):
+    lo = int(str(params.get("mindate") or "0000")[:4])
+    hi = int(str(params.get("maxdate") or "9999")[:4])
+    return lo, hi
+
+
+class FakePubMed(connector_module.PubMedConnector):
+    """A PubMed with a known number of records in every publication year.
+
+    It answers the esearch calls the connector makes (a count, a page of ids)
+    from ``per_year`` and records every call, so the sampling rule can be
+    checked against a result set whose true size is known.
+    """
+
+    def __init__(self, config, per_year):
         super().__init__(config)
+        self.per_year = dict(per_year)
         self.calls = []
 
     def _request_with_retry(self, url, params):
         self.calls.append(dict(params))
-        return _Resp(_ESEARCH if params.get("retmax") == 0 else _IDS)
+        lo, hi = _year_window(params)
+        years = [y for y in sorted(self.per_year) if lo <= y <= hi]
+        count = sum(self.per_year[y] for y in years)
+        if params.get("retmax") == 0:
+            body = (f'<?xml version="1.0"?><eSearchResult><Count>{count}</Count></eSearchResult>').encode()
+            return _Resp(body)
+        ids = [f"{y}{i:06d}" for y in years for i in range(self.per_year[y])]
+        start = int(params.get("retstart", 0))
+        page = ids[start:start + int(params["retmax"])]
+        body = ("<eSearchResult><IdList>" + "".join(f"<Id>{i}</Id>" for i in page) + "</IdList></eSearchResult>").encode()
+        return _Resp(body)
 
+
+# 48,213 records over 1990-2025, growing towards the present.
+_YEARS = {1990 + i: 280 + 58 * i for i in range(36)}
+_YEARS[2025] += 48213 - sum(_YEARS.values())
 
 def _connector():
     config = Config()
     config.rate_limit = 1000.0
-    return _Connector(config)
+    return FakePubMed(config, _YEARS)
 
 
 # --------------------------------------------------------------------- R011
@@ -60,7 +76,7 @@ def test_esearch_sort_is_configurable_and_recorded():
     config = Config()
     config.rate_limit = 1000.0
     config.esearch_sort = "pub_date"
-    conn = _Connector(config)
+    conn = FakePubMed(config, _YEARS)
     conn.search("semaglutide", max_results=10)
     assert conn.calls[0]["sort"] == "pub_date"
     assert conn.last_search["sort"] == "pub_date"

@@ -20,7 +20,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 from safety_agent.analysis.models import CaseOverview, CountBucket
 from safety_agent.normalize.routes import route_match_forms
@@ -30,6 +30,12 @@ _VALID_ROLES = frozenset({"PS", "SS", "C", "I"})
 
 def _term(value: str) -> str:
     return " ".join(value.strip().casefold().split())
+
+
+def _reaction_terms(reaction: "str | Sequence[str]") -> tuple[str, ...]:
+    """One PT or several, as normalized terms (a pooled endpoint)."""
+    values = [reaction] if isinstance(reaction, str) else list(reaction)
+    return tuple(dict.fromkeys(_term(value) for value in values if _term(value)))
 
 
 def _date(value: str | date | None) -> date | None:
@@ -226,10 +232,6 @@ class DrugScope:
         """
         return self._route_forms  # type: ignore[attr-defined]
 
-    def contains_date(self, value: date) -> bool:
-        """Compatibility alias for the target-drug/overview date range."""
-        return self.contains_target_date(value)
-
     def contains_target_date(self, value: date) -> bool:
         return not (
             (self.date_from is not None and value < self.date_from)
@@ -309,7 +311,11 @@ class FrozenFAERSSnapshot:
         provenance: SnapshotProvenance,
     ) -> None:
         self.provenance = provenance
-        self._reports = tuple(self._deduplicate(reports))
+        received = list(reports)
+        self._reports = tuple(self._deduplicate(received))
+        #: Case versions the snapshot dropped, so the deduplication is counted.
+        self.reports_received = len(received)
+        self.duplicates_removed = len(received) - len(self._reports)
 
     @property
     def reports(self) -> tuple[ReportRecord, ...]:
@@ -358,30 +364,49 @@ class FrozenFAERSSnapshot:
             and any(scope.matches_drug(drug) for drug in report.drugs)
         )
 
-    def contingency(self, scope: DrugScope, reaction: str) -> ContingencyCounts:
+    def contingency(self, scope: DrugScope, reaction: "str | Sequence[str]") -> ContingencyCounts:
+        """Cells over one report set: the drug in the study window, and every
+        background-window report that does not carry the drug.
+
+        The target drug's own reports outside the study window belong to
+        neither side: counted as "other drugs" they deflate the ratio (W2-6).
+        ``reaction`` may be several PTs; a report with any of them is an event
+        report (a pooled endpoint).
+        """
+        terms = _reaction_terms(reaction)
         universe = tuple(
             report
             for report in self._reports
             if scope.contains_background_date(report.received_date)
         )
-        target_universe = tuple(
-            report
-            for report in universe
-            if scope.contains_target_date(report.received_date)
-        )
-        drug_reports = {
-            report.primary_id
-            for report in target_universe
-            if any(scope.matches_drug(drug) for drug in report.drugs)
-        }
+        drug_reports: set[str] = set()
+        comparator_reports: set[str] = set()
+        for report in universe:
+            if any(scope.matches_drug(drug) for drug in report.drugs):
+                if scope.contains_target_date(report.received_date):
+                    drug_reports.add(report.primary_id)
+            else:
+                comparator_reports.add(report.primary_id)
         event_reports = {
-            report.primary_id for report in universe if report.has_reaction(reaction)
-        }
+            report.primary_id
+            for report in universe
+            if any(report.has_reaction(term) for term in terms)
+            and (report.primary_id in drug_reports or report.primary_id in comparator_reports)
+        }  # events within the report set only
         return ContingencyCounts(
             joint=len(drug_reports & event_reports),
             drug_total=len(drug_reports),
             event_total=len(event_reports),
-            grand_total=len(universe),
+            grand_total=len(drug_reports) + len(comparator_reports),
+        )
+
+    def co_reporting(self, scope: DrugScope, reactions: Sequence[str]) -> int:
+        """Reports with the drug (study window) that carry every one of ``reactions``."""
+        terms = _reaction_terms(reactions)
+        return sum(
+            1
+            for report in self.matching_reports(scope)
+            if all(report.has_reaction(term) for term in terms)
         )
 
     def comparative_contingency(

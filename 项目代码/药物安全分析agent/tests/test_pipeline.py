@@ -299,7 +299,13 @@ async def test_live_pipeline_applies_alias_route_target_and_background_scopes():
     ]
     assert any('medicinalproduct:"Lipitor"' in search for search in drug_searches)
     assert all('drugadministrationroute:"048"' in search for search in drug_searches)
-    assert all("receivedate:[20150101 TO 20201231]" in search for search in drug_searches)
+    # Every drug-side query is either the study window or the same drug predicate
+    # over the background window (the drug's own background reports are taken out
+    # of the comparator, W2-6); no drug query is unwindowed.
+    study, background = "receivedate:[20150101 TO 20201231]", "receivedate:[20040101 TO 20201231]"
+    assert all(study in search or background in search for search in drug_searches)
+    assert any(study in search for search in drug_searches)
+    assert any(background in search for search in drug_searches)
     event_searches = [
         search
         for search in openfda.searches

@@ -32,7 +32,12 @@ _SYSTEM_PROMPT = (
     "3) 不得给出用药建议或临床决策;"
     "期望数的演算只引用 expected_count_calculation 中的原始边际数与算式。"
     "年度报告数不是报告延迟分析；未分析的变化原因只能作为待检验假设，不得宣称已证实;"
-    "4) 只输出 JSON,不要输出任何额外解释。"
+    "4) 对 focus_reactions_required 中每个 ADR,逐项说明下列四类解释中哪些可能说明该比值,"
+    "只写可能性并指向输入中的依据(年度报告数里的监管警示年份/刺激报告、适应症分布与用药倾向、"
+    "掩蔽效应、合并用药);scope 给出的口径(数据源、药名与角色绑定、研究窗与背景窗、药名字段回退、"
+    "零格校正、数据版本)与 notes 中的降级说明必须在解读中被尊重,"
+    "haldane_anscombe_applied 为真的行按小样本校正结果叙述,不得当作普通行;"
+    "5) 只输出 JSON,不要输出任何额外解释。"
     "输出 JSON 格式:"
     "{\"overview\":\"总览段\",\"demographics\":\"人口学段\",\"outcomes\":\"结局段\","
     "\"signal_commentary\":\"信号解读段\",\"label_commentary\":\"说明书对照段(无对照数据时空字符串)\","
@@ -47,10 +52,19 @@ def build_interpretation_context(
     signals: list[SignalRow],
     label_check: LabelCheckReport | None,
     focus_reactions: list[str],
+    scope: dict | None = None,
+    notes: list[str] | None = None,
 ) -> dict:
-    """Compact JSON context handed to the Pro model (numbers as-is)."""
+    """Compact JSON context handed to the Pro model (numbers as-is).
+
+    ``scope`` carries the facts that decide how a ratio may be read: data
+    source, suspect binding, study/background windows, the drug field that was
+    used, the data release and the degradation notes (W2-7, D1-7).
+    """
     return {
         "drug": drug,
+        "scope": scope or {},
+        "notes": list(notes or []),
         "total_faers_reports": overview.total_reports,
         "yearly_counts": [b.model_dump() for b in overview.yearly],
         "yearly_count_interpretation": overview.yearly_count_interpretation,
@@ -60,9 +74,7 @@ def build_interpretation_context(
         "top_countries": [b.model_dump() for b in overview.countries[:5]],
         "top_concomitant_drugs": [b.model_dump() for b in overview.concomitant_drugs[:5]],
         "top_indications": [b.model_dump() for b in overview.indications[:5]],
-        "signal_table": [
-            row.model_dump(exclude={"haldane_anscombe_applied"}) for row in signals
-        ],
+        "signal_table": [row.model_dump() for row in signals],
         "label_cross_check": (
             {
                 "status": label_check.status,
@@ -88,6 +100,8 @@ async def interpret_results(
     signals: list[SignalRow],
     label_check: LabelCheckReport | None,
     focus_reactions: list[str],
+    scope: dict | None = None,
+    notes: list[str] | None = None,
     max_tokens: int = 8192,
 ) -> Interpretation:
     """Run the Pro-tier interpretation; raises LLMError on failure."""
@@ -102,6 +116,8 @@ async def interpret_results(
                     signals=signals,
                     label_check=label_check,
                     focus_reactions=focus_reactions,
+                    scope=scope,
+                    notes=notes,
                 ),
                 ensure_ascii=False,
             ),

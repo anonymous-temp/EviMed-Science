@@ -237,57 +237,6 @@ class DeepSeekClient:
             return content
         raise RuntimeError(last_issue)
 
-    async def acomplete(
-        self,
-        messages: list[dict[str, str]],
-        *,
-        tier: str = "pro",
-        temperature: float = 0.3,
-        max_tokens: int = 4096,
-        json_mode: bool = False,
-    ) -> str:
-        """Run an asynchronous completion with one Pro truncation expansion."""
-        start_time = time.perf_counter()
-        model, kwargs = self._request_kwargs(
-            messages,
-            tier=tier,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            json_mode=json_mode,
-            stream=False,
-        )
-        budgets = [kwargs["max_tokens"]]
-        expanded = self.expanded_max_tokens(tier, kwargs["max_tokens"])
-        if expanded > kwargs["max_tokens"]:
-            budgets.append(expanded)
-
-        last_issue = ""
-        client = self._get_async_client()
-        for budget in budgets:
-            kwargs["max_tokens"] = budget
-            response = await client.chat.completions.create(**kwargs)
-            provider_usage.record(getattr(response, "usage", None), model)
-            choice = response.choices[0]
-            content = choice.message.content
-            finish_reason = getattr(choice, "finish_reason", None)
-            if finish_reason == "length":
-                last_issue = (
-                    "DeepSeek response was truncated "
-                    f"(model={model}, request_max_tokens={budget})"
-                )
-                continue
-            if not content or not content.strip():
-                last_issue = (
-                    "DeepSeek returned empty content "
-                    f"(model={model}, request_max_tokens={budget})"
-                )
-                continue
-            self._log_completion(
-                model, tier, finish_reason, response, time.perf_counter() - start_time
-            )
-            return content
-        raise RuntimeError(last_issue)
-
     async def astream(
         self,
         messages: list[dict[str, str]],

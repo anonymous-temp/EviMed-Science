@@ -54,10 +54,16 @@ The adapter is what the hosted platform runs:
 python evimed_runner.py --request request.json --output-dir out/
 ```
 
-`request.json` takes `topic` (required), `dateFrom`, `dateTo`, `maxRecords` (20 to 5000, default
-1000) and `outputLanguage` (`zh` or `en`). It writes `report.md` and `result.json` (`status`,
-`records`, a per-step `modules` ledger naming degraded or failed steps, citation coverage and
-the sources not used) and exits non-zero on failure.
+`request.json` takes `topic` (required), `dateFrom`, `dateTo`, `maxRecords` (20 to 5000; default
+the `MAX_RECORDS` bound, 5000) and `outputLanguage` (`zh` or `en`). The whole PubMed result set
+is analysed when it fits the bound. Above it the set is cut by a stated rule (stratified by
+publication year, quota per year proportional to PubMed's own count for that year, PubMed's
+relevance order within a year); PubMed's per-year totals are kept in `tables/year_census.csv`
+and every output states the analysed count against the total found. It writes `report.md` and
+`result.json` (`status`, `records`, `corpus` (found / analysed / bound / sampling rule), a
+per-step `modules` ledger naming degraded or failed steps, citation coverage and the sources
+not used) and exits non-zero on failure; a search that matches nothing fails as
+`bibliometric_no_records` with the query that was searched.
 
 ## Configuration
 
@@ -75,8 +81,8 @@ are git-ignored and `.env.example` lists the names. Never commit values.
   and for the archived gateway `JAVA_WS_URL`, `JAVA_TOKEN_URL`, `OSS_ACCESS_KEY_ID`,
   `OSS_ACCESS_KEY_SECRET`, `OSS_ENDPOINT`, `OSS_BUCKET_NAME`, `OSS_PUBLIC_BASE_URL`.
 
-Requirements files: `requirements.txt` (engine), `requirements_ws.txt` (FastAPI service),
-`requirement.txt` (full pinned freeze) and `requirements.lock` (generated for the hosted image
+Requirements files: `requirements.txt` (engine), `requirements_ws.txt` (FastAPI service)
+and `requirements.lock` (generated for the hosted image
 by `OpenScience/scripts/ops/compile-engine-locks.sh bibliometric`; do not edit by hand).
 
 ## Tests

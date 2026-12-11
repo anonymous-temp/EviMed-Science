@@ -30,6 +30,9 @@ class CaseOverview(BaseModel):
 
     total_reports: int
     yearly: list[CountBucket] = Field(default_factory=list)
+    #: The same yearly counts without the role and route filters (live only):
+    #: a year the filters nearly empty is visible against it.
+    yearly_unfiltered: list[CountBucket] = Field(default_factory=list)
     sex: list[CountBucket] = Field(default_factory=list)
     age_buckets: list[CountBucket] = Field(default_factory=list)
     outcomes: list[CountBucket] = Field(default_factory=list)
@@ -61,11 +64,22 @@ class UnresolvedReaction(BaseModel):
     candidates: list[str] = Field(default_factory=list)
 
 
+class EventOverlap(BaseModel):
+    """Reports that carry two of the requested events together, for the drug."""
+
+    reactions: list[str]
+    reports: int
+
+
 class SignalRow(BaseModel):
-    """One drug-ADR pair: 2x2 cells plus the full metrics panel."""
+    """One drug-ADR pair: 2x2 cells plus the full metrics panel.
+
+    ``user-pooled`` is the report-level endpoint of all requested PTs together
+    (a report counts once however many of them it carries).
+    """
 
     reaction: str
-    source: Literal["user-specified", "top-pt"]
+    source: Literal["user-specified", "user-pooled", "top-pt"]
     a: float
     b: float
     c: float
@@ -79,6 +93,8 @@ class SignalRow(BaseModel):
     prr_ci95_lower: float
     prr_ci95_upper: float
     chi2: float
+    #: The Yates-corrected chi2 the PRR criterion of Evans et al. (2001) reads.
+    chi2_yates: float | None = None
     ic: float
     ic025: float
     ebgm: float
@@ -176,6 +192,13 @@ class AnalysisResult(BaseModel):
     #: out of the target-ADR statistics, named here with its candidates.
     unresolved_reactions: list[UnresolvedReaction] = Field(default_factory=list)
     query_urls: dict[str, str] = Field(default_factory=dict)
+    #: Reports carrying each pair of the requested events together (drug-scoped).
+    event_overlaps: list[EventOverlap] = Field(default_factory=list)
+    #: The openFDA generic names the drug predicate matched (live), so a
+    #: combination product counted as exposure is visible.
+    matched_product_names: list[CountBucket] = Field(default_factory=list)
+    #: Terms the automatic panel skipped as not adverse reactions (closed list).
+    top_pt_excluded: list[str] = Field(default_factory=list)
     # Query conventions actually applied (transparency for the report):
     drug_field: str = "openfda_generic"
     ps_only: bool = True
@@ -195,6 +218,10 @@ class AnalysisResult(BaseModel):
     snapshot_sha256: str | None = None
     snapshot_extracted_at: str | None = None
     snapshot_deduplication: str | None = None
+    #: Case versions received and dropped by the deduplication (None when the
+    #: snapshot was built elsewhere and does not say).
+    snapshot_reports_received: int | None = None
+    snapshot_duplicates_removed: int | None = None
     #: The openFDA FAERS release(s) the live counts came from: each answer's
     #: meta.last_updated. One date unless a release check failed mid-cache.
     openfda_last_updated: list[str] = Field(default_factory=list)

@@ -32,7 +32,7 @@ class AnalysisPipeline:
 
     def __init__(self, config: Config, query: str, date_from: str = "",
                  date_to: str = "", max_records: int = 0,
-                 modules: str = "all", lang: str = "en"):
+                 modules: str = "all", lang: str = "en", extra_pmids: tuple = ()):
         self.config = config
         self.query = query
         self.date_from = date_from
@@ -44,6 +44,10 @@ class AnalysisPipeline:
         self.articles = []
         self.stats = {}
         self.networks = {}
+        self.search_meta: dict = {}
+        # PMIDs from an internal database (the standalone service): they come
+        # first in the retrieval order and count towards the bound.
+        self.extra_pmids = tuple(extra_pmids)
 
     def _parse_modules(self, modules: str) -> set[str]:
         """Parse module selection string."""
@@ -144,14 +148,29 @@ class AnalysisPipeline:
         if fallback_query:
             self.search_strategy["fallback_query"] = fallback_query
             self.search_strategy["fallback_reason"] = "formal_query_zero_results"
+        last_search = dict(getattr(connector, "last_search", {}) or {})
+        pmids = self._with_internal_pmids(pmids, last_search)
         xml_chunks = connector.fetch_details(pmids)
         progress.update(task, completed=True)
 
         from bibliometric.pubmed.parser import parse_articles
         self.articles = parse_articles(xml_chunks)
-        self._save_metadata(getattr(connector, "last_search", {}) or {}, len(pmids))
+        self._save_metadata(last_search, len(pmids), getattr(connector, "last_fetch", {}) or {})
         self._save_raw(self.articles)
         console.print(f"  Retrieved [bold]{len(self.articles)}[/] articles")
+
+    def _with_internal_pmids(self, pmids: list[str], last_search: dict) -> list[str]:
+        """Internal-database PMIDs first (deduplicated), cut to the bound; the cut is recorded."""
+        if not self.extra_pmids:
+            return pmids
+        seen = set(pmids)
+        added = [p for p in dict.fromkeys(self.extra_pmids) if p not in seen]
+        merged = (added + pmids)[: self.max_records]
+        last_search["internal_pmids_added"] = len(added)
+        last_search["retrieved"] = len(merged)
+        last_search["total_found"] = int(last_search.get("total_found", len(pmids))) + len(added)
+        last_search["truncated"] = last_search["total_found"] > self.max_records
+        return merged
 
     def _step_clean(self, progress):
         task = progress.add_task("Cleaning data...", total=None)
@@ -179,7 +198,9 @@ class AnalysisPipeline:
         task = progress.add_task("Computing statistics...", total=None)
         from bibliometric.analysis.statistics import compute_statistics, save_statistics
 
-        self.stats = compute_statistics(self.articles, date_to=self.date_to, date_from=self.date_from)
+        self.stats = compute_statistics(
+            self.articles, date_to=self.date_to, date_from=self.date_from, corpus=self.corpus,
+        )
         save_statistics(self.stats, self.output_dir)
         progress.update(task, completed=True)
 
@@ -350,14 +371,38 @@ class AnalysisPipeline:
         progress.update(task, completed=True)
         console.print(f"  Report: {self.output_dir / 'report.md'}")
 
-    def _save_metadata(self, last_search: dict, retrieved: int):
+    @property
+    def corpus(self) -> dict:
+        """What was found, what the bound let through and what is analysed now.
+
+        Every output that prints a count states the analysed number against
+        ``total_found``; when the bound cut the set, ``sampling_rule`` says how.
+        """
+        meta = self.search_meta
+        if not meta:
+            return {}
+        return {
+            "total_found": meta["total_found"],
+            "retrieved": meta["retrieved"],
+            "fetched": meta["total_fetched"],
+            "analysed": len(self.articles),
+            "max_records": meta["max_records"],
+            "truncated": meta["truncated"],
+            "sampling_rule": meta["sampling_rule"],
+            "year_census": meta["year_census"],
+            "allocation": meta["allocation"],
+            "fetch_failed_records": meta["fetch_failed_records"],
+        }
+
+    def _save_metadata(self, last_search: dict, retrieved: int, fetch: dict | None = None):
         """Record identification and retrieval separately.
 
         ``total_found`` is what PubMed matched; ``retrieved`` is what the
-        max_records cap let through. Collapsing the two made the PRISMA
+        max_records bound let through. Collapsing the two made the PRISMA
         identification row always equal the cap.
         """
         self._ensure_data_dir()
+        fetch = fetch or {}
         total_found = int(last_search.get("total_found", retrieved))
         meta = {
             "query": self.query,
@@ -368,6 +413,13 @@ class AnalysisPipeline:
             "retrieved": retrieved,
             "truncated": bool(last_search.get("truncated", total_found > retrieved)),
             "esearch_sort": last_search.get("sort", ""),
+            "internal_pmids_added": last_search.get("internal_pmids_added", 0),
+            "sampling_rule": last_search.get("sampling_rule", "complete" if total_found <= retrieved else "unrecorded"),
+            "year_census": last_search.get("year_census", {}),
+            "census_total": last_search.get("census_total", 0),
+            "allocation": last_search.get("allocation", {}),
+            "fetch_failed_batches": int(fetch.get("failed_batches", 0)),
+            "fetch_failed_records": int(fetch.get("failed_records", 0)),
             "searched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "total_fetched": len(self.articles),
             "search_strategy": getattr(self, "search_strategy", {}),
@@ -376,6 +428,7 @@ class AnalysisPipeline:
                 "cleaned_records.csv.countries": "countries_inferred_from_author_affiliations",
             },
         }
+        self.search_meta = meta
         path = self.output_dir / "data" / "search_metadata.json"
         with open(path, "w", encoding="utf-8") as f:
             json.dump(meta, f, indent=2, ensure_ascii=False)

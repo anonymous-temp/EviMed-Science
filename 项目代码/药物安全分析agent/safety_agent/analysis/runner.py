@@ -3,7 +3,7 @@
 Usage:
     python -m safety_agent.analysis.runner \
         --drug atorvastatin --reactions myalgia,myopathy,rhabdomyolysis \
-        --language zh --outdir samples/atorvastatin
+        --language zh --outdir out/atorvastatin
 
 Writes report.md + signals.csv + report.docx (+ report.pdf when a local
 LibreOffice is available). LLM steps are skipped (with visible degradation
@@ -209,7 +209,7 @@ def main() -> None:
     parser.add_argument("--drug", required=True)
     parser.add_argument("--reactions", default="", help="comma-separated ADR terms")
     parser.add_argument("--language", default="zh", choices=["zh", "en"])
-    parser.add_argument("--outdir", type=Path, default=Path("samples/out"))
+    parser.add_argument("--outdir", type=Path, default=Path("out"))
     args = parser.parse_args()
     settings = get_settings()
     configure_logging(settings.log_level)

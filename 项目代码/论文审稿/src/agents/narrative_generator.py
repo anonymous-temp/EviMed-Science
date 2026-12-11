@@ -656,7 +656,7 @@ E. 凡涉及引用不一致（动物研究被误引为人群证据）：
             f"{chr(10).join(meta_review.key_strengths[:5])}\n"
             f"\n"
             f"【审稿问题清单（每一条都必须写入修改意见）】\n"
-            f"{issues_text if issues_text.strip() else "（无）"}\n"
+            f"{issues_text if issues_text.strip() else '（无）'}\n"
             f"\n"
             f"【审查覆盖维度（根据研究类型选择适用维度核查，有问题则写入修改意见，确认无问题则跳过）】\n"
             f"{dimension_label}\n"
