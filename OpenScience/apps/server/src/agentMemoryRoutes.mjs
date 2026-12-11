@@ -113,12 +113,14 @@ function fields(body, allowed) {
  *   meter?: any, workEvidence?: any, shareServices?: any, learning?: any, observations?: any, nativeMemory?: any, admission?: any, openingContext?: any, historySearch?: ((input: any) => Promise<any[]>) | null,
  *   deleteSubject?: ((ownerId: string, subjectAccountId: string) => Promise<number>) | null,
  *   audit?: ((event: string, status: string, details: Record<string, unknown>) => unknown) | null,
+ *   resolveAgentKey?: (request: any, token: string | undefined) => Promise<any>,
  * }} dependencies
  * @returns {(req: any, res: any) => Promise<boolean>}
  */
 export function createAgentMemoryRoutes({
   config, apiKeys, store, memorySettings, capsules, learning = null,
   meter = null, workEvidence = () => null, shareServices = null, observations = null, nativeMemory = null, admission = null, openingContext = null, historySearch = null, deleteSubject = null, audit = null,
+  resolveAgentKey = (_request, token) => apiKeys.resolve(token),
 }) {
   return async function agentMemoryRoutes(req, res) {
     const url = new URL(req.url ?? "/", "http://evimed.local");
@@ -134,13 +136,13 @@ export function createAgentMemoryRoutes({
     // does not advertise it either.
     const openapi = url.pathname === `${AGENT_MEMORY_PATH}/openapi.json` && (req.method ?? "GET") === "GET";
     if (openapi && config.agentMemoryApiEnabled === true) {
-      sendJson(res, 200, agentMemoryOpenApi({ basePath: AGENT_MEMORY_PATH, rateLimitPerMinute: RATE_LIMIT_PER_MINUTE }));
+      sendJson(res, 200, agentMemoryOpenApi({ basePath: AGENT_MEMORY_PATH, rateLimitPerMinute: config.businessRateLimitsEnabled === false ? null : RATE_LIMIT_PER_MINUTE }));
       return true;
     }
 
     const token = /^Bearer ([^\s]+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
     let identity;
-    try { identity = await apiKeys.resolve(token); }
+    try { identity = await resolveAgentKey(req, token); }
     catch (error) {
       if (config.agentMemoryApiEnabled !== true) throw agentMemoryDisabled();
       throw error;
@@ -148,7 +150,7 @@ export function createAgentMemoryRoutes({
     const keyAccount = await store.userById(identity.userId);
     if (!agentMemoryAvailable(config, keyAccount) && config.agentMemoryApiEnabled !== true) throw agentMemoryDisabled();
     if (openapi && agentMemoryAvailable(config, keyAccount)) {
-      sendJson(res, 200, agentMemoryOpenApi({ basePath: AGENT_MEMORY_PATH, rateLimitPerMinute: RATE_LIMIT_PER_MINUTE }));
+      sendJson(res, 200, agentMemoryOpenApi({ basePath: AGENT_MEMORY_PATH, rateLimitPerMinute: config.businessRateLimitsEnabled === false ? null : RATE_LIMIT_PER_MINUTE }));
       return true;
     }
     // A key that resolves to the platform's publishing account is no key: nothing speaks for that account.
@@ -168,7 +170,7 @@ export function createAgentMemoryRoutes({
     });
     let subject;
     try {
-      await apiKeys.countMemoryRequest?.(identity.userId, identity.keyId);
+      if (config.businessRateLimitsEnabled !== false) await apiKeys.countMemoryRequest?.(identity.userId, identity.keyId);
       const named = req.headers['x-subject'];
       if (named !== undefined && !identity.subjects) {
         throw new HttpError(400, 'agent_key_subject_unsupported', 'Only an integration key may name a subject.');
@@ -719,8 +721,8 @@ export function createAgentMemoryRoutes({
           // An integration key, and whether this request named a subject.
           subjects: identity.subjects === true,
           speaksFor: subject ? "subject" : "account",
-          rateLimitPerMinute: RATE_LIMIT_PER_MINUTE,
-          accountRateLimitPerMinute: AGENT_ACCOUNT_REQUESTS_PER_MINUTE,
+          rateLimitPerMinute: config.businessRateLimitsEnabled === false ? null : RATE_LIMIT_PER_MINUTE,
+          accountRateLimitPerMinute: config.businessRateLimitsEnabled === false ? null : AGENT_ACCOUNT_REQUESTS_PER_MINUTE,
           maxResponseBytes: MAX_RESPONSE_BYTES,
           endpoints: AGENT_MEMORY_ENDPOINTS,
           notes: [

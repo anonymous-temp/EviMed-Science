@@ -151,7 +151,7 @@ import { accountStanding, guestMarkedRuns } from "./capsuleShareTrust.mjs";
 import { createCalculationReceiptReader } from "./evidenceCalculationReceipts.mjs";
 import { createPredictionRegistry, predictionRegistryMetricFamilies } from "./predictionRegistry.mjs";
 import { evidenceCardMetricFamilies } from "./evidenceCardMetrics.mjs";
-import { assertNotPlatformAccount } from "./platformAccount.mjs";
+import { assertNotPlatformAccount, isPlatformAccount } from "./platformAccount.mjs";
 import { loadAgentRegistry } from "./agentRegistry.mjs";
 import { AgentRunStore, readRunStateProjection, readDeliveryReceipt,runHistory } from "./agentRuns.mjs";
 import { PreStopTranscripts, collectRunTranscripts, persistRunTranscript, pruneRunTranscripts, readRunTranscript, runsToReadBeforeStop } from "./runTranscripts.mjs";
@@ -236,6 +236,7 @@ import { DataAnalysisService, createDataAnalysisSession, assertNotDataAnalysisPr
 import { createDataAnalysisDispatchLock } from "./dataAnalysisAdmission.mjs";
 import { removeAnalysisSnapshots } from "./dataAnalysisArtifacts.mjs";
 import { createDataAnalysisRoutes, DATA_ANALYSIS_PATH } from "./dataAnalysisRoutes.mjs";
+import { createRequestAgentKeyResolver } from "./requestAgentKeyResolver.mjs";
 import { visibleWorkSignal } from './agentMemoryHost.mjs';
 import { createAgentMemoryRoutes, AGENT_MEMORY_PATH } from "./agentMemoryRoutes.mjs";
 import { createAgentKeyRoutes } from "./agentKeyRoutes.mjs";
@@ -1980,6 +1981,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     },
   });
   const agentApiKeys = productDatabase ? new AgentApiKeyStore(productDatabase) : null;
+  const resolveAgentKey = createRequestAgentKeyResolver(agentApiKeys);
   /** The accounts an integration key of `ownerId` made for the people behind
    *  it — all of them, or `only` one — deleted the way an account is
    *  (`deleteSubjectAccounts`).
@@ -3860,6 +3862,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const memoryBilling = createMemoryBilling({ config, ledger: usageLedger, store, wallet: () => credits?.service });
   nativeMemory.agentBilling = memoryBilling;
   const agentMemoryRoutes = createAgentMemoryRoutes({
+    resolveAgentKey,
     meter: memoryBilling,
     workEvidence: () => learningEvidence?.judge?.available && feedbackEvents ? { judge: learningEvidence.judge, feedback: feedbackEvents } : null,
     shareServices: capsuleTransferService ? { service: capsuleService, sharing: capsuleSharing, transfers: capsuleTransferService, links: capsuleShareLinks } : null,
@@ -7114,7 +7117,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     listRuns: project => agentRuns.list(project),
     cancel: stopRunForUser,
   }) : null;
-  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation });
+  const dataAnalysisRoutes = createDataAnalysisRoutes({ config, apiKeys: agentApiKeys, store, service: dataAnalysisService, mutation: maintenanceMutation, resolveAgentKey });
 
   async function context(req, res) {
     const user = await store.ensureUser(req, res);
@@ -9135,11 +9138,23 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     );
     // Operator and integration APIs use their own credentials. An unrelated browser
     // cookie must not exempt requests to those authentication boundaries.
-    const separateCredential = pathname.startsWith("/api/ops/") ||
-      pathname === DATA_ANALYSIS_PATH || pathname.startsWith(`${DATA_ANALYSIS_PATH}/`) ||
+    const integrationApi = pathname === DATA_ANALYSIS_PATH || pathname.startsWith(`${DATA_ANALYSIS_PATH}/`) ||
       pathname === AGENT_MEMORY_PATH || pathname.startsWith(`${AGENT_MEMORY_PATH}/`);
-    if (config.businessRateLimitsEnabled !== false || authPath || separateCredential) {
+    if (config.businessRateLimitsEnabled !== false || authPath || pathname.startsWith("/api/ops/")) {
       checkIp();
+    } else if (integrationApi) {
+      // A browser session must not authenticate an unrelated integration key. The route reuses this request's verified key,
+      // then independently checks the account and scope. Invalid or unavailable credentials retain the anonymous IP guard.
+      let verified = false;
+      try {
+        const token = /^Bearer ([^\s]+)$/.exec(String(req.headers.authorization ?? ""))?.[1];
+        if (token?.startsWith("evk_") && token.length >= 20 && token.length <= 200 && agentApiKeys) {
+          const identity = await resolveAgentKey(req, token);
+          const user = await store.userById(identity.userId);
+          verified = Boolean(user && !isPlatformAccount(user));
+        }
+      } catch { /* The route returns the credential error; its IP remains limited. */ }
+      if (!verified) checkIp();
     } else {
       // Device credentials are accepted only on their own routes. A forged credential
       // or an expired session still consumes the anonymous IP budget.

@@ -309,6 +309,24 @@ test("the business switch relaxes GEO reads but retains paid-operation limits", 
   for (let i = 0; i <= GEO_GATEWAY_WINDOW_LIMITS.write; i++) assert.equal((await post("write", { what: "step", data: { step: "journey", status: "running" } })).status, 200);
   for (let i = 0; i < GEO_GATEWAY_WINDOW_LIMITS.write; i++) assert.equal((await post("write", { what: "research", data: { capabilityId: "adr-analysis", question: "fits" } })).status, 200);
   assert.equal((await post("write", { what: "research", data: { capabilityId: "adr-analysis", question: "fits" } })).status, 429);
+  const article = { path: "articles/checked.md", layer: "correction", title: "Correction", safety: "clear", contentSha256: "a".repeat(64) };
+  Object.assign(geo, { articleExists: async (project, file) => project.id === "geo_1" && file === article.path });
+  Object.assign(geo.store, {
+    claimIds: async () => new Set(), query: async () => ({ rows: [] }),
+    registerArticles: async (user, project, records) => {
+      assert.deepEqual([user, project, records.map(row => row.path)], ["alice", "geo_1", [article.path]]);
+      return ["art_1"];
+    },
+  });
+  const register = (file, token = "token-alice") => post("write", { what: "articles", items: [{ ...article, path: file }] }, token);
+  const registered = await register(article.path);
+  assert.equal(registered.status, 200);
+  assert.deepEqual(registered.body.data.ids, ["art_1"]);
+  const missing = await register("articles/missing.md");
+  assert.equal(missing.status, 200);
+  assert.deepEqual(missing.body.data.ids, []);
+  assert.ok(missing.body.data.issues.some(issue => issue.field === "path" && issue.code === "not_found"));
+  assert.equal((await register(article.path, "token-plain")).body.code, "geo_no_project");
 });
 
 test("the social search needs a channel, validates its words, and answers within the channel's own time", async (t) => {
