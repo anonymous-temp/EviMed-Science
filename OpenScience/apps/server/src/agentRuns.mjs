@@ -7091,6 +7091,11 @@ export class AgentRunStore {
         this.backgroundLabels.add(pending);
         void pending.finally(() => this.backgroundLabels.delete(pending));
       }
+      // A caller that must act between the terminal write and the finished hooks: `endOverdue` stops the kernel turn there (R5), so
+      // the turn is not left calling the model while the hooks run, and no turn a hook starts in the session can be the one stopped.
+      if (typeof terminal.beforeHooks === "function") {
+        try { await terminal.beforeHooks(result); } catch { /* the terminal row stands, and the hooks still run */ }
+      }
       const hooks = async () => {
         try {
           // The terminal row is already written: a hook that does not answer delays this caller, never the run's end. Bounded, so the
@@ -7126,16 +7131,38 @@ export class AgentRunStore {
   }
 
   /**
+   * Ends a running run past its deadline (E2-liveness-1) once the kernel's own record had its say, for the monitor and the lifecycle
+   * sweep alike: a turn that ended while nobody was looking, or a prompt that never landed (`runtime_prompt_not_seen`), is settled by
+   * what the reconciliation read, with its real outcome and name, and no stop is sent for a turn that is not there. Only a run still
+   * running after that is ended by the clock; a record that cannot be read is no verdict either way, and the clock decides.
+   * @param {any} project @param {Record<string, any>} run
+   * @returns {Promise<Record<string, any> | null>} the run as it now stands; null when it is no longer running here (finished meanwhile,
+   *   or this process is closing and leaves it to the next one)
+   */
+  async endPastDeadline(project, run) {
+    const reconciled = await this.reconcileSession(project, run.sessionId, run.id).catch(() => run);
+    if (!reconciled || reconciled.status !== "running") return reconciled ?? null;
+    return this.endOverdue(project, run.id, "deadline");
+  }
+
+  /**
    * Ends a running run the platform has stopped waiting for - its deadline passed, or its monitor ran out (`runtime_monitor_timeout`)
    * - and stops the kernel turn it held, so the ledger and the kernel agree that no work is going on (C-04, E2 consistency-2).
    * @param {any} project @param {string} runId @param {'deadline' | 'monitor'} cause
    */
   async endOverdue(project, runId, cause) {
-    const { run, transitioned } = await this.finishWithOutcome(project, runId, { status: "failed", errorCode: "runtime_monitor_timeout", artifacts: [] });
+    // The terminal row first (the end is named here, and no other path can name it after), then the kernel turn stopped, then the
+    // finished hooks (settlement, transcript, memory: up to RUN_FINISHED_HOOK_DEADLINE_MS) behind it (R5). The stop used to wait for
+    // the hooks: the turn went on calling the model for as long as they took, and a turn started in the session meanwhile - by the
+    // person, or by a hook dispatching the next step into it - could be the one stopped. `stopRunTurn` reads the ledger as it is
+    // right after the write, so it still stops nothing another running run of the session holds.
+    const { run, transitioned } = await this.finishWithOutcome(project, runId, {
+      status: "failed", errorCode: "runtime_monitor_timeout", artifacts: [],
+      beforeHooks: (/** @type {Record<string, any>} */ ended) => this.stopRunTurn(project, ended), hooksBehind: true,
+    });
     if (!transitioned) return run;
     if (cause === "deadline") this.lifecycle.deadlineEnded += 1;
     else this.lifecycle.monitorTimeouts += 1;
-    await this.stopRunTurn(project, run);
     return run;
   }
 
@@ -8698,9 +8725,9 @@ export class AgentRunStore {
         const run = runs.find((item) => item.id === runId);
         if (!run || run.status !== "running") return;
         // The wall clock, not the poll count, ends a run (E2-liveness-1): a monitor begun again after a restart starts its polls
-        // from zero, its run's deadline does not move.
+        // from zero, its run's deadline does not move. The kernel's own record is read first (`endPastDeadline`).
         if (this.now().getTime() >= this.runDeadlineOf(run)) {
-          await this.endOverdue(project, runId, "deadline");
+          await this.endPastDeadline(project, run);
           return;
         }
         const reconciled = await this.reconcileSession(project, run.sessionId, run.id);
@@ -9331,10 +9358,11 @@ export class AgentRunStore {
       // A dispatch still starting is its own task's; a run already observed has its monitor.
       if (this.dispatchOwners.has(run.id) || this.dispatchTails.has(run.id)) continue;
       if (nowMs >= this.runDeadlineOf(run)) {
-        // Past its deadline, whatever any monitor's poll count says: ended here, by the clock (E2-liveness-1).
+        // Past its deadline, whatever any monitor's poll count says: ended here, by the clock (E2-liveness-1), once the kernel's
+        // own record had its say (`endPastDeadline`).
         this.monitors.get(run.id)?.cancel();
-        await this.endOverdue(runProject, run.id, "deadline").catch(() => null);
-        ended += 1;
+        const settled = await this.endPastDeadline(runProject, run).catch(() => null);
+        if (settled?.status !== "running") ended += 1;
         continue;
       }
       if (this.monitors.has(run.id)) continue;

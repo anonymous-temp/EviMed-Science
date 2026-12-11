@@ -314,7 +314,16 @@ export class MemoryIndexing {
     await this.#writeEntries(job.userId, accountCreatedAt, capsuleId, snapshot.entries);
     const { foreign } = await this.readback(snapshot);
     if (await this.#withdrawIfAccountGone(job.userId, accountCreatedAt, capsuleId)) {
-      return { status: "superseded_account_generation", capsuleId, withdrawn: true };
+      // Closed with its reason, not left running until its lease runs out and claimed again (R6). The account's deletion usually
+      // took the job's row with it (the jobs' user key cascades): then there is nothing left to close, and that is no failure of this
+      // rebuild. Any other refusal is the worker's to retry, and the retry finds the account gone before it writes anything.
+      const outcome = { status: "superseded_account_generation", capsuleId, withdrawn: true };
+      try {
+        await this.jobs.finish(job.userId, job.id, job.leaseToken, outcome);
+      } catch (error) {
+        if (/** @type {any} */ (error)?.code !== "product_job_lease_lost") throw error;
+      }
+      return outcome;
     }
     const status = snapshot.live ? "published" : "retired";
     // What was skipped and what was found that we did not write are reported

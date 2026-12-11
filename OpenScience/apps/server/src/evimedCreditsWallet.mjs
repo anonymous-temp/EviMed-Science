@@ -59,6 +59,7 @@ import {
   CREDIT_GIFT_MAX_DAYS, CREDIT_OPERATOR_GRANT_DEFAULT_DAYS, CREDIT_OPERATOR_GRANT_SOURCES, RESEARCH_MONEY_SCALE,
   SIMULATED_START_CREDITS, expiryInstantAfterDays, expiryInstantOfDate, monthlyCycleAt, researchMoneyDecimal, researchMoneyUnits,
 } from "@evimed/domain";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const MAX_REQUEST_ID_CHARS = 200;
 /** The most one account may hold: a larger number is a defect upstream of here. */
@@ -338,6 +339,7 @@ export async function migrateSimulatedWallet(database, { now = () => new Date() 
   const cached = migrations.get(database);
   if (cached) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-credits-simulated-v1'))");
     await client.query(sql);
     // A word added to a list CHECK reaches a database that already has the table (E7 C-15).

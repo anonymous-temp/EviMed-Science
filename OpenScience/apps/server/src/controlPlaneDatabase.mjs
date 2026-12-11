@@ -22,6 +22,19 @@ const STATEMENT_TIMEOUTS = defineProcessCounter("open_science_database_statement
 const countedTimeouts = new WeakSet();
 
 /**
+ * The first statement of every migration transaction (R7, 2026-12-11): the maintenance bounds for the rest of it. A migration waits
+ * on its advisory lock for another process's migration and takes ACCESS EXCLUSIVE locks for its DDL, waits that the connection's
+ * own bound (`lock_timeout`, 60 s by default) turned into a failed start (55P03) whenever a long transaction held a table. Called
+ * just before the migration's lock (`test/migrationBounds.test.mjs` holds that every migration does); a database without the bounds
+ * (a test double) is left as it is. Inside a caller's transaction the raise is the savepoint's, and `transaction` puts the caller's
+ * bounds back after it.
+ * @param {any} database the database whose `transaction` handed out `client` @param {any} client
+ */
+export async function raiseMigrationBounds(database, client) {
+  if (typeof database?.raiseMaintenanceBounds === "function") await database.raiseMaintenanceBounds(client);
+}
+
+/**
  * The first frame of a stack that is neither this module nor a library: `<file>:<function>`, the call site a timeout is counted
  * under. Read from the async stack of the wrapper's own catch, so it names the module that asked.
  * @param {string | undefined} stack @returns {string}

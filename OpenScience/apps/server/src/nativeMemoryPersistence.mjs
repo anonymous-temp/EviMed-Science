@@ -40,6 +40,7 @@
  * @module nativeMemoryPersistence
  */
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -375,6 +376,7 @@ export async function migrateNativeMemory(database) {
   // The memo says the DDL is done, so it never runs inside a caller's transaction: a rollback there could undo what the memo records.
   const outside = (/** @type {() => Promise<any>} */ work) => typeof database.withoutTransactionClient === "function" ? database.withoutTransactionClient(work) : work();
   const attempt = outside(() => database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-memory-native-v1'))");
     await client.query(sql);
     // A word a list above gained after the table was created is otherwise refused by every existing database (vocabularyChecks.mjs).

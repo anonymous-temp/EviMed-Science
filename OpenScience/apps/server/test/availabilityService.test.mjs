@@ -17,6 +17,11 @@ import { FakeAvailabilityDatabase, FakeJobs } from "./helpers/availabilityFakes.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const registry = loadAgentRegistry({ packageDirs: loadConfig({ rootDir: repoRoot }).agentPackageDirs, capabilityDirs: loadConfig({ rootDir: repoRoot }).capabilityDirs, capabilitySkillsDir: loadConfig({ rootDir: repoRoot }).capabilitySkillsDir });
 const alice = { id: "alice" };
+// The version of adr-analysis this tree deploys, read from the registry: a workflow's patch bump (1.3.1 → 1.3.2 on 2026-12-11) is
+// not a change of what these tests hold — a delivered run of exactly the registry's version, and no other, makes it executable.
+const ADR_VERSION = String((await registry).get("adr-analysis")?.version ?? "");
+assert.match(ADR_VERSION, /^\d+\.\d+\.\d+$/, "the registry deploys adr-analysis at an exact version");
+assert.notEqual(ADR_VERSION, "1.0.0", "the other-version case below needs a version the registry does not deploy");
 
 const adapters = {
   metaAnalysis: "http://meta:8024/api/v1/evimed/meta-analysis", mendelianRandomization: "http://mr:8026/api/v1/x",
@@ -69,12 +74,12 @@ test("with no collector and no records every capability the deployment carries r
   assert.equal(entries.filter((entry) => entry.state === "executable").length, 0);
   assert.equal(stateOf(entries, "adr-analysis").state, "unverified");
   assert.equal(stateOf(entries, "adr-analysis").reason.code, "collector-off");
-  assert.equal(stateOf(entries, "adr-analysis").version, "1.3.1");
+  assert.equal(stateOf(entries, "adr-analysis").version, ADR_VERSION);
 });
 
 test("a mock runtime never yields executable, not even over a record of a success", async () => {
   const { service, deliver } = build({ cfg: config({ runtimeMode: "mock" }) });
-  await deliver("adr-analysis", "1.3.1");
+  await deliver("adr-analysis", ADR_VERSION);
   const entry = stateOf(await service.capabilities(alice), "adr-analysis");
   assert.equal(entry.state, "unverified");
   assert.equal(entry.reason.code, "mock-runtime");
@@ -84,7 +89,7 @@ test("a mock runtime never yields executable, not even over a record of a succes
 test("a delivered run of this exact version makes it executable, and a different version of the registry does not inherit it", async () => {
   const { service, deliver } = build();
   assert.equal(stateOf(await service.capabilities(alice), "adr-analysis").state, "unverified", "records still forming: no sweep has finished");
-  await deliver("adr-analysis", "1.3.1");
+  await deliver("adr-analysis", ADR_VERSION);
   const entries = await service.capabilities(alice);
   const adr = stateOf(entries, "adr-analysis");
   assert.equal(adr.state, "executable");
@@ -101,7 +106,7 @@ test("a delivered run of this exact version makes it executable, and a different
 
 test("an engine that says it is down limits its capability and its tool, and the capability is still listed", async () => {
   const { service, deliver } = build({ health: { "evimed-drug-safety-agent:8025": "down" } });
-  await deliver("adr-analysis", "1.3.1");
+  await deliver("adr-analysis", ADR_VERSION);
   const adr = stateOf(await service.capabilities(alice, { freshEngines: true }), "adr-analysis");
   assert.equal(adr.state, "limited");
   assert.equal(adr.reason.code, "engine-not-ready");
@@ -216,7 +221,7 @@ test("a capability only the source names is source-planned, and is never in the 
 test("a tool the deployment declines is unavailable with its reason, and the whole catalogue of tools is walked", async () => {
   const { service, deliver } = build();
   assert.equal(stateOf(await service.tools(alice), "literature_search").state, "unverified", "before the first collection pass has finished, nothing is claimed either way");
-  await deliver("adr-analysis", "1.3.1");
+  await deliver("adr-analysis", ADR_VERSION);
   const tools = await service.tools(alice);
   assert.deepEqual(tools.map((entry) => entry.id).sort(), [...EVIMED_AGENT_TOOL_IDS].sort(), "every tool the catalogue names has a state");
   assert.equal(stateOf(tools, "patent_search").state, "unavailable");
@@ -253,7 +258,7 @@ test("the account's extensions read their exact version and lifecycle, with the 
 
 test("an ordinary reader is never handed a run, a dispatch or a project", async () => {
   const { service, deliver } = build();
-  await deliver("adr-analysis", "1.3.1", "run_secret_1");
+  await deliver("adr-analysis", ADR_VERSION, "run_secret_1");
   const body = await service.forAccount(alice);
   const text = JSON.stringify(body);
   for (const secret of ["run_secret_1", "dispatch", "session-", "project-1"]) assert.equal(text.includes(secret), false, secret);
@@ -263,7 +268,7 @@ test("an ordinary reader is never handed a run, a dispatch or a project", async 
 
 test("the operator's export carries every record with the references the release audit cites", async () => {
   const { service, deliver } = build({ health: { "evimed-drug-safety-agent:8025": "degraded" } });
-  await deliver("adr-analysis", "1.3.1", "run_9", ["mcp__evimed__drug_safety_analysis"]);
+  await deliver("adr-analysis", ADR_VERSION, "run_9", ["mcp__evimed__drug_safety_analysis"]);
   const exported = await service.export();
   assert.equal(exported.kind, "evimed-availability-export");
   assert.equal(exported.schemaVersion, 1);
@@ -290,7 +295,7 @@ test("a record store that cannot be read makes every label unverified instead of
 
 test("the operators' series are closed sets, name no account's work and fall back to the enabled gauge alone", async () => {
   const { service, deliver } = build();
-  await deliver("adr-analysis", "1.3.1", "run_1", ["mcp__evimed__web_read"]);
+  await deliver("adr-analysis", ADR_VERSION, "run_1", ["mcp__evimed__web_read"]);
   const snapshot = await service.metrics();
   const families = availabilityMetricFamilies(true, snapshot);
   const names = families.map((family) => family.name);

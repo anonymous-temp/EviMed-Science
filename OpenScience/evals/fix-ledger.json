@@ -3283,6 +3283,78 @@
    ],
    "kind": "property",
    "test": "apps/server/test/projectInstructions.test.mjs::project instructions route: read, saved, refused past the budget, and never a field it does not know"
+  },
+  {
+   "id": "REVIEW-E2-liveness-1-record-first",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a run past its deadline is settled by the kernel's record before the clock ends it",
+   "class": "lifecycle",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runOverdueRecordFirst.test.mjs::E2-liveness-1-record-first a run past its deadline is settled by the kernel's record when it has one, and ended by the clock, with its turn stopped, only when it does not (fast-check, monitor and sweep)"
+  },
+  {
+   "id": "REVIEW-R4",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a failed claim after the finish job is enqueued leaves it to the worker, never an unjournaled second run",
+   "class": "idempotency",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runFinishedJobsClaim.test.mjs::R4 whatever fails between the enqueue and the claim, every finishing step of a run runs exactly once (fast-check)"
+  },
+  {
+   "id": "REVIEW-R5",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "an overdue run's kernel turn is stopped before its finish hooks run",
+   "class": "lifecycle",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/runOverdueRecordFirst.test.mjs::R5 a run ended as overdue has its kernel turn stopped before its finishing steps end, and never the turn another running run holds (fast-check)"
+  },
+  {
+   "id": "REVIEW-R6",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "a memory-index rebuild whose account went away closes its job",
+   "class": "lifecycle",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/memoryIndexing.test.mjs::R6 a rebuild whose account went away during the engine writes closes its job with a named status, never leaves it running"
+  },
+  {
+   "id": "REVIEW-R7",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "every migration transaction raises the pool's lock and statement bounds before its schema lock",
+   "class": "migration",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/migrationBounds.test.mjs::R7 every migration transaction raises the maintenance bounds as the statement just before its schema lock (static scan)"
+  },
+  {
+   "id": "REVIEW-R8",
+   "commit": null,
+   "date": "2026-12-11",
+   "subject": "activating the own capsule through the pack path changes nothing",
+   "class": "guard",
+   "source": [
+    "review of adopt-1211, 2026-12-11"
+   ],
+   "kind": "property",
+   "test": "apps/server/test/capsuleOwnNotPack.test.mjs::R8 property (pure): for any list the person reaches, activating the own capsule as a pack leaves the list exactly as it was"
   }
  ]
 }

@@ -407,7 +407,11 @@ export class CapsuleService {
    * @param {string} userId @param {string} capsuleId
    */
   async activate(userId, capsuleId) {
-    assertNotTakenDown(await this.get(userId, capsuleId));
+    const capsule = await this.get(userId, capsuleId);
+    assertNotTakenDown(capsule);
+    // Only a pack someone shared is put in force this way. The person's own capsule (or one made by hand before there was only one)
+    // is theirs, never a guest: asked here, the list stays as it is and nothing is written (R8).
+    if (capsule.payload?.imported !== true) return (await this.active(userId)).record;
     for (let attempt = 0; attempt < 3; attempt++) {
       const current = await this.active(userId);
       const items = activationWithPack(current.items, capsuleId);

@@ -3896,6 +3896,8 @@ test("a subagent session is read at the address the kernel's own catalogue gives
   const manager = new RuntimeManager({});
   manager.runtimes.set(`${project.userId}:${project.id}`, { modelGatewayTokenJti: "gen-1" });
   /** @type {{method: string, args: any}[]} */ const calls = [];
+  // The child session's head as `session/list` publishes it; moved below, as the kernel appending to the session would.
+  let childHead = 3;
   manager.callKernel = async (/** @type {any} */ _r, /** @type {any} */ _p, /** @type {string} */ method, /** @type {any} */ args) => {
     calls.push({ method, args });
     if (method === "session/projections") {
@@ -3907,7 +3909,7 @@ test("a subagent session is read at the address the kernel's own catalogue gives
         { id: "child-1", createdAt: 1790564989642, mode: "one-shot", label: "子任务" },
       ] } };
     }
-    if (method === "session/list") return { items: [{ sessionId: "child-1", projections: { asOfSeq: 3 } }, { sessionId: "root-1", projections: { asOfSeq: 3 } }] };
+    if (method === "session/list") return { items: [{ sessionId: "child-1", projections: { asOfSeq: childHead } }, { sessionId: "root-1", projections: { asOfSeq: 3 } }] };
     if (method === "session/page") {
       if (args.request.address.kind === "session" && args.request.address.sessionId === "child-1") {
         throw Object.assign(new Error("subagent Sessions require their durable parent address"), { code: "runtime_session_error" });
@@ -3923,10 +3925,21 @@ test("a subagent session is read at the address the kernel's own catalogue gives
     kind: "subagent", parentSessionId: "root-1", childSessionId: "child-1", mode: "one-shot",
   });
 
-  // `sessionMessages` is the gate's reader; it must reach the same address.
+  // `sessionMessages` is the gate's reader; it must reach the same address. The session's head moved since the read above, so this
+  // read goes to the kernel: an unchanged head is served from the whole read kept for it (`transcriptReads`, E8-26), checked next.
   calls.length = 0;
+  childHead = 4;
   await manager.sessionMessages(project, "child-1", { wake: false, parentSessionId: "root-1" });
   assert.equal(calls.find((call) => call.method === "session/page")?.args.request.address.kind, "subagent");
+  // With the head unchanged no page is read, and what serves the gate's reader is the read kept under the subagent address: no read
+  // of the child at its bare id was ever kept.
+  calls.length = 0;
+  const unchanged = manager.transcriptReadStats.unchanged;
+  await manager.sessionMessages(project, "child-1", { wake: false, parentSessionId: "root-1" });
+  assert.equal(calls.some((call) => call.method === "session/page"), false);
+  assert.equal(manager.transcriptReadStats.unchanged, unchanged + 1);
+  const kept = [...manager.transcriptReads.keys()].map((key) => JSON.parse(key)).filter((key) => key[2] === "child-1");
+  assert.deepEqual(kept.map((key) => key[3]?.kind ?? null), ["subagent"]);
 
   // A root has no parent and is read at its own id; a child the catalogue does
   // not name gives no address, so that read goes out at the bare id rather than a guessed mode.

@@ -54,10 +54,14 @@ export function activationWithOwn(items, ownId) {
 /**
  * The list with a received pack put in force: after the own capsule, ahead of the packs enabled before it. `null` when it would not
  * fit — a list that grows past eight. A pack already in the list moves to the front of the packs, which never makes it longer.
+ * The person's own capsule is never a pack: asked to put it in force as one, the list is answered as it is (R8). Before, its `own`
+ * item became a `guest` — the person's own profile read as somebody else's — and beside eight packs the list held nine of them,
+ * which the database's bound refuses (`capsule_activation_packs_at_most_eight`) as a server error.
  * @param {readonly ActivationItem[]} items @param {string} capsuleId @returns {ActivationItem[] | null}
  */
 export function activationWithPack(items, capsuleId) {
   const current = uniqueActivation(items);
+  if (current.some((item) => item.capsuleId === capsuleId && item.mode === "own")) return current;
   const others = current.filter((item) => item.capsuleId !== capsuleId);
   const next = [...others.filter((item) => item.mode === "own"), { capsuleId, mode: "guest" }, ...others.filter((item) => item.mode !== "own")];
   if (next.length > ACTIVE_CAPSULE_LIMIT && next.length > current.length) return null;

@@ -5,6 +5,7 @@ import { FRONTIER_EVENT_READING_SQL } from "./frontierEventReading.mjs";
 import { FRONTIER_INTERACTIONS_SQL } from "./frontierInteractions.mjs";
 import { frontierTagSeedRows, tagKey } from "./frontierTags.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * The frontier feed's own schema, `evimed_frontier` (「前沿动态」, plan §10.4).
@@ -1096,6 +1097,7 @@ export async function migrateFrontier(database, { dimension }) {
   const cached = migrations.get(database);
   if (cached?.dimension === dimension) return cached.attempt;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
     const ddl = sql();
     await client.query(ddl);

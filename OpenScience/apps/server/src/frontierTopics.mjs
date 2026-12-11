@@ -66,6 +66,7 @@ import { isChineseProse, trimToWholeSentences, verifyWriting } from "./frontierE
 import { FRONTIER_LEAD_WATCH_HOUR } from "./frontierLeads.mjs";
 import { checkNumbers } from "./frontierNumbers.mjs";
 import { frontierDayWindow } from "./frontierPipeline.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -132,6 +133,7 @@ const migrations = new WeakMap();
 export async function migrateFrontierTopics(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
     await client.query(FRONTIER_TOPICS_SQL);
   });

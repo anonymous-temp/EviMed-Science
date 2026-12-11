@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { USAGE_PURPOSES } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -213,6 +214,7 @@ export async function migrateUsageLedger(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = (async () => {
     const plan = await database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-usage-v1'))");
       await client.query(sql);
       // A word added to the status list reaches a database that already has the table (E7 C-15); `purpose` is named by its list's hash below.

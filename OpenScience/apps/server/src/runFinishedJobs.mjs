@@ -126,7 +126,7 @@ export class RunFinishedJobs {
     this.timer = null;
     /** @type {Promise<number> | null} */
     this.running = null;
-    this.counters = { fastPath: 0, fastPathSkipped: 0, unjournaled: 0, takenOver: 0, sweepEnqueued: 0, sweeps: 0, failures: 0 };
+    this.counters = { fastPath: 0, fastPathSkipped: 0, unjournaled: 0, claimFailed: 0, takenOver: 0, sweepEnqueued: 0, sweeps: 0, failures: 0 };
   }
 
   /**
@@ -142,16 +142,24 @@ export class RunFinishedJobs {
     }
     /** @type {any} */
     let job = null;
+    let enqueued = false;
     try {
       await this.jobs.enqueue(project.userId, RUN_FINISHED_JOB_KIND, { projectId: project.id, runId: run.id }, {
         idempotencyKey: runFinishedKey(run.id), projectId: project.id, maxAttempts: 3,
         runAfter: new Date(this.now().getTime() + this.takeoverDelayMs),
       });
+      enqueued = true;
       job = await this.#claimKey(project.userId, runFinishedKey(run.id));
     } catch (error) {
+      this.report(codeOf(error));
+      if (enqueued) {
+        // The job is in the ledger and its steps are its own (R4): the worker runs them once it is due, or once its lease expires
+        // if the claim landed and only its answer was lost. Run here as well, unjournaled, every step would run twice.
+        this.counters.claimFailed += 1;
+        return;
+      }
       // The ledger could not be reached: the steps still run, unjournaled, as they did before this existed.
       this.counters.unjournaled += 1;
-      this.report(codeOf(error));
       await this.complete(project, run, new RunFinishedJournal());
       return;
     }
@@ -334,8 +342,9 @@ export function runLifecycleMetricFamilies(runs, finished) {
       series: [{ value: life.oldestRunningAgeMs == null ? 0 : Math.round(Number(life.oldestRunningAgeMs) / 1000) }] },
   ];
   if (finished) {
-    families.push({ name: "open_science_run_finished_jobs_total", help: "The durable finish of runs: fast paths run, skipped (held elsewhere or done), run unjournaled (job ledger unreachable), taken over after a dead process, enqueued by the sweep, failed.", type: "counter",
+    families.push({ name: "open_science_run_finished_jobs_total", help: "The durable finish of runs: fast paths run, skipped (held elsewhere or done), run unjournaled (job ledger unreachable), left to the worker (enqueued, claim failed), taken over after a dead process, enqueued by the sweep, failed.", type: "counter",
       series: [["fast_path", finished.counters.fastPath], ["fast_path_skipped", finished.counters.fastPathSkipped], ["unjournaled", finished.counters.unjournaled],
+        ["claim_failed", finished.counters.claimFailed],
         ["taken_over", finished.counters.takenOver], ["sweep_enqueued", finished.counters.sweepEnqueued], ["failed", finished.counters.failures]]
         .map(([event, value]) => ({ labels: { event: String(event) }, value: Number(value) || 0 })) });
   }

@@ -19,6 +19,7 @@ import {
   SOURCE_CURRENCY_LABELS,
 } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The domain's closed lists as a SQL list, so the table's CHECK and the contract cannot disagree.
  * @param {readonly string[]} values */
@@ -367,6 +368,7 @@ export async function migrateEvidenceZones(database) {
       database,
       database
         .transaction(async (/** @type {any} */ client) => {
+          await raiseMigrationBounds(database, client);
           await client.query(
             "SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-zones-v1'))",
           );
@@ -395,6 +397,7 @@ export async function resetPreTopicZones(database) {
       database,
       migrateEvidenceZones(database)
         .then(() => database.transaction(async (/** @type {any} */ client) => {
+          await raiseMigrationBounds(database, client);
           await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-evidence-zones-v1'))");
           await client.query(EVIDENCE_ZONE_RESET_SQL);
         }))

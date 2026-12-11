@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { FRONTIER_SOURCE_STREAM_COLUMNS } from "./frontierSourceColumns.mjs";
 import { frontierSourceDisplayName } from '@evimed/domain';
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 // Reader state is still exportable when the feed is disabled. Both migration
 // entry points share the feed's lock and this one definition of the table.
@@ -20,6 +21,7 @@ const migrations = new WeakMap();
 export async function migrateFrontierEventReading(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-frontier-v1'))");
     await client.query(FRONTIER_EVENT_READING_SQL);
   });

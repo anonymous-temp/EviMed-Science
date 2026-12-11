@@ -3,6 +3,7 @@ import { HttpError } from "./security.mjs";
 import { productId } from "./productPersistence.mjs";
 import { recordShareOpened, recordShareRefused } from "./capsuleShareMetrics.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * Share links and deliveries of a memory capsule inside the platform (evidence-flywheel plan §7, F17a and F17b, 2026-10-05).
@@ -79,6 +80,7 @@ const migrations = new WeakMap();
 export async function migrateCapsuleShare(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-capsule-share-v1'))");
     await client.query(SQL);
     // A word added to a list CHECK reaches a database that already has the table (E7 C-15).

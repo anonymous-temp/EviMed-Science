@@ -133,11 +133,20 @@ test("attributing a session fills the run on exactly the unattributed calls of t
   assert.match(update.sql, /purpose='kernel'/);
   assert.match(update.sql, /created_at >= \$5::timestamptz/);
   assert.doesNotMatch(update.sql, /actual_cost|reserved_cost|status\s*=/);
-  assert.deepEqual(update.params, ["u1", "default", "session-1", "run_native", since.toISOString()]);
+  // The run's interval is half-open, `[since, until)` (C-04, C-20): with no end given (a run still running with nothing after it on
+  // its session) the upper bound is open, and the statement says so in its own parameter.
+  assert.match(update.sql, /\(\$6::timestamptz IS NULL OR created_at < \$6::timestamptz\)/);
+  assert.deepEqual(update.params, ["u1", "default", "session-1", "run_native", since.toISOString(), null]);
   // Serialized with reservations by the account's lock, taken first.
   const lock = database.statements.findIndex((statement) => /pg_advisory_xact_lock\(hashtext\(\$1\)\)/.test(statement.sql) && statement.params[0] === "evimed-usage:u1");
   assert.ok(lock >= 0 && lock < database.statements.indexOf(update));
-  assert.deepEqual(ledger.lateAttribution, { sweeps: 1, calls: 3 });
+  assert.deepEqual(ledger.lateAttribution, { sweeps: 1, calls: 3, outside: 0 });
+  // An interval that ends (the run ended, or a later run took the session) bounds the calls it names by that end, excluded.
+  const bounded = recordingDatabase({ updated: 1 });
+  const until = new Date("2026-10-04T09:30:00.000Z");
+  assert.equal(await new UsageLedger(bounded).attributeSession({ userId: "u1", projectId: "default", sessionId: "session-1", runId: "run_native", since, until }), 1);
+  const boundedUpdate = bounded.statements.find((statement) => /^\s*UPDATE evimed_usage\.model_requests/.test(statement.sql));
+  assert.deepEqual(boundedUpdate.params, ["u1", "default", "session-1", "run_native", since.toISOString(), until.toISOString()]);
 });
 
 test("a malformed identity is refused before anything is written", async () => {

@@ -28,6 +28,7 @@ import { randomUUID } from "node:crypto";
 
 import { recordKnowledgeWritebackLease } from "./consistencyMetrics.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** How long a write-back holds its page: the download, the compare and a write that waits for the engine's processing. */
 export const WRITE_LEASE_MS = 5 * 60_000;
@@ -102,6 +103,7 @@ const migrations = new WeakMap();
 export async function migrateKnowledgeTargetLeases(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-knowledge-target-leases-v1'))");
     await client.query(LEASE_SQL);
     await refreshVocabularyChecks(client, LEASE_SQL, "evimed_product");

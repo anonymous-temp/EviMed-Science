@@ -135,7 +135,9 @@ test('capsule revocation and canonical changes between metadata/search/return di
   f.documents.search=async(...args)=>{const result=await search(...args);await f.capsules.disable('owner',f.capsule.id);return result;};
   const recall=()=>f.capsules.recall('owner',{query:'denominator',projectId:f.project.id,projectOnly:true,authorizeEntry:(a,e)=>f.items.capsule(f.policy,a,e)});
   assert.deepEqual((await recall()).items,[]);
-  await f.capsules.activate('owner',f.capsule.id);
+  // Back in force as the person's own capsule: `ownCapsule` puts it there; `activate` is for a received pack only (R8).
+  await f.capsules.ownCapsule('owner',{create:true});
+  assert.equal(await f.capsules.inForce('owner',f.capsule.id),true);
   f.documents.search=async(...args)=>{const result=await search(...args);await f.documents.put('owner','fact',good.id,{...good.payload,content:'Changed after nomination'},{expectedRevision:good.revision});return result;};
   assert.deepEqual((await recall()).items,[]);
 });

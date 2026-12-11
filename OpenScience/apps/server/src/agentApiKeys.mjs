@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { HttpError } from "./security.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * Account-level API keys: the credential an agent that is not ours presents.
@@ -138,6 +139,7 @@ export function assertAgentSubject(value) {
 export async function migrateAgentApiKeys(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-agent-keys-v1'))");
     await client.query(sql);
   });

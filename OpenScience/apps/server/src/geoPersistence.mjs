@@ -70,6 +70,7 @@ import {
 } from "@evimed/domain";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /** The schema name, written once. */
 export const GEO_SCHEMA = "evimed_geo";
@@ -897,6 +898,7 @@ export async function migrateGeo(database) {
   const cached = migrations.get(database);
   if (cached && (!scoped || committedMigrations.has(database))) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-geo-v1'))");
     const ddl = sql();
     await client.query(ddl);

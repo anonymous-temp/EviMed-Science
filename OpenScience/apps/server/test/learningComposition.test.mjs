@@ -24,6 +24,21 @@ import test from "node:test";
 
 const serverSource = await readFile(new URL("../src/server.mjs", import.meta.url), "utf8");
 
+// The run's finishing steps. Since 2026-12-11 the run ledger's terminal hook is the fast path of a durable job (`runFinishedJobs.mjs`,
+// C-02): `onRunFinished` hands the run to `runFinished.runNow`, whose `complete` is `completeFinishedRun`, or, with no product database,
+// calls `completeFinishedRun` itself. The steps the tests below read are that function's body, and this first holds that the terminal
+// hook still reaches it on both paths — the composition these tests are about, one level further in.
+function finishingSteps() {
+  assert.match(serverSource, /onRunFinished: \(project, run\) => \(runFinished \? runFinished\.runNow\(project, run\) : completeFinishedRun\(project, run, new RunFinishedJournal\(\)\)\),/,
+    "the terminal hook no longer reaches the finishing steps on both paths; this test now checks nothing");
+  assert.match(serverSource, /runFinished = new RunFinishedJobs\(\{\s*jobs: productJobs,\s*complete: completeFinishedRun,/,
+    "the durable finish no longer runs the finishing steps");
+  const body = /async function completeFinishedRun\(project, run, journal\) \{[\s\S]*?\n  \}\n/.exec(serverSource)?.[0] ?? "";
+  assert.ok(body.length > 5_000 && /\} finally \{\s*await step\("credits\.settle", \(\) => settleCharge\(\)\);\s*\}\s*\}\n$/.test(body),
+    "completeFinishedRun is gone or no longer ends with its settlement; this test now checks nothing");
+  return body;
+}
+
 test("every learning module the loop needs is imported by the composition root", () => {
   for (const module of [
     "./runTranscripts.mjs",
@@ -59,10 +74,9 @@ test("the learning worker is in all four lists that decide whether it runs", () 
 });
 
 test("the transcript is captured before anything can decide not to", () => {
-  const hook = /onRunFinished: async \(project, run\) => \{[\s\S]*?\n    \},/.exec(serverSource);
-  assert.ok(hook, "onRunFinished is gone; this test now checks nothing");
-  const capture = hook[0].indexOf("persistRunTranscript");
-  const internalGuard = hook[0].lastIndexOf("if (internalFor(project.userId, project.id)) {");
+  const hook = finishingSteps();
+  const capture = hook.indexOf("persistRunTranscript");
+  const internalGuard = hook.lastIndexOf("if (internalFor(project.userId, project.id)) {");
   assert.ok(capture > 0, "the terminal hook no longer persists the transcript");
   assert.ok(internalGuard > 0, "the internal-project early-return is gone");
   assert.ok(capture < internalGuard,
@@ -70,10 +84,14 @@ test("the transcript is captured before anything can decide not to", () => {
 });
 
 test("the transcript capture and the distill enqueue each report their own failure", async () => {
-  const hook = /onRunFinished: async \(project, run\) => \{[\s\S]*?\n    \},/.exec(serverSource)[0];
+  const hook = finishingSteps();
   // A throw inside this callback is caught by finishInternal and then caught
   // again, so a step that does not audit for itself fails invisibly.
   assert.match(hook, /securityAudit\(config, "run\.transcript\.persist", "failed"/);
+  // Every other step is wrapped once: a throw is audited under the step's own name and counted, then journaled as attempted
+  // (`RunFinishedJournal.once`), so the steps behind it still run and a job taken over after a crash does not run it again.
+  assert.match(hook, /const stepOnce = async \(\/\*\* @type \{string\} \*\/ name, [^\n]*\) => \{[\s\S]*?runMetrics\.stepFailed\(name\);[\s\S]*?securityAudit\(config, "run\.completion\.step", "failed"/);
+  assert.match(hook, /const step = \(\/\*\* @type \{string\} \*\/ name, [^\n]*\) => journal\.once\(name, \(\) => stepOnce\(name, work\)\);/);
   // The enqueue moved into learningTriggers.mjs, which audits through the
   // function the composition root hands it.
   const triggers = await readFile(new URL("../src/learningTriggers.mjs", import.meta.url), "utf8");
@@ -88,9 +106,9 @@ test("the lessons are queued from the terminal hook by themselves", () => {
   // and are tested there; this asserts the hook actually calls them — wired is
   // not fed. (Until 2026-10-25 the hook first ran the platform's own memory extraction and queued the lessons after it, with the
   // corrections it reported; what a person corrected now reaches the loop through its own evidence, `learningEvidence.mjs`.)
-  const hook = /onRunFinished: async \(project, run\) => \{[\s\S]*?\n    \},/.exec(serverSource)[0];
-  assert.match(hook, /learningTriggers\.afterRun\(project, run\)/);
-  const afterRun = hook.indexOf("learningTriggers.afterRun(project, run)");
+  const hook = finishingSteps();
+  assert.match(hook, /await step\("learning\.triggers", \(\) => learningTriggers\?\.afterRun\(project, run\)/);
+  const afterRun = hook.indexOf("learningTriggers?.afterRun(project, run)");
   // The guard that keeps the platform's own projects out of lessons is the last of its kind, below the transcript branch.
   const internalGuard = hook.lastIndexOf("if (internalFor(project.userId, project.id)) {");
   assert.ok(internalGuard > 0 && internalGuard < afterRun,
@@ -110,8 +128,8 @@ test("background work in an internal project never reaches the inbox as a person
   // even a quiet one (plan 2026-09-23 §5.8); the rule itself is
   // `runFinishedReachesInbox`, tested in runFinishedNotice.test.mjs, and this
   // asserts the hook hands it every one of its inputs from where they live.
-  const hook = /onRunFinished: async \(project, run\) => \{[\s\S]*?\n    \},/.exec(serverSource)[0];
-  assert.match(hook, /if \(notificationService && runFinishedReachesInbox\(run, \{\s*internalProject: internalFor\(project\.userId, project\.id\),\s*automated: automatedRun\(run\),\s*\}\)\) \{/);
+  const hook = finishingSteps();
+  assert.match(hook, /if \(notificationService && runFinishedReachesInbox\(run, \{\s*internalProject: internalFor\(project\.userId, project\.id\),\s*automated: automatedRun\(run\),\s*\}\)\) await step\("inbox\.run_finished", /);
   assert.doesNotMatch(hook, /silent/, "nothing is recorded quietly any more");
 });
 
@@ -150,12 +168,12 @@ test("the counters have a producer, which is the whole difference between wired 
   // Fed from the same terminal hook that captured the transcript, and inside
   // the tracked write: it reads the run's projection and the sessions, both of
   // which stop being readable once the container is released.
-  const hook = /onRunFinished: async \(project, run\) => \{[\s\S]*?\n    \},/.exec(serverSource)[0];
+  const hook = finishingSteps();
   const capture = hook.indexOf("persistRunTranscript");
   const feed = hook.indexOf("await recordMethodUse(");
   assert.ok(feed > 0, "the terminal hook no longer feeds the counters");
   assert.ok(capture < feed, "the feed must follow the capture that proves the sessions were readable");
-  assert.match(hook.slice(0, feed), /await trackLearningWrite\(/,
+  assert.match(hook.slice(0, feed), /await step\("run\.transcript", \(\) => trackLearningWrite\(/,
     "an untracked feed can outlive close and write into a store that has gone away");
 });
 
@@ -262,7 +280,8 @@ test("a terminal write in flight is waited for before the store it writes into g
   // asked for. In a test that races the directory removal; in production it
   // races the runtime teardown the write depends on.
   assert.match(serverSource, /const learningWrites = new Set\(\);/);
-  assert.match(serverSource, /await trackLearningWrite\(\(async \(\) => \{/);
+  // Awaited through its step of the run's finish (`step` awaits `journal.once`, which awaits the work it is handed).
+  assert.match(serverSource, /await step\("run\.transcript", \(\) => trackLearningWrite\(\(async \(\) => \{/);
   const close = /async close\([^\n]*\) \{[\s\S]*?\n    \},/.exec(serverSource);
   assert.ok(close, "close is gone; this test now checks nothing");
   // A loop, not one snapshot: a run reaching its terminal hook while an earlier

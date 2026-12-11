@@ -2,6 +2,7 @@ import { HttpError } from "./security.mjs";
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
 import { addConsistencyConstraints, validateConsistencyConstraints } from "./consistencyConstraints.mjs";
 import { EXTENSION_PRODUCT_KINDS, EXTENSION_JOB_KINDS, EVOLUTION_JOB_KINDS } from "@evimed/domain";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 export const PRODUCT_KINDS = Object.freeze([
   "capsule", "fact", "method", "method-consolidation", "source", "source-unit", "knowledge", "profile",
@@ -805,6 +806,7 @@ INSERT INTO evimed_product.schema_migrations(name) VALUES ('2026-12-07-user-feed
 export async function migrateProductStore(database) {
   if (migrations.has(database)) return migrations.get(database);
   const attempt = database.transaction(async (client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-product-v1'))");
     await client.query(sql);
     // Every kind, trigger and subject type the lists above name reaches a database that already has the table. The

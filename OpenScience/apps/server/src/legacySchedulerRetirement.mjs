@@ -1,5 +1,6 @@
 import { migrateProductStore, PRODUCT_JOB_KINDS, PRODUCT_KINDS } from "./productPersistence.mjs";
 import { recordSchedulerRetirement } from "./schedulerRetirementMetrics.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 /**
  * What is left of the platform's own scheduler in the product ledger, taken away once at start.
@@ -44,6 +45,7 @@ export async function retireLegacyScheduler({ database, report = () => {} }) {
   try {
     await migrateProductStore(database);
     await database.transaction(async (/** @type {any} */ client) => {
+      await raiseMigrationBounds(database, client);
       await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-scheduler-retirement-v1'))");
       result.revisions = Number((await client.query(
         `SELECT count(*)::int AS n FROM evimed_product.revisions WHERE kind IN (${list(RETIRED_SCHEDULER_DOCUMENT_KINDS)})`)).rows[0].n);

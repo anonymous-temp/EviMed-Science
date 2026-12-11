@@ -587,7 +587,11 @@ test("E2-no-deadlock-2: an account deleted during the engine writes is owed a wi
   // The deletion commits while the writes are in flight: it is the first thing the check after them sees.
   const withdrawn = [];
   const withdrawals = { async enqueue(client, userId, uris) { withdrawn.push([userId, uris]); } };
-  const jobs = { async finishWithLease() { throw new Error("nothing may be published for a deleted account"); } };
+  const finished = [];
+  const jobs = {
+    async finishWithLease() { throw new Error("nothing may be published for a deleted account"); },
+    async finish(...args) { finished.push(args); return { status: "succeeded" }; },
+  };
   const indexing = new MemoryIndexing({ database, openViking: fake.client, jobs, withdrawals });
   // The deletion commits once the engine has been written to and read back.
   const original = indexing.readback.bind(indexing);
@@ -596,6 +600,55 @@ test("E2-no-deadlock-2: an account deleted during the engine writes is owed a wi
   assert.equal(outcome.status, "superseded_account_generation");
   assert.equal(outcome.withdrawn, true);
   assert.deepEqual(withdrawn, [["owner", [capsuleMemoryRoot("owner", { accountCreatedAt: generation, capsuleId: "capsule-a" })]]]);
+  assert.deepEqual(finished, [["owner", "job", "lease", outcome]], "the job is closed with its reason (R6)");
+});
+
+test("R6 a rebuild whose account went away during the engine writes closes its job with a named status, never leaves it running", async () => {
+  // The job used to be returned from without being finished: it stayed `running` until its lease ran out and was claimed again.
+  // The deletion usually takes the job's row with it (the jobs' user key cascades), so a lease the ledger no longer knows is no
+  // failure here; any other refusal goes to the worker, whose retry finds the account gone before it writes anything.
+  for (const answer of ["closed", "row-gone", "database-down"]) {
+    const fake = openVikingFake();
+    const facts = [{ id: "fact-a", revision: 1, payload: { capsuleId: "capsule-a", status: "approved", factKind: "analysis", layer: "knowledge", content: "renal" } }];
+    let deleted = false;
+    const rows = (sql) => {
+      if (sql.includes("evimed_control.users")) return { rows: deleted ? [] : [{ generation }] };
+      if (sql.includes("kind='capsule'")) return { rows: [{ id: "capsule-a", revision: 1, payload: {}, deleted_at: null }] };
+      if (sql.includes("kind='fact'")) return { rows: facts };
+      return { rows: [] };
+    };
+    const { database } = rebuildDatabase(rows);
+    const finished = [];
+    const failed = [];
+    const jobs = {
+      async claim() { return { id: "job", userId: "owner", leaseToken: "lease", attempts: 1, kind: "memory-index", payload: { capsuleId: "capsule-a", accountCreatedAt: generation } }; },
+      async renew() { return true; },
+      async finishWithLease() { throw new Error("nothing may be published for a deleted account"); },
+      async finish(...args) {
+        finished.push(args);
+        if (answer === "row-gone") throw Object.assign(new Error("lost"), { code: "product_job_lease_lost" });
+        if (answer === "database-down") throw Object.assign(new Error("down"), { code: "ECONNREFUSED" });
+        return { status: "succeeded" };
+      },
+      async fail(...args) { failed.push(args); return { status: "queued" }; },
+    };
+    const indexing = new MemoryIndexing({ database, openViking: fake.client, jobs, withdrawals: { async enqueue() {} } });
+    const original = indexing.readback.bind(indexing);
+    indexing.readback = async (snapshot) => { const found = await original(snapshot); deleted = true; return found; };
+    const worker = new MemoryIndexWorker({ jobs, indexing, pollMs: 60_000, leaseMs: 3_000, reconcileMs: 60_000 });
+    const result = await worker.tick();
+    assert.equal(finished.length, 1, `${answer}: the job was closed, once`);
+    assert.equal(finished[0][3].status, "superseded_account_generation", answer);
+    if (answer === "database-down") {
+      assert.equal(result, null);
+      assert.equal(failed.length, 1, "a refusal that is not a lost lease goes back to the queue");
+      assert.equal(failed[0][4].retry, true);
+    } else {
+      assert.deepEqual(result, { status: "superseded_account_generation", capsuleId: "capsule-a", withdrawn: true }, answer);
+      assert.equal(failed.length, 0, `${answer}: nothing to retry`);
+      assert.equal(worker.status().lastError, null, `${answer}: the worker reports no failure`);
+    }
+  }
 });
 
 test("account deletion refuses a stale generation before taking capsule locks or removing anything", async () => {

@@ -1,9 +1,11 @@
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 /** Content-free drift observations, partitioned by model and prompt policy. */
 const migrations = new WeakMap();
 export function migrateJudgeDrift(database) {
   if (!migrations.has(database)) {
     const work = database
       .transaction(async (client) => {
+        await raiseMigrationBounds(database, client);
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtext('evimed-judge-drift-v1'))",
         );

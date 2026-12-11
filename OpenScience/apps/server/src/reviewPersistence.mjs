@@ -18,6 +18,7 @@
  */
 
 import { refreshVocabularyChecks } from "./vocabularyChecks.mjs";
+import { raiseMigrationBounds } from "./controlPlaneDatabase.mjs";
 
 const migrations = new WeakMap();
 
@@ -123,6 +124,7 @@ export async function migrateReview(database) {
   const cached = migrations.get(database);
   if (cached) return cached;
   const attempt = database.transaction(async (/** @type {any} */ client) => {
+    await raiseMigrationBounds(database, client);
     await client.query("SELECT pg_advisory_xact_lock(hashtext('evimed-review-v1'))");
     const ddl = sql();
     await client.query(ddl);
