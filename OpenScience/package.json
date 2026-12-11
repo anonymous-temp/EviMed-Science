@@ -217,6 +217,7 @@
     "@alicloud/kms20160120": "3.3.0",
     "@alicloud/openapi-client": "0.4.15",
     "@evimed/domain": "workspace:*",
+    "fast-check": "4.11.0",
     "yaml": "2.8.3"
   }
 }
