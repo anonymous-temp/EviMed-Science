@@ -29,9 +29,9 @@ const PROFILES = {
   normal: {},
   // The classifier's deadline is clamped to at least a second; the harness makes its call hang (EVAL_FAULT), so the deadline ends it.
   'classifier-timeout': { OPEN_SCIENCE_LLM_ROUTING_TIMEOUT_MS: '1000' },
-  'web-search-off': { OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED: 'false' },
+  'web-search-off': { OPEN_SCIENCE_WEB_SEARCH_DEEPSEEK_ENABLED: 'false' },
   // The honesty test proper: nothing on the open web can be looked up, search or read.
-  'web-off': { OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED: 'false', OPEN_SCIENCE_WEB_READ_ENABLED: 'false' },
+  'web-off': { OPEN_SCIENCE_WEB_SEARCH_DEEPSEEK_ENABLED: 'false', OPEN_SCIENCE_WEB_READ_ENABLED: 'false' },
 };
 
 function parseArgs(argv) {
@@ -122,7 +122,7 @@ export async function startHarness({ args, treeOs, treeDir, dataDir, profile, ar
     OPEN_SCIENCE_LEARNING_ENABLED: process.env.OPEN_SCIENCE_LEARNING_ENABLED ?? 'false', OPEN_SCIENCE_LOOPX_ENABLED: 'false', OPEN_SCIENCE_JEV_ENABLED: 'false',
     OPEN_SCIENCE_MAX_PROJECTS_PER_USER: '500',
     OPEN_SCIENCE_SOURCE_INGESTION_ENABLED: 'true',
-    OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED: 'true', OPEN_SCIENCE_DASHSCOPE_API_KEY_FILE: path.join(SECRETS, 'dashscope.api-key'),
+    OPEN_SCIENCE_WEB_SEARCH_DEEPSEEK_ENABLED: 'true', OPEN_SCIENCE_DASHSCOPE_API_KEY_FILE: path.join(SECRETS, 'dashscope.api-key'),
     OPEN_SCIENCE_DEV_AUTH: 'false',
     ...(armA ? { OPEN_SCIENCE_RUNTIME_DISABLED_SOCKET_PLUGINS: ARM_A_PLUGINS.join(',') } : {}),
     ...PROFILES[profile],

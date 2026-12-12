@@ -244,9 +244,9 @@ test("every optional evidence channel the platform configures reaches the runtim
       evimedAdapterUrls: { literatureSearch: "https://evidence.internal/literature" },
       publicSourceGatewayInternalUrl: "https://gateway.internal/internal/sources/v1/fetch",
       // The variable is only written when the deployment actually has a
-      // metasearch backend, which is why the defect needed a configured one to
-      // reproduce and why every deployment that has one was affected.
-      webSearchUrl: "http://open-science-web-search:8080/search",
+      // search engine (DeepSeek's, with its key), which is why the defect needed
+      // a configured one to reproduce and why every deployment that has one was affected.
+      deepseekApiKey: "sk-test-only-deepseek-key",
       webSearchGatewayInternalUrl: "https://gateway.internal/internal/search/v1/query",
       // Every optional channel has to be switched on here or this test does not
       // cover it: it only proves the writer passes through the variables the
@@ -348,13 +348,19 @@ test("open-web search reaches a runtime where the deployment has an engine, deci
       publicSourceGatewayInternalUrl: "https://gateway.internal/internal/sources/v1/fetch",
       webSearchGatewayInternalUrl: "http://127.0.0.1:8787/internal/search/v1/query", ...config,
     }), project, onPlan, "deepseek-v4-pro", "/runtime/dsh-home/evimed-workload-token").mcpEnvironment.EVIMED_WEB_SEARCH_GATEWAY_URL;
-    assert.equal(searchUrl({ webSearchUrl: "", deepseekApiKey: "" }), undefined, "no engine: no route");
-    assert.equal(searchUrl({ webSearchUrl: "", deepseekApiKey: "sk-not-real" }), "http://127.0.0.1:8787/internal/search/v1/query");
+    assert.equal(searchUrl({ deepseekApiKey: "" }), undefined, "no engine: no route");
+    assert.equal(searchUrl({ webSearchUrl: "http://open-science-web-search:8080/search" }), undefined, "the retired SearXNG address is no engine");
+    assert.equal(searchUrl({ deepseekApiKey: "sk-not-real" }), "http://127.0.0.1:8787/internal/search/v1/query");
+    // The isolated controller holds no key: it launches with the address the web API decided and sent (protocol 20), and
+    // without one it offers none.
+    assert.equal(searchUrl({ deepseekApiKey: "" }, { ...plan, webSearchGatewayUrl: "http://127.0.0.1:8787/internal/search/v1/query" }),
+      "http://127.0.0.1:8787/internal/search/v1/query", "the web API's decision, carried by the launch plan");
+    assert.equal(searchUrl({ deepseekApiKey: "sk-not-real" }, { ...plan, webSearchGatewayUrl: "" }), undefined, "an empty decision is none");
     const gateways = { model: "https://evimed.example/runtime-gateway/model/v1", publicSource: "https://evimed.example/runtime-gateway/sources/v1/fetch", adapters: {} };
     const remote = (webSearch) => ({ ...plan, gateways: { ...gateways, webSearch } });
-    assert.equal(searchUrl({ webSearchUrl: "", deepseekApiKey: "" }, remote("https://evimed.example/runtime-gateway/search/v1/query")),
+    assert.equal(searchUrl({ deepseekApiKey: "" }, remote("https://evimed.example/runtime-gateway/search/v1/query")),
       "https://evimed.example/runtime-gateway/search/v1/query", "the controller holds no key and follows the web API's address");
-    assert.equal(searchUrl({ webSearchUrl: "http://searxng:8080/search" }, remote("")), undefined, "an empty address is the web API saying none");
+    assert.equal(searchUrl({ deepseekApiKey: "sk-not-real" }, remote("")), undefined, "an empty address is the web API saying none");
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }

@@ -21,16 +21,9 @@ mkdir -p "$stage/secrets" "$stage/broker"
 names=(deepseek.api-key dashscope.api-key evimed.api-key typesafe.api-key materials-project.api-key)
 # The Unpaywall contact address is passed to the public-source gateway as in production; OMIT_UNPAYWALL=1 leaves it out of the bundle.
 if [ "${OMIT_UNPAYWALL:-0}" != "1" ]; then names+=(unpaywall.email); fi
-# An operator address that stays out of this public repository (one line; every file of secrets/ is masked in the job's log): the document
-# parsing service production reads PDFs through (document-parser.url, e.g. http://host:port). A bundle without it leaves that piece out, and the
-# lab says so in every result.
-optional=(document-parser.url)
 for name in "${names[@]}"; do
   test -s "$SECRETS/$name" || { echo "missing secret file: $name" >&2; exit 1; }
   install -m 0600 "$SECRETS/$name" "$stage/secrets/$name"
-done
-for name in "${optional[@]}"; do
-  if [ -s "$SECRETS/$name" ]; then install -m 0600 "$SECRETS/$name" "$stage/secrets/$name"; fi
 done
 install -m 0600 "$BROKER/broker_ed25519" "$stage/broker/id_ed25519"
 install -m 0600 "$BROKER/broker.host" "$stage/broker/host"

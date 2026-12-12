@@ -126,7 +126,7 @@ BACKUP_CONTAINER="${PROJECT}-open-science-backup-1"
 # always was, and is used as it stands.
 # --- compose profiles ---
 if [ -z "${COMPOSE_PROFILES:-}" ]; then
-  COMPOSE_PROFILES="$(env -u COMPOSE_PROFILES node --env-file="${REL}/OpenScience/deploy/web/.env" -e 'process.stdout.write(process.env.COMPOSE_PROFILES || "backup,monitoring,receipt,web-search")')"
+  COMPOSE_PROFILES="$(env -u COMPOSE_PROFILES node --env-file="${REL}/OpenScience/deploy/web/.env" -e 'process.stdout.write(process.env.COMPOSE_PROFILES || "backup,monitoring,receipt")')"
   case "$(env -u OPEN_SCIENCE_VCR_ENABLED node --env-file="${REL}/OpenScience/deploy/web/.env" -e 'process.stdout.write(String(process.env.OPEN_SCIENCE_VCR_ENABLED || "").trim().toLowerCase())')" in
     true|1|yes|on) case ",${COMPOSE_PROFILES}," in *,vcr,*) ;; *) COMPOSE_PROFILES="${COMPOSE_PROFILES},vcr" ;; esac ;;
   esac

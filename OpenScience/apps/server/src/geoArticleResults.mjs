@@ -168,7 +168,9 @@ export class GeoArticleResults {
     const { version, bytes } = await this.results.raw(project.userId, project.id, versionId);
     if (/\.(?:md|markdown)$/i.test(version.path)) return { version, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
     if (/\.docx$/i.test(version.path)) {
-      const parsed = await this.parser.parseBytes({ bytes, filename: path.posix.basename(version.path), mediaType: version.mimeType, sha256: version.digest });
+      // The file itself is read first; DeepSeek's OCR only when that finds no text, booked to the project under `geo`.
+      const parsed = await this.parser.parseBytes({ bytes, filename: path.posix.basename(version.path), mediaType: version.mimeType, sha256: version.digest,
+        spend: { caller: { userId: project.userId, projectId: project.id, runId: null }, purpose: "geo" }, textOnly: true });
       return { version, text: parsed.text };
     }
     throw new HttpError(415, "geo_article_text_unsupported", "This file has no supported editable text representation.");

@@ -3,7 +3,7 @@
  * and the ledger that says how many of a source's values were located, ambiguous,
  * unlocated, unextracted or failed.
  *
- * Hidden knowledge: the in-house parser sends no pages, no regions and no boxes
+ * Hidden knowledge: the document reader sends no regions and no boxes
  * (see `sourceMaterials.mjs`). For a PDF the platform holds the original bytes,
  * so a page is found the only way it can be found without the parser's help:
  * each row of each table is looked up in the PDF's own text layer, page by page,

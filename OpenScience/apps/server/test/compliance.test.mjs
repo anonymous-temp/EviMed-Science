@@ -173,7 +173,7 @@ test("the controller audit accepts only validated internal endpoints in a recons
   const controller = (await readFile(new URL("../src/runtimeControllerServer.mjs", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
   const manager = (await readFile(new URL("../src/runtimeManager.mjs", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
   assert.equal(controllerLaunchPlanIsScoped(controller, manager), true);
-  const call = "buildRuntimeLaunchPlan(config, project, port, { modelGatewayProfile: payload.modelGatewayProfile ?? \"\", contextGeneration, capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, memoryGatewayUrl, attendancePublicKey, geoSkills, pluginConfig, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [],\n      patientMatchingGeneration: matching, personalSkillGeneration: personal?.reference ?? null, personalSkillImageId: personal?.identity.baseRuntimeImageDigest ?? null, extensionGeneration: extension?.reference ?? null, extensionImageId: extension?.identity.baseRuntimeImageDigest ?? null })";
+  const call = "buildRuntimeLaunchPlan(config, project, port, { modelGatewayProfile: payload.modelGatewayProfile ?? \"\", contextGeneration, capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, webSearchGatewayUrl, memoryGatewayUrl, attendancePublicKey, geoSkills, pluginConfig, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [],\n      patientMatchingGeneration: matching, personalSkillGeneration: personal?.reference ?? null, personalSkillImageId: personal?.identity.baseRuntimeImageDigest ?? null, extensionGeneration: extension?.reference ?? null, extensionImageId: extension?.identity.baseRuntimeImageDigest ?? null })";
   const guard = controller.match(/    if \(\s*typeof capsuleGatewayUrl[\s\S]*?\n    \}/)?.[0];
   const revisionGuard = controller.match(/    if \(\s*typeof revisionGatewayUrl[\s\S]*?\n    \}/)?.[0];
   assert.ok(guard, "the endpoint guard must be exercised by the negative controls");
@@ -182,6 +182,8 @@ test("the controller audit accepts only validated internal endpoints in a recons
   assert.ok(revisionGuard, "the revision endpoint guard must be exercised by the negative controls");
   const memoryGuard = controller.match(/    if \(typeof memoryGatewayUrl[\s\S]*?\n    \}/)?.[0];
   assert.ok(memoryGuard, "the memory endpoint guard must be exercised by the negative controls");
+  const webSearchGuard = controller.match(/    if \(typeof webSearchGatewayUrl[\s\S]*?\n    \}/)?.[0];
+  assert.ok(webSearchGuard, "the web-search endpoint guard must be exercised by the negative controls");
   const geoGuard = controller.match(/    if \(typeof geoSkills[\s\S]*?\n    \}/)?.[0];
   assert.ok(geoGuard, "the GEO method pack flag guard must be exercised by the negative controls");
   const pluginGuard = controller.match(/    if \(!pluginConfig[^\n]+\n/)?.[0];
@@ -208,6 +210,8 @@ test("the controller audit accepts only validated internal endpoints in a recons
     ["GEO flag guard only mentioned in a comment", controller.replace(geoGuard, `/* ${geoGuard} */`)],
     ["GEO flag taken unvalidated", controller.replace(call, "buildRuntimeLaunchPlan(config, project, port, { capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, memoryGatewayUrl, geoSkills: payload.geoSkills })")],
     ["memory endpoint comparison removed", controller.replace("memoryGatewayUrl !== memoryGatewayEndpointUrl(config)", "false")],
+    ["web-search guard removed", controller.replace(webSearchGuard, "")],
+    ["web-search endpoint comparison removed", controller.replace("webSearchGatewayUrl !== webSearchGatewayEndpointUrl(config)", "false")],
     ["source guard removed", controller.replace(sourceGuard, "")],
     ["source endpoint comparison removed", controller.replace("publicSourceGatewayUrl !== publicSourceGatewayProviderUrl(config)", "false")],
     ["endpoint comparison removed", controller.replace("capsuleGatewayUrl !== capsuleGatewayEndpointUrl(config)", "false")],

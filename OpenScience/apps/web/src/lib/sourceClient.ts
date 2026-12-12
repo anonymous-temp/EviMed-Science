@@ -107,7 +107,7 @@ export interface SourceOmissionNotice {
   planned: number;
   disagreements: string[];
 }
-/** What the parsing API read about a document, checked where it can be: the
+/** What the document reader's metadata call read about a document, checked where it can be: the
  *  DOI against Crossref's title (`verified`; `unconfirmed` when Crossref could
  *  not say; `mismatch` when it named another work — the DOI is then dropped and
  *  only `droppedDoi` keeps it). Absent for a document no metadata came with. */

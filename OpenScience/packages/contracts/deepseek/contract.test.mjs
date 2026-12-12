@@ -77,7 +77,8 @@ test("the tool APIs the gateways call are the pinned paths, rate and price", asy
   const adoptedList = priceListAt(`${pin.tools.adopted}T23:59:59Z`);
   assert.equal(tools.DEEPSEEK_SEARCH_PATH, pin.tools.search);
   assert.equal(tools.DEEPSEEK_FETCH_PATH, pin.tools.fetch);
-  assert.equal(tools.DEEPSEEK_TOOL_REQUESTS_PER_SECOND, pin.tools.requestsPerSecond);
+  assert.equal(tools.DEEPSEEK_SEARCH_REQUESTS_PER_SECOND, pin.tools.searchRequestsPerSecond);
+  assert.equal(tools.DEEPSEEK_FETCH_REQUESTS_PER_SECOND, pin.tools.fetchRequestsPerSecond);
   for (const tool of ["deepseek-search", "deepseek-fetch"]) {
     assert.deepEqual(REFERENCE_PRICE_LIST.toolRequest?.[tool], { perThousand: pin.tools.cnyPerThousandRequests });
     assert.deepEqual(adoptedList?.toolRequest?.[tool], { perThousand: pin.tools.cnyPerThousandRequests }, "priced from the day it was adopted");
@@ -87,4 +88,15 @@ test("the tool APIs the gateways call are the pinned paths, rate and price", asy
   // The research model stays what the pin certifies: V4.1-Flash-1017 serves the same name at the same price.
   assert.ok(pin.notes.includes("DeepSeek-V4.1-Flash-1017"));
   assert.deepEqual(REFERENCE_PRICE_LIST.model[pin.model], { cacheHit: 0.04, cacheMiss: 2, output: 8 });
+});
+
+// DeepSeek's OCR tool (2026-12-12), the control plane's document reader: its path and its per-page price are the pin's.
+// The wire is replayed from answers recorded off the live API by the reader's own tests (apps/server/test/fixtures/deepseek-ocr).
+test("the OCR tool the document reader calls is the pinned path and price", async () => {
+  const ocr = await import("../../../apps/server/src/deepseekOcr.mjs");
+  const { REFERENCE_PRICE_LIST, priceListAt } = await import("@evimed/domain");
+  assert.equal(ocr.DEEPSEEK_OCR_PATH, pin.tools.ocr);
+  assert.deepEqual(REFERENCE_PRICE_LIST.toolRequest?.[ocr.DEEPSEEK_OCR_PRICE_TOOL], { perThousand: pin.tools.ocrCnyPerThousandPages });
+  assert.deepEqual(priceListAt(`${pin.tools.ocrAdopted}T23:59:59Z`)?.toolRequest?.[ocr.DEEPSEEK_OCR_PRICE_TOOL], { perThousand: pin.tools.ocrCnyPerThousandPages },
+    "priced from the day it was adopted");
 });

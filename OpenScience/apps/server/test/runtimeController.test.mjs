@@ -1291,7 +1291,6 @@ test("production readiness verifies the isolated controller and runtime image pr
       trustProxy: true,
       requireDurableUsageLedger: false,
       requireInbox: false,
-      requireDocumentParser: false,
     });
     const address = await app.listen(0, "127.0.0.1");
     const response = await fetch(`http://127.0.0.1:${address.port}/api/ready`);
@@ -1375,7 +1374,6 @@ test("a production launch that disagrees with its release manifest goes through 
       trustProxy: true,
       requireDurableUsageLedger: false,
       requireInbox: false,
-      requireDocumentParser: false,
     });
     const address = await app.listen(0, "127.0.0.1");
     const response = await fetch(`http://127.0.0.1:${address.port}/api/ready`);
@@ -1455,7 +1453,6 @@ test("a controller with no release manifest fails the control plane's runtime re
       trustProxy: true,
       requireDurableUsageLedger: false,
       requireInbox: false,
-      requireDocumentParser: false,
     });
     const address = await app.listen(0, "127.0.0.1");
     const response = await fetch(`http://127.0.0.1:${address.port}/api/ready`);
@@ -1661,7 +1658,18 @@ test("release gate profile crosses the actual controller socket and changes only
     { capsuleGatewayUrl: "http://open-science-release-receipt:8798/internal/capsules/v1" },
     { revisionGatewayUrl: "http://open-science-release-receipt:8798/internal/revisions/v1/authorize" },
     { memoryGatewayUrl: "http://open-science-release-receipt:8798/internal/memory/v1" },
+    // Protocol 20: the web API decides whether search has an engine; the controller takes only its own deployment's route.
+    { webSearchGatewayUrl: "http://attacker:9999/internal/search/v1/query" },
+    { webSearchGatewayUrl: 7 },
   ]) await assert.rejects(() => client.request("POST", "/v1/runtime/start", { ...payload, ...extra }));
+  // The decision travels on the launch plan to the runtime's tools: the controller holds no DeepSeek key and still offers
+  // search when the web API sent its route, and none when it sent nothing.
+  const decided = buildRuntimeLaunchPlan({ ...config, deepseekApiKey: "" }, project, 49152, { webSearchGatewayUrl: "http://open-science-web:8787/internal/search/v1/query" });
+  assert.equal(decided.webSearchGatewayUrl, "http://open-science-web:8787/internal/search/v1/query");
+  assert.equal(dshProfileInput({ ...config, deepseekApiKey: "" }, project, decided, "deepseek-flash", "").webSearchGatewayUrl,
+    "http://open-science-web:8787/internal/search/v1/query");
+  const none = buildRuntimeLaunchPlan({ ...config, deepseekApiKey: "" }, project, 49152, { webSearchGatewayUrl: "" });
+  assert.equal(dshProfileInput({ ...config, deepseekApiKey: "" }, project, none, "deepseek-flash", "").webSearchGatewayUrl, "");
   controller.config.releaseGateModelGatewayInternalUrl = "";
   await assert.rejects(() => client.request("POST", "/v1/runtime/start", payload));
   controller.config.releaseGateModelGatewayInternalUrl = config.releaseGateModelGatewayInternalUrl;

@@ -362,6 +362,8 @@ import { createSourceUnderstandingRuntime } from "./sourceUnderstandingRuntime.m
 import { MethodDescriber } from "./methodDisplay.mjs";
 import { removeSourceCopies, sourceAttemptId, sourceReadCopyDirectory } from "./sourceFiles.mjs";
 import { DocumentParserClient } from "./documentParserClient.mjs";
+import { createDeepSeekOcr, deepseekOcrMetricFamilies } from "./deepseekOcr.mjs";
+import { createDocumentMetadataWriter } from "./documentMetadata.mjs";
 import { createLocalDocumentReader } from "./documentLocalReader.mjs";
 import { createConfiguredWebRenderer } from "./webRender.mjs";
 import { createWebReader, webReadMetricFamilies, webReadTransportFor, webReadUserAgent } from "./webRead.mjs";
@@ -2095,18 +2097,17 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     },
     report: code => { void securityAudit(config, "source.replacement", "failed", { code }).catch(() => {}); },
   }) : null;
+  // The document reader: DeepSeek's OCR (with the deployment's DeepSeek key, booked to whoever each caller names), one
+  // model call's bibliographic label, and the intake container's own reading of the file, attached below once the
+  // controller exists.
   const documentParser = new DocumentParserClient({
-    baseUrl: config.documentParserUrl,
-    token: config.documentParserToken,
-    engine: config.documentParserEngine,
-    revision: config.documentParserRevision,
-    timeoutMs: config.documentParserTimeoutMs,
-    fetchImpl: overrides.documentParserFetch ?? globalThis.fetch,
+    ocr: overrides.documentOcr ?? createDeepSeekOcr(config, { fetchImpl: overrides.documentOcrFetch ?? globalThis.fetch, usageLedger }),
+    metadata: overrides.documentMetadata ?? createDocumentMetadataWriter({ config, usageLedger, callModel: callModelForControlPlane }),
     report: (code, fields) => process.stderr.write(`document-parser: ${code} ${JSON.stringify(fields ?? {})}\n`),
   });
   const openListClient = config.openListUrl && config.openListToken && !config.openListTokenError
     ? new OpenListClient({
-      baseUrl: config.openListUrl, token: config.openListToken, timeoutMs: Math.min(300_000, config.documentParserTimeoutMs),
+      baseUrl: config.openListUrl, token: config.openListToken, timeoutMs: 300_000,
       maxDownloadBytes: config.openListMaxDownloadBytes, fetchImpl: overrides.openListFetch ?? globalThis.fetch,
     }) : null;
   const openListConnector = openListClient
@@ -2329,8 +2330,8 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   // The disposable intake container's client, shared by 「虚拟临床研究」's conversions
   // and the source-material read (a PDF's pages, a spreadsheet's cells).
   const intakeController = overrides.vcrIntakeController ?? new RuntimeControllerClient(config);
-  // When the parsing service cannot give a PDF, Word, slides or workbook, the same text is read from the original bytes in
-  // that container (`documentLocalReader.mjs`); one path for the knowledge base and for `web_read`.
+  // A PDF the OCR cannot give, and a Word file, a deck or a workbook first of all, are read from the original bytes in that
+  // container (`documentLocalReader.mjs`); one path for the knowledge base and for `web_read`.
   documentParser.useLocalReader(createLocalDocumentReader({ config, controller: intakeController,
     report: (code) => process.stderr.write(`document-parser: local_read_failed ${code}\n`) }));
   const sourceWorker = sourceService && config.sourceIngestionEnabled ? new SourceIngestionWorker({
@@ -2340,7 +2341,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // The tables, cells and pages of a parsed source; a failure of it is the
     // source's ledger entry, never a failed ingestion.
     materials: createSourceMaterials({ config, controller: intakeController, report: (code) => process.stderr.write(`source-materials: ${code}\n`) }),
-    // A file neither the local reader nor the parsing API takes (an archive, a binary nobody listed) is read by the
+    // A file neither the local reader nor the OCR takes (an archive, an e-book, a web page, a binary nobody listed) is read by the
     // engine's own parsers where the knowledge engine is on; elsewhere it is kept as an original with no text.
     engineParser: config.ovKnowledgeEnabled === true && openVikingResources.configured
       ? (userId, file) => openVikingResources.parseWithEngine(userId, file) : null,
@@ -3080,7 +3081,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     // A record document to text and a figure to curve points run in the runtime
     // controller's disposable container, like a document export does.
     intakeController,
-    // A scan or a picture of a record is read by the in-house parser (owner decision 2026-11-04); the plane's own conversion handles a document with a text layer.
+    // A scan or a picture of a record is read by the document reader — DeepSeek's OCR since 2026-12-12, the in-house parser
+    // before it — under the source's cloud permission (owner decisions 2026-11-04 and 2026-12-12); the plane's own conversion
+    // handles a document with a text layer.
     documentParser,
     entityVocabulary,
     sourceChanges,
@@ -5980,7 +5983,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     skillLibraryService.repositoryPreview = (user, body) => repositoryImport.preview(user, body);
   }
   // DeepSeek's Search and Fetch (2026-10-17): one client for the process, because its pacers are the account's rate.
-  // Search answers beside SearXNG and Bailian; Fetch is web_read's second reader. Booked like the Bailian search.
+  // Search is the web-search gateway's engine; Fetch is web_read's second reader. Booked like a model call.
   const deepseekTools = createDeepSeekTools(config, {
     fetchImpl: overrides.deepseekToolsFetch ?? globalThis.fetch,
     usageLedger,
@@ -5990,6 +5993,9 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
     transport: webTransport,
     renderer: overrides.webRenderer ?? createConfiguredWebRenderer(config),
     documentParser,
+    // An old Excel sheet, RTF or EPUB a run reads from the web: the knowledge engine's parsers, as the knowledge base reads them.
+    engineParser: config.ovKnowledgeEnabled === true && openVikingResources.configured
+      ? (userId, file) => openVikingResources.parseWithEngine(userId, file) : null,
   });
   const publicSourceGatewayHandler = createPublicSourceGatewayHandler(config, runtimeManager, {
     fetchImpl: gatewayFetch,
@@ -6030,7 +6036,7 @@ export function createWebApiApp(overrides = {}, {extensionIntegrationFactory = c
   const connectorCredentialGatewayHandler = createConnectorCredentialGatewayHandler({ runtimeManager, store: connectorCredentials });
   const webSearchService = createWebSearch(config, {
     fetchImpl: overrides.webSearchFetch ?? globalThis.fetch,
-    // Bailian's search is a paid Qwen call, booked like the kernel's.
+    // DeepSeek's search is paid per request, booked like the kernel's calls.
     usageLedger,
     attributeRun,
     deepseekTools,
@@ -11226,20 +11232,26 @@ async function operatorMetricsText({ webVitals = null, judgeService = null, reca
       "Whether OpenList's tenant root holds a storage to import from (0 while the check reports openlist_storage_missing).",
       "gauge", { value: openListCheck.storage === "mounted" ? 1 : 0 });
   }
-  // The parsing service's health says nothing about this deployment's key or route (it answers 200 either way), and its
-  // outage is a green check that reads from the local fallback, so both are scraped here: one gauge for whether the
-  // service is usable and why not, one counter for what each parse came to (the service, the local reading that stood
-  // in for it, or a failure by code).
+  // The document reader's outage is a green check that reads from the local fallback, so it is scraped here: one gauge
+  // for whether DeepSeek's OCR is usable and why not, one counter for what each parse came to (the OCR, the file read
+  // first, the local reading that stood in for the OCR, or a failure by code), and the OCR's own requests and slots.
   const parserCheck = /** @type {any} */ (readiness.checks.documentParser ?? {});
   if (parserCheck.state) {
     addMetric(lines, "open_science_document_parser_usable",
-      "Whether the document parsing service can be used by this deployment (1), or why not (0, with the warning code); a PDF or Office file is read locally while it is 0.",
-      "gauge", { value: parserCheck.state === "ready" ? 1 : 0, labels: { engine: String(parserCheck.engine ?? ""), code: String(parserCheck.warning ?? "none") } });
+      "Whether DeepSeek's OCR can read documents for this deployment (1), or why not (0, with the warning code); a PDF is read from its text layer and an Office file from the file itself while it is 0.",
+      "gauge", { value: parserCheck.state === "ready" ? 1 : 0, labels: { reader: String(parserCheck.reader ?? ""), code: String(parserCheck.warning ?? "none") } });
   }
   if (documentParser?.counters?.().length) {
     addMetric(lines, "open_science_document_parser_parses_total",
-      "Parses by outcome: api (the service), api_empty (read, no text), local_fallback (read from the original bytes when the service could not, by the service's failure code), local_failed, failed, metadata_scope_denied.",
+      "Parses by outcome: ocr / ocr_empty (DeepSeek's OCR, by purpose), local (the file read first), local_empty (read first, no text: recognised next), local_fallback (read from the original bytes when the OCR could not, by its failure code), local_failed, engine, failed.",
       "counter", documentParser.counters().map((/** @type {any} */ row) => ({ value: row.value, labels: { outcome: row.outcome, code: row.code } })));
+  }
+  for (const family of deepseekOcrMetricFamilies(documentParser?.ocr?.stats())) addMetric(lines, family.name, family.help, family.type, family.series);
+  const metadataOutcomes = documentParser?.metadata?.stats?.().outcomes;
+  if (metadataOutcomes) {
+    addMetric(lines, "open_science_document_metadata_requests_total",
+      "Bibliographic labels written for a read document by one deepseek-flash call: written, empty (nothing the text states), failed (the document kept without one).",
+      "counter", Object.entries(metadataOutcomes).map(([outcome, value]) => ({ value: Number(value), labels: { outcome } })));
   }
   if (openList?.probeCounts?.size) {
     addMetric(lines, "open_science_openlist_storage_probes_total",
@@ -12029,39 +12041,25 @@ async function readinessStatus(config, store, runtimeManager, memorySettings = n
   };
 }
 
-/** The parser is the parser team's own service, and its outage costs document
- *  text and nothing else: a PDF, Word, slides or workbook are still read from
- *  their original bytes in the intake container (`documentLocalReader.mjs`), and
- *  text, code and data never needed it. So this check is green whatever the
- *  service does, and says what an operator needs on a green check: `state`
- *  `degraded` with a `warning` naming the cause — not configured, not
- *  answering, the key refused (401), the key without the scope (403), the route
- *  gone (404, the API moved again) or a failure the last real parse met. Health
- *  alone is not enough: the service answers `/health` 200 whatever the key is,
- *  so the credential and the route are probed through the engine's own route
- *  without a document (`probe`, uncharged), and what real parses met is added.
- *  `credential` says what is sent, `none` or `file`. */
+/** The document reader's outage costs the text of pictures and scans and
+ *  nothing else: a PDF is still read from its text layer and a Word file, a deck
+ *  or a workbook from the file itself in the intake container
+ *  (`documentLocalReader.mjs`), and text, code and data never needed it. So this
+ *  check is green whatever DeepSeek's OCR does, and says what an operator needs
+ *  on a green check: `state` `degraded` with a `warning` naming the cause — no
+ *  key, the key refused, the balance spent (asked of `GET /user/balance`, which
+ *  reads no document and costs nothing), or the failure the last real
+ *  recognition met. `off` where there is no key at all: the model gateway's own
+ *  check is the one that says the key is missing. */
 async function readinessDocumentParser(config, parser) {
-  const credential = config.documentParserToken ? "file" : "none";
-  const base = { required: Boolean(config.requireDocumentParser), configured: Boolean(config.documentParserUrl), credential, engine: config.documentParserEngine };
-  if (config.documentParserTokenError) return { ...base, state: "degraded", warning: config.documentParserTokenError };
-  if (!config.documentParserUrl || !parser) {
-    return { ...base, state: config.requireDocumentParser ? "degraded" : "off", ...(config.requireDocumentParser ? { warning: "document_parser_unconfigured" } : {}) };
-  }
-  /** @type {string | null} */
-  let warning = null;
-  /** @type {Record<string, unknown>} */
-  let health = {};
-  try { health = await parser.health(); } catch (error) { warning = /** @type {any} */ (error)?.code ?? "source_parser_unavailable"; }
-  await parser.probe().catch(() => {});
-  const status = parser.status();
-  if (!warning) {
-    if (status.auth === "rejected") warning = "source_parser_auth_failed";
-    else if (status.route === "missing") warning = "source_parser_route_missing";
-    else if (status.auth === "scope_denied") warning = "source_parser_scope_denied";
-  }
-  return { ...base, ...health, auth: status.auth, route: status.route, metadata: status.metadata, localReader: status.localReader,
-    ...(status.lastFailure ? { lastFailure: status.lastFailure } : {}),
+  const status = parser?.status() ?? { configured: false, localReader: false, lastFailure: null };
+  const base = { configured: Boolean(status.configured), reader: "deepseek-ocr", localReader: Boolean(status.localReader) };
+  if (!status.configured) return { ...base, state: "off" };
+  const probe = await parser.probe().catch(() => ({ auth: "unknown", balance: "unknown" }));
+  const warning = probe.auth === "rejected" ? "source_parser_auth_failed"
+    : probe.balance === "insufficient" ? "source_parser_quota_exhausted"
+      : status.lastFailure ?? null;
+  return { ...base, auth: probe.auth, balance: probe.balance, ...(status.lastFailure ? { lastFailure: status.lastFailure } : {}),
     state: warning ? "degraded" : "ready", ...(warning ? { warning } : {}) };
 }
 

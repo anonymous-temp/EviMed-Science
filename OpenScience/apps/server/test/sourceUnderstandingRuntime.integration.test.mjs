@@ -22,7 +22,7 @@ async function fixture(t, extraConfig = {}) {
     devAuth: false, authMode: "local", bootstrapUser: "", bootstrapPassword: "",
     autopilotEnabled: false,
     sourceIngestionEnabled: true, sourceIngestionPollMs: 60_000, sourceIngestionLeaseMs: 30_000,
-    documentParserUrl: "", modelGatewaySigningSecret: "fixture-source-signing-secret-at-least-32-characters",
+    modelGatewaySigningSecret: "fixture-source-signing-secret-at-least-32-characters",
     ...extraConfig });
   const userId = `source_runtime_${randomUUID().replaceAll("-", "").slice(0, 12)}`;
   await app.store.createUser(userId, "test-only-source-password", "Source runtime fixture");

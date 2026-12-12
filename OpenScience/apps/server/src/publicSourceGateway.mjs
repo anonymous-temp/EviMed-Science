@@ -1275,7 +1275,7 @@ async function readBoundedBody(body, maxBytes) {
  * where the rest are, but on the publisher's own domain, so the resolution has
  * to happen here rather than in the runtime. */
 async function serveOpenAccessPdf(request, {
-  config, res, fetchImpl, resolveImpl, pdfTransport, signal, documentParser, capturePdf = null, userId = null, connectorCredentials = null,
+  config, res, fetchImpl, resolveImpl, pdfTransport, signal, documentParser, capturePdf = null, userId = null, connectorCredentials = null, spendCaller = null,
 }) {
   let email = String(config.publicSourceCredentials?.unpaywall ?? "").trim();
   // The deployment's address first, like every other source; where it has none,
@@ -1384,7 +1384,7 @@ async function serveOpenAccessPdf(request, {
     const resource = capturePdf ? await capturePdf(buffer, provenance) : null;
     if (resource?.resourceId) res.setHeader("x-evimed-document-resource", resource.resourceId);
     if (request.parse) {
-      await sendParsedPdf(res, buffer, provenance, documentParser, resource);
+      await sendParsedPdf(res, buffer, provenance, documentParser, resource, spendCaller, signal);
       return;
     }
     res.writeHead(200, {
@@ -1423,8 +1423,11 @@ async function serveOpenAccessPdf(request, {
  * @param {import("node:http").ServerResponse} res @param {Buffer} buffer
  * @param {{ doi: string, origin: string, version: string, license: string }} provenance
  * @param {any} documentParser
+ * @param {any} [resource]
+ * @param {any} [spendCaller] the run's identity a recognition by DeepSeek's OCR is booked to (`web-search`, like its Fetch)
+ * @param {AbortSignal} [signal]
  */
-async function sendParsedPdf(res, buffer, provenance, documentParser, resource = null) {
+async function sendParsedPdf(res, buffer, provenance, documentParser, resource = null, spendCaller = null, signal = undefined) {
   const sha256 = createHash("sha256").update(buffer).digest("hex");
   let parsed = null;
   let parseError = null;
@@ -1435,6 +1438,8 @@ async function sendParsedPdf(res, buffer, provenance, documentParser, resource =
         filename: `${provenance.doi.replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 96) || "open-access-article"}.pdf`,
         mediaType: "application/pdf",
         sha256,
+        signal,
+        spend: spendCaller ? { caller: spendCaller, purpose: "web-search" } : null,
       });
       parsed = {
         text: String(result?.text ?? ""),
@@ -1802,7 +1807,7 @@ export function createPublicSourceGatewayHandler(config, runtimeManager, {
         const captureContext = preparePdfCapture ? await preparePdfCapture(identity) : null;
         await serveOpenAccessPdf(request, {
           config, res, fetchImpl, resolveImpl, pdfTransport: openAccessTransport, signal: controller.signal, documentParser,
-          userId: typeof identity?.userId === "string" ? identity.userId : null, connectorCredentials,
+          userId: typeof identity?.userId === "string" ? identity.userId : null, connectorCredentials, spendCaller: identity,
           capturePdf: capturePdf ? (bytes, provenance) => {
             const current = runtimeManager.assertActiveModelGatewayToken(token);
             if (current.userId !== identity.userId || current.projectId !== identity.projectId) throw gatewayError(401, "public_source_gateway_token_invalid", "Public-source gateway authentication changed.");

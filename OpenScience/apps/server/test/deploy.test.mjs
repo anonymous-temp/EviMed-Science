@@ -33,34 +33,22 @@ test("hosted CI starts and retains the required ingestion services through teard
   }
   assert.doesNotMatch(workflow, /CI_INGESTION_OVERRIDE/);
   assert.doesNotMatch(workflow, /ci-unused-(?:parser-token|openlist-password)/);
-  // The parser is the parser team's external, metered API: nothing of it is
-  // built, started or smoke-tested here, and CI holds no key for it. What CI
-  // does hold is the file a keyless deployment has — empty and owner-only —
-  // and a readiness requirement switched off with the reason next to it.
-  for (const retired of [/evimed-document-parser/, /deploy\/document-parser/, /parser-ingestion-smoke/, /MINERU/i, /DOCUMENT_PARSER_WEB_TOKEN/]) {
+  // Documents are read by DeepSeek's OCR with the deployment's DeepSeek key and by the intake container (2026-12-12):
+  // nothing of a parsing service is built, started, keyed or required here.
+  for (const retired of [/evimed-document-parser/, /deploy\/document-parser/, /parser-ingestion-smoke/, /MINERU/i, /DOCUMENT_PARSER/, /document-parser\.token/]) {
     assert.doesNotMatch(workflow, retired, `the workflow still names ${retired}`);
   }
-  const prepare = workflowStep(workflow, "Prepare private ingestion credentials");
-  assert.match(prepare, /os\.O_EXCL \| os\.O_NOFOLLOW, 0o400/);
-  assert.match(prepare, /assert info\.st_size == 0 and info\.st_mode & 0o777 == 0o400/);
-  const environment = workflowStep(workflow, "Write CI Compose environment");
-  assert.match(environment, /# The parser is the parser team's external, metered API[\s\S]*?echo "OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER=false"/);
 });
 
-test("ingestion mounts the parser key read-only into the web service and runs no parser of its own", async () => {
+test("ingestion runs no parser of its own and mounts no parser key", async () => {
   const compose = await readFile(path.join(repoRoot, "deploy/web/docker-compose.ingestion.yml"), "utf8");
   const example = await readFile(path.join(repoRoot, "deploy/web/.env.example"), "utf8");
-  const web = compose.split("  open-science-web:\n")[1].split("\n  evimed-openlist-init:\n")[0];
-  assert.match(web, /source: \$\{OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE:\?[^}]+\}\n\s+target: \/run\/secrets\/document-parser-token\n\s+read_only: true\n\s+bind:\n\s+create_host_path: false/);
-  assert.match(web, /OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_FILE: \/run\/secrets\/document-parser-token/);
-  assert.match(web, /OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER: \$\{OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER:-true\}/);
-  // What the MinerU container needed and nothing needs now: a shared staging
-  // volume, a shared input group, and a service to wait on.
-  for (const retired of [/evimed-document-parser/, /evimed-parser-staging/, /group_add/, /MINERU/, /DOCUMENT_PARSER_(?:STAGING_DIR|UID|GID|IMAGE|MEMORY_LIMIT|CPU_LIMIT|WEB_TOKEN_HOST_FILE)/]) {
+  // What the MinerU container and then the parsing API needed, and nothing needs now that DeepSeek's OCR reads with the
+  // deployment's own DeepSeek key: a shared staging volume, a shared input group, a service to wait on, an address, a key.
+  for (const retired of [/evimed-document-parser/, /evimed-parser-staging/, /group_add/, /MINERU/, /DOCUMENT_PARSER/, /document-parser(?:\.token|-token)/]) {
     assert.doesNotMatch(compose, retired, `the ingestion overlay still names ${retired}`);
     assert.doesNotMatch(example, retired, `.env.example still names ${retired}`);
   }
-  assert.match(example, /^OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE=\.\/secrets\/document-parser\.token$/m);
 });
 
 test("hosted CI readiness diagnostics reveal check codes without response secrets", async () => {
@@ -70,7 +58,7 @@ test("hosted CI readiness diagnostics reveal check codes without response secret
   assert.ok(script, "the failed readiness probe must report its bounded check summary");
   const code = script.replace(/^          /gm, "");
   const sample = { data: { ok: false, checks: {
-    documentParser: { ok: false, code: "document_parser_unconfigured", detail: "SECRET_MARKER" },
+    documentParser: { ok: false, code: "source_parser_auth_failed", detail: "SECRET_MARKER" },
     memory: { ok: true, account: "SECRET_MARKER" },
     release: { ok: false, code: "release_manifest_mismatch", field: "dshVersion", secret: "SECRET_MARKER" },
   } } };
@@ -83,7 +71,7 @@ test("hosted CI readiness diagnostics reveal check codes without response secret
   const rows = output.trim().split("\n").map((line) => JSON.parse(line));
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 503);
-  assert.deepEqual(rows[0].checks.documentParser, { ok: false, code: "document_parser_unconfigured" });
+  assert.deepEqual(rows[0].checks.documentParser, { ok: false, code: "source_parser_auth_failed" });
   assert.deepEqual(rows[0].checks.release, { ok: false, code: "release_manifest_mismatch", field: "dshVersion" });
   assert.doesNotMatch(output, /SECRET_MARKER|account|detail/);
   const malformed = run("urllib.request.urlopen=lambda *args,**kwargs: io.BytesIO(b'not JSON SECRET_MARKER')");

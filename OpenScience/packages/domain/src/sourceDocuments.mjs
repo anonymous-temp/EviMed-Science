@@ -3,23 +3,25 @@
  * a parsed document becomes a page number.
  *
  * Hidden knowledge: no list here decides what may be kept. Until 2026-10-13 the
- * knowledge base took twenty-nine extensions — the in-house parsing API's own
- * table (`docs/api/API.md` v0.5.0, 支持的文件格式, and `server.py`
- * `DocumentHandler.SUPPORTED_FORMATS`) and eleven text formats — and refused
- * the rest with 415, so a project's `src/`, a notebook, a `.tex` manuscript and
- * a `Makefile` could not be kept beside the papers they belong to. A file is
- * kept whatever it is now; the lists only say who reads its text:
+ * knowledge base took twenty-nine extensions and refused the rest with 415, so a
+ * project's `src/`, a notebook, a `.tex` manuscript and a `Makefile` could not be
+ * kept beside the papers they belong to. A file is kept whatever it is now; the
+ * lists only say who reads its text:
  *
- * - Plain text is read here, byte for byte, even when the API would take it:
- *   the delivery gate matches quotations verbatim, so a local read of a text
- *   file is strictly better than a round trip that might re-flow it, and it
- *   costs no credit. A name these lists do not know is text when its bytes are
- *   (`sourceBytesAreText`) — `Makefile`, `LICENSE`, `Dockerfile.evimed`.
- * - PDF, Office and images go to the parsing API, as its table says.
- * - Whatever is left — an archive, a binary with a name nobody listed — is
- *   handed to the engine's own parsers where a deployment has them.
- * - A recording is read by nothing: the API's table lists audio and video and
- *   marks them 「暂不支持」, and the engine keeps them as they are.
+ * - Plain text is read here, byte for byte: the delivery gate matches
+ *   quotations verbatim, so a local read of a text file is strictly better than
+ *   a round trip that might re-flow it, and it costs nothing. A name these lists
+ *   do not know is text when its bytes are (`sourceBytesAreText`) — `Makefile`,
+ *   `LICENSE`, `Dockerfile.evimed`.
+ * - PDF, Word, PowerPoint, Office Open XML workbooks and pictures are the
+ *   document reader's (`api`): DeepSeek's OCR and the intake container's own
+ *   reading of the file (2026-12-12; the server's `documentParserClient.mjs`
+ *   says which goes first for each).
+ * - An e-book, a web page, RTF and a legacy workbook — formats DeepSeek's OCR
+ *   does not take and nothing here opens — are named for the engine's own
+ *   parsers, whatever their bytes look like. So is whatever is left: an archive,
+ *   a binary with a name nobody listed.
+ * - A recording is read by nothing, and the engine keeps it as it is.
  *
  * A file nothing could read text out of is kept as an original with no text
  * (`SOURCE_ORIGINAL_CODES`): listed and opened like any other, searched by
@@ -31,12 +33,15 @@
  * @module @evimed/domain/source-documents
  */
 
-/** Parsed by the in-house API (metadata by its model, text by Alibaba DocMind). */
+/** Read by the document reader: DeepSeek's OCR (every format here but the two workbooks) and the intake container. */
 export const SOURCE_API_FORMATS = Object.freeze([
-  'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'xlsm',
-  'jpg', 'jpeg', 'png', 'bmp', 'gif',
-  'epub', 'mobi', 'htm', 'html', 'rtf',
+  'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xlsx', 'xlsm',
+  'jpg', 'jpeg', 'png', 'bmp', 'gif', 'webp', 'tif', 'tiff',
 ])
+
+/** Named for the engine's own parsers: formats with text in them that neither DeepSeek's OCR nor the intake container
+ *  reads. An HTML page or an RTF file is text by its bytes, and read byte for byte its markup would be the document. */
+export const SOURCE_ENGINE_FORMATS = Object.freeze(['xls', 'epub', 'mobi', 'htm', 'html', 'rtf'])
 
 /** Source code, scripts, configuration and structured text: what a row calls 「代码」 before anyone has read it. */
 export const SOURCE_CODE_FORMATS = Object.freeze([
@@ -48,17 +53,15 @@ export const SOURCE_CODE_FORMATS = Object.freeze([
 ])
 
 /** Read locally and kept byte-exact: what the file says is what a quotation
- *  is checked against. `txt` and `md` are on the API's list too and stay here;
- *  a notebook is the JSON text it is, a message the text it is. */
+ *  is checked against. A notebook is the JSON text it is, a message the text it is. */
 export const SOURCE_LOCAL_TEXT_FORMATS = Object.freeze([
   'txt', 'text', 'md', 'markdown', 'mdx', 'rst', 'adoc', 'org', 'tex', 'bib', 'log', 'srt', 'vtt', 'eml',
   'csv', 'tsv', 'xml', 'svg',
   ...SOURCE_CODE_FORMATS,
 ])
 
-/** Recordings: listed by the API and not parsed by it, plus the ones a
- *  researcher is likely to add. Known by name, so one is kept as an original
- *  without a byte of it being read first — a recording can be gigabytes. */
+/** Recordings a researcher is likely to add. Known by name, so one is kept as
+ *  an original without a byte of it being read first — a recording can be gigabytes. */
 export const SOURCE_MEDIA_FORMATS = Object.freeze([
   'mp4', 'm4v', 'mkv', 'avi', 'mov', 'wmv', 'webm', 'mpg', 'mpeg', 'flv', '3gp', 'ogv',
   'mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'oga', 'opus', 'wma', 'aiff', 'amr',
@@ -77,10 +80,11 @@ export function sourceFileFormat(name) {
 /**
  * Where a file of this name is read, as far as a name can say.
  *
- * `local` — read byte-exact on the control plane; `api` — sent to the parsing
- * API; `media` — a recording, read by nothing and kept as an original;
- * `engine` — a name no list knows: its bytes decide (`sourceReadRoute`), text
- * being read locally and anything else handed to the engine's parsers.
+ * `local` — read byte-exact on the control plane; `api` — the document reader
+ * (DeepSeek's OCR and the intake container); `media` — a recording, read by
+ * nothing and kept as an original; `engine` — the engine's parsers: a format
+ * named for them (`SOURCE_ENGINE_FORMATS`), or a name no list knows, whose bytes
+ * decide (`sourceReadRoute`), text being read locally.
  * @param {unknown} name @returns {'local' | 'api' | 'media' | 'engine'}
  */
 export function sourceFormatRoute(name) {
@@ -118,7 +122,7 @@ export function sourceBytesAreText(bytes) {
 /**
  * Where these bytes under this name are read: the name's route, corrected by
  * the bytes where the name cannot know. A name no list knows is `local` when
- * its bytes are text. A name on the text list whose bytes hold a NUL is not
+ * its bytes are text; a format named for the engine stays the engine's. A name on the text list whose bytes hold a NUL is not
  * text whatever it is called (`.ts` is TypeScript and an MPEG transport stream
  * alike) and is the engine's to try.
  * @param {unknown} name @param {Uint8Array} bytes the file, or at least its first `SOURCE_TEXT_SAMPLE_BYTES`
@@ -126,7 +130,7 @@ export function sourceBytesAreText(bytes) {
  */
 export function sourceReadRoute(name, bytes) {
   const route = sourceFormatRoute(name)
-  if (route === 'engine') return sourceBytesAreText(bytes) ? 'local' : 'engine'
+  if (route === 'engine') return !SOURCE_ENGINE_FORMATS.includes(sourceFileFormat(name)) && sourceBytesAreText(bytes) ? 'local' : 'engine'
   if (route === 'local') return bytes.subarray(0, SOURCE_TEXT_SAMPLE_BYTES).includes(0) ? 'engine' : 'local'
   return route
 }
@@ -146,8 +150,10 @@ export const SOURCE_ORIGINAL_CODES = Object.freeze([
   'source_original_media', 'source_original_unread', 'source_original_engine_failed', 'source_original_no_text',
 ])
 
-/** A page's parse state, in the parser's own words (plan §2.4). */
-export const SOURCE_PAGE_STATUSES = Object.freeze(['ok', 'empty', 'ocr_failed'])
+/** A page's parse state, in the parser's own words (plan §2.4). `truncated`: the
+ *  OCR stopped at its output limit on that page (DeepSeek's `finish_reason:
+ *  "length"`), so its text is there but incomplete. */
+export const SOURCE_PAGE_STATUSES = Object.freeze(['ok', 'empty', 'ocr_failed', 'truncated'])
 
 /** Pages beyond this are not mapped: a map that large is one product record's
  *  worth of numbers, and no document a researcher uploads has that many. */
@@ -210,7 +216,8 @@ export function normalizeSourcePageMap(rawText, pageMap) {
 /**
  * A document's text with a marker line where each page begins:
  * `<!-- page N -->`, or `<!-- page N: empty -->` / `<!-- page N: ocr_failed -->`
- * for a page the parser read nothing from.
+ * for a page the parser read nothing from, `<!-- page N: truncated -->` for one
+ * it read only in part.
  *
  * An HTML comment because the materialized `index.md` is Markdown: it renders
  * as nothing, and the model reading the file still sees where each page starts.

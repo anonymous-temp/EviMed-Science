@@ -6,6 +6,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { databaseUrl, signedIn } from "./helpers/knowledgeBaseApp.mjs";
+import { testDocumentOcr } from "./helpers/deepseekOcrFake.mjs";
 
 const skip = !databaseUrl && "OPEN_SCIENCE_TEST_POSTGRES_URL is not configured";
 const options = { skip, timeout: 60_000 };
@@ -177,12 +178,8 @@ test("a PDF behind an address is kept as the PDF, and the intake reads it like a
   const web = site();
   const pdf = Buffer.from("%PDF-1.4\n共识报告\n");
   web.state.pages.set("/consensus.pdf", { type: "application/pdf", body: pdf });
-  const parsed = [];
-  const documentParserFetch = async (_url, init) => {
-    parsed.push(init.body.get("filename"));
-    return new Response(JSON.stringify({ code: 200, message: "success", uuid: "U", timestamp: 1, elapsed_ms: 1, data: { title: "幽门螺杆菌共识报告", content: "第一页。", pages: [{ index: 1, start: 0, end: 4, status: "ok" }] } }), { status: 200 });
-  };
-  const { app, user, project, base, headers, close } = await signedIn({ webReadTransport: web.transport, webReadHostIntervalMs: 0, documentParserUrl: "http://parser.test", documentParserToken: "sk-test-only", documentParserFetch });
+  const { ocr: documentOcr, seen: parsed } = testDocumentOcr(() => ["第一页。"]);
+  const { app, user, project, base, headers, close } = await signedIn({ webReadTransport: web.transport, webReadHostIntervalMs: 0, documentOcr });
   try {
     app.sourceWorker.understandingRuns = { execute: async () => { throw Object.assign(new Error("busy"), { code: "runtime_busy" }); } };
     const added = await post(base, headers, "/api/sources/links", { projectId: project.id, url: "https://example.org/consensus.pdf" });

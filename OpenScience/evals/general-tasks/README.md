@@ -104,7 +104,7 @@ Re-judging saved records costs no model time on the agent side: `python3 judges/
 * **B / C**: the tree as it is. The harness composes the control plane (kernel mode, local auth, real launch plan and bootstrap,
   real gateways, real ledger) with a host-process runtime in place of the container; the kernel is the pinned DSH with the seeded
   profile (the socket of the tree under test). Evolution, LoopX, Jev judge sites and run titles are off; learning defaults off and honors an inherited `OPEN_SCIENCE_LEARNING_ENABLED` value
-  (LoopX needs image paths the host harness does not have; the others act on runs after the fact); memory extraction, source ingestion and the Bailian web search are on.
+  (LoopX needs image paths the host harness does not have; the others act on runs after the fact); memory extraction, source ingestion and DeepSeek's web search are on.
 * **A, the native control**: `OPEN_SCIENCE_RUNTIME_DISABLED_SOCKET_PLUGINS` names all seven switchable first-party socket plugins
   (guidance, run-policy, evidence, capsule, screening, compaction, duplicate-lines), the citation tools are off (`EVIMED_CITE_ENABLED=0`
   in the kernel process), and the persona row of the preset is replaced by one neutral sentence in the runtime's own copy of the profile

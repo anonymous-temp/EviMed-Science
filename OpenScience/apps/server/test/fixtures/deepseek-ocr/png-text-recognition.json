@@ -1,0 +1,1 @@
+{"id":"ocr-57d5093a-690b-4258-a23e-68a1ebc72450","object":"ocr.result","created":1797042054,"purpose":"text_recognition","page_count":1,"pages":[{"index":0,"text":"检验报告单 肌酐 98 $\\mu$mol/L（参考 57-111）\n\neGFR 72 mL/min/1.73m$^2$ HbA1c 7.4%\n\n结论：肾功能轻度下降，建议复查。","finish_reason":"stop"}],"usage":{"input_tokens":152,"output_tokens":54,"total_tokens":206}}

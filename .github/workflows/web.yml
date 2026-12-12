@@ -893,7 +893,6 @@ jobs:
           echo "OPEN_SCIENCE_PRODUCTION_STATE_SECRETS_DIR=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets" >> "$GITHUB_ENV"
           echo "OPEN_SCIENCE_POSTGRES_PASSWORD_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/postgres-password.txt" >> "$GITHUB_ENV"
           echo "OPEN_SCIENCE_DATABASE_URL_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/database-url.txt" >> "$GITHUB_ENV"
-          echo "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/document-parser.token" >> "$GITHUB_ENV"
           echo "OPEN_SCIENCE_OPENLIST_ADMIN_PASSWORD_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/openlist-admin-password.txt" >> "$GITHUB_ENV"
           echo "OPEN_SCIENCE_EVIMED_API_KEY_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/evimed-api-key.txt" >> "$GITHUB_ENV"
           echo "OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE=${GITHUB_WORKSPACE}/OpenScience/deploy/web/secrets/dashscope.api-key" >> "$GITHUB_ENV"
@@ -956,11 +955,6 @@ jobs:
             echo "OPEN_SCIENCE_PRODUCTION_STATE_SECRETS_DIR=${OPEN_SCIENCE_PRODUCTION_STATE_SECRETS_DIR}"
             echo "OPEN_SCIENCE_POSTGRES_PASSWORD_HOST_FILE=${OPEN_SCIENCE_POSTGRES_PASSWORD_HOST_FILE}"
             echo "OPEN_SCIENCE_DATABASE_URL_HOST_FILE=${OPEN_SCIENCE_DATABASE_URL_HOST_FILE}"
-            echo "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE=${OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE}"
-            # The parser is the parser team's external, metered API and CI holds
-            # no key for it, so readiness must not require it here. Production
-            # keeps the requirement (the overlay's default is true).
-            echo "OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER=false"
             echo "OPEN_SCIENCE_OPENLIST_ADMIN_PASSWORD_HOST_FILE=${OPEN_SCIENCE_OPENLIST_ADMIN_PASSWORD_HOST_FILE}"
             echo "OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE=${OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE}"
             echo "OPEN_SCIENCE_OPENVIKING_CONF_HOST_FILE=${OPEN_SCIENCE_OPENVIKING_CONF_HOST_FILE}"
@@ -1005,22 +999,6 @@ jobs:
         run: |
           pnpm configure:production-state
           pnpm check:production-state
-
-      - name: Prepare private ingestion credentials
-        run: |
-          python3 - <<'PY'
-          import os, pathlib
-          # No parser key exists in CI: the parsing API is an external service
-          # whose own console issues keys. An empty owner-only file is exactly
-          # what a deployment has before its key arrives — text formats parse
-          # locally and every other format is refused with a stated reason.
-          token_file = pathlib.Path(os.environ["OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE"])
-          fd = os.open(token_file, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o400)
-          os.close(fd)
-          info = token_file.stat()
-          assert info.st_size == 0 and info.st_mode & 0o777 == 0o400
-          assert info.st_uid == 0 and info.st_gid == 0
-          PY
 
       - name: Reserve space on the disposable CI builder
         run: |

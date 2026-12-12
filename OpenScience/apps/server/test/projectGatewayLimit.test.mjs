@@ -152,16 +152,16 @@ const searchRequest = (base, token, body) => fetch(`${base}/internal/search/v1/q
   body: JSON.stringify(body),
 });
 
-test("the web-search gateway refuses a project's search past its minute, and the engines are not asked", async (t) => {
+test("the web-search gateway refuses a project's search past its minute, and the engine is not asked", async (t) => {
   resetProjectGatewayLimitMetrics();
   let asked = 0;
-  const searxngFetch = async () => {
+  const deepseekFetch = async () => {
     asked += 1;
     return new Response(JSON.stringify({ results: [] }), { status: 200, headers: { "content-type": "application/json" } });
   };
   const base = await listen(t, createWebSearchGatewayHandler(
-    { webSearchUrl: "http://open-science-web-search:8080/", webSearchTimeoutMs: 5_000, webSearchProjectRatePerMinute: 2, webSearchDeepseekEnabled: false },
-    runtimeManager, { fetchImpl: searxngFetch }));
+    { deepseekApiKey: "sk-test-only-deepseek-key", deepseekBaseUrl: "https://api.deepseek.com", webSearchTimeoutMs: 5_000, webSearchProjectRatePerMinute: 2 },
+    runtimeManager, { fetchImpl: deepseekFetch }));
   for (let call = 0; call < 2; call += 1) assert.equal((await searchRequest(base, "alice-token", { query: "aripiprazole" })).status, 200);
   const limited = await searchRequest(base, "alice-token", { query: "aripiprazole" });
   assert.equal(limited.status, 429);

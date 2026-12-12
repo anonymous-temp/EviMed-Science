@@ -69,20 +69,16 @@ export function minimalPdf(lines) {
 }
 
 /**
- * The parser stand-in: `fetch` as the in-house parsing API is called, answering the text held here for the file named.
+ * The OCR stand-in: `fetch` as DeepSeek's OCR tool is called (`POST /v1/tools/ocr`, multipart `file` + `purpose`), answering
+ * the pages held here for the file named, in the shape recorded from the live API on 2026-12-12.
  * @param {any} _url @param {any} init
  */
-export async function parserStandIn(_url, init) {
-  const name = String(init.body.get("filename"));
+export async function ocrStandIn(_url, init) {
+  const name = String(/** @type {File} */ (init.body.get("file")).name);
   const parsed = /** @type {Record<string, { title: string, pages: string[] }>} */ (PARSED)[name];
-  if (!parsed) return new Response(JSON.stringify({ code: 404, message: "unknown file" }), { status: 404 });
-  let content = "";
-  const pages = parsed.pages.map((page, index) => {
-    const start = content.length;
-    content += page;
-    return { index: index + 1, start, end: content.length, status: "ok" };
-  });
-  return new Response(JSON.stringify({ code: 200, message: "success", uuid: "U", timestamp: 1, elapsed_ms: 1, data: { title: parsed.title, content, pages } }), { status: 200 });
+  if (!parsed) return new Response(JSON.stringify({ error: { message: "unknown file", type: "invalid_request_error" } }), { status: 400 });
+  return new Response(JSON.stringify({ id: "ocr-walk", object: "ocr.result", created: 1797042043, purpose: String(init.body.get("purpose")),
+    page_count: parsed.pages.length, pages: parsed.pages.map((text, index) => ({ index, text, finish_reason: "stop" })) }), { status: 200 });
 }
 
 /**

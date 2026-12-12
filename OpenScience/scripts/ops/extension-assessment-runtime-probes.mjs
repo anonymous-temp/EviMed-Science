@@ -182,7 +182,7 @@ export function createAssessmentRuntimeProbes({ config, env = process.env, fetch
         overrides: {
             modelGatewayFetch: observingFetch('model', fetchImpl), publicSourceFetch: publicFetch,
             webReadTransport: transport,
-            documentParserFetch: observingFetch('document-parser', fetchImpl),
+            documentOcrFetch: observingFetch('document-ocr', fetchImpl),
             vcrFetch: observingFetch('vcr', fetchImpl)
         },
         bind(app) {

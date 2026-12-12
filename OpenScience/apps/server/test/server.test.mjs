@@ -17,7 +17,6 @@ const productionReadinessReady = {
   trustProxy: true,
   requireDurableUsageLedger: false,
   requireInbox: false,
-  requireDocumentParser: false,
   ...productionReleaseConfig,
 };
 
@@ -1880,77 +1879,11 @@ test("readiness validates local production backup settings without exposing path
         trustProxy: true,
         requireDurableUsageLedger: false,
         requireInbox: false,
-        requireDocumentParser: false,
         ...productionReleaseConfig,
       },
     );
   } finally {
     await rm(backupDir, { recursive: true, force: true });
-  }
-});
-
-test("a required document parser is ready when it answers healthy, with or without a key", async () => {
-  // The parser team's service answers without a key (measured 2026-09-22).
-  // Readiness used to refuse a required parser with document_parser_token_missing,
-  // so production switched the check off and the parser's health went unwatched.
-  const { createServer } = await import("node:http");
-  const health = [];
-  const parser = createServer((request, response) => {
-    health.push({ url: request.url, authorization: request.headers.authorization });
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({ code: 200, message: "success", uuid: "u", timestamp: 1, elapsed_ms: 1, data: { status: "healthy", environment: "test" } }));
-  });
-  await new Promise((resolve) => parser.listen(0, "127.0.0.1", resolve));
-  try {
-    const documentParserUrl = `http://127.0.0.1:${parser.address().port}`;
-    await withApp(async ({ base }) => {
-      const check = (await (await fetch(`${base}/api/ready`)).json()).data.checks.documentParser;
-      assert.equal(check.ok, true, JSON.stringify(check));
-      assert.equal(check.required, true);
-      assert.equal(check.status, "healthy");
-      assert.equal(check.credential, "none");
-      assert.equal("authenticated" in check, false, "no field that reads as \"cannot parse\"");
-    }, { requireDocumentParser: true, documentParserUrl, documentParserToken: "" });
-    const healthRequests = health.filter((request) => request.url === "/health");
-    assert.ok(healthRequests.length >= 1 && healthRequests.every((request) => request.authorization === undefined), "the key is never sent to /health");
-  } finally {
-    await new Promise((resolve) => parser.close(resolve));
-  }
-});
-
-test("a parser that is down, refuses the key or has moved its routes is a warning on a green readiness check, with a named cause and a counter", async () => {
-  // The service answers /health 200 whatever the key is (2026-10-27), and its outage costs document text only: PDF, Word,
-  // slides and workbooks are read from the original bytes. So none of these may fail the platform's readiness.
-  const { createServer } = await import("node:http");
-  let mode = "good";
-  const requests = [];
-  const parser = createServer((request, response) => {
-    requests.push(`${request.method} ${request.url}`);
-    response.writeHead(request.url === "/health" ? 200 : mode === "key" ? 401 : mode === "route" ? 404 : 400, { "content-type": "application/json" });
-    response.end(JSON.stringify({ code: 200, message: "m", uuid: "u", timestamp: 1, elapsed_ms: 1, data: request.url === "/health" ? { status: "healthy" } : { error_code: "x" } }));
-  });
-  await new Promise((resolve) => parser.listen(0, "127.0.0.1", resolve));
-  try {
-    const documentParserUrl = `http://127.0.0.1:${parser.address().port}`;
-    for (const [next, warning, auth, route] of [["good", undefined, "ok", "ok"], ["key", "source_parser_auth_failed", "rejected", "ok"], ["route", "source_parser_route_missing", "unknown", "missing"]]) {
-      mode = next;
-      await withApp(async ({ base }) => {
-        const check = (await (await fetch(`${base}/api/ready`)).json()).data.checks.documentParser;
-        assert.equal(check.ok, true, `${next}: ${JSON.stringify(check)}`);
-        assert.equal(check.warning, warning);
-        assert.equal(check.state, warning ? "degraded" : "ready");
-        assert.deepEqual([check.auth, check.route, check.engine, check.localReader], [auth, route, "engine-a", true]);
-        assert.equal(JSON.stringify(check).includes("sk-readiness-secret"), false, "the key is never in a readiness body");
-      }, { requireDocumentParser: true, documentParserUrl, documentParserToken: "sk-readiness-secret" });
-    }
-    assert.ok(requests.includes("POST /api/v1/parse/engine-a/file"), "the probe goes to the configured engine's route");
-    // Not configured at all, but required: still green, and says why.
-    await withApp(async ({ base }) => {
-      const check = (await (await fetch(`${base}/api/ready`)).json()).data.checks.documentParser;
-      assert.deepEqual([check.ok, check.state, check.warning], [true, "degraded", "document_parser_unconfigured"]);
-    }, { requireDocumentParser: true, documentParserUrl: "", documentParserToken: "" });
-  } finally {
-    await new Promise((resolve) => parser.close(resolve));
   }
 });
 

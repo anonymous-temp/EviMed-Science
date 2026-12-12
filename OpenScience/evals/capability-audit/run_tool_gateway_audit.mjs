@@ -21,7 +21,7 @@
  * and a missing one is named rather than defaulted: a probe that silently
  * substitutes its own backend certifies a deployment nobody runs.
  *
- *   OPEN_SCIENCE_WEB_SEARCH_URL      the SearXNG the deployment queries
+ *   OPEN_SCIENCE_DEEPSEEK_API_KEY_FILE  DeepSeek's key, which web_search's engine is asked with
  *   OPEN_SCIENCE_GEO_PROBE_URL       the GEO probe host (five logged-in vendors)
  *   OPEN_SCIENCE_LOCAL_AUTO_CONFIG=1 read credentials from .evimed-local/secrets
  *
@@ -29,7 +29,6 @@
  * harvests their receipts rather than running them:
  *
  *   OPEN_SCIENCE_LOCAL_AUTO_CONFIG=1 \
- *   OPEN_SCIENCE_WEB_SEARCH_URL=http://127.0.0.1:18080/ \
  *   OPEN_SCIENCE_GEO_PROBE_URL=http://<probe-host>:9999 \
  *   OPEN_SCIENCE_GEO_PROBE_ALLOW_PLAINTEXT=1 \
  *   EVIMED_DISABLED_TOOLS=patent_search \
@@ -96,7 +95,7 @@ const required = [
 // endpoints are still mandatory for the complete tool certification sweep.
 if (auditScript(process.argv.slice(2)).script !== "run_specialist_jobs.py") {
   required.push(
-    ["OPEN_SCIENCE_WEB_SEARCH_URL", config.webSearchUrl, "web_search reaches no backend"],
+    ["OPEN_SCIENCE_DEEPSEEK_API_KEY_FILE", config.webSearchDeepseekEnabled === false ? "" : config.deepseekApiKey, "web_search has no engine (DeepSeek's search needs the DeepSeek key)"],
     ["OPEN_SCIENCE_GEO_PROBE_URL", config.geoProbeUrl, "geo_visibility_probe reaches no probe host"],
   );
 }

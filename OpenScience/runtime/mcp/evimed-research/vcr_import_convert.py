@@ -10,7 +10,7 @@ exactly two paths -- ``/input/import.<ext>``, the one uploaded file, read-only,
 and ``/output``, an empty directory -- both inside the VCR data plane's scratch
 area, and nothing else: no model, no workspace, no credential, no network. Patient
 data is converted here and nowhere else: never in a research runtime, never by the
-external parsing service.
+external document reader.
 
 What comes out is the module's own shape, and everything about it is stated:
 

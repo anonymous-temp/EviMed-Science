@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the stack definition's pure parts: the levers, the overlay, the pins, the parser probe's PDF, the metrics reading. No Docker, no network.
+"""Tests of the stack definition's pure parts: the levers, the overlay, the pins, the readiness reading, the metrics reading. No Docker, no network.
 Run: python3 -I -m unittest discover -s . -p "test_stack.py" (from this directory)."""
 import importlib.util
 import json
@@ -42,44 +42,55 @@ class ContextEngine(unittest.TestCase):
         compose = (OPENSCIENCE / "deploy/web/docker-compose.yml").read_text()
         self.assertEqual(len(re.findall(re.escape(image), compose)), 2, "the base stack's engine and its init step name the same pin")
 
-    def test_the_overlay_starts_the_engine_wires_the_parser_and_keeps_the_dataset_hosts_pinned(self):
+    def test_the_overlay_starts_the_engine_and_keeps_the_dataset_hosts_pinned(self):
         overlay = (HERE / "docker-compose.lab.yml").read_text()
         self.assertNotRegex(overlay, r'OPEN_SCIENCE_OPENVIKING_URL:\s*""')
         self.assertRegex(overlay, r"evimed-openviking:\s*\n\s*#[^\n]*\n\s*condition: service_started")
-        for name in ("OPEN_SCIENCE_DOCUMENT_PARSER_URL", "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_FILE", "OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS", "OPEN_SCIENCE_DOCUMENT_PARSER_REVISION"):
-            self.assertIn(name, overlay)
-        self.assertIn("target: /run/secrets/document-parser-token", overlay)
         self.assertIn('"huggingface.co:127.0.0.1"', overlay)
-        # the base stack reads the same names the overlay forwards
-        ingestion = (OPENSCIENCE / "deploy/web/docker-compose.ingestion.yml").read_text()
-        for name in re.findall(r"OPEN_SCIENCE_DOCUMENT_PARSER_[A-Z_]+", overlay):
-            self.assertIn(name, ingestion, f"{name} is a name production's ingestion overlay uses")
-
-    def test_a_lab_without_a_parser_address_asks_for_no_parser(self):
-        self.assertEqual(stack.PARITY["OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER"], "true", "production's value; `env` writes false when the bundle names no service")
-        self.assertEqual(stack.optional_secret(pathlib.Path("/nonexistent/document-parser.url")), "")
 
 
-class ParserProbe(unittest.TestCase):
-    def test_the_probe_pdf_is_a_well_formed_one_page_pdf(self):
-        pdf = stack.tiny_pdf()
-        self.assertTrue(pdf.startswith(b"%PDF-1.4\n") and pdf.endswith(b"%%EOF\n"))
-        startxref = int(re.search(rb"startxref\n(\d+)\n", pdf).group(1))
-        self.assertEqual(pdf[startxref:startxref + 4], b"xref")
-        table = re.findall(rb"(\d{10}) 00000 n \n", pdf)
-        self.assertEqual(len(table), 5)
-        for number, offset in enumerate(table, 1):
-            self.assertEqual(pdf[int(offset):int(offset) + len(f"{number} 0 obj".encode())], f"{number} 0 obj".encode(), f"object {number}")
-        self.assertIn(b"RSI lab parser check", pdf)
-        length = int(re.search(rb"/Length (\d+)", pdf).group(1))
-        body = pdf.split(b"stream\n", 1)[1].split(b"\nendstream", 1)[0]
-        self.assertEqual(len(body), length)
+# The parser team's HTTP service and everything that addressed it, retired on 2026-12-12 when DeepSeek's OCR became the document reader.
+RETIRED_PARSER_LEVERS = re.compile(r"OPEN_SCIENCE_(?:REQUIRE_)?DOCUMENT_PARSER(?:_[A-Z_]+)?")
 
-    def test_the_probe_prints_no_address_and_no_text(self):
-        # counters only: the probe's output fields are booleans, a count and bounded codes
-        printed = re.findall(r"out\.(\w+)", stack.PARSER_PROBE)
-        self.assertNotIn("url", [name.lower() for name in printed])
-        self.assertNotIn("text", printed)
+
+class DocumentReader(unittest.TestCase):
+    def test_the_lab_names_no_lever_secret_or_mount_of_the_retired_parser_service(self):
+        overlay = (HERE / "docker-compose.lab.yml").read_text()
+        self.assertEqual(RETIRED_PARSER_LEVERS.findall(overlay), [])
+        self.assertNotIn("/run/secrets/document-parser", overlay)
+        self.assertEqual([name for name in stack.PARITY if RETIRED_PARSER_LEVERS.fullmatch(name)], [])
+        self.assertEqual([name for name in stack.lab_overrides(3) if RETIRED_PARSER_LEVERS.fullmatch(name)], [])
+        self.assertEqual(RETIRED_PARSER_LEVERS.findall((HERE / "stack.py").read_text()), [])
+        self.assertNotIn("document-parser.", (HERE / "make-bundle.sh").read_text(), "the bundle carries no parser address or token")
+        for gone in ("PARSER_URL_FILE", "PARSER_PROBE", "tiny_pdf", "optional_secret"):
+            self.assertFalse(hasattr(stack, gone), gone)
+
+    def test_the_reader_needs_only_the_deepseek_key_the_base_stack_mounts(self):
+        # the OCR levers production's ingestion overlay forwards are unset in production: the lab sets neither, so the defaults hold in both
+        for name in ("OPEN_SCIENCE_DEEPSEEK_OCR_CONCURRENCY", "OPEN_SCIENCE_DEEPSEEK_OCR_TIMEOUT_MS"):
+            self.assertIn(name, (OPENSCIENCE / "deploy/web/docker-compose.ingestion.yml").read_text())
+            self.assertNotIn(name, stack.PARITY)
+            self.assertNotIn(name, stack.lab_overrides(3))
+        self.assertIn("OPEN_SCIENCE_DEEPSEEK_API_KEY_HOST_FILE", (HERE / "stack.py").read_text())
+        compose = (OPENSCIENCE / "deploy/web/docker-compose.yml").read_text()
+        self.assertIn("OPEN_SCIENCE_DEEPSEEK_API_KEY_FILE: /run/secrets/deepseek-api-key", compose)
+
+    def test_the_readiness_entry_is_recorded_as_flags_and_bounded_words(self):
+        data = {"checks": {"documentParser": {"ok": True, "configured": True, "reader": "deepseek-ocr", "localReader": True, "auth": "ok",
+                                              "balance": "available", "state": "ready", "extra": "dropped", "warning": "has spaces, dropped"},
+                           "modelGateway": {"ok": False, "code": "deepseek_release_receipt_invalid"}}}
+        self.assertEqual(stack.document_reader_facts(data), {"read": True, "ok": True, "configured": True, "reader": "deepseek-ocr", "localReader": True,
+                                                             "auth": "ok", "balance": "available", "state": "ready"})
+        degraded = {"checks": {"documentParser": {"ok": True, "configured": True, "reader": "deepseek-ocr", "localReader": False, "auth": "rejected",
+                                                  "balance": "unknown", "state": "degraded", "warning": "source_parser_auth_failed"}}}
+        self.assertEqual(stack.document_reader_facts(degraded)["warning"], "source_parser_auth_failed")
+        self.assertEqual(stack.document_reader_facts({"checks": {"documentParser": {"ok": True, "configured": False, "reader": "deepseek-ocr", "localReader": False, "state": "off"}}}),
+                         {"read": True, "ok": True, "configured": False, "reader": "deepseek-ocr", "localReader": False, "state": "off"})
+        for unreadable in ({}, {"checks": None}, {"checks": {"documentParser": "x"}}, None):
+            self.assertEqual(stack.document_reader_facts(unreadable), {"read": False})
+        self.assertEqual(stack.checks_not_ok(data), {"modelGateway": "deepseek_release_receipt_invalid"})
+        self.assertEqual(stack.checks_not_ok({"checks": {"x": {"ok": False, "code": "not a word"}}}), {"x": "failed"})
+        self.assertEqual(stack.checks_not_ok({"checks": []}), {})
 
 
 class Metrics(unittest.TestCase):

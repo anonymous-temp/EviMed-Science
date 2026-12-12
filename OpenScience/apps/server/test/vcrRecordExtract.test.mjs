@@ -290,8 +290,9 @@ test('the record intake path reaches the parser only through the reader it is ha
   // The walk must have walked: the plane's own dependencies are in it.
   for (const expected of ['vcrDataStore.mjs', 'vcrAccess.mjs', 'security.mjs', 'dockerMounts.mjs']) assert.ok(closure.has(expected), `${expected} is in the closure; the walk ran`);
   assert.ok(closure.size >= 15, `only ${closure.size} modules were walked`);
-  // The parser, and every module that reaches it (the knowledge base, the web reader, the public-source gateway).
-  for (const forbidden of ['documentParserClient.mjs', 'sourceService.mjs', 'sourceWorker.mjs', 'webRead.mjs', 'publicSourceGateway.mjs']) {
+  // The parser, DeepSeek's OCR and the metadata call behind it (2026-12-12), and every module that reaches them (the knowledge base, the web
+  // reader, the public-source gateway).
+  for (const forbidden of ['documentParserClient.mjs', 'deepseekOcr.mjs', 'documentMetadata.mjs', 'sourceService.mjs', 'sourceWorker.mjs', 'webRead.mjs', 'publicSourceGateway.mjs']) {
     assert.ok(!closure.has(forbidden), `${forbidden} is not imported on the record intake path`);
   }
 });

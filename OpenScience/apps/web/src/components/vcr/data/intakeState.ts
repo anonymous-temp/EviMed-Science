@@ -147,7 +147,7 @@ const EXTENSIONS: Record<"data" | "dictionary", readonly string[]> = {
 /** A patient record is text anywhere, and PDF or Word where the deployment converts them to text itself. */
 const DOCUMENT_TEXT_EXTENSIONS: readonly string[] = ["txt", "md"];
 const DOCUMENT_CONVERTED_EXTENSIONS: readonly string[] = ["pdf", "docx"];
-/** A picture of a record has no text layer: the in-house parser reads it where the deployment has one (`documents.scans`), and where it has none it is refused for that, never sent. */
+/** A picture of a record has no text layer: the document reader (DeepSeek's OCR) reads it where the deployment has one (`documents.scans`), and where it has none it is refused for that, never sent. */
 const PICTURE_EXTENSIONS: readonly string[] = ["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"];
 /** The ceiling a dictionary or a document's text has beside the deployment's own. */
 const ROLE_CAPS: Record<"dictionary" | "document", number> = { dictionary: 2 * 1024 * 1024, document: 1024 * 1024 };

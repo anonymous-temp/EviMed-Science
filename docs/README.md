@@ -91,7 +91,6 @@ Markdown specifications for shared capabilities (zh):
 - [`EviMed医学证据检索.md`](../接口文档/EviMed医学证据检索.md): evidence retrieval API.
 - [`指南检索.md`](../接口文档/指南检索.md): guideline retrieval, a short companion to the evidence
   retrieval spec.
-- [`多模态文档解析.md`](../接口文档/多模态文档解析.md): document structure parsing.
 - [`EviMed对外接口文档-v2.md`](../接口文档/EviMed对外接口文档-v2.md): external API reference, v2.
 
 The contract tests and golden fixtures of each tracked upstream dependency (one directory per pin

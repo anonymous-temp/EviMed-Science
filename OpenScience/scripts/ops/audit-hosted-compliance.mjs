@@ -446,7 +446,7 @@ export function controllerLaunchPlanIsScoped(source, managerSource = "") {
   const allowed = compact.match(/constallowed=url\.pathname===["']\/v1\/runtime\/start["']\?(\[[^\]]*\])/);
   let fields;
   try { fields = JSON.parse((allowed?.[1] ?? "null").replace(/'/g, '"')); } catch { return false; }
-  const expected = ["userId", "projectId", "activeWorkspace", "port", "password", "capsuleGatewayUrl", "revisionGatewayUrl", "publicSourceGatewayUrl", "pluginConfig", "personalSkillGeneration", "extensionGeneration", "memoryGatewayUrl", "geoSkills", "modelGatewayProfile", "contextGeneration", "attendancePublicKey", "patientMatchingGeneration"].sort();
+  const expected = ["userId", "projectId", "activeWorkspace", "port", "password", "capsuleGatewayUrl", "revisionGatewayUrl", "publicSourceGatewayUrl", "webSearchGatewayUrl", "pluginConfig", "personalSkillGeneration", "extensionGeneration", "memoryGatewayUrl", "geoSkills", "modelGatewayProfile", "contextGeneration", "attendancePublicKey", "patientMatchingGeneration"].sort();
   // Match the entire reviewed resolver: a profile cannot carry an arbitrary URL,
   // escape the gate namespace, or silently fall back when unconfigured.
   const managerCode = String(managerSource).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/\s+/g, "");
@@ -467,6 +467,9 @@ if(url.protocol!=="http:"||!url.port||url.username||url.password||url.search||ur
     // The memory gateway is the fourth endpoint of the same kind: an absent field reads as empty, anything else
     // must be exactly the controller's own configured address.
     && /constmemoryGatewayUrl=payload\.memoryGatewayUrl\?\?["']["'];if\(typeofmemoryGatewayUrl!==["']string["']\|\|\(memoryGatewayUrl!==["']["']&&memoryGatewayUrl!==memoryGatewayEndpointUrl\(config\)\)\)\{throwcontrollerFailure\(400,["']runtime_controller_memory_gateway_invalid["'],[^;]+;\}/.test(launch)
+    // The web-search gateway (protocol 20) is the fifth: the web API decided whether its engine is there, and the controller
+    // takes only its own configured route, or nothing.
+    && /constwebSearchGatewayUrl=payload\.webSearchGatewayUrl\?\?["']["'];if\(typeofwebSearchGatewayUrl!==["']string["']\|\|\(webSearchGatewayUrl!==["']["']&&webSearchGatewayUrl!==webSearchGatewayEndpointUrl\(config\)\)\)\{throwcontrollerFailure\(400,["']runtime_controller_web_search_gateway_invalid["'],[^;]+;\}/.test(launch)
     // The GEO method pack flag is a boolean or absent and nothing else: one of the image's own read-only directories is
     // among the session's skill roots or it is not, and no caller-owned path, environment or mount can ride on it.
     // The attendance verifier (protocol 16) is an Ed25519 public key or absent: it is parsed as one before it reaches the
@@ -489,13 +492,13 @@ if(url.protocol!=="http:"||!url.port||url.username||url.password||url.search||ur
     && launch.includes("constpersonal=payload.personalSkillGeneration?awaitverifyPersonalSkillGeneration(config,project,payload.personalSkillGeneration):null;")
     && launch.includes("canonicalJson(extension.projection.personal.reference)!==canonicalJson(payload.personalSkillGeneration??null)")
     && launch.includes("inspectRuntimeImage(config).imageId!==extension.identity.baseRuntimeImageDigest")
-    && launch.includes("constplan=buildRuntimeLaunchPlan(config,project,port,{modelGatewayProfile:payload.modelGatewayProfile??\"\",contextGeneration,capsuleGatewayUrl,revisionGatewayUrl,publicSourceGatewayUrl,memoryGatewayUrl,attendancePublicKey,geoSkills,pluginConfig,disabledPlatformSkills:personal?.platformSkills?.disabled??[],disabledClientBundles:personal?.platformSkills?.disabledPlugins??[],patientMatchingGeneration:matching,personalSkillGeneration:personal?.reference??null,personalSkillImageId:personal?.identity.baseRuntimeImageDigest??null,extensionGeneration:extension?.reference??null,extensionImageId:extension?.identity.baseRuntimeImageDigest??null});")
+    && launch.includes("constplan=buildRuntimeLaunchPlan(config,project,port,{modelGatewayProfile:payload.modelGatewayProfile??\"\",contextGeneration,capsuleGatewayUrl,revisionGatewayUrl,publicSourceGatewayUrl,webSearchGatewayUrl,memoryGatewayUrl,attendancePublicKey,geoSkills,pluginConfig,disabledPlatformSkills:personal?.platformSkills?.disabled??[],disabledClientBundles:personal?.platformSkills?.disabledPlugins??[],patientMatchingGeneration:matching,personalSkillGeneration:personal?.reference??null,personalSkillImageId:personal?.identity.baseRuntimeImageDigest??null,extensionGeneration:extension?.reference??null,extensionImageId:extension?.identity.baseRuntimeImageDigest??null});")
     && launch.includes("constcontextGeneration=payload.contextGeneration?awaitverifyContextGeneration(config,project,payload.contextGeneration):null;")
     && (launch.match(/buildRuntimeLaunchPlan\(/g) ?? []).length === 1
     && launch.includes("spawn(plan.command,plan.args,{")
     // The one reviewed other use of the whole payload: the start made again without the personal-skill mount when that optional mount was
     // refused (it removes a field, it cannot add one).
-    && !/\bpayload\b/.test(body.replace('{ ...payload, personalSkillGeneration: null }', '').replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
+    && !/\bpayload\b/.test(body.replace('{ ...payload, personalSkillGeneration: null }', '').replace(/\bpayload\s*\.\s*(?:modelGatewayProfile|port|password|capsuleGatewayUrl|revisionGatewayUrl|publicSourceGatewayUrl|webSearchGatewayUrl|memoryGatewayUrl|attendancePublicKey|geoSkills|pluginConfig|personalSkillGeneration|extensionGeneration|contextGeneration|patientMatchingGeneration)\b/g, ""));
 }
 
 async function checkRuntimeContainerTopology() {

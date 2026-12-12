@@ -28,8 +28,6 @@ const LEVERS = [
   ["OPEN_SCIENCE_WEB_READ_HOST_INTERVAL_MS", "webReadHostIntervalMs"],
   ["OPEN_SCIENCE_WEB_READ_TIMEOUT_MS", "webReadTimeoutMs"],
   ["OPEN_SCIENCE_WEB_READ_DEEPSEEK_FALLBACK_ENABLED", "webReadDeepseekFallbackEnabled"],
-  ["OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED", "webSearchBailianEnabled"],
-  ["OPEN_SCIENCE_WEB_SEARCH_BAILIAN_MODEL", "webSearchBailianModel"],
   ["OPEN_SCIENCE_WEB_SEARCH_DEEPSEEK_ENABLED", "webSearchDeepseekEnabled"],
   ["OPEN_SCIENCE_WEB_RENDER_ENABLED", "webRenderEnabled"],
   ["OPEN_SCIENCE_WEB_RENDER_CDP_URL", "webRenderCdpUrl"],

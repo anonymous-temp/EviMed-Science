@@ -306,8 +306,10 @@ export function sourceIndexDocument({ original, sha256, extractor, text: body, p
 
 /**
  * The key a source's text is indexed under, with its SHA-256 and text digest.
- * The in-house parser's version is the configured revision label itself
- * (`evimed-extract@1.0.0`); a local read or an older parser is `name@version`.
+ * The in-house parser that read documents until 2026-12-12 was keyed by its
+ * configured revision label itself (`evimed-extract@1.0.0`, extractor parser
+ * `api`), and what it parsed keeps that key; every other reader is
+ * `name@version` (`deepseek-ocr@2026-12-12`, `evimed-local-reader@1.1.0`).
  * @param {{ name?: string, version?: string, parser?: string } | null | undefined} extractor
  */
 export function extractorRevision(extractor) {

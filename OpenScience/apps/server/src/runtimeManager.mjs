@@ -1757,13 +1757,16 @@ function evimedMcpEnvironment(config, project, plan, { workloadTokenPath } = {})
     environment.EVIMED_PUBLIC_SOURCE_GATEWAY_URL = publicSourceGatewayUrl;
     // Open-web search rides the same runtime token as the source gateway, and
     // is only offered when the deployment actually has an engine behind it
-    // (`webSearchHasEngine`). Its URL is the server's own route: the runtime
-    // never learns which aggregator, or which engines, sit behind it. Where the
-    // web API hands the gateways over (the controller's path), it has already
-    // decided with its own configuration — an engine may be a provider key the
-    // controller deliberately does not hold — and an empty address means none.
-    if (gateways ? Boolean(String(gateways.webSearch ?? "").trim()) : webSearchHasEngine(config)) {
-      const webSearchGatewayUrl = String(gateways ? gateways.webSearch ?? "" : config.webSearchGatewayInternalUrl ?? "").trim();
+    // (`webSearchHasEngine`: DeepSeek's search, with its key). Its URL is the
+    // server's own route: the runtime never learns the engine behind it. The
+    // decision is made where the key is: a remote session's gateways and the
+    // launch plan (`plan.webSearchGatewayUrl`, sent to the isolated controller,
+    // which holds no key, since protocol 20) carry the web API's answer, and an
+    // empty address means none.
+    const webSearchGatewayUrl = String(gateways
+      ? gateways.webSearch ?? ""
+      : typeof plan.webSearchGatewayUrl === "string" ? plan.webSearchGatewayUrl : webSearchGatewayProviderUrl(config)).trim();
+    if (webSearchGatewayUrl) {
       let parsedSearch;
       try {
         parsedSearch = new URL(webSearchGatewayUrl);
@@ -2149,6 +2152,17 @@ function modelGatewayProviderUrl(config) {
  */
 export function webSearchGatewayProviderUrl(config) {
   if (!webSearchHasEngine(config)) return "";
+  return webSearchGatewayEndpointUrl(config);
+}
+
+/**
+ * The web-search gateway's address as a runtime reaches it, whether or not this process knows of an engine behind it. The
+ * runtime controller holds no provider key, so it cannot tell whether DeepSeek's search is there: the web API decides
+ * (`webSearchGatewayProviderUrl` over its own configuration) and sends the address it decided on, which the controller
+ * accepts only when it is this one (protocol 20).
+ * @param {any} config @returns {string}
+ */
+export function webSearchGatewayEndpointUrl(config) {
   const value = String(config.webSearchGatewayInternalUrl ?? "").trim();
   if (!value) return "";
   let url;
@@ -2335,7 +2349,8 @@ export function dshProfileInput(config, project, plan, model, workloadTokenPath)
       userId: String(project.userId ?? ""), projectId: String(project.id ?? ""),
     },
     publicSourceGatewayUrl: gateways ? String(gateways.publicSource ?? "") : publicSourceGatewayProviderUrl(config),
-    webSearchGatewayUrl: gateways ? String(gateways.webSearch ?? "") : webSearchGatewayProviderUrl(config),
+    webSearchGatewayUrl: gateways ? String(gateways.webSearch ?? "")
+      : typeof plan.webSearchGatewayUrl === "string" ? plan.webSearchGatewayUrl : webSearchGatewayProviderUrl(config),
     pluginConfig: plan.pluginConfig,
     modelGatewayTokenFile: config.modelGatewaySigningSecret
       ? (plan.sandboxMode === "docker" ? `${runtimeDshHome}/${modelGatewayTokenFileName}` : path.join(plan.dshHomeDir, modelGatewayTokenFileName))
@@ -2854,6 +2869,9 @@ export function buildRuntimeLaunchPlan(config, project, port, {
       sandboxMode,
       modelGatewayProfile,
       modelGatewayUrl,
+      // The web-search gateway's address as this plan's maker decided it (empty: no open-web search), read by the runtime's
+      // tool environment and its profile so both say what the web API decided (protocol 20).
+      webSearchGatewayUrl,
       containerName,
       networkMode,
       // `{ code, field? }` when the deployment disagrees with its release
@@ -3613,6 +3631,7 @@ export class DockerRuntimeProvider {
         plan.contextGeneration?.reference ?? null,
         String(plan.attendancePublicKey ?? ""),
         plan.patientMatchingGeneration?.reference ?? null,
+        webSearchGatewayProviderUrl(this.config),
       );
       // An optional part of the start the controller left out and said so (`degraded: [{ feature, code }]`, protocol 16): the runtime
       // runs without it, and the run is told (`runtimeStartDegraded`).

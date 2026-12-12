@@ -13,7 +13,7 @@ a model output: every line is a counter, a name or a bounded code.
   stack.py ready                            print the readiness checks that are not ok (codes only)
   stack.py health                           exit 0 when the stack is fit to take the next item; restart what died
   stack.py verify                           the lab's own checks: dataset hosts unreachable, runtime keyless, sandbox level, the context
-                                            engine and the document parser answering (counters only)
+                                            engine answering, the document reader's readiness (counters only)
   stack.py facts                            print the stack facts the lane records in every result bundle (`stack` of lane.json)
   stack.py selfcheck                        register and delete one throwaway account through the product's own helper
   stack.py diagnose [--logs]                container state (and redacted log tails)
@@ -23,7 +23,6 @@ Environment: LAB_WORK (scratch, default $RUNNER_TEMP/lab), LAB_SRC (the OpenScie
 decoded RSI_LAB_BUNDLE: secrets/ and broker/).
 """
 import argparse
-import base64
 import hashlib
 import json
 import os
@@ -49,13 +48,10 @@ API = "http://127.0.0.1:8787"
 
 COMPOSE_FILES = ["docker-compose.yml", "docker-compose.local-auth.yml", "docker-compose.backup.yml", "docker-compose.result-replay.yml"]
 OVERLAY = HERE / "docker-compose.lab.yml"
-PROFILES = ["backup", "web-search"]
-SERVICES = ["evimed-postgres", "evimed-openviking", "open-science-web-search", "open-science-runtime-controller", "evimed-drug-evidence-adapter",
+PROFILES = ["backup"]
+SERVICES = ["evimed-postgres", "evimed-openviking", "open-science-runtime-controller", "evimed-drug-evidence-adapter",
             "result-replay", "open-science-backup", "open-science-web"]
 FACTS_FILE = WORK / "stack-facts.json"
-# Optional bundle file (make-bundle.sh): production's document parsing service address, an infrastructure address of the operator's
-# kept out of this public repository; a bundle without it leaves that piece out and says so.
-PARSER_URL_FILE = "document-parser.url"
 
 
 # Levers copied from production's .env as read on 2026-11-01 (see ENV-DIFFERENCES.md). Anything production sets that is neither here
@@ -135,7 +131,6 @@ PARITY = {
     "OPEN_SCIENCE_COMMAND_RATE_LIMIT_MAX_REQUESTS": "12000",
     "OPEN_SCIENCE_TRUST_PROXY": "true",
     "OPEN_SCIENCE_RUNTIME_IDLE_YIELD_AFTER_MS": "120000",
-    "OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED": "true",
     "OPEN_SCIENCE_REVIEW_ENABLED": "true",
     "OPEN_SCIENCE_SELF_REGISTRATION_ENABLED": "1",
     "OPEN_SCIENCE_USER_DAILY_SPEND_LIMIT": "0",
@@ -164,8 +159,8 @@ PARITY = {
     "OPEN_SCIENCE_MEMORY_RERANK_TIMEOUT_MS": "3000",
     "OPEN_SCIENCE_MEMORY_CONTEXT_LIMIT": "8",
     "OPEN_SCIENCE_MEMORY_CONTEXT_MAX_CHARS": "20000",
-    "OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS": "300000",
-    "OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER": "true",  # `env` writes false when the bundle names no parser service
+    # The document reader is DeepSeek's OCR with the deployment's own DeepSeek key (2026-12-12): no lever of its own here. Production
+    # leaves OPEN_SCIENCE_DEEPSEEK_OCR_CONCURRENCY and _TIMEOUT_MS unset, so the code's defaults hold in both.
 }
 
 
@@ -185,7 +180,6 @@ def lab_overrides(lanes):
         "OPEN_SCIENCE_IM_ENABLED": ("false", "no messaging channel"),
         "OPEN_SCIENCE_WEB_RENDER_ENABLED": ("false", "no cloud browser account"),
         "OPEN_SCIENCE_MANAGED_BROWSER_ENABLED": ("false", "the managed browser container is not run"),
-        "OPEN_SCIENCE_WEB_SEARCH_URL": ("http://open-science-web-search:8080/search", "the bundled SearXNG, direct"),
         "OPEN_SCIENCE_MAX_RUNNING_RUNTIMES": (str(lanes + 1), "per runner: one runtime per worker and one spare"),
         "OPEN_SCIENCE_MAX_RUNNING_RUNTIMES_PER_USER": ("2", "same as production; each request has its own account"),
         "OPEN_SCIENCE_MAX_CONCURRENT_TASKS": (str(lanes + 1), "per runner"),
@@ -340,11 +334,6 @@ def cmd_build_web_delta(args):
 
 
 # ------------------------------------------------------------------------------------------------------------------ env
-def optional_secret(path):
-    """The one line of an optional bundle file, or "" when the bundle has none."""
-    return path.read_text().strip() if path.exists() else ""
-
-
 def openviking_image():
     """The context engine's image exactly as deps-version.json pins it: repository, tag and digest."""
     pin = json.loads((SRC / "deps-version.json").read_text())["openviking"]
@@ -381,10 +370,7 @@ def cmd_env(args):
         "gateway": write_secret("model-gateway-signing-key.txt", token_source.token_hex(32)),
         "workload": write_secret("evimed-workload-signing-key.txt", token_source.token_hex(32)),
         "receipt": write_secret("deepseek-release-receipt.json", "{}"),
-        "parser": write_secret("document-parser.token", ""),
-        "searx": write_secret("web-search.env", f"SEARXNG_SECRET={token_source.token_hex(32)}"),
     }
-    os.chmod(files["parser"], 0o400)
     postgres_backup = WORK / "postgres-backup"
     (postgres_backup / "status").mkdir(parents=True, exist_ok=True)
     os.chmod(postgres_backup, 0o700)
@@ -397,7 +383,6 @@ def cmd_env(args):
     web_image = images.get("webDelta") if args.web_delta else roles["web"]
     if (args.delta and not images.get("runtimeDelta")) or (args.web_delta and not images.get("webDelta")):
         raise SystemExit("a delta image was asked for and none is loaded")
-    parser_url = optional_secret(bundle / PARSER_URL_FILE)
     env = {
         "NODE_ENV": "production",
         "OPEN_SCIENCE_DATA_VOLUME": "open-science-data",
@@ -419,7 +404,6 @@ def cmd_env(args):
         "OPEN_SCIENCE_PRODUCTION_STATE_SECRETS_DIR": str(SECRETS_DIR),
         "OPEN_SCIENCE_POSTGRES_PASSWORD_HOST_FILE": str(SECRETS_DIR / "postgres-password.txt"),
         "OPEN_SCIENCE_DATABASE_URL_HOST_FILE": str(SECRETS_DIR / "database-url.txt"),
-        "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE": str(files["parser"]),
         "OPEN_SCIENCE_OPENLIST_ADMIN_PASSWORD_HOST_FILE": str(SECRETS_DIR / "openlist-admin-password.txt"),
         "OPEN_SCIENCE_DASHSCOPE_API_KEY_HOST_FILE": str(files["dashscope"]),
         "OPEN_SCIENCE_OPENVIKING_CONF_HOST_FILE": str(SECRETS_DIR / "openviking-ov.conf"),
@@ -432,7 +416,6 @@ def cmd_env(args):
         "OPEN_SCIENCE_EVIMED_API_KEY_HOST_FILE": str(files["evimed"]),
         "OPEN_SCIENCE_TYPESAFE_API_KEY_HOST_FILE": str(files["typesafe"]),
         "OPEN_SCIENCE_DEEPSEEK_RELEASE_RECEIPT_HOST_FILE": str(files["receipt"]),
-        "OPEN_SCIENCE_WEB_SEARCH_SECRET_ENV_FILE": str(files["searx"]),
         "OPEN_SCIENCE_OPERATOR_METRICS_TOKEN": token_source.token_hex(24),
         "OPEN_SCIENCE_UNPAYWALL_EMAIL": unpaywall,
         "OPEN_SCIENCE_BACKUP_MODE": "local",
@@ -449,13 +432,9 @@ def cmd_env(args):
         "OPEN_SCIENCE_MONITORING_SECRETS_DIR": "./secrets",
         **PARITY,
     }
+    # The overrides that are not "production's value" are applied last, so a name in both is the lab's.
     for name, (value, _why) in lab_overrides(lanes).items():
         env[name] = value
-    # The document parsing service is the parser team's own, reached over HTTP; its address is the operator's (the bundle), and without
-    # one the lab has no parser and says so (readiness is not asked for it).
-    env["OPEN_SCIENCE_DOCUMENT_PARSER_URL"] = parser_url
-    env["OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER"] = "true" if parser_url else "false"
-    # The overrides that are not "production's value" are applied last, so a name in both is the lab's.
     ENV_FILE.write_text("".join(f"{k}={v}\n" for k, v in sorted(env.items())))
     os.chmod(ENV_FILE, 0o600)
     # Fresh signing material and the stack's own passwords, made by the product's own scripts (as CI does).
@@ -491,7 +470,7 @@ def cmd_env(args):
          "-ec", "test ! -e /data/pharmacy-reference.sqlite; mkdir -p /data/users; chmod 700 /data/users; cp /lab-fixture.sqlite /data/pharmacy-reference.sqlite; chmod 444 /data/pharmacy-reference.sqlite"],
         capture=True)
     say(f"environment written: {len(env)} levers, runtime image {runtime_image.split(':')[0]}:{runtime_image.split(':')[-1][:24]}, "
-        f"web image {web_image.split(':')[0]}:{web_image.split(':')[-1][:24]}, document parser {'configured' if parser_url else 'absent'}")
+        f"web image {web_image.split(':')[0]}:{web_image.split(':')[-1][:24]}")
 
 
 # ------------------------------------------------------------------------------------------------------------------ up
@@ -505,18 +484,58 @@ def api_get(path, timeout=5):
         return 0, b""
 
 
-def readiness_summary():
+def readiness():
+    """`/api/ready` as (HTTP status, its `data`); the data is {} when the answer cannot be read."""
     status, body = api_get("/api/ready", timeout=10)
-    checks = {}
     try:
-        data = json.loads(body).get("data") or {}
-        for name, check in (data.get("checks") or {}).items():
-            if isinstance(check, dict) and check.get("ok") is not True:
-                code = check.get("code")
-                checks[name] = code if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,79}", code) else "failed"
+        data = json.loads(body).get("data")
     except (ValueError, AttributeError):
-        pass
-    return status, checks
+        data = None
+    return status, data if isinstance(data, dict) else {}
+
+
+def readiness_checks(data):
+    """The readiness checks of a `/api/ready` answer, {} when it has none."""
+    checks = data.get("checks") if isinstance(data, dict) else None
+    return checks if isinstance(checks, dict) else {}
+
+
+def checks_not_ok(data):
+    """{check name: its code} for every readiness check that is not ok (a code that is not a bounded word reads `failed`)."""
+    out = {}
+    for name, check in readiness_checks(data).items():
+        if isinstance(check, dict) and check.get("ok") is not True:
+            code = check.get("code")
+            out[name] = code if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,79}", code) else "failed"
+    return out
+
+
+def readiness_summary():
+    status, data = readiness()
+    return status, checks_not_ok(data)
+
+
+# The document reader is DeepSeek's OCR, asked by the control plane with the deployment's own DeepSeek key (2026-12-12; the lab's key is
+# the bundle's, mounted by the base stack), and the intake container's own reading of the file. Its readiness check (`documentParser`,
+# server.mjs `readinessDocumentParser`) says whether it is configured, whether DeepSeek takes the key and whether the account has balance.
+DOCUMENT_READER_FLAGS = ("ok", "configured", "localReader")
+DOCUMENT_READER_WORDS = ("reader", "state", "auth", "balance", "warning", "lastFailure", "code")
+
+
+def document_reader_facts(data):
+    """The readiness check of the document reader as booleans and bounded words: no address, no key, no text."""
+    check = readiness_checks(data).get("documentParser")
+    if not isinstance(check, dict):
+        return {"read": False}
+    facts = {"read": True}
+    for name in DOCUMENT_READER_FLAGS:
+        if isinstance(check.get(name), bool):
+            facts[name] = check[name]
+    for name in DOCUMENT_READER_WORDS:
+        value = check.get(name)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,79}", value):
+            facts[name] = value
+    return facts
 
 
 def cmd_up(args):
@@ -606,7 +625,8 @@ OPEN_HOSTS = ["export.arxiv.org", "eutils.ncbi.nlm.nih.gov"]
 def cmd_verify(args):
     """The lab's own checks, counters only. Exit 1 when a check that must hold does not."""
     failures = []
-    # (1) The dataset hosts do not resolve to the internet from the control plane and the search service; the open hosts still connect.
+    # (1) The dataset hosts do not resolve to the internet from the control plane (its web read); the open hosts still connect. Search is
+    # DeepSeek's, asked from its own servers since 2026-12-12: a search may list such a page, and reading it is refused here.
     probe = ("const net=require('net');const dns=require('dns').promises;(async()=>{const out={};"
              "for(const h of process.argv.slice(1)){try{const a=await dns.lookup(h);out[h]=a.address;}catch(e){out[h]='unresolved';}}"
              "console.log(JSON.stringify(out));})()")
@@ -621,15 +641,6 @@ def cmd_verify(args):
         say(f"{service}: dataset hosts pinned to loopback {len(blocked)}/{len(DATASET_HOSTS)}; open hosts resolving {len(open_ok)}/{len(OPEN_HOSTS)}")
         if len(blocked) != len(DATASET_HOSTS) or len(open_ok) != len(OPEN_HOSTS):
             failures.append(f"{service}:hosts")
-    probe_py = "import socket,sys;print(','.join(sorted({a[4][0] for a in socket.getaddrinfo(sys.argv[1],443)})))"
-    search = run(compose_command(["exec", "-T", "open-science-web-search", "sh", "-c",
-                                  f"for h in huggingface.co hf.co; do echo \"$h $(python3 -c \"{probe_py}\" $h 2>/dev/null || echo none)\"; done"]),
-                 check=False, capture=True).stdout or ""
-    rows = dict(line.split(None, 1) if len(line.split(None, 1)) == 2 else (line.strip(), "") for line in search.splitlines())
-    pinned = sum(1 for value in rows.values() if value.strip() == "127.0.0.1")
-    say(f"open-science-web-search: dataset hosts pinned to loopback {pinned}/2 ({json.dumps({k: v.strip() for k, v in rows.items()})})")
-    if pinned != 2:
-        failures.append("search:hosts")
     # (2) The runner host itself still reaches the dataset host (the lane's own fetch).
     try:
         with urllib.request.urlopen("https://huggingface.co/api/models?limit=1", timeout=20) as response:
@@ -639,43 +650,14 @@ def cmd_verify(args):
         failures.append("runner:hf")
     # (3) A runtime container holds no provider key; checked on any runtime that is running.
     verify_runtime_keyless(failures)
-    # (4) The context engine answers, and the document parser does (an optional service down is a fact in the bundles, not a failed job).
+    # (4) The context engine answers; the document reader's readiness is recorded (a reader not ready is a fact in the bundles, not a
+    # failed job).
     facts = collect_facts()
     say("verify: " + ", ".join(f"{name} {json.dumps(value, sort_keys=True)}" for name, value in facts.items()))
     if not facts["openviking"]["answering"]:
         failures.append("openviking:down")
     say("verify: " + ("ok" if not failures else "failed " + ",".join(failures)))
     sys.exit(1 if failures else 0)
-
-
-# A one-page PDF with a line of text, written in place (the xref offsets are computed): what the parser is asked to read in the check.
-def tiny_pdf():
-    objects = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-               "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
-               None, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
-    stream = "BT /F1 18 Tf 20 80 Td (RSI lab parser check, one line of text.) Tj ET"
-    objects[3] = f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream"
-    body, offsets = "%PDF-1.4\n", []
-    for number, content in enumerate(objects, 1):
-        offsets.append(len(body.encode("latin-1")))
-        body += f"{number} 0 obj\n{content}\nendobj\n"
-    xref_at = len(body.encode("latin-1"))
-    body += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n" + "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
-    body += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n"
-    return body.encode("latin-1")
-
-
-PARSER_PROBE = (
-    "import { DocumentParserClient } from '/app/apps/server/src/documentParserClient.mjs';"
-    "const out = { configured: Boolean(process.env.OPEN_SCIENCE_DOCUMENT_PARSER_URL), health: false, parse: null };"
-    "if (out.configured) {"
-    " const client = new DocumentParserClient({ baseUrl: process.env.OPEN_SCIENCE_DOCUMENT_PARSER_URL, token: '', timeoutMs: 60000 });"
-    " try { const h = await client.health(); out.health = Boolean(h && h.configured === true && h.status === 'healthy'); out.credential = String(h?.credential ?? '').slice(0, 8); } catch (e) { out.healthError = String(e?.code ?? e?.name ?? 'error').slice(0, 60); }"
-    " try { const bytes = Buffer.from(process.argv[1], 'base64'); const r = await client.parseBytes({ bytes, filename: 'lab-check.pdf', mediaType: 'application/pdf' });"
-    "  out.parse = { ok: true, chars: String(r?.text ?? '').length, extractor: String(r?.extractor ?? '').slice(0, 40) }; }"
-    " catch (e) { out.parse = { ok: false, code: String(e?.code ?? e?.name ?? 'error').slice(0, 60) }; }"
-    "} console.log(JSON.stringify(out));"
-)
 
 
 def web_node(script, *words, timeout=240):
@@ -737,13 +719,10 @@ def collect_facts():
         if answering:
             break
         time.sleep(5)
-    status, checks = readiness_summary()
-    facts["openviking"] = {"answering": answering, "tries": tries, "readyChecksNotOk": sorted(name for name in checks if name in ("memory", "memoryIndex"))}
-    probe = web_node(PARSER_PROBE, base64.b64encode(tiny_pdf()).decode("ascii"), timeout=180)
-    try:
-        facts["documentParser"] = json.loads((probe.stdout or "{}").strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        facts["documentParser"] = {"configured": None, "error": "probe_failed"}
+    _status, data = readiness()
+    facts["openviking"] = {"answering": answering, "tries": tries,
+                           "readyChecksNotOk": sorted(name for name in checks_not_ok(data) if name in ("memory", "memoryIndex"))}
+    facts["documentParser"] = document_reader_facts(data)
     facts["metrics"] = metrics_facts()
     WORK.mkdir(parents=True, exist_ok=True)
     FACTS_FILE.write_text(json.dumps(facts, sort_keys=True))

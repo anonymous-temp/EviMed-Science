@@ -11,7 +11,7 @@ import { runPlaneImport } from './vcrIntakeStage.mjs';
  * (`vcrIntakeController.mjs`, operation `convert`: no network, no model, no
  * workspace, and of the data plane nothing but one read-only file and one empty
  * directory of its own scratch area). It is NOT sent to the external
- * document-parsing service and no research runtime ever sees it, by design and
+ * document reader (DeepSeek's OCR) and no research runtime ever sees it, by design and
  * by test: `test/vcrImport.test.mjs` walks the import graph as
  * `vcrRecordExtract.test.mjs` does.
  *

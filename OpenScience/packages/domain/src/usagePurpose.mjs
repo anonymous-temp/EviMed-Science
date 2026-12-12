@@ -27,10 +27,11 @@
  *  reviewed, so a report's price includes its review. `geo` is 「循证 GEO」's
  *  own model calls outside a run — parsing and judging measured answers —
  *  held by the module's own daily budget like `frontier`, never by a
- *  researcher's caps. `web-search` is the web-search gateway's own model call
- *  — Bailian's web search rides on a Qwen request whose prompt the retrieved
- *  pages are billed into — made for a researcher's run and charged to it like
- *  the kernel's calls, caps included. `autopilot` is a purpose of the retired
+ *  researcher's caps. `web-search` is what the web gateways pay a provider per
+ *  request — DeepSeek's search and fetch since 2026-10-17 (until 2026-12-12 also
+ *  Bailian's web search, a Qwen request whose prompt the retrieved pages were
+ *  billed into) — made for a researcher's run and charged to it like the
+ *  kernel's calls, caps included. `autopilot` is a purpose of the retired
  *  scheduler (until 2026-11-05 the decision before each of its episodes); no
  *  dispatcher writes it now and it stays only because older ledger rows carry it. `evidence` is the platform's own evidence programme
  *  (2026-10-05, evidence-flywheel plan §5.1, B7): the topic selector and the

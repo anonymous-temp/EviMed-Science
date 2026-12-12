@@ -9,7 +9,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const recordType = 'vcr-upload-original';
 const tableFormats = new Set(VCR_DATA_INTAKE_CONTRACT.import.formats);
 const patientTextFormats = new Set(['txt', 'md']);
-/** A record as PDF, Word or a picture of a page: read at intake, by the plane's converter or the in-house parser (`vcrRecordExtract.mjs`). */
+/** A record as PDF, Word or a picture of a page: read at intake, by the plane's converter or the document reader (DeepSeek's OCR) (`vcrRecordExtract.mjs`). */
 const patientBinaryFormats = new Set(['pdf', 'docx', 'png', 'jpg', 'jpeg', 'bmp', 'tif', 'tiff', 'webp']);
 const patientFormats = new Set([...patientTextFormats, ...patientBinaryFormats]);
 /** What an upload's original is cloned from the uploaded file for: the large binary records. A text note or a table is small and is written from the bytes in hand. */

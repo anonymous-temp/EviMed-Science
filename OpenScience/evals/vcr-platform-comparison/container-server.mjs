@@ -44,7 +44,7 @@ const app = createWebApiApp({
   learningEnabled: false, evolutionEnabled: false, autopilotEnabled: false, loopxEnabled: false,
   ovKnowledgeEnabled: false, jevEnabled: false,
   webReadEnabled: false, webReadDeepseekFallbackEnabled: false,
-  webSearchDeepseekEnabled: false, webSearchBailianEnabled: false, webSearchUrl: '',
+  webSearchDeepseekEnabled: false,
   sourceIngestionEnabled: false, sourceUpdatesEnabled: false, sourceMaterialsEnabled: false, kbSearchEnabled: false,
   approvalMode: 'never', maxProjectsPerUser: 100,
   userDailySpendLimit: 5, userRunSpendLimit: 4, userWeeklySpendLimit: 5,
@@ -67,7 +67,7 @@ const expected = {
   nativeMemoryTurnCommitEnabled: false, memoryEnabled: false, memoryRecallEnabled: false,
   learningEnabled: false, evolutionEnabled: false, autopilotEnabled: false, loopxEnabled: false,
   webReadEnabled: false, webReadDeepseekFallbackEnabled: false,
-  webSearchDeepseekEnabled: false, webSearchBailianEnabled: false, webSearchUrl: '',
+  webSearchDeepseekEnabled: false,
   sourceIngestionEnabled: false, sourceUpdatesEnabled: false, sourceMaterialsEnabled: false, kbSearchEnabled: false,
   vcrEnabled: true, vcrTrialCorpusManifest: configFile, vcrEngineUrl: '', userDailySpendLimit: 5,
 };

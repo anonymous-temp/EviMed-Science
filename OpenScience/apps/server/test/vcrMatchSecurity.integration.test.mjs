@@ -309,7 +309,9 @@ test("S2: a scan from a source whose cloud permission is revoked does not reach 
   const before = parserCalls;
   await assert.rejects(() => vcr.dataPlane.storeUpload({ actor: "owner", studyId: study.id, sourceId: source.id, name: "chart.png", role: "document", subject: "P1", stream: Readable.from([Buffer.from("not really a png")]) }), { code: "vcr_cloud_processing_not_authorized" });
   assert.equal(parserCalls, before);
-  assert.ok(Object.keys(vcrCloudDestinationNotes({ documentParserUrl: "https://parser.example.org/v1" })).includes("https://parser.example.org"), "the permission page names where a scan goes");
+  assert.match(vcrCloudDestinationNotes({ deepseekBaseUrl: "https://api.deepseek.example/v1", deepseekApiKey: "k" })["https://api.deepseek.example"] ?? "", /扫描件/,
+    "the permission page names where a scan goes");
+  assert.deepEqual(vcrCloudDestinationNotes({}), {}, "no DeepSeek key, no scan destination");
 });
 
 test("S3: a table with no header row leaves no patient text in the job's ledger, its result or what the model reads of it", options, async () => {

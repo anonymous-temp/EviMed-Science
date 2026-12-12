@@ -145,12 +145,12 @@ test('with no parser, a scanned PDF and a picture answer that they have no text 
   assert.deepEqual(await inDir(w.planeDir, 'incoming'), [], 'the raw upload is removed');
 });
 
-test('with the in-house parser, a scanned PDF and a picture are read there, under a neutral name, for the text alone; a text PDF stays in the deployment', { skip: !HAVE_PYPDF && 'pypdf is needed' }, async t => {
+test('with the document reader, a scanned PDF and a picture are read there, under a neutral name, for the text alone; a text PDF stays in the deployment', { skip: !HAVE_PYPDF && 'pypdf is needed' }, async t => {
   const asked = [];
   const parser = { configured: true, async parseBytes(input) { asked.push(input); return { text: `扫描件的文字足够长，可以读：${input.filename}`, pageMap: [{ page: 1, start: 0, end: 14, status: 'ok' }], extractor: { name: 'evimed-extract', version: 't', endpoint: 'parse' } }; } };
   const w = await world(t, { config: { vcrProviderAgreements: true, deepseekBaseUrl: 'https://api.example.org' }, scanReader: createVcrScanReader({ parser }) });
   const scan = await w.upload('张三的扫描件.pdf', await w.read('scan.pdf'));
-  assert.equal(scan.file.detail.extraction.reader, 'in_house_parser');
+  assert.equal(scan.file.detail.extraction.reader, 'deepseek_ocr');
   assert.deepEqual(scan.file.detail.extraction.pageMap, [{ page: 1, start: 0, end: 14 }]);
   assert.deepEqual([asked[0].filename, asked[0].textOnly], ['record.pdf', true]);
   assert.equal(scan.file.detail.original.format, 'pdf');
@@ -179,7 +179,7 @@ test('an old .doc says what to save it as, and an unknown extension lists what a
   assert.throws(() => safeUploadName('x.docx', 'dictionary'), { code: 'vcr_data_format_unsupported' });
 });
 
-test('the intake page is told whether pictures are taken: only where the in-house parser is reachable', async t => {
+test('the intake page is told whether pictures are taken: only where the document reader is reachable', async t => {
   const none = await world(t, { extractor: null });
   assert.equal(none.plane.documentUpload().scans, false);
   assert.deepEqual(none.plane.documentUpload().formats, ['txt', 'md']);

@@ -41,7 +41,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { furnishAccount } from "./walk-fixture/account.mjs";
 import { furnishFrontier } from "./walk-fixture/frontier.mjs";
 import { furnishGeo } from "./walk-fixture/geo.mjs";
-import { furnishKnowledge, parserStandIn } from "./walk-fixture/knowledge.mjs";
+import { furnishKnowledge, ocrStandIn } from "./walk-fixture/knowledge.mjs";
 import { furnishRuns } from "./walk-fixture/runs.mjs";
 import { furnishVcr } from "./walk-fixture/vcr.mjs";
 
@@ -169,6 +169,7 @@ async function main() {
   const password = await passwordOf(options.passwordFile);
 
   const { createWebApiApp } = await server("server.mjs");
+  const { createDeepSeekOcr } = await server("deepseekOcr.mjs");
   // The engine the knowledge base compiles with is OpenViking's stand-in from the page contract's tests: it holds the files in memory and
   // writes what `compile` says a compile wrote (set by the knowledge part of the fixture); nothing here reaches a network.
   const { createOpenVikingStub } = await import(pathToFileURL(path.join(here, "..", "..", "apps", "server", "test", "helpers", "openVikingResourcesStub.mjs")).href);
@@ -189,9 +190,11 @@ async function main() {
     // run a job, and the studies are furnished in the states the walk reads them in).
     vcrDataPlaneDir: path.join(options.dataDir, "vcr-plane"), vcrPollMs: 3_600_000,
     operatorUsers: [FIXTURE_OPERATOR],
-    // The knowledge base: documents read by the platform's worker (a PDF through the parser's stand-in), pages and a graph compiled by the engine's.
-    sourceIngestionEnabled: true, sourceIngestionPollMs: 200, sourceIngestionLeaseMs: 5_000, documentParserUrl: "http://parser.test", documentParserToken: "sk-walk-fixture",
-    documentParserFetch: parserStandIn, sourceMetadataFetch: async () => new Response("{}", { status: 404 }),
+    // The knowledge base: documents read by the platform's worker (a PDF through the OCR's stand-in, its own key and no other DeepSeek
+    // path switched on), pages and a graph compiled by the engine's.
+    sourceIngestionEnabled: true, sourceIngestionPollMs: 200, sourceIngestionLeaseMs: 5_000,
+    documentOcr: createDeepSeekOcr({ deepseekApiKey: "sk-walk-fixture" }, { fetchImpl: /** @type {any} */ (ocrStandIn) }),
+    sourceMetadataFetch: async () => new Response("{}", { status: 404 }),
     memoryIndexProvider: "builtin", ovKnowledgeEnabled: true, openVikingClient: client, memoryEngineEnabled: true, knowledgePagesDebounceMs: 0, knowledgePagesMinSources: 2, knowledgePagesPollMs: 200,
     kbSearchEnabled: false,
     // The kernel's window, as production has it (the shell places its frame over a conversation's pane: 定时任务's task page). The origin
