@@ -41,7 +41,7 @@ before(async () => {
     return new Response(JSON.stringify({ id: "x", model: "deepseek-flash", choices: [{ finish_reason: "stop", message: { role: "assistant", content: JSON.stringify(proposal) } }], usage: { prompt_tokens: 40, completion_tokens: 10 } }), { status: 200, headers: { "content-type": "application/json" } });
   };
   parser = { configured: true, failNames: false, async parseBytes({ bytes }) {
-    if (parser.failNames || bytes.toString().includes("UNREADABLE")) throw Object.assign(new Error("no"), { code: "source_parser_internal_error" });
+    if (parser.failNames || bytes.toString().includes("UNREADABLE")) throw Object.assign(new Error("no"), { code: "source_parser_upstream_error" });
     return { text: `扫描件文字 ${bytes.toString()}`, extractor: { name: "evimed-extract", version: "t" } };
   } };
   vcr = composeVcr({ productDatabase: database, fetchImpl, documentParser: parser, config: { vcrEnabled: true, vcrAudience: "all", vcrDataPlaneDir: path.join(directory, "plane"), deepseekBaseUrl: "https://api.example.org", deepseekApiKey: "test", deepseekModel: "deepseek-flash", vcrProviderAgreements: true, vcrRecordsImportSliceEntries: 50, vcrLocalConcurrency: 2 } });

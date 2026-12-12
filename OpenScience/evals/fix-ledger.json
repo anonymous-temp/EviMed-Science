@@ -3439,6 +3439,18 @@
    ],
    "kind": "property",
    "test": "apps/web/src/app/copyRules.test.ts::writes status as 正在 + a verb, without an ellipsis, and never 加载中"
+  },
+  {
+   "id": "TOPIC-report-day-held",
+   "commit": null,
+   "date": "2026-12-12",
+   "subject": "the topic engine's report-path fixtures hold the day the cover prints",
+   "class": "time",
+   "source": [
+    "PR #38 CI test (科研选题, 3.10): 81 failures, the same on main from 2026-12-12 00:53Z; the cover prints datetime.now() and the fixtures hold whole-report digests captured 2026-12-11"
+   ],
+   "kind": "not-property-testable",
+   "reason": "test-harness"
   }
  ]
 }

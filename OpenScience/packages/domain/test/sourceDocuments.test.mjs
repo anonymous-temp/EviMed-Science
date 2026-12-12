@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   SOURCE_API_FORMATS,
+  SOURCE_ENGINE_FORMATS,
   SOURCE_CODE_FORMATS,
   SOURCE_LOCAL_TEXT_FORMATS,
   SOURCE_MEDIA_FORMATS,
@@ -31,12 +32,15 @@ test("a name says where a file is read, and no name is refused", () => {
   for (const format of SOURCE_API_FORMATS) assert.equal(sourceFormatRoute(`a.${format}`), "api", format);
   for (const format of SOURCE_LOCAL_TEXT_FORMATS) assert.equal(sourceFormatRoute(`a.${format}`), "local", format);
   for (const format of SOURCE_MEDIA_FORMATS) assert.equal(sourceFormatRoute(`a.${format}`), "media", format);
-  const listed = [...SOURCE_API_FORMATS, ...SOURCE_LOCAL_TEXT_FORMATS, ...SOURCE_MEDIA_FORMATS];
+  for (const format of SOURCE_ENGINE_FORMATS) assert.equal(sourceFormatRoute(`a.${format}`), "engine", format);
+  const listed = [...SOURCE_API_FORMATS, ...SOURCE_ENGINE_FORMATS, ...SOURCE_LOCAL_TEXT_FORMATS, ...SOURCE_MEDIA_FORMATS];
   assert.equal(new Set(listed).size, listed.length, "a format is on one list");
-  // The API lists txt and md; they are read locally anyway, byte for byte. HTML stays the API's.
   assert.equal(sourceFormatRoute("notes.txt"), "local");
   assert.equal(sourceFormatRoute("notes.md"), "local");
-  assert.equal(sourceFormatRoute("page.html"), "api");
+  // DeepSeek's OCR reads PDF, Word, PowerPoint and pictures (WebP and TIFF among them); the intake container reads the
+  // Office Open XML workbooks. An e-book, a web page, RTF and a legacy workbook are the engine's (2026-12-12).
+  for (const name of ["scan.webp", "scan.tif", "scan.TIFF", "deck.ppt", "old.doc", "book.xlsx"]) assert.equal(sourceFormatRoute(name), "api", name);
+  for (const name of ["page.html", "page.htm", "book.epub", "book.mobi", "letter.rtf", "old.xls"]) assert.equal(sourceFormatRoute(name), "engine", name);
   // GA07, the probe of 2026-10-12: what a general project holds beside its papers. Each was refused with 415.
   for (const name of ["app.ts", "index.js", "main.go", "Main.java", "site.css", "analysis.ipynb", "pyproject.toml", "setup.ini", "paper.tex", "refs.bib",
     "figure.svg", "run.sh", "letter.eml", "server.log", "model.do", "macro.sas", "talk.srt", "relations.jsonl", "events.ndjson", "README.markdown"]) {
@@ -76,6 +80,10 @@ test("bytes say whether a file with a name nobody listed is text", () => {
   assert.equal(sourceReadRoute("剂量表.csv", Uint8Array.from([0xc0, 0xfb, 0xb7, 0xa5])), "local");
   // The bytes never move a document off the API's route or make a recording readable.
   assert.equal(sourceReadRoute("scan.pdf", new TextEncoder().encode("plain")), "api");
+  // A format named for the engine stays the engine's even when its bytes are text: read byte for byte, an HTML page's or
+  // an RTF file's markup would be the document.
+  assert.equal(sourceReadRoute("page.html", new TextEncoder().encode("<!doctype html><p>Results</p>")), "engine");
+  assert.equal(sourceReadRoute("letter.rtf", new TextEncoder().encode("{\\rtf1 Results}")), "engine");
   assert.equal(sourceReadRoute("visit.mp4", new TextEncoder().encode("plain")), "media");
 });
 
@@ -132,6 +140,8 @@ test("a page map that cannot be trusted is dropped whole", () => {
   assert.equal(normalizeSourcePageMap(text, [{ page: 1, start: 0, end: 5, status: "ok" }, { page: 2, start: 4, end: 8, status: "ok" }]), null, "overlap");
   assert.equal(normalizeSourcePageMap(text, [{ page: 2, start: 0, end: 5, status: "ok" }, { page: 1, start: 5, end: 8, status: "ok" }]), null, "out of order");
   assert.equal(normalizeSourcePageMap(text, [{ page: 1, start: 0, end: 5, status: "blurry" }]), null, "unknown status");
+  // A page the OCR stopped at its output limit keeps its text and says so.
+  assert.deepEqual(normalizeSourcePageMap(text, [{ page: 1, start: 0, end: 5, status: "truncated" }]), [{ page: 1, start: 0, end: 5, status: "truncated" }]);
   assert.equal(normalizeSourcePageMap(text, [{ page: 1, start: "0", end: 5, status: "ok" }]), null, "not an integer");
 });
 

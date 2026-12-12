@@ -619,13 +619,10 @@ export class FrontierLeads {
 }
 
 /**
- * A search's reference cost from the engines that answered it: DeepSeek's per-request price, Bailian's reservation bound;
- * SearXNG is the platform's own. The ledger holds what was actually charged.
+ * A search's reference cost from the engine that answered it: DeepSeek's per-request price (its only engine since
+ * 2026-12-12). The ledger holds what was actually charged.
  * @param {readonly string[]} engines
  */
 export function frontierLeadCost(engines) {
-  let cost = 0;
-  if (engines.includes("deepseek")) cost += 0.005;
-  if (engines.includes("bailian")) cost += 0.0128;
-  return Math.round(cost * 10_000) / 10_000;
+  return engines.includes("deepseek") ? 0.005 : 0;
 }

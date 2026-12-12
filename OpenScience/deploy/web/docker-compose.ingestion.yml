@@ -6,19 +6,12 @@ services:
       # (sourceMaterials.mjs). Value-less: the code's default (on) holds until
       # .env says otherwise.
       OPEN_SCIENCE_SOURCE_MATERIALS_ENABLED:
-      # The in-house parsing API is the parser team's own service, reached over
-      # HTTP; nothing of it runs here. There is no default address: the
-      # deployment names its parser service. The parser team's test environment
-      # needs no key (measured 2026-09-22: parse and extract answer 200 with no
-      # Authorization header). Required
-      # means readiness fails unless the service answers healthy; CI has no
-      # parser to reach and switches it off.
-      OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER: ${OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER:-true}
-      OPEN_SCIENCE_DOCUMENT_PARSER_URL: ${OPEN_SCIENCE_DOCUMENT_PARSER_URL:-}
-      OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_FILE: /run/secrets/document-parser-token
-      OPEN_SCIENCE_DOCUMENT_PARSER_ENGINE: ${OPEN_SCIENCE_DOCUMENT_PARSER_ENGINE:-engine-a}
-      OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS: ${OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS:-300000}
-      OPEN_SCIENCE_DOCUMENT_PARSER_REVISION: ${OPEN_SCIENCE_DOCUMENT_PARSER_REVISION:-evimed-extract@1.0.0}
+      # PDF, Word, PowerPoint and pictures are read by DeepSeek's OCR with the
+      # deployment's DeepSeek key, which the base stack already mounts, and by
+      # the intake container (documentParserClient.mjs). Value-less: the code's
+      # defaults (8 in flight, 190 s) hold until .env says otherwise.
+      OPEN_SCIENCE_DEEPSEEK_OCR_CONCURRENCY:
+      OPEN_SCIENCE_DEEPSEEK_OCR_TIMEOUT_MS:
       OPEN_SCIENCE_SOURCE_DOI_CHECK_TIMEOUT_MS: ${OPEN_SCIENCE_SOURCE_DOI_CHECK_TIMEOUT_MS:-8000}
       OPEN_SCIENCE_OPENLIST_URL: http://evimed-openlist:5244
       OPEN_SCIENCE_OPENLIST_TOKEN_FILE: /run/openlist-secrets/openlist.token
@@ -27,15 +20,6 @@ services:
       OPEN_SCIENCE_REQUIRE_OPENLIST: "true"
       OPEN_SCIENCE_REQUIRE_INBOX: "true"
     volumes:
-      # Owner-only on the host, and optional in content: an empty file sends no
-      # Authorization header, which is what the service expects today. A key
-      # goes here only if the parser team ever turns authentication on.
-      - type: bind
-        source: ${OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE:?set OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_HOST_FILE}
-        target: /run/secrets/document-parser-token
-        read_only: true
-        bind:
-          create_host_path: false
       - evimed-openlist-secrets:/run/openlist-secrets:ro
     depends_on:
       evimed-openlist:

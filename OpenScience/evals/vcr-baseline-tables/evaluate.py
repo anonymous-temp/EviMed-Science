@@ -29,7 +29,6 @@ PARSER_LABELS = {
     "pdfplumber-text": "pdfplumber，文字对齐切格子",
     "pdfplumber-gaps": "pdfplumber，不找表、把版面文字按两个以上空格切开",
     "docling": "Docling（CPU，表格输出为 Markdown）",
-    "inhouse": "平台自己的文档解析接口",
 }
 
 
@@ -106,7 +105,7 @@ def load_parsers(parse_dir: Path, pmcids):
         data = json.loads(plumber.read_text(encoding="utf-8"))
         for setting in PDFPLUMBER_SETTINGS:
             parsers["pdfplumber-" + setting] = {p: [t["grid"] for t in data.get(p, {}).get(setting, [])] for p in pmcids if p in data}
-    for name in ("docling", "inhouse"):
+    for name in ("docling",):
         folder = parse_dir / name
         if not folder.is_dir():
             continue
@@ -183,7 +182,7 @@ def main(argv=None):
     parser.add_argument("--parse", required=True)
     parser.add_argument("--gold", default=str(HERE / "gold"))
     parser.add_argument("--papers", default=str(HERE / "papers.json"))
-    parser.add_argument("--status", default=str(HERE / "parser-status.json"), help="what could not be run, and why")
+    parser.add_argument("--status", default=str(HERE / "parser-status.json"), help="how each parser was run, and any that could not be")
     parser.add_argument("--out", default=str(HERE / "results.json"))
     args = parser.parse_args(argv)
     if args.show:

@@ -5,7 +5,7 @@
  * its workspace, and the runtime cannot write the project's `knowledge-base/`
  * (it is mounted read-only). So a supplementary spreadsheet or a trial's
  * posted results could be read by the run that fetched them and by no one else:
- * never parsed by the in-house parser, never searchable, never in the
+ * never parsed by the document reader, never searchable, never in the
  * researcher's library once the run ended. This is the one way a preserved
  * file becomes a source, and it is the same way an upload becomes one
  * (`writeProjectUpload` in `server.mjs`): the format admission, the project's

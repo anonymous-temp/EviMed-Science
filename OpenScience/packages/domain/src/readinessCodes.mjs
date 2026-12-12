@@ -91,7 +91,6 @@ export const READINESS_ERROR_MESSAGES_ZH = Object.freeze({
   model_gateway_signing_secret_invalid: '模型网关的签名密钥无效或太短。',
   materials_project_api_key_missing: '没有配置 Materials Project 的密钥。',
   materials_project_api_key_environment_forbidden: '不允许用环境变量提供 Materials Project 的密钥，请改用密钥文件。',
-  document_parser_unconfigured: '要求启用文档解析，但没有配置解析服务的地址。',
   openlist_unconfigured: '要求启用网盘接入，但没有配置网盘服务或访问令牌。',
   notification_unconfigured: '要求启用收件箱，但收件箱没有接入。',
   usage_ledger_unconfigured: '要求启用用量账本，但账本没有接入。',

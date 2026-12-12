@@ -1179,7 +1179,7 @@ export const VCR_UPLOAD_FORMATS = Object.freeze({
   // the matching step reads, is the text either way.
   document: Object.freeze({ txt: "txt", md: "txt", pdf: "pdf", docx: "docx" }),
 });
-/** Extensions of a document that is a picture of a page: it has no text layer, so the in-house parser reads it. */
+/** Extensions of a document that is a picture of a page: it has no text layer, so the scan reader (DeepSeek's OCR) reads it. */
 const IMAGE_DOCUMENT_EXTENSIONS = Object.freeze(["png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "heif"]);
 /** The formats a record document is converted from rather than read. */
 const CONVERTED_DOCUMENT_FORMATS = Object.freeze(["pdf", "docx"]);
@@ -1219,7 +1219,7 @@ export function safeUploadName(raw, role) {
   }
   const formats = /** @type {Record<string, string>} */ (/** @type {any} */ (VCR_UPLOAD_FORMATS)[role] ?? {});
   if (role === "document" && IMAGE_DOCUMENT_EXTENSIONS.includes(ext)) {
-    // A picture of a record has no text layer: the in-house parser reads it (`#storeChecked`), and a deployment without one says so there.
+    // A picture of a record has no text layer: a scan reader reads it (`#storeChecked`), and a deployment without one says so there.
     const shownPicture = cleaned.length > 100 ? `${cleaned.slice(0, 100 - ext.length - 1)}.${ext}` : cleaned;
     return { name: shownPicture, ext, format: "image" };
   }
@@ -1972,7 +1972,7 @@ export class VcrDataPlane {
     this.importer = importer;
     /** Called after a snapshot is frozen, to label the verdicts of the people it names (a label, never a condition). @type {((input: { studyId: string, userId: string }) => Promise<void>) | null} */
     this.afterSnapshotFrozen = null;
-    /** Reads a scan or a picture of a record with the in-house parser (`createVcrScanReader`); none, and such a file answers that it has no text. */
+    /** Reads a scan or a picture of a record with the document reader (`createVcrScanReader`, DeepSeek's OCR); none, and such a file answers that it has no text. */
     this.scanReader = scanReader;
     /** Withdrawals, retirements and the marks on what was derived from a changed basis (`vcrErasureStore.mjs`); without it the plane only deletes. */
     this.erasure = erasure;
@@ -2008,7 +2008,7 @@ export class VcrDataPlane {
    */
   documentUpload() {
     const converter = Boolean(this.extractor?.available);
-    // The in-house parser reads what the container cannot (a scan, a picture) and takes a PDF or Word file when there is no container: with it, pictures are taken too.
+    // A scan reader reads what the container cannot (a scan, a picture) and takes a PDF or Word file when there is no container: with it, pictures are taken too.
     const scans = Boolean(this.scanReader?.available);
     const configured = Number(this.config.vcrIntakeMaxBytes);
     return {
@@ -2232,7 +2232,7 @@ export class VcrDataPlane {
         let documentText;
         if (needsConversion) {
           // A document with a text layer is converted inside the deployment: the original goes to a container with no network and comes back as text. A scan or a picture has no
-          // such layer and goes to the in-house parser (vcrRecordExtract.mjs; owner decision 2026-11-04), and so does any PDF or Word file on a deployment with no converter composed. The
+          // such layer and goes to the scan reader, DeepSeek's OCR (vcrRecordExtract.mjs; owner decisions 2026-11-04 and 2026-12-12), and so does any PDF or Word file on a deployment with no converter composed. The
           // parser is outside this deployment, so what goes to it goes under the source's cloud permission, like every other patient text that leaves. The original's bytes stay here, in the
           // plane, beside the text — provenance, never read by a runtime.
           if (!isPicture && !this.extractor?.available && !this.scanReader) {

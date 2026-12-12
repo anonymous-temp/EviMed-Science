@@ -1,10 +1,10 @@
 // What a gateway's paid call is charged to, and the reservation it is held to before it leaves.
 //
-// The web-search gateway's Bailian search (2026-09-28) was the first call a gateway paid for on a run's behalf; DeepSeek's
-// Search and Fetch (2026-10-17) are the second and third. All three are booked the way the model gateway books the kernel's
+// The web-search gateway's Bailian search (2026-09-28, deleted 2026-12-12) was the first call a gateway paid for on a run's
+// behalf; DeepSeek's Search and Fetch (2026-10-17) followed. Each is booked the way the model gateway books the kernel's
 // calls: charged to the run the project is running (or the scheduled episode it belongs to), reserved against the
 // researcher's caps before the request leaves, and closed by the caller once the provider has answered. One function, so
-// the three cannot drift on who pays.
+// the gateways cannot drift on who pays.
 import { createHash, randomUUID } from "node:crypto";
 import { REFERENCE_PRICE_LIST } from "@evimed/domain";
 
@@ -28,14 +28,15 @@ export function minimumPositive(...values) {
  * answer is `null`, unless the ledger is required, when the call must not be made at all: a spend nobody records is the
  * defect metering exists for.
  *
- * @param {{ config: any, usageLedger: any, caller: any, attributeRun?: any,
+ * @param {{ config: any, usageLedger: any, caller: any, attributeRun?: any, purpose?: string,
  *   model: string, estimatedCost: number, fingerprint: unknown, at?: Date }} input
  *   `model` is what the row names — a model id, or a tool such as `deepseek-search`; `fingerprint` is hashed into the
- *   row's request fingerprint
+ *   row's request fingerprint; `purpose` is the row's report column for a researcher's call (`web-search` unless the
+ *   caller names its own, as document OCR does), never for the frontier's, which is always `frontier`
  * @returns {Promise<{ id: string } | null>}
  * @throws {GatewaySpendRefusal}
  */
-export async function reserveGatewaySpend({ config, usageLedger, caller, attributeRun = null, model, estimatedCost, fingerprint, at = new Date() }) {
+export async function reserveGatewaySpend({ config, usageLedger, caller, attributeRun = null, purpose = "web-search", model, estimatedCost, fingerprint, at = new Date() }) {
   if (!usageLedger) {
     if (config.requireDurableUsageLedger === true) throw new GatewaySpendRefusal("unrecordable", "its spend cannot be recorded right now.");
     return null;
@@ -64,7 +65,7 @@ export async function reserveGatewaySpend({ config, usageLedger, caller, attribu
   const runLimit = caller.runId != null ? Number(caller.runLimit) || 0 : (attributed ? Number(config.userRunSpendLimit) || 0 : 0);
   try {
     return await usageLedger.reserveModel({
-      id: randomUUID(), userId: caller.userId, projectId: caller.projectId, runId, purpose: "web-search", model,
+      id: randomUUID(), userId: caller.userId, projectId: caller.projectId, runId, purpose, model,
       priceVersion: REFERENCE_PRICE_LIST.version, currency: "CNY",
       requestFingerprint: createHash("sha256").update(JSON.stringify(fingerprint)).digest("hex"),
       estimatedCost,

@@ -25,13 +25,13 @@ const TERMINAL_ERRORS = new Set([
   // what it delivered does not stand against the text. None of them is the
   // document's: the text is in before any of them can happen (`#tick`).
   "source_understanding_unconfigured", "source_understanding_invalid", "source_understanding_run_failed", "source_understanding_input_too_large",
-  // The parser's answers that the same bytes would get again: a file over its
-  // limit, a refused request, and the two that wait on an operator (a key, a
-  // quota). Retrying them only spends the backoff; the card says what to do and
-  // 「重新分析」 starts over once it is done.
-  "source_parser_payload_too_large", "source_parser_checksum_failed", "source_parser_rejected",
+  // The reader's answers that the same bytes would get again: a file over its
+  // limit, a refused request, the ones that wait on an operator (a key, the
+  // balance) and the account's own spending cap. Retrying them only spends the
+  // backoff; the card says what to do and 「重新分析」 starts over once it is done.
+  "source_parser_payload_too_large", "source_parser_rejected", "source_parser_budget_exceeded",
   "source_parser_auth_failed", "source_parser_quota_exhausted", "source_parser_unconfigured",
-  "source_parser_scope_denied", "source_parser_route_missing", "source_parser_document_unreadable",
+  "source_parser_document_unreadable",
   "source_not_found", "source_account_changed", "source_replacement_scope_invalid", "source_cleanup_unconfigured", "source_cleanup_platform_unsupported", "source_cleanup_path_invalid",
   "source_folder_not_found", "source_folder_invalid", "source_folder_conflict",
 ]);
@@ -40,7 +40,7 @@ const TERMINAL_ERRORS = new Set([
  * Why a parse that ended without text leaves a document kept as an original
  * (`SOURCE_ORIGINAL_CODES`), or null for an answer that is a failure. A parser
  * that says nothing here reads the format — no engine on this deployment, or
- * the parsing API's own 415 — is the `unread` one; the engine's own failure
+ * the reader's own 415 — is the `unread` one; the engine's own failure
  * names itself. A size limit is not among them: it stays a refusal that says so.
  * @param {any} error @returns {string | null}
  */
@@ -65,7 +65,7 @@ function originalReason(error) {
  */
 export class SourceIngestionWorker {
   /**
-   * `engineParser` reads a file neither the local reader nor the parsing API takes — the engine's own parsers
+   * `engineParser` reads a file neither the local reader nor the OCR takes — the engine's own parsers
    * (`OpenVikingResources.parseWithEngine`) — and is null where the deployment has no engine to ask.
    * @param {{jobs:any,sources:any,parser:any,resolveSource:(job:any,source:any)=>Promise<string|{localPath:string}>,releaseResolved?:(job:any,source:any,file:any)=>Promise<void>,verifyMetadata?:(metadata:any)=>Promise<any>,onPublished?:(job:any)=>void,onReadable?:(job:any)=>void,materialize:(job:any,source:any,result:any)=>Promise<string>,discardMaterialized?:(job:any,source:any,artifactPath:string)=>Promise<void>,cleanupSource?:(job:any,source:any,jobIds:string[],scope:any)=>Promise<void>,prepareCleanup?:(job:any)=>Promise<any>,understandingRuns?:any,cancelUnderstanding?:any,materials?:{extract:Function}|null,engineParser?:((userId:string,file:{name:string,bytes:Buffer,token:string,signal?:AbortSignal|null})=>Promise<{text?:string}>)|null,pollMs?:number,leaseMs?:number,reconcileMs?:number,report?:(event:string,detail:Record<string,any>)=>void}} dependencies */
   constructor({ jobs, sources, parser, resolveSource, releaseResolved = async () => {}, verifyMetadata = async (metadata) => metadata, onPublished = () => {}, onReadable = () => {}, materialize, discardMaterialized = async () => {}, cleanupSource = null, prepareCleanup = async () => null, understandingRuns = null, cancelUnderstanding = null, materials = null, engineParser = null, pollMs = 1000, leaseMs = 900_000, reconcileMs = 60_000, report = () => {} }) {
@@ -267,7 +267,10 @@ export class SourceIngestionWorker {
             mimeType: processing.payload.fingerprint.mimeType,
             sha256: processing.payload.fingerprint.sha256,
             sourceId: processing.id, signal: controller.signal,
-            // A file neither the local reader nor the parsing API takes is the engine's parsers' to try, where there
+            // A recognition by DeepSeek's OCR is the account's own reading of its own document: booked to it and its
+            // project under `source-understanding`, charged to no run, held to its caps.
+            spend: { caller: { userId: job.userId, projectId: job.projectId, runId: null }, purpose: "source-understanding" },
+            // A file neither the local reader nor the OCR takes is the engine's parsers' to try, where there
             // is an engine: staged under the document's own id, read back as Markdown, removed.
             engine: this.engineParser ? (/** @type {any} */ document) => this.engineParser(job.userId, { ...document, token: processing.id }) : null,
           });

@@ -334,8 +334,9 @@ const POST_PICTURE_TIMEOUT_MS = 90_000;
  * tried again in a later round and is not counted as tried (an outage, a spent quota, a credential or the plugin only delays), and the step
  * stops for the round. A refusal spent nothing.
  */
-const POST_PICTURE_DELAY_CODES = new Set(["source_parser_unavailable", "source_parser_draining", "source_parser_unconfigured", "source_parser_rate_limited",
-  "source_parser_quota_exhausted", "source_parser_auth_failed", "knowledge_plugin_unreachable", "knowledge_plugin_unconfigured", "knowledge_plugin_failed"]);
+const POST_PICTURE_DELAY_CODES = new Set(["source_parser_unavailable", "source_parser_unconfigured", "source_parser_rate_limited",
+  "source_parser_quota_exhausted", "source_parser_auth_failed", "source_parser_budget_exceeded", "source_parser_spend_unrecordable",
+  "knowledge_plugin_unreachable", "knowledge_plugin_unconfigured", "knowledge_plugin_failed"]);
 /**
  * The codes that are one picture's own: an evicted or refused picture, a type or a size the parser will not take, an answer it could not
  * give for this file. Every other failure of a picture — the parser's timeout, a cancelled call (the 90 s abort), its internal or upstream
@@ -345,7 +346,7 @@ const POST_PICTURE_DELAY_CODES = new Set(["source_parser_unavailable", "source_p
  * hanging parser cost 90 s a picture ahead of the round's edits and publishing.
  */
 const POST_PICTURE_OWN_CODES = new Set(["frontier_media_not_found", "frontier_media_invalid", "source_parser_payload_too_large", "source_format_unsupported",
-  "source_parser_input_too_large", "source_parser_response_too_large", "source_parser_checksum_failed", "source_parser_rejected", "source_parser_response_invalid"]);
+  "source_parser_input_too_large", "source_parser_response_too_large", "source_parser_document_unreadable", "source_parser_rejected", "source_parser_response_invalid"]);
 /** The failures that cost a deadline: after one the step reads no further picture of the post, whatever the attempt (a round pays one timeout, not four). */
 const POST_PICTURE_SLOW_CODES = new Set(["source_parser_timeout", "source_parser_canceled", "frontier_media_unreadable"]);
 /**
@@ -1007,7 +1008,7 @@ export class FrontierPipeline {
     /** The platform's web reader (`webRead.mjs`: robots.txt, private addresses refused, PDFs through the document parser), for an
      *  open-access PDF the plugin could not read; null reads none. */
     this.webReader = webReader && typeof webReader.read === "function" ? webReader : null;
-    /** The in-house document parser (`documentParserClient.mjs`), for the words in a thin crawl post's pictures (`#postPictures`); null when none is configured. */
+    /** The document reader (`documentParserClient.mjs`: DeepSeek's OCR for a picture), for the words in a thin crawl post's pictures (`#postPictures`); null when none is configured. */
     this.parser = parser && typeof parser.parseBytes === "function" && parser.configured !== false ? parser : null;
     /** One stored picture's bytes from the knowledge plugin (`fetchFrontierMedia`, wired in `server.mjs`: this module reads no plugin token itself). */
     this.media = typeof media === "function" ? media : null;
@@ -3012,12 +3013,15 @@ export class FrontierPipeline {
       // A picture the fetch above did not reach (it stopped at a failure) is read in a later round, or by this one when it is the last.
       if (!pictures.has(id)) { if (service && !tolerant) break; continue; }
       const picture = pictures.get(id);
-      const extension = picture ? /** @type {Record<string, string>} */ ({ "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif" })[picture.contentType] : undefined;
-      // The parser reads jpg, png, bmp and gif; a stored picture in another type has no words to be had from it here.
+      const extension = picture ? /** @type {Record<string, string>} */ ({ "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp" })[picture.contentType] : undefined;
+      // The OCR reads these picture types; a stored picture in another type has no words to be had from it here.
       if (!picture || !extension) continue;
+      // Booked like the feed's other paid calls: to its internal project, under the module's own daily budget.
+      const owner = this.owner;
+      const spend = owner ? { caller: { userId: owner.userId, projectId: owner.projectId, runId: null, purpose: "frontier", moduleLimit: this.budgetCny }, purpose: "frontier" } : null;
       try {
         const parsed = await this.parser.parseBytes({ bytes: picture.bytes, filename: `${id.slice(0, 16)}.${extension}`, mediaType: picture.contentType,
-          signal: AbortSignal.timeout(POST_PICTURE_TIMEOUT_MS) });
+          signal: AbortSignal.timeout(POST_PICTURE_TIMEOUT_MS), spend, textOnly: true });
         const words = frontierPostClean(parsed?.text ?? "");
         if (this.pictureWords.size >= POST_PICTURE_CACHE) this.pictureWords.delete(this.pictureWords.keys().next().value ?? "");
         this.pictureWords.set(id, words);

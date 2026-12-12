@@ -1,8 +1,9 @@
 import { runIntakeAttempt } from "./vcrIntakeStage.mjs";
 
 /**
- * The local reading of a PDF, a Word file, slides or a workbook, for when the
- * parsing service cannot give one (`documentParserClient.mjs` decides when).
+ * The local reading of a PDF, a Word file, slides or a workbook: the first
+ * reading of a Word file, a deck or a workbook, and the stand-in for a PDF that
+ * DeepSeek's OCR could not give (`documentParserClient.mjs` decides when).
  *
  * It is not a second parser with its own opinions. The original bytes are staged
  * as one copy and read in the runtime controller's disposable intake container —
@@ -10,13 +11,13 @@ import { runIntakeAttempt } from "./vcrIntakeStage.mjs";
  * by the same operation that locates a parsed table on its page
  * (`materials`, `source_material_extract.py`), and what comes back is plain text:
  *
- * - a PDF's text layer page by page with a page map, as the client reads the
- *   service's answer, so every quotation's page works the same; a page with no text
+ * - a PDF's text layer page by page with a page map, as the client builds one from
+ *   the OCR's pages, so every quotation's page works the same; a page with no text
  *   layer stays a page with no text;
  * - a Word file's paragraphs and table rows, with no page markers (the file has
  *   no page source);
  * - slides under `[Slide N]` lines, and a workbook's sheets under `[Sheet: name]`
- *   lines with a tab between cells, as the service writes them.
+ *   lines with a tab between cells.
  *
  * Hidden knowledge:
  *
@@ -26,11 +27,11 @@ import { runIntakeAttempt } from "./vcrIntakeStage.mjs";
  * - **A deployment without a controller, or with an image that predates this
  *   format, cannot read.** The container answers `refused` and this throws
  *   `document_local_read_unavailable` / `document_local_read_refused`; the caller
- *   then reports the parsing service's own failure, which is the one an operator
- *   can act on.
+ *   then tries the OCR (a Word file, a deck) or reports the OCR's own failure (a
+ *   PDF), which is the one an operator can act on.
  * - **A legacy `.doc`, `.ppt` or `.xls` is not read here.** They are not zip
- *   packages; nothing in the image opens them safely, and a guess is worse than
- *   the service's honest failure.
+ *   packages and nothing in the image opens them safely: DeepSeek's OCR reads the
+ *   first two, the engine's parsers the third.
  */
 
 const MAX_PAGES = 1000;

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "capability": "research-topic-selection",
-  "version": "sha256:e120c25fa3a4aef96eb7181868dc9f33b01d0dbdd354f82d196274bd10ee3781",
+  "version": "sha256:763153ea7fee10fbab7d245bc420f527eac716f64d58b17bdb6ad950cd69a6fb",
   "generatedBy": "scripts/dev/build-tool-graph.mjs",
   "counts": {
     "nodes": 33,
@@ -1542,34 +1542,19 @@
     {
       "name": "mcp__evimed__web_search",
       "source": "mcp",
-      "description": "Search the open web through the platform's search gateway. Use it for current information and anything public: official sites, documentation and release pages, policy and regulatory notices, companies and markets, news, and what bibliographic indexes do not carry. Results are search hits, not the pages themselves: read one with web_read before relying on it, and give the reader the page's own address. A hit may carry its date, its site and authority (0-4, the engine's rating of the site).",
+      "description": "Search the open web through the platform's search gateway. Use it for current information and anything public: official sites, documentation and release pages, policy and regulatory notices, companies and markets, news, and what bibliographic indexes do not carry. Results are search hits, not the pages themselves: read one with web_read before relying on it, and give the reader the page's own address. A hit may carry its date, its site and authority (0-4, the engine's rating of the site). The query may use site:, after: and before: (a date).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "query": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 512
+            "maxLength": 128
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 25
-          },
-          "categories": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 5,
-            "items": {
-              "type": "string",
-              "enum": [
-                "general",
-                "science",
-                "news",
-                "it",
-                "files"
-              ]
-            }
           },
           "language": {
             "type": "string",

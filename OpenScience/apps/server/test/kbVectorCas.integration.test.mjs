@@ -4,6 +4,7 @@ import { KnowledgeBaseIndex } from "../src/kbIndex.mjs";
 import { KbEmbedder } from "../src/kbEmbedding.mjs";
 import { KB_INDEX_METHOD, tsvectorLiteral } from "../src/kbChunker.mjs";
 import { DIMENSION, databaseUrl, fixture, ingestCorpus, signedIn } from "./helpers/knowledgeBaseApp.mjs";
+import { testDocumentOcr } from "./helpers/deepseekOcrFake.mjs";
 
 const skip = !databaseUrl && "Disposable PostgreSQL required";
 const modelA = `held-model-a@${DIMENSION}`, modelB = `model-b@${DIMENSION}`;
@@ -17,12 +18,7 @@ async function legacy(context) {
 
 test("real pgvector rejects held responses after body repair, model reset and changed-input replacement; accepts exact input", { skip }, async t => {
   const context=await signedIn({ kbEmbedder:{ configured:false,modelKey:modelA,counters:{} },
-    documentParserFetch:async (_url,init)=>{
-      const document=fixture.documents.find(row=>row.name===init.body.get("filename"));
-      let content="";
-      const pages=document.pages.map((body,index)=>{ const start=content.length; content+=`# Captured heading ${index+1}\n${body}`; return { index:index+1,start,end:content.length,status:"ok" }; });
-      return new Response(JSON.stringify({ code:200,data:{ title:document.title,content,pages } }),{ status:200 });
-    } });
+    documentOcr:testDocumentOcr(({ name })=>fixture.documents.find(row=>row.name===name).pages.map((body,index)=>`# Captured heading ${index+1}\n${body}`)).ocr });
   try {
     const { app,user }=context;
     if (!(await app.kbIndex.ready()).vector) { t.skip("pgvector unavailable: actual vector CAS remains pending"); return; }
@@ -71,11 +67,7 @@ test("real pgvector rejects held responses after body repair, model reset and ch
 
 test("partial vector batches reset every old-model chunk and count only current-target writes", { skip }, async t => {
   const context=await signedIn({ kbEmbedder:{ configured:false,modelKey:modelA,counters:{} },
-    documentParserFetch:async()=>{
-      let content="";
-      const pages=Array.from({ length:101 },(_,index)=>{ const start=content.length; content+=`# Part ${index}\nverifiedbody chunk ${index}\n`; return { index:index+1,start,end:content.length,status:"ok" }; });
-      return new Response(JSON.stringify({ code:200,data:{ title:"Canonical title",content,pages } }),{ status:200 });
-    } });
+    documentOcr:testDocumentOcr(()=>Array.from({ length:101 },(_,index)=>`# Part ${index}\nverifiedbody chunk ${index}\n`)).ocr });
   try {
     const { app,user,project }=context,db=app.store.database;
     if (!(await app.kbIndex.ready()).vector) { t.skip("pgvector unavailable: actual vector batch reset remains pending"); return; }

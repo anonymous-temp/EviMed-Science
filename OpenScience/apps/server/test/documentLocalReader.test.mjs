@@ -10,7 +10,7 @@ import test from "node:test";
 import { createLocalDocumentReader, sheetsToText } from "../src/documentLocalReader.mjs";
 import { DocumentParserClient } from "../src/documentParserClient.mjs";
 import { vcrIntakeDirectory } from "../src/vcrIntakeController.mjs";
-import { contractSamplePdf, SAMPLE_TEXT } from "../../../scripts/ops/record-parser-contract.mjs";
+import { samplePdf as contractSamplePdf, SAMPLE_TEXT } from "./helpers/samplePdf.mjs";
 
 const run = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +81,7 @@ test("a real PDF is read page by page through the staged-attempt path, with its 
   assert.equal(read.text.slice(read.pageMap[0].start, read.pageMap[0].end), SAMPLE_TEXT);
 });
 
-test("a real DOCX, PPTX and XLSX are read as text with the markers the service writes", { skip: !havePython }, async (t) => {
+test("a real DOCX, PPTX and XLSX are read as text with their slide and sheet markers", { skip: !havePython }, async (t) => {
   const { reader, dataDir } = await setup(t);
   const files = await officeFiles(dataDir);
   const docx = await reader.read({ bytes: files.docx, name: "note.docx", sha256: sha(files.docx), format: "docx" });
@@ -112,7 +112,7 @@ test("a document the container refuses is a named failure, and the container is 
   await assert.rejects(reader.read({ bytes: notPdf, name: "a.rtf", sha256: sha(notPdf), format: "rtf" }), { code: "document_local_read_unsupported" });
 });
 
-test("without an intake controller there is nothing to read with, and the client reports the service's own failure", async () => {
+test("without an intake controller there is nothing to read with, and the client reports the OCR's own failure", async () => {
   const reader = createLocalDocumentReader({ config: { dataDir: "/tmp/none" }, controller: null });
   assert.equal(reader.available, false);
   await assert.rejects(reader.read({ bytes: Buffer.from("x"), name: "a.pdf", sha256: sha(Buffer.from("x")), format: "pdf" }), { code: "document_local_read_unavailable" });
@@ -120,7 +120,7 @@ test("without an intake controller there is nothing to read with, and the client
   await assert.rejects(parser.parseBytes({ bytes: Buffer.from("%PDF-1.4"), filename: "a.pdf" }), { code: "source_parser_unconfigured" });
 });
 
-test("the whole fallback, end to end: no parser configured, a real PDF in, protocol v1 with its page map and the local label out", { skip: !havePython }, async (t) => {
+test("the whole fallback, end to end: no OCR configured, a real PDF in, protocol v1 with its page map and the local label out", { skip: !havePython }, async (t) => {
   const { reader } = await setup(t);
   const pdf = contractSamplePdf();
   const result = await new DocumentParserClient({ localReader: reader }).parseBytes({ bytes: pdf, filename: "指南.pdf", sha256: sha(pdf) });

@@ -4,7 +4,7 @@ import { priceUsage, priceListFor, REFERENCE_PRICE_LIST } from '../index.mjs'
 
 // Verified against https://api-docs.deepseek.com/zh-cn/quick_start/pricing/ on 2026-09-10.
 test('the versioned model reference prices match the current CNY table', () => {
-  assert.equal(REFERENCE_PRICE_LIST.version, 'evimed-reference-2026-12-01')
+  assert.equal(REFERENCE_PRICE_LIST.version, 'evimed-reference-2026-12-12')
   /** @type {[string, number, number][]} */
   const cases = [['deepseek-flash', 10, 5], ['deepseek-v4-flash', 10, 5], ['deepseek-v4-flash-vision-exp', 10, 5], ['deepseek-v4-pro', 36, 18]]
   for (const [model, peak, off] of cases) {
@@ -39,6 +39,19 @@ test('the web-search gateway\'s Qwen-Plus call is priced at DashScope\'s one rat
   assert.equal(priceUsage({ resourceType: 'model', model: 'qwen-plus', cacheMiss: 3_000, output: 8, peak: true }).cost, 0.002416)
   assert.equal(at(true, priceListFor('evimed-reference-2026-09-24')).priced, false, 'a list from before it was metered cannot price it')
   assert.deepEqual(priceListFor('evimed-reference-2026-09-24')?.model['jev-1.13.0'], REFERENCE_PRICE_LIST.model['jev-1.13.0'])
+})
+
+// Verified against https://api-docs.deepseek.com/zh-cn/guides/ocr (计费, read 2026-12-12): ¥1.5 per 1,000 recognised pages,
+// billed on `page_count`, a failure not at all.
+test('DeepSeek OCR is priced by the recognised page, in yuan, and only from 2026-12-12', () => {
+  const pages = (/** @type {number} */ count, /** @type {any[]} */ ...list) => priceUsage({ resourceType: 'tool-request', tool: 'deepseek-ocr', requests: count, peak: true }, ...list)
+  assert.equal(pages(1_000).cost, 1.5)
+  assert.equal(pages(2).cost, 0.003)
+  assert.equal(pages(2).currency, 'CNY')
+  assert.equal(priceUsage({ resourceType: 'tool-request', tool: 'deepseek-ocr', requests: 2, peak: false }).cost, 0.003, 'no night rate')
+  assert.equal(pages(1, priceListFor('evimed-reference-2026-12-01')).priced, false, 'a list from before the tool existed cannot price it')
+  // The rows the new list carries over are the earlier ones.
+  assert.deepEqual(REFERENCE_PRICE_LIST.toolRequest?.['deepseek-search'], priceListFor('evimed-reference-2026-12-01')?.toolRequest?.['deepseek-search'])
 })
 
 // Verified against https://api-docs.deepseek.com/zh-cn/guides/search (计费, read 2026-10-17): ¥5 per 1,000 successful

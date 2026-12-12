@@ -209,26 +209,26 @@ test("a release's configured profiles are honored while an explicit operator ove
   await mkdir(path.join(directory, "OpenScience/deploy/web"), { recursive: true });
   const envFile = path.join(directory, "OpenScience/deploy/web/.env");
   try {
-    await writeFile(envFile, "COMPOSE_PROFILES=backup,monitoring,receipt,web-search,tooluniverse\n");
+    await writeFile(envFile, "COMPOSE_PROFILES=backup,monitoring,receipt,tooluniverse\n");
     const probe = async (profiles = "") => (await run("bash", ["-c", `${block}\nprintf '%s' "$COMPOSE_PROFILES"`],
       { env: { ...process.env, REL: directory, COMPOSE_PROFILES: profiles } })).stdout;
-    assert.equal(await probe(), "backup,monitoring,receipt,web-search,tooluniverse");
-    assert.equal(await probe("web-search"), "web-search");
+    assert.equal(await probe(), "backup,monitoring,receipt,tooluniverse");
+    assert.equal(await probe("tooluniverse"), "tooluniverse");
     await writeFile(envFile, "UNRELATED_SETTING=1\n");
-    assert.equal(await probe(), "backup,monitoring,receipt,web-search");
+    assert.equal(await probe(), "backup,monitoring,receipt");
 
     // The virtual-research engine is composed whenever the module is on: it joins the default list and the one `.env` names, once, and
     // the module off (the default) starts no R image. A list the operator exports in the shell is used as it stands.
     await writeFile(envFile, "OPEN_SCIENCE_VCR_ENABLED=true\n");
-    assert.equal(await probe(), "backup,monitoring,receipt,web-search,vcr");
+    assert.equal(await probe(), "backup,monitoring,receipt,vcr");
     await writeFile(envFile, "OPEN_SCIENCE_VCR_ENABLED=true\nCOMPOSE_PROFILES=backup,tooluniverse\n");
     assert.equal(await probe(), "backup,tooluniverse,vcr");
-    await writeFile(envFile, "OPEN_SCIENCE_VCR_ENABLED=true\nCOMPOSE_PROFILES=backup,vcr,web-search\n");
-    assert.equal(await probe(), "backup,vcr,web-search", "already there: not added twice");
-    assert.equal(await probe("web-search"), "web-search", "the operator's own list wins");
+    await writeFile(envFile, "OPEN_SCIENCE_VCR_ENABLED=true\nCOMPOSE_PROFILES=backup,vcr,tooluniverse\n");
+    assert.equal(await probe(), "backup,vcr,tooluniverse", "already there: not added twice");
+    assert.equal(await probe("tooluniverse"), "tooluniverse", "the operator's own list wins");
     for (const off of ["false", "0", "", "no"]) {
       await writeFile(envFile, `OPEN_SCIENCE_VCR_ENABLED=${off}\n`);
-      assert.equal(await probe(), "backup,monitoring,receipt,web-search", `module off (${off || "unset"}): no engine`);
+      assert.equal(await probe(), "backup,monitoring,receipt", `module off (${off || "unset"}): no engine`);
     }
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

@@ -53,7 +53,7 @@ beforeEach(async () => {
 /** A gateway that answers every query with the pages it is given, recording what it was asked and for whom. */
 function fakeSearch(pages = (/** @type {any} */ body) => [
   { url: `https://news.example.cn/${encodeURIComponent(body.query)}/1`, title: `${body.query} 一`, snippet: "s", engine: "deepseek", publishedDate: "2026-10-24T01:00:00.000Z" },
-  { url: `https://news.example.cn/${encodeURIComponent(body.query)}/2`, title: `${body.query} 二`, snippet: "s", engine: "searxng", publishedDate: null },
+  { url: `https://news.example.cn/${encodeURIComponent(body.query)}/2`, title: `${body.query} 二`, snippet: "s", engine: "deepseek", publishedDate: null },
 ]) {
   /** @type {Array<{ body: any, caller: any }>} */
   const calls = [];
@@ -147,7 +147,7 @@ test("a tick: each search booked under the module's purpose and budget, results 
   const search = fakeSearch((body) => [
     { url: knownUrl, title: "already", engine: "deepseek" },
     { url: `https://news.example.cn/${encodeURIComponent(body.query)}/new#top`, title: "新的报道", snippet: "s", engine: "deepseek", publishedDate: "2026-10-24T01:00:00.000Z" },
-    { url: "ftp://not.a.page/x", title: "bad", engine: "searxng" },
+    { url: "ftp://not.a.page/x", title: "bad", engine: "deepseek" },
   ]);
   const { leads, plugin } = leadsWith({ search, config: { frontierLeadsDailyQueries: 16 } });
   const first = await leads.tick();
@@ -195,7 +195,7 @@ test("a budget that is not ok searches nothing and still hands over an address; 
   await database.query("DELETE FROM evimed_frontier.lead_urls");
   await database.query("DELETE FROM evimed_frontier.leads");
   const down = leadsWith({ plugin: fakePlugin({ fail: true }), search: fakeSearch((body) => (body.query.includes("批准 上市")
-    ? [{ url: "https://nmpa.example.cn/a", title: "a", engine: "searxng" }] : [])) });
+    ? [{ url: "https://nmpa.example.cn/a", title: "a", engine: "deepseek" }] : [])) });
   await down.leads.tick();
   const unsent = (await database.query("SELECT url, outcome FROM evimed_frontier.lead_urls ORDER BY url")).rows;
   assert.deepEqual(unsent.map((row) => row.outcome).filter((outcome) => outcome !== "unsent"), []);
@@ -276,7 +276,7 @@ test("a result dated before the plugin's freshness window is held as stale; an u
     [createHash("sha256").update("https://once.example.cn/a").digest("hex"), "https://once.example.cn/a", new Date(NOW.getTime() - 86_400_000)]);
   const search = fakeSearch((body) => [
     { url: `https://news.example.cn/${encodeURIComponent(body.query)}/old`, title: "旧闻", engine: "deepseek", publishedDate: "2026-08-01T00:00:00.000Z" },
-    { url: `https://news.example.cn/${encodeURIComponent(body.query)}/undated`, title: "无日期", engine: "searxng", publishedDate: null },
+    { url: `https://news.example.cn/${encodeURIComponent(body.query)}/undated`, title: "无日期", engine: "deepseek", publishedDate: null },
     { url: `https://blocked.example.cn/${encodeURIComponent(body.query)}`, title: "被拒的站", engine: "deepseek", publishedDate: "2026-10-24T01:00:00.000Z" },
     { url: `https://once.example.cn/${encodeURIComponent(body.query)}`, title: "拒过一次", engine: "deepseek", publishedDate: "2026-10-24T01:00:00.000Z" },
   ]);

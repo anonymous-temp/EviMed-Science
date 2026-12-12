@@ -58,7 +58,7 @@ per-project workspace + JSONL provenance.
 - `deploy/runtime-dsh/` — the runtime image: Node, the pinned kernel, the socket
   bundle, the capability manifests and a profile pre-initialized at build time.
 - `deps-version.json` — the one place a tracked upstream pin is written
-  (`dsh` / `openlist` / `evimed-extract` / `openviking` / `pgvector` / `knowledge-plugin` / `loopx`, among others). A Dockerfile ARG, a seam manifest,
+  (`dsh` / `openlist` / `deepseek` / `openviking` / `pgvector` / `knowledge-plugin` / `loopx`, among others). A Dockerfile ARG, a seam manifest,
   a peer dependency and a release manifest that each carried their own copy
   meant "bump the pin" was four edits and one was always missed.
 - `runtime/` — `mcp` (the `evimed` research server; its tool roster is

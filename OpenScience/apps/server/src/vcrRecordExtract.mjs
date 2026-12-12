@@ -11,9 +11,10 @@ import { runPlaneExtraction } from './vcrIntakeStage.mjs';
  * container (`vcrIntakeController.mjs`: no network, no model, no workspace, and of
  * the data plane nothing but one read-only file and one empty directory of its
  * own scratch area). A scan or a picture has no text layer, and goes to the
- * in-house document parser (`createVcrScanReader`, owner decision of 2026-11-04,
- * withdrawing the rule that a patient record is never sent there). The parser is
- * given the file under a neutral name and asked for its text only.
+ * document reader (`createVcrScanReader`) under the source's cloud permission:
+ * the in-house parser from the owner decision of 2026-11-04, DeepSeek's OCR from
+ * 2026-12-12. The reader is given the file under a neutral name and asked for
+ * its text only.
  *
  * Hidden knowledge:
  *
@@ -149,7 +150,7 @@ const REFUSALS = Object.freeze({
 const PAGE_MAP_ENTRIES = 2_000;
 
 /**
- * A scan or a picture of a record, read by the in-house parser. The original stays where the caller holds it: a parser that is off or fails says so by name, and the same file can be
+ * A scan or a picture of a record, read by the document reader (DeepSeek's OCR). The original stays where the caller holds it: a reader that is off or fails says so by name, and the same file can be
  * read later. Page numbers are kept where the parser gives them (it does not always), as offsets into the text.
  * @param {{ parser?: { configured: boolean, parseBytes: Function } | null, counters?: Record<string, number>, report?: (code: string) => void }} deps
  */
@@ -180,7 +181,7 @@ export function createVcrScanReader({ parser = null, counters = {}, report = () 
       counters.parserRead = (counters.parserRead ?? 0) + 1;
       const pageMap = Array.isArray(parsed.pageMap) ? parsed.pageMap.slice(0, PAGE_MAP_ENTRIES).map((/** @type {any} */ entry) => ({ page: entry.page, start: entry.start, end: entry.end })) : null;
       return { text, extraction: {
-        sourceFormat: ext, reader: 'in_house_parser', pages: pageMap?.length ?? null, ...(pageMap?.length ? { pageMap } : {}), significantChars: significantChars(text),
+        sourceFormat: ext, reader: 'deepseek_ocr', pages: pageMap?.length ?? null, ...(pageMap?.length ? { pageMap } : {}), significantChars: significantChars(text),
         textSha256: createHash('sha256').update(text).digest('hex'),
         extractor: { name: String(parsed.extractor?.name ?? '').slice(0, 60), version: String(parsed.extractor?.version ?? '').slice(0, 40), endpoint: String(parsed.extractor?.endpoint ?? '').slice(0, 20) },
       } };

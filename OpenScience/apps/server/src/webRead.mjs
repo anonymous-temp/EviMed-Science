@@ -24,7 +24,7 @@
  * @module webRead
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { decodePage, extractHtmlIsolated, HTML_EXTRACTOR, renderReason, SHELL_VISIBLE_CHARS } from "./webReadExtract.mjs";
 import { ConcurrencyGate, HostPacer, KeyedConcurrencyGate } from "./webReadLimits.mjs";
@@ -184,6 +184,10 @@ function documentFilename(url, extension) {
  * `documentParser` is the document-parser client (contract X2): its
  * `parseBytes({ bytes, filename, mediaType, sha256 })` returns protocol v1.
  * A client without that method means documents are refused by name.
+ * `engineParser` reads, for a run's own read, what neither the OCR nor the
+ * file itself gives (an old Excel sheet, RTF, EPUB): the knowledge engine's
+ * own parsers under the run's user (`OpenVikingResources.parseWithEngine`);
+ * without one such a document is `source_format_unsupported`.
  *
  * @param {any} config
  * @param {{
@@ -191,6 +195,7 @@ function documentFilename(url, extension) {
  *   resolveImpl?: (hostname: string, options: { all: true }) => Promise<any>,
  *   renderer?: WebRenderer | null,
  *   documentParser?: any,
+ *   engineParser?: ((userId: string, file: { name: string, bytes: Buffer, token: string, signal?: AbortSignal | null }) => Promise<{ text?: string }>) | null,
  *   now?: () => Date,
  *   parseTimeoutMs?: number,
  * }} [dependencies]
@@ -200,6 +205,7 @@ export function createWebReader(config, {
   transport = nodeWebTransport({ resolveImpl }),
   renderer = null,
   documentParser = null,
+  engineParser = null,
   now = () => new Date(),
   parseTimeoutMs = HTML_PARSE_TIMEOUT_MS,
 } = {}) {
@@ -341,9 +347,10 @@ export function createWebReader(config, {
    * @param {{ url: URL, response: import("./webReadNetwork.mjs").TransportResponse, hopsLeft: number }} fetched
    * @param {AbortSignal | undefined} signal
    * @param {((kept: WebReadBytes) => void) | undefined} [onBytes]
+   * @param {{ userId: string, projectId: string } | undefined} [runtime] the project a document's recognition is booked to
    * @returns {Promise<WebReadResult>}
    */
-  async function interpret(requested, fetched, signal, onBytes) {
+  async function interpret(requested, fetched, signal, onBytes, runtime) {
     const { url: finalUrl, response } = fetched;
     const contentTypeHeader = headerValue(response.headers, "content-type");
     let mediaType = contentTypeHeader.split(";", 1)[0].trim().toLowerCase();
@@ -361,7 +368,7 @@ export function createWebReader(config, {
       // An empty page that says where the document is: one more hop, the
       // same way a 3xx is followed.
       if (ok && page.visibleChars < SHELL_VISIBLE_CHARS && page.refreshUrl && fetched.hopsLeft > 0) {
-        return interpret(requested, await fetchPage(new URL(page.refreshUrl), signal, fetched.hopsLeft - 1), signal, onBytes);
+        return interpret(requested, await fetchPage(new URL(page.refreshUrl), signal, fetched.hopsLeft - 1), signal, onBytes, runtime);
       }
       const reason = renderReason({ status: response.status, html, visibleChars: page.visibleChars });
       const direct = () => {
@@ -410,7 +417,13 @@ export function createWebReader(config, {
       const filename = documentFilename(finalUrl, extension);
       let parsed;
       try {
-        parsed = await documentParser.parseBytes({ bytes: response.body, filename, mediaType, sha256 });
+        // A recognition by DeepSeek's OCR is a paid request made for the run's read, booked like its Fetch (`web-search`).
+        parsed = await documentParser.parseBytes({ bytes: response.body, filename, mediaType, sha256, signal,
+          spend: runtime ? { caller: { userId: runtime.userId, projectId: runtime.projectId, runId: null }, purpose: "web-search" } : null,
+          // Staged under a token of this read alone (the digest and a random tail), so two reads never share a directory.
+          engine: runtime && typeof engineParser === "function"
+            ? (/** @type {{ name: string, bytes: Buffer, signal?: AbortSignal }} */ file) => engineParser(runtime.userId, { ...file, token: `web-${sha256.slice(0, 16)}-${randomBytes(6).toString("hex")}` })
+            : null });
       } catch (error) {
         // The parser client's own codes (`source_parser_*`,
         // `source_format_unsupported`) and messages are ours to repeat; a
@@ -463,7 +476,7 @@ export function createWebReader(config, {
   async function read(rawUrl, { signal, runtime, onBytes } = {}) {
     try {
       const requested = validatedWebUrl(rawUrl);
-      const whole = async () => interpret(requested, await fetchPage(requested, signal, WEB_READ_MAX_REDIRECTS), signal, onBytes);
+      const whole = async () => interpret(requested, await fetchPage(requested, signal, WEB_READ_MAX_REDIRECTS), signal, onBytes, runtime);
       if (!runtime) return await whole();
       return await runtimeGates.run(`${runtime.userId}\u0000${runtime.projectId}`, whole, { signal });
     } catch (error) {

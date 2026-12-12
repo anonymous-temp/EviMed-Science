@@ -247,7 +247,7 @@ describe("数据接入 — what the page sends", () => {
     expect(toasts.error).toHaveBeenCalled();
   });
 
-  it("sends a picture of a record to be read where the in-house parser is reachable, says so, and says what is being done while it waits", async () => {
+  it("sends a picture of a record to be read where the document reader is reachable, says so, and says what is being done while it waits", async () => {
     load("data-sealed.json", (raw) => {
       raw.intake.sources[0].upload.documents = { formats: ["txt", "md", "pdf", "docx"], maxBytes: 25 * 1024 * 1024, maxText: "25 MB", converter: false, scans: true };
     });

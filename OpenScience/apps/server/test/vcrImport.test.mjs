@@ -545,7 +545,7 @@ async function importClosure(entries) {
 test('the external document parser is not reachable from the import path, and no request leaves this process', { skip: !HAVE_PYTHON && 'python3 is needed' }, async t => {
   const closure = await importClosure(['vcrImport.mjs', 'vcrIntakeStage.mjs', 'vcrIntakeController.mjs', 'vcrDataPlane.mjs']);
   for (const expected of ['vcrIntakeLayout.mjs', 'security.mjs', 'vcrAccess.mjs', 'dockerMounts.mjs']) assert.ok(closure.has(expected), `${expected} is in the closure; the walk ran`);
-  for (const forbidden of ['documentParserClient.mjs', 'sourceService.mjs', 'sourceWorker.mjs', 'webRead.mjs', 'publicSourceGateway.mjs']) {
+  for (const forbidden of ['documentParserClient.mjs', 'deepseekOcr.mjs', 'documentMetadata.mjs', 'sourceService.mjs', 'sourceWorker.mjs', 'webRead.mjs', 'publicSourceGateway.mjs']) {
     assert.ok(!closure.has(forbidden), `${forbidden} must not be reachable from the import path`);
   }
   const requests = [];

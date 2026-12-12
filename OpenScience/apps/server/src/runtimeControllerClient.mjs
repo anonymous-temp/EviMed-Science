@@ -36,7 +36,7 @@ import { resolveRuntimeControllerCallTimeouts } from "./runtimeControllerTimeout
 // The start field `platformSkillGeneration` and the `evolution-admission` operation were removed with published-tool serving (2026-11-09)
 // without a version of their own: the field was sent only for a published generation, and none exists.
 // Version 19 adds the start field `patientMatchingGeneration`: the selected patient-matching plugin generation the controller verifies and mounts.
-export const RUNTIME_CONTROLLER_PROTOCOL_VERSION = 19;
+export const RUNTIME_CONTROLLER_PROTOCOL_VERSION = 20;
 
 function controllerError(code, message, status = 503) {
   return new HttpError(status, code, message);
@@ -322,8 +322,9 @@ export class RuntimeControllerClient {
    * @param {any} [personalSkillGeneration] @param {any} [extensionGeneration]
    * @param {string} [memoryGatewayUrl] @param {boolean} [geoSkills] @param {string} [modelGatewayProfile]
    * @param {any} [contextGeneration] @param {string} [attendancePublicKey] @param {any} [patientMatchingGeneration]
+   * @param {string} [webSearchGatewayUrl]
    * The controller gets only an Ed25519 public verifier; the API's signing secret stays in the API process. */
-  startRuntime(project, port, password, capsuleGatewayUrl = "", revisionGatewayUrl = "", publicSourceGatewayUrl = "", pluginConfig = { revision: 0, enabled: true, settings: { timeoutMs: 15000 } }, personalSkillGeneration = null, extensionGeneration = null, memoryGatewayUrl = "", geoSkills = false, modelGatewayProfile = undefined, contextGeneration = null, attendancePublicKey = "", patientMatchingGeneration = null) {
+  startRuntime(project, port, password, capsuleGatewayUrl = "", revisionGatewayUrl = "", publicSourceGatewayUrl = "", pluginConfig = { revision: 0, enabled: true, settings: { timeoutMs: 15000 } }, personalSkillGeneration = null, extensionGeneration = null, memoryGatewayUrl = "", geoSkills = false, modelGatewayProfile = undefined, contextGeneration = null, attendancePublicKey = "", patientMatchingGeneration = null, webSearchGatewayUrl = "") {
     return this.request("POST", "/v1/runtime/start", {
       ...projectReference(project),
       port,
@@ -344,6 +345,9 @@ export class RuntimeControllerClient {
       ...(geoSkills === true ? { geoSkills: true } : {}),
       // Protocol 16: the API signs attendance; this process transports only its bounded public verifier.
       ...(attendancePublicKey ? { attendancePublicKey } : {}),
+      // Protocol 20: the web-search gateway's address, when this API has an engine behind it (DeepSeek's search, with a key
+      // the controller does not hold). Sent only then; absent, the runtime is launched without open-web search.
+      ...(webSearchGatewayUrl ? { webSearchGatewayUrl } : {}),
     }, { timeoutMs: this.callTimeouts.start });
   }
 

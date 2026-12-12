@@ -10,6 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { DocumentParserClient } from "../src/documentParserClient.mjs";
 import { createPublicSourceGatewayHandler } from "../src/publicSourceGateway.mjs";
 import { fetchWebTransport } from "../src/webReadNetwork.mjs";
 import { createWebReader, webReadMetricFamilies, webReadUserAgent } from "../src/webRead.mjs";
@@ -224,12 +225,19 @@ test("PDFs and office documents go to the parser; other downloads are refused by
   };
   const reader = createWebReader(config, { transport, documentParser, now: fixedNow });
   const result = await reader.read("https://www.escardio.org/Guidelines/hf.pdf");
+  // Read for no project's runtime, so no recognition is booked to anyone.
   assert.deepEqual(parsed[0], {
     bytes: pdfBytes,
     filename: "hf.pdf",
     mediaType: "application/pdf",
     sha256: createHash("sha256").update(pdfBytes).digest("hex"),
+    signal: undefined,
+    spend: null,
+    engine: null,
   });
+  // A project's runtime pays for its read's recognition, booked like its Fetch.
+  await reader.read("https://www.escardio.org/Guidelines/hf.pdf", { runtime: { userId: "u1", projectId: "p1" } });
+  assert.deepEqual(parsed.at(-1).spend, { caller: { userId: "u1", projectId: "p1", runId: null }, purpose: "web-search" });
   assert.equal(result.receipt.contentType, "document");
   assert.equal(result.receipt.title, "2026 ESC Heart Failure Guidelines");
   assert.equal(result.receipt.official, true);
@@ -248,6 +256,26 @@ test("PDFs and office documents go to the parser; other downloads are refused by
     documentParser: { parseBytes: async () => { throw Object.assign(new Error("该文件格式暂不支持。"), { code: "source_format_unsupported", status: 415 }); } },
   });
   await assert.rejects(failing.read("https://www.escardio.org/Guidelines/hf.pdf"), (error) => error.code === "source_format_unsupported" && error.status === 415);
+});
+
+test("an RTF, an old Excel sheet or an EPUB a run reads goes to the engine's parsers under the run's user; a read for no run is refused by name", async () => {
+  const rtf = Buffer.from("{\\rtf1\\ansi Dose: 10 mg once daily.}");
+  const { transport } = fakeTransport({
+    "https://www.example.org/label.rtf": { status: 200, headers: { "content-type": "application/rtf" }, body: rtf },
+  });
+  const calls = [];
+  const engineParser = async (userId, file) => { calls.push({ userId, ...file }); return { text: "Dose: 10 mg once daily." }; };
+  const reader = createWebReader(config, { transport, documentParser: new DocumentParserClient(), engineParser, now: fixedNow });
+  const result = await reader.read("https://www.example.org/label.rtf", { runtime: { userId: "u1", projectId: "p1" } });
+  assert.equal(result.text, "Dose: 10 mg once daily.");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].userId, "u1");
+  assert.equal(calls[0].name, "label.rtf");
+  assert.match(calls[0].token, /^[A-Za-z0-9_-]{8,80}$/, "the engine's staging token shape");
+  await reader.read("https://www.example.org/label.rtf", { runtime: { userId: "u1", projectId: "p1" } });
+  assert.notEqual(calls[1].token, calls[0].token, "two reads never share a staging directory");
+  await assert.rejects(reader.read("https://www.example.org/label.rtf"), (error) => error.code === "source_format_unsupported" && error.status === 415);
+  assert.equal(calls.length, 2);
 });
 
 // The 2026-09-20 release's security review used this page: nested <div>s

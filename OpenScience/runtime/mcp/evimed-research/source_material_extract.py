@@ -2,7 +2,7 @@
 """The raw measurements behind a source's structured materials, taken inside a
 disposable container: a PDF's text, page by page, and a spreadsheet's cells.
 
-The in-house parser sends no pages, no regions and no cell spans (see
+The document reader sends no regions and no cell spans (see
 ``packages/domain/src/sourceMaterials.mjs``). The platform holds the original
 bytes, so what the parser cannot say is measured here from them: the control
 plane stages ONE copy of the source file in a scratch directory it shares with
@@ -30,7 +30,7 @@ lives in one place (``sourceMaterialsLocate.mjs``) and is tested without Python.
   ``totalCells`` says how many it has.
 - Word (``.docx``) and slides (``.pptx``): the text itself, into ``text.txt`` with
   ``result.json`` carrying the counts (``outcome: "text"``). This is the local
-  reading the control plane falls back to when the parsing service cannot answer
+  reading the control plane reads a Word file or a deck with first, before DeepSeek's OCR
   (``documentLocalReader.mjs``); a Word file has no page source, so it carries no
   page markers, and a slide deck carries ``[Slide N]`` lines as the service writes
   them. Nothing here recognises a picture's words: a scanned page is a page with

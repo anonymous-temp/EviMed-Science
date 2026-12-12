@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { signedIn, databaseUrl } from "./helpers/knowledgeBaseApp.mjs";
+import { testDocumentOcr } from "./helpers/deepseekOcrFake.mjs";
 
 test("OpenList captures historical originals through HTTP and preserves old bytes after remote replacement", { skip: !databaseUrl }, async () => {
   let bytes = Buffer.from("first original");
@@ -97,8 +98,7 @@ test("source-bound OpenList files serve captured PDF and Office originals before
   await new Promise(resolve => provider.listen(0, "127.0.0.1", resolve));
   const parsed = "Parsed index text differs from every preserved original.";
   const ctx = await signedIn({ openListUrl: `http://127.0.0.1:${provider.address().port}`, openListToken: "test-only",
-    documentParserFetch: async () => new Response(JSON.stringify({ code: 200, message: "success", uuid: "test", timestamp: 1,
-      elapsed_ms: 1, data: { title: "Parsed document", content: parsed, pages: [{ index: 1, start: 0, end: parsed.length, status: "ok" }] } }), { status: 200 }) });
+    documentOcr: testDocumentOcr(() => [parsed]).ocr });
   const assertOriginal = async source => {
     for (const mode of ["read", "preview", "download"]) {
       const response = await fetch(`${ctx.base}/api/sources/${source.id}/file?mode=${mode}`, { headers: ctx.headers });
@@ -112,8 +112,10 @@ test("source-bound OpenList files serve captured PDF and Office originals before
   };
   try {
     let last = null;
-    const xlsx = await readFile(new URL("./fixtures/materials/supplement.xlsx", import.meta.url));
-    for (const sample of [{ name: "paper.pdf", bytes: Buffer.from("%PDF-1.4\nCaptured original PDF\n%%EOF\n") }, { name: "supplement.xlsx", bytes: xlsx }]) {
+    // A Word file stands for the Office originals: with no intake container here it is read by the (faked) OCR, as a PDF is. A
+    // workbook is read by that container alone since 2026-12-12, so it has no reader in this app.
+    const docx = Buffer.from("PK\u0003\u0004 captured original Word file");
+    for (const sample of [{ name: "paper.pdf", bytes: Buffer.from("%PDF-1.4\nCaptured original PDF\n%%EOF\n") }, { name: "supplement.docx", bytes: docx }]) {
       name = sample.name; bytes = sample.bytes;
       const imported = await fetch(`${ctx.base}/api/sources/openlist/import`, { method: "POST", headers: ctx.headers,
         body: JSON.stringify({ projectId: ctx.project.id, path: `/${name}` }) });
@@ -136,7 +138,7 @@ test("source-bound OpenList files serve captured PDF and Office originals before
     }
     // An old manifest with only a remote locator has no captured-original pointer.
     const legacy = await ctx.app.sourceService.documents.put(ctx.user.id, "source", last.id,
-      { ...last.payload, paths: ["openlist/legacy/supplement.xlsx"] }, { projectId: ctx.project.id, expectedRevision: last.revision });
+      { ...last.payload, paths: ["openlist/legacy/supplement.docx"] }, { projectId: ctx.project.id, expectedRevision: last.revision });
     const parsedBytes = await readFile(path.join(ctx.project.baseDir, legacy.payload.outputs.artifactPath));
     for (const mode of ["read", "preview", "download"]) {
       const response = await fetch(`${ctx.base}/api/sources/${legacy.id}/file?mode=${mode}`, { headers: ctx.headers });
@@ -144,7 +146,7 @@ test("source-bound OpenList files serve captured PDF and Office originals before
       if (mode === "read") {
         const file = (await response.json()).data; assert.equal(file.representation, "parsed-text");
         assert.equal(file.path, legacy.payload.outputs.artifactPath); assert.equal(file.encoding, "utf8");
-        assert.equal(file.data, parsedBytes.toString("utf8")); assert.notEqual(file.mime, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        assert.equal(file.data, parsedBytes.toString("utf8")); assert.notEqual(file.mime, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
       } else assert.deepEqual(Buffer.from(await response.arrayBuffer()), parsedBytes);
     }
   } finally { await ctx.close(); await new Promise(resolve => provider.close(resolve)); }

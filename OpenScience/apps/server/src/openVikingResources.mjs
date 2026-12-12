@@ -590,7 +590,7 @@ export class OpenVikingResources {
   // The engine's own parsers
 
   /**
-   * Hand a file neither the local reader nor the parsing API takes to the engine's parsers and read back what they
+   * Hand a file neither the local reader nor DeepSeek's OCR takes to the engine's parsers and read back what they
    * made of it: an archive, a repository, a format with no name. The file goes into a staging directory of this user,
    * is parsed there, read back as Markdown and removed; nothing of it stays in the engine.
    *

@@ -34,6 +34,7 @@ import {
   revisionGatewayEndpointUrl,
   publicSourceGatewayProviderUrl,
   runtimeContainerName,
+  webSearchGatewayEndpointUrl,
 } from "./runtimeManager.mjs";
 import { RUNTIME_CONTROLLER_PROTOCOL_VERSION } from "./runtimeControllerClient.mjs";
 import {
@@ -565,6 +566,11 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
     }
     // Which memory engine the account is on is the control plane's to say (it holds the database); what this process
     // holds is the one address that may be said: its own configured memory gateway, or nothing.
+    // Protocol 20: the API decided whether its search has an engine; only this deployment's own route is accepted.
+    const webSearchGatewayUrl = payload.webSearchGatewayUrl ?? "";
+    if (typeof webSearchGatewayUrl !== "string" || (webSearchGatewayUrl !== "" && webSearchGatewayUrl !== webSearchGatewayEndpointUrl(config))) {
+      throw controllerFailure(400, "runtime_controller_web_search_gateway_invalid", "Runtime controller web-search gateway must match its configured gateway endpoint or be empty.");
+    }
     const memoryGatewayUrl = payload.memoryGatewayUrl ?? "";
     if (typeof memoryGatewayUrl !== "string" || (memoryGatewayUrl !== "" && memoryGatewayUrl !== memoryGatewayEndpointUrl(config))) {
       throw controllerFailure(400, "runtime_controller_memory_gateway_invalid", "Runtime controller memory gateway must match its configured gateway endpoint or be absent.");
@@ -611,7 +617,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
       if (existing.status !== 0 || existing.stdout.trim() !== personal.identity.baseRuntimeImageDigest) throw controllerFailure(503, 'runtime_image_unavailable', 'The pinned personal skill runtime image is unavailable.');
     }
     const contextGeneration = payload.contextGeneration ? await verifyContextGeneration(config, project, payload.contextGeneration) : null;
-    const plan = buildRuntimeLaunchPlan(config, project, port, { modelGatewayProfile: payload.modelGatewayProfile ?? "", contextGeneration, capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, memoryGatewayUrl, attendancePublicKey, geoSkills, pluginConfig, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [],
+    const plan = buildRuntimeLaunchPlan(config, project, port, { modelGatewayProfile: payload.modelGatewayProfile ?? "", contextGeneration, capsuleGatewayUrl, revisionGatewayUrl, publicSourceGatewayUrl, webSearchGatewayUrl, memoryGatewayUrl, attendancePublicKey, geoSkills, pluginConfig, disabledPlatformSkills: personal?.platformSkills?.disabled ?? [], disabledClientBundles: personal?.platformSkills?.disabledPlugins ?? [],
       patientMatchingGeneration: matching, personalSkillGeneration: personal?.reference ?? null, personalSkillImageId: personal?.identity.baseRuntimeImageDigest ?? null, extensionGeneration: extension?.reference ?? null, extensionImageId: extension?.identity.baseRuntimeImageDigest ?? null });
     plan.extensionGeneration = extension;
     plan.patientMatchingGeneration = matching;
@@ -938,7 +944,7 @@ export function createRuntimeController(overrides = {}, hooks = {}) {
         // Protocol 8 deliberately accepts this exact version-7 citation shape;
         // Selected extension generations add only a fixed opaque immutable reference.
         const allowed = url.pathname === "/v1/runtime/start"
-          ? ["userId", "projectId", "activeWorkspace", "port", "password", "capsuleGatewayUrl", "revisionGatewayUrl", "publicSourceGatewayUrl", "pluginConfig", "personalSkillGeneration", "extensionGeneration", "memoryGatewayUrl", "geoSkills", "modelGatewayProfile", "contextGeneration", "attendancePublicKey", "patientMatchingGeneration"]
+          ? ["userId", "projectId", "activeWorkspace", "port", "password", "capsuleGatewayUrl", "revisionGatewayUrl", "publicSourceGatewayUrl", "webSearchGatewayUrl", "pluginConfig", "personalSkillGeneration", "extensionGeneration", "memoryGatewayUrl", "geoSkills", "modelGatewayProfile", "contextGeneration", "attendancePublicKey", "patientMatchingGeneration"]
           : ["userId", "projectId", "activeWorkspace"];
         assertExactKeys(payload, allowed);
         const project = await projectFromReference(config, payload);

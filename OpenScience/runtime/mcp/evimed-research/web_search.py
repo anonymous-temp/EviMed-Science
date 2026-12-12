@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open-web search, through the server's metasearch gateway.
+"""Open-web search, through the server's search gateway.
 
 Every other connector here answers about indexed literature. This one answers
 about what the indexes do not carry — a funding call, a conference programme, a
@@ -7,12 +7,12 @@ society's own recommendation page, a registry a field uses, a method a lab
 describes only on its own site — which is what widens a research direction
 before it is narrowed.
 
-The runtime does not know which aggregator or which engines sit behind the
-gateway, and does not construct a search URL: it posts a query to the server's
-own route and receives normalized results. The same runtime token as the
-public-source gateway authorizes it, and when the deployment has no metasearch
-backend the call fails with a stated reason rather than returning nothing and
-letting a run read that as an empty field.
+The runtime does not know which engine sits behind the gateway (DeepSeek's
+search, since 2026-12-12 the only one) and does not construct a search URL: it
+posts a query to the server's own route and receives normalized results. The
+same runtime token as the public-source gateway authorizes it, and when the
+deployment has no engine the call fails with a stated reason rather than
+returning nothing and letting a run read that as an empty field.
 """
 
 from __future__ import annotations
@@ -25,13 +25,13 @@ import urllib.request
 import public_sources
 import source_transport
 
-MAX_QUERY = 512
+# The engine takes 128 characters in all; the gateway adds a time range or a language as operators where they fit.
+MAX_QUERY = 128
 MAX_RESULTS = 25
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 # The gateway answers or refuses within its own 30 s (`webSearchTimeoutMs`); the client waits that long plus a margin for the
 # transfer, so a stalled gateway is reported after 35 s and not after a minute.
 GATEWAY_TIMEOUT_SECONDS = 35
-CATEGORIES = ("general", "science", "news", "it", "files")
 TIME_RANGES = ("day", "week", "month", "year")
 
 
@@ -69,14 +69,6 @@ def _validated(arguments: dict) -> dict:
         if not isinstance(limit, int) or not 1 <= limit <= MAX_RESULTS:
             raise WebSearchError("web_search_limit_invalid", "limit must be an integer between 1 and %d." % MAX_RESULTS)
         payload["limit"] = limit
-
-    categories = arguments.get("categories")
-    if categories:
-        values = categories if isinstance(categories, list) else [categories]
-        for value in values:
-            if value not in CATEGORIES:
-                raise WebSearchError("web_search_categories_invalid", "categories must be drawn from: %s." % ", ".join(CATEGORIES))
-        payload["categories"] = values
 
     language = arguments.get("language")
     if language:
@@ -155,9 +147,6 @@ def search(arguments: dict) -> dict:
     data = parsed.get("data") or {}
     results = data.get("results") or []
     warnings = list(parsed.get("warnings") or [])
-    engines = data.get("engines") or []
-    if engines:
-        warnings.append("Answered by: %s. Engine availability is a deployment fact; a thin result set may mean few engines answered, not few pages exist." % ", ".join(engines))
     return {
         "status": "success" if results else "warning",
         "summary": "Open-web search returned %d result(s) for %r." % (len(results), data.get("query")),

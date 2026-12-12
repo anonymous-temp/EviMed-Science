@@ -3,7 +3,10 @@
  * spreadsheets say about themselves, derived deterministically from the text the
  * parser returned (or from the cells of a spreadsheet) and nothing else.
  *
- * Hidden knowledge, measured on the in-house parser (probed on the production
+ * Hidden knowledge, measured on the in-house parser that read documents until
+ * 2026-12-12 (DeepSeek's OCR, its successor, gives a page per entry and still no
+ * region, box or cell span; a simple HTML table is rewritten as a pipe table by
+ * `documentOcrText.mjs`, any other stays HTML) (probed on the production
  * host 2026-10-04, a 141-page PDF, 35 s): the answer is `{code, message, uuid,
  * timestamp, elapsed_ms, data}` and `data.content` is ONE string. Tables arrive
  * as GitHub-style Markdown (113 in that document); page footers appear only

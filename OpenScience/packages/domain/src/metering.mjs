@@ -343,7 +343,7 @@ const referencePrices20261105 = deepFreeze({
  * updated 2026-10-11, no per-token rate published), so its row is 0 until the console names a price, and the next list carries it.
  * @type {PriceList}
  */
-export const REFERENCE_PRICE_LIST = deepFreeze({
+const referencePrices20261201 = deepFreeze({
   ...referencePrices20261105,
   version: 'evimed-reference-2026-12-01',
   effectiveFrom: '2026-12-01T00:00:00.000Z',
@@ -351,6 +351,25 @@ export const REFERENCE_PRICE_LIST = deepFreeze({
   model: {
     ...referencePrices20261105.model,
     'decision-model': { cacheHit: 0, cacheMiss: 0, output: 0, offPeak: false },
+  },
+})
+
+/**
+ * The 2026-12-01 rates plus DeepSeek's OCR tool, the document reader from 2026-12-12 (the server's `deepseekOcr.mjs`): billed
+ * per successfully recognised page (`page_count`) — ¥1.5 per 1,000 pages on the Chinese page, $0.225 on the English one; a
+ * failure or a timeout is not billed — with no token count, cache tier or night rate
+ * (https://api-docs.deepseek.com/zh-cn/guides/ocr, 计费, read 2026-12-12). Its row is a `tool-request` whose `requests` are
+ * pages, so the per-thousand rate reads the same as Search's and Fetch's.
+ * @type {PriceList}
+ */
+export const REFERENCE_PRICE_LIST = deepFreeze({
+  ...referencePrices20261201,
+  version: 'evimed-reference-2026-12-12',
+  effectiveFrom: '2026-12-12T00:00:00.000Z',
+  modelSource: `${referencePrices20261201.modelSource} · https://api-docs.deepseek.com/zh-cn/guides/ocr`,
+  toolRequest: {
+    ...referencePrices20261201.toolRequest,
+    'deepseek-ocr': { perThousand: 1.5 },
   },
 })
 
@@ -386,7 +405,8 @@ const priceLists = deepFreeze({
   'evimed-reference-2026-10-17': referencePrices20261017,
   'evimed-reference-2026-11-04': referencePrices20261104,
   'evimed-reference-2026-11-05': referencePrices20261105,
-  'evimed-reference-2026-12-01': REFERENCE_PRICE_LIST,
+  'evimed-reference-2026-12-01': referencePrices20261201,
+  'evimed-reference-2026-12-12': REFERENCE_PRICE_LIST,
 })
 
 /**

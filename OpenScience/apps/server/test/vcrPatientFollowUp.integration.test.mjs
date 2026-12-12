@@ -116,7 +116,7 @@ test("a scan goes to the parser under a neutral name for its text alone, as a jo
   const saved = await intake(conversation(), handle, origin);
   assert.equal(saved.ok, true, JSON.stringify(saved.issues));
   assert.equal(saved.subjectKey, started.subjectKey);
-  assert.equal(saved.readBy, "in_house_parser");
+  assert.equal(saved.readBy, "deepseek_ocr");
   assert.equal(parser.calls.length, before);
   assert.deepEqual(parser.calls.at(-1), { filename: "record.pdf", textOnly: true }, "the name does not travel and no model writes metadata");
   const file = await vcr.dataStore.getSourceFile(study.id, saved.documentId);
@@ -141,7 +141,7 @@ test("a parser that is off or fails ends the job with the file kept and the reas
   assert.equal(stopped.error.code, "vcr_document_parser_unavailable");
   assert.match(stopped.error.message, /原件已保留/);
   parser.configured = true;
-  parser.fail = "source_parser_internal_error";
+  parser.fail = "source_parser_upstream_error";
   const failing = await intake(conversation(), handle, origin);
   assert.notEqual(failing.jobId, off.jobId, "an ended job is a new attempt");
   await runJobs();
@@ -181,7 +181,7 @@ test("a text record longer than a document is several documents of one person, a
   const word = await receipts.record(project, { name: "note.docx", bytes: Buffer.from("PK\u0003\u0004 word"), sessionId: "root" });
   await intake(conversation(), word, origin);
   await runJobs();
-  assert.equal((await intake(conversation(), word, origin)).readBy, "in_house_parser");
+  assert.equal((await intake(conversation(), word, origin)).readBy, "deepseek_ocr");
 });
 
 test("a knowledge-base document can be found through the read", options, async () => {

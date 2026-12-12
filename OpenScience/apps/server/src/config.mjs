@@ -132,19 +132,6 @@ function parseDisabledSocketPlugins(ids) {
 }
 
 /**
- * Which of the document parsing service's two engines reads a document. They are not a primary and a standby, so a
- * misspelt value is refused here rather than sent to a route that does not exist.
- * @param {unknown} value
- * @returns {'engine-a'|'engine-b'}
- */
-export function parseDocumentParserEngine(value) {
-  const engine = String(value ?? '').trim().toLowerCase();
-  if (engine === '' || engine === 'engine-a') return 'engine-a';
-  if (engine === 'engine-b') return 'engine-b';
-  throw new Error(`OPEN_SCIENCE_DOCUMENT_PARSER_ENGINE must be engine-a or engine-b, got ${JSON.stringify(String(value))}.`);
-}
-
-/**
  * How the ask-user tool waits for the person: the kernel's own two modes, named for what the turn does.
  * `attended` is the blocking tool every shipped preset uses. `timed` returns "pending" after the tool's own deadline so the
  * model carries on with work that does not depend on the answer, and the answer, whenever it comes, arrives as a message.
@@ -2008,11 +1995,11 @@ export function loadConfig(overrides = {}) {
     ["OPEN_SCIENCE_MEMOS_ENGINE_URL", "the recall index is OpenViking; set OPEN_SCIENCE_OPENVIKING_URL instead"],
     ["OPEN_SCIENCE_REQUIRE_MEMORY_INDEX", "set OPEN_SCIENCE_MEMORY_INDEX_STRICT instead"],
     // The MinerU container read its input from a shared staging directory
-    // under a shared group. The in-house parser receives the bytes in the
+    // under a shared group. The document reader receives the bytes in the
     // request itself, so there is no directory, owner or group to configure.
-    ["OPEN_SCIENCE_DOCUMENT_PARSER_STAGING_DIR", "the parser receives the bytes over HTTP; remove this variable"],
-    ["OPEN_SCIENCE_DOCUMENT_PARSER_UID", "the parser receives the bytes over HTTP; remove this variable"],
-    ["OPEN_SCIENCE_DOCUMENT_PARSER_GID", "the parser receives the bytes over HTTP; remove this variable"],
+    ["OPEN_SCIENCE_DOCUMENT_PARSER_STAGING_DIR", "the document reader receives the bytes in the request; remove this variable"],
+    ["OPEN_SCIENCE_DOCUMENT_PARSER_UID", "the document reader receives the bytes in the request; remove this variable"],
+    ["OPEN_SCIENCE_DOCUMENT_PARSER_GID", "the document reader receives the bytes in the request; remove this variable"],
   ]) {
     if (process.env[oldName]) throw new Error(`${oldName} is not read any more: ${remedy}.`);
   }
@@ -2293,14 +2280,6 @@ export function loadConfig(overrides = {}) {
     fileEnv: "OPEN_SCIENCE_OPENVIKING_MODEL_KEY_FILE",
     codePrefix: "openviking_model_key",
     defaultFile: localSecretFile("openviking-model.key"),
-  });
-  const documentParserSecret = preferredFileSecret(overrides, {
-    overrideValue: "documentParserToken",
-    overrideFile: "documentParserTokenFile",
-    valueEnv: "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN",
-    fileEnv: "OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_FILE",
-    codePrefix: "document_parser_token",
-    defaultFile: localSecretFile("document-parser.token"),
   });
   const openListSecret = preferredFileSecret(overrides, {
     overrideValue: "openListToken",
@@ -3240,10 +3219,6 @@ export function loadConfig(overrides = {}) {
     publicSourceCacheMaxBytes: boundedInteger(overrides.publicSourceCacheMaxBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES, 64 * 1024 * 1024, 0, 1024 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_BYTES"),
     publicSourceCacheMaxEntryBytes: boundedInteger(overrides.publicSourceCacheMaxEntryBytes ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES, 4 * 1024 * 1024, 0, 64 * 1024 * 1024, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_MAX_ENTRY_BYTES"),
     publicSourceCacheTtlMs: 1000 * boundedInteger(overrides.publicSourceCacheTtlSeconds ?? process.env.OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS, 6 * 3600, 0, 7 * 24 * 3600, "OPEN_SCIENCE_PUBLIC_SOURCE_CACHE_TTL_SECONDS"),
-    // The self-hosted metasearch origin. Empty means the deployment has no
-    // open-web channel; the tool then refuses with a stated reason instead of
-    // the runtime silently getting nothing back.
-    webSearchUrl: overrides.webSearchUrl ?? process.env.OPEN_SCIENCE_WEB_SEARCH_URL ?? "",
     webSearchGatewayInternalUrl:
       overrides.webSearchGatewayInternalUrl ??
       process.env.OPEN_SCIENCE_WEB_SEARCH_GATEWAY_INTERNAL_URL ??
@@ -3253,18 +3228,15 @@ export function loadConfig(overrides = {}) {
     webSearchTimeoutMs: Number(
       overrides.webSearchTimeoutMs ?? process.env.OPEN_SCIENCE_WEB_SEARCH_TIMEOUT_MS ?? 30_000,
     ),
-    // Searches in one minute from one project's runtime. 300 is DeepSeek's own pacer (five a second, the whole process's) over a
-    // minute: no single project can use more than the platform's engine allowance, and 30 sub-agents at one tool call every
-    // eight seconds (an estimate, not a measurement) make about 230 searches. 0 turns it off.
+    // Searches in one minute from one project's runtime. 300 was DeepSeek's pacer of 2026-10-17 (five a second, the whole
+    // process's) over a minute; the pacer holds fifty a second since 2026-12-12, and 300 stays one project's share: 30
+    // sub-agents at one tool call every eight seconds (an estimate, not a measurement) make about 230 searches. 0 turns it off.
     // Counted in open_science_gateway_project_limits_total{gateway="search"}.
     webSearchProjectRatePerMinute: boundedInteger(overrides.webSearchProjectRatePerMinute ?? process.env.OPEN_SCIENCE_WEB_SEARCH_PROJECT_RATE_PER_MINUTE, 300, 0, 100_000, "OPEN_SCIENCE_WEB_SEARCH_PROJECT_RATE_PER_MINUTE"),
-    // Qwen's web search on Bailian as a second engine, with the DashScope key the
-    // reranker already uses; its results are merged with SearXNG's.
-    webSearchBailianEnabled: overrides.webSearchBailianEnabled ?? boolEnv("OPEN_SCIENCE_WEB_SEARCH_BAILIAN_ENABLED", false),
-    webSearchBailianModel: String(overrides.webSearchBailianModel ?? process.env.OPEN_SCIENCE_WEB_SEARCH_BAILIAN_MODEL ?? "qwen-plus").trim(),
-    // DeepSeek's own search API (deepseekTools.mjs, 2026-10-17) as a third engine, asked with the deployment's DeepSeek
-    // key: on wherever that key is set, false leaves it out and the other engines answer as before. Paid per request
-    // and metered (purpose web-search); held to DeepSeek's five requests a second for the whole process.
+    // DeepSeek's own search API (deepseekTools.mjs) is the open-web engine, the only one since 2026-12-12 (the self-hosted
+    // SearXNG and Qwen's search on Bailian were deleted), asked with the deployment's DeepSeek key: on wherever that key is
+    // set; false leaves the deployment without open-web search, and `web_search` then refuses with its reason. Paid per
+    // request and metered (purpose web-search).
     webSearchDeepseekEnabled: overrides.webSearchDeepseekEnabled ?? boolEnv("OPEN_SCIENCE_WEB_SEARCH_DEEPSEEK_ENABLED", true),
     // The GEO probe origin: an internal service this platform runs, not a
     // public source. Empty means the deployment has no measured-visibility
@@ -3541,29 +3513,17 @@ export function loadConfig(overrides = {}) {
     memoryIndexReconcileMs: Number(
       overrides.memoryIndexReconcileMs ?? process.env.OPEN_SCIENCE_MEMORY_INDEX_RECONCILE_MS ?? 300_000,
     ),
-    documentParserUrl: String(overrides.documentParserUrl ?? process.env.OPEN_SCIENCE_DOCUMENT_PARSER_URL ?? "").replace(/\/+$/, ""),
-    // Which of the service's two parsing engines reads a document (`engine-a` | `engine-b`; documentParserClient.mjs). They
-    // are not a primary and a standby: the service never switches, so this is the one place it is chosen.
-    documentParserEngine: parseDocumentParserEngine(overrides.documentParserEngine ?? process.env.OPEN_SCIENCE_DOCUMENT_PARSER_ENGINE),
-    documentParserToken: documentParserSecret.value,
-    documentParserTokenSource: documentParserSecret.source,
-    documentParserTokenError: documentParserSecret.error,
-    // The whole parse — every attempt and the waits between them — not one
-    // request. 300 s (plan §2.2): the API waits on Alibaba DocMind inside a
-    // single request, which takes minutes on a long scanned document; past
-    // five minutes the job queue's own retry, with the source's backoff, is a
-    // better next step than holding the same connection open.
-    documentParserTimeoutMs: Number(
-      overrides.documentParserTimeoutMs ?? process.env.OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS ?? 300_000,
-    ),
-    // The label the knowledge-base index is keyed by, with each file's SHA-256.
-    // The parser reports no version of its own, so this is the only way a
-    // parser upgrade can reach the index: move the label and every document
-    // parsed under the old one is re-indexed. Its default is the pin.
-    documentParserRevision: String(
-      overrides.documentParserRevision ?? process.env.OPEN_SCIENCE_DOCUMENT_PARSER_REVISION
-      ?? depsVersions["evimed-extract"]?.revision ?? "",
-    ).trim(),
+    // DeepSeek's OCR tool, the document reader for PDF, Word, PowerPoint and pictures (deepseekOcr.mjs, 2026-12-12), asked
+    // with the deployment's own DeepSeek key. Recognitions in flight at once in this process: DeepSeek runs at most 15 per
+    // account and answers the sixteenth 429, and the account may serve more than this deployment, so the bound stays below
+    // it. Counted in open_science_document_ocr_waited_total and open_science_document_ocr_slots.
+    deepseekOcrConcurrency: boundedInteger(overrides.deepseekOcrConcurrency ?? process.env.OPEN_SCIENCE_DEEPSEEK_OCR_CONCURRENCY,
+      8, 1, 14, "OPEN_SCIENCE_DEEPSEEK_OCR_CONCURRENCY"),
+    // One recognition, upload to answer. DeepSeek ends its own at 180 s from the start of the upload (504); the ten seconds
+    // past it are the round trip, so its answer is the one that stands. A timeout is
+    // open_science_document_ocr_requests_total{outcome="timeout"}.
+    deepseekOcrTimeoutMs: boundedInteger(overrides.deepseekOcrTimeoutMs ?? process.env.OPEN_SCIENCE_DEEPSEEK_OCR_TIMEOUT_MS,
+      190_000, 10_000, 600_000, "OPEN_SCIENCE_DEEPSEEK_OCR_TIMEOUT_MS"),
     // One Crossref lookup per parsed document that names a DOI, made by the
     // ingestion worker between parse and capture. 8 s is several times
     // Crossref's usual answer and short enough that an outage costs a source
@@ -3600,8 +3560,6 @@ export function loadConfig(overrides = {}) {
     // container's page read gone, not for correctness.
     sourceMaterialsEnabled:
       overrides.sourceMaterialsEnabled ?? boolEnv("OPEN_SCIENCE_SOURCE_MATERIALS_ENABLED", true),
-    requireDocumentParser:
-      overrides.requireDocumentParser ?? boolEnv("OPEN_SCIENCE_REQUIRE_DOCUMENT_PARSER", production),
     sourceIngestionPollMs: Number(
       overrides.sourceIngestionPollMs ?? process.env.OPEN_SCIENCE_SOURCE_INGESTION_POLL_MS ?? 1_000,
     ),

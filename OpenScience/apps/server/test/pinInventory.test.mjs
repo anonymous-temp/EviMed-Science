@@ -132,7 +132,6 @@ test("a contract fixture recorded off a live upstream is provenance, whatever th
   for (const file of [
     "OpenScience/packages/contracts/knowledge-plugin/fixtures/entries-page-1.json",
     "OpenScience/packages/contracts/knowledge-plugin/fixtures/provenance.json",
-    "OpenScience/packages/contracts/evimed-extract/fixtures/health.json",
     "OpenScience/evals/acceptance/local-integration-20261010/skills-native/community/transcript.json",
   ]) {
     assert.equal(classify({ file, line: 1, text: line }, { pin: "0.2.1-rc.2" })?.kind, "provenance", file);

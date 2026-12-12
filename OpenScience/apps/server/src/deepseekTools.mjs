@@ -1,6 +1,6 @@
 // DeepSeek's two tool APIs, opened on 2026-10-17, as backends of the control plane's own gateways.
 //
-// Search (`POST /v1/tools/search`) answers beside SearXNG and Bailian in the web-search gateway; Fetch
+// Search (`POST /v1/tools/search`) is the web-search gateway's engine (its only one since 2026-12-12); Fetch
 // (`POST /v1/tools/fetch`) is the second reader of `web_read`, asked only after our own read — robots.txt, the pinned
 // public address, the size caps — has run and ended unreadable for a reason a server-side fetcher can overcome. The
 // runtime never reaches either: it names a query or a page, the control plane calls DeepSeek with the deployment's own
@@ -13,9 +13,11 @@
 // 30 s. Errors are `{error:{message,type,code}}`; a 401 masks the key (`****0000`), and no message of DeepSeek's is
 // passed on here regardless — only its status.
 //
-// Each tool is limited to five requests a second per account (fetch also per site) and billed ¥5 per thousand
-// successful requests to this platform's yuan account ($0.75 on the English page) — a 200 with a result: a search with
-// at least one row, a fetch with the page's text. The limit is held here by one pacer per tool for the whole process;
+// DeepSeek's limits per account were five requests a second for each tool when they opened; its guide of 2026-12-12 says
+// 100 a second for search and 25 for fetch (fetch also per site), and each is billed ¥5 per thousand successful requests
+// to this platform's yuan account ($0.75 on the English page) — a 200 with a result: a search with at least one row, a
+// fetch with the page's text. Half of each rate is held here, by one pacer per tool for the whole process, so anything
+// else on the same account keeps the other half;
 // the bill is booked like a model call (`reserveGatewaySpend`, purpose `web-search`), and a request that fails or finds
 // nothing is released, because DeepSeek bills only the ones that produce a result.
 import { createHash } from "node:crypto";
@@ -28,9 +30,10 @@ import { isOfficialWebSource } from "./webReadOfficial.mjs";
 
 export const DEEPSEEK_SEARCH_PATH = "/v1/tools/search";
 export const DEEPSEEK_FETCH_PATH = "/v1/tools/fetch";
-/** DeepSeek's limit for each tool, per account. */
-export const DEEPSEEK_TOOL_REQUESTS_PER_SECOND = 5;
-/** The longest query DeepSeek's search accepts; a longer one is not sent (the other engines still answer it). */
+/** The rates this process holds each tool to: half of DeepSeek's per-account limit (100 and 25 a second, 2026-12-12). */
+export const DEEPSEEK_SEARCH_REQUESTS_PER_SECOND = 50;
+export const DEEPSEEK_FETCH_REQUESTS_PER_SECOND = 12;
+/** The longest query DeepSeek's search accepts, operators included; the gateway refuses a longer one. */
 export const DEEPSEEK_SEARCH_MAX_QUERY = 128;
 /** DeepSeek's own deadline for a fetch, plus the round trip: the time a read keeps back for its second reader. */
 export const DEEPSEEK_FETCH_RESERVE_MS = 35_000;
@@ -93,7 +96,7 @@ export function deepseekResultDate(value) {
 }
 
 /**
- * One search result in the gateway's row shape, keeping what DeepSeek knows that the other engines do not: the day, the
+ * One search result in the gateway's row shape, keeping what DeepSeek knows of it: the day, the
  * site's name and DeepSeek's authority rating of it. `summary` is the page's lead, `snippet` the excerpt around the query.
  * @param {any} row
  */
@@ -200,16 +203,15 @@ async function boundedJson(response) {
  * @param {{ fetchImpl?: typeof fetch, usageLedger?: any, attributeRun?: any,
  *   now?: () => number, wait?: (ms: number, signal?: AbortSignal) => Promise<unknown> }} [options]
  *   `usageLedger` / `attributeRun`: where a request is booked and which run it is charged
- *   to, as for the Bailian search; `now` / `wait` drive the pacers (a test's clock)
+ *   to, as for a model call; `now` / `wait` drive the pacers (a test's clock)
  */
 export function createDeepSeekTools(config, { fetchImpl = fetch, usageLedger = null, attributeRun = null, now = Date.now, wait } = {}) {
   const key = String(config.deepseekApiKey ?? "").trim();
   const base = String(config.deepseekBaseUrl ?? "").trim().replace(/\/+$/, "") || `https://${API_HOST}`;
-  const interval = Math.ceil(1_000 / DEEPSEEK_TOOL_REQUESTS_PER_SECOND);
   /** One pacer per tool for the whole process: DeepSeek counts each tool's requests per account. */
   const pacers = {
-    search: new HostPacer({ intervalMs: interval, maxWaitMs: LIMITER_MAX_WAIT_MS, now, ...(wait ? { wait } : {}) }),
-    fetch: new HostPacer({ intervalMs: interval, maxWaitMs: LIMITER_MAX_WAIT_MS, now, ...(wait ? { wait } : {}) }),
+    search: new HostPacer({ intervalMs: Math.ceil(1_000 / DEEPSEEK_SEARCH_REQUESTS_PER_SECOND), maxWaitMs: LIMITER_MAX_WAIT_MS, now, ...(wait ? { wait } : {}) }),
+    fetch: new HostPacer({ intervalMs: Math.ceil(1_000 / DEEPSEEK_FETCH_REQUESTS_PER_SECOND), maxWaitMs: LIMITER_MAX_WAIT_MS, now, ...(wait ? { wait } : {}) }),
   };
   /** @type {Record<"search" | "fetch", Record<string, number>>} */
   const outcomes = {

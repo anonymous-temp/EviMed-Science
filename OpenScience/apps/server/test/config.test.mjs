@@ -410,7 +410,6 @@ const FALLBACK_RULES = {
   OPEN_SCIENCE_RUNTIME_CONTROLLER_TIMEOUT_MS: ["gte", "runtimeControllerTimeoutMs", "compose gives a container start 30 s"],
   OPEN_SCIENCE_RUNTIME_PRE_STOP_TRANSCRIPT_TIMEOUT_MS: ["gte", "runtimePreStopTranscriptTimeoutMs", "shorter loses a stopping run's history"],
   OPEN_SCIENCE_OIDC_TIMEOUT_MS: ["gte", "oidcTimeoutMs", "an identity provider's round trip"],
-  OPEN_SCIENCE_DOCUMENT_PARSER_TIMEOUT_MS: ["gte", "documentParserTimeoutMs", "a long document's parse"],
   OPEN_SCIENCE_MODEL_GATEWAY_MAX_RESPONSE_BYTES: ["gte", "modelGatewayMaxResponseBytes", "a smaller cap refuses a finished answer"],
   OPEN_SCIENCE_PUBLIC_SOURCE_GATEWAY_MAX_RESPONSE_BYTES: ["gte", "publicSourceGatewayMaxResponseBytes", "a smaller cap refuses a full text"],
   OPEN_SCIENCE_OPENLIST_MAX_DOWNLOAD_BYTES: ["gte", "openListMaxDownloadBytes", "a smaller cap refuses a document import"],
@@ -492,8 +491,6 @@ const FALLBACK_RULES = {
   OPEN_SCIENCE_RUNTIME_WARM_ON_SIGN_IN: ["deployment", "switch"],
   OPEN_SCIENCE_PUBLIC_URL: ["deployment", "url"],
   OPEN_SCIENCE_OPENVIKING_URL: ["deployment", "url"],
-  OPEN_SCIENCE_DOCUMENT_PARSER_URL: ["deployment", "url"],
-  OPEN_SCIENCE_DOCUMENT_PARSER_ENGINE: ["deployment", "mode"],
   // docker-compose.knowledge.yml points the control plane at the plugin's
   // compose service; the code's default is no plugin.
   OPEN_SCIENCE_KNOWLEDGE_PLUGIN_URL: ["deployment", "url"],
@@ -543,7 +540,6 @@ const FALLBACK_RULES = {
   OPEN_SCIENCE_DEEPSEEK_API_KEY_FILE: ["deployment", "credential"],
   OPEN_SCIENCE_EVIMED_API_KEY_FILE: ["deployment", "credential"],
   OPEN_SCIENCE_MATERIALS_PROJECT_API_KEY_FILE: ["deployment", "credential"],
-  OPEN_SCIENCE_DOCUMENT_PARSER_TOKEN_FILE: ["deployment", "credential"],
   OPEN_SCIENCE_GEO_SOCIAL_API_KEY_FILE: ["deployment", "credential"],
   OPEN_SCIENCE_DASHSCOPE_API_KEY_FILE: ["deployment", "credential"],
 };

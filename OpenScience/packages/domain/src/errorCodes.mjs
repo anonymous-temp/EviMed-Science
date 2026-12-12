@@ -259,7 +259,6 @@ export const recoverableEvidenceSourceErrorCodes = new Set([
   "web_search_timeout",
   "web_search_response_invalid",
   "web_search_response_too_large",
-  "web_search_endpoint_invalid",
   "web_search_gateway_token_invalid",
   // DeepSeek's search declining a query under its content policy (2026-10-17):
   // a fact about that query and that engine, never about the topic.
@@ -1427,18 +1426,16 @@ const sourceIntakeErrorCodes = Object.freeze([
   'source_original_no_text',
   'source_parser_payload_too_large',
   'source_parser_input_too_large',
-  'source_parser_checksum_failed',
   'source_parser_auth_failed',
-  'source_parser_scope_denied',
-  'source_parser_route_missing',
   'source_parser_document_unreadable',
   'source_parser_quota_exhausted',
   'source_parser_rate_limited',
   'source_parser_unavailable',
   'source_parser_timeout',
-  'source_parser_internal_error',
   'source_parser_upstream_error',
   'source_parser_unconfigured',
+  'source_parser_budget_exceeded',
+  'source_parser_spend_unrecordable',
   'source_parser_rejected',
   'source_parser_response_invalid',
   'source_parser_response_too_large',
@@ -3153,11 +3150,11 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   default_project_protected: '默认项目不能归档或删除。可以改名，或把不再需要的内容移到别的项目。',
 
   // ——— Knowledge-base intake: what a source card and an upload refusal say ———
-  // The in-house parser's refusals reach a researcher on the source card, and
+  // The document reader's refusals reach a researcher on the source card, and
   // three of them (413, 415, 422) are final on the first answer, so each says
   // what to do instead of only that it failed.
   source_format_unsupported:
-    '这种文件格式还读不出文字。能读出文字的有 PDF、Word、PPT、Excel、图片（jpg、png、bmp、gif）、EPUB、MOBI、HTML、RTF，以及文本、代码和数据类文件（txt、md、csv、json 等）。',
+    '这种文件格式还读不出文字。能读出文字的有 PDF、Word、PPT、Excel、图片（jpg、png、bmp、gif、webp、tif），以及文本、代码和数据类文件（txt、md、csv、json 等）；EPUB、MOBI、HTML、RTF 和旧版 Excel 由知识引擎读取。',
   // A document kept as an original with no text: stored, listed and opened like
   // any other, and searched by nothing. Each says what was kept and what to do
   // when the content is wanted; none of them is a failure.
@@ -3165,20 +3162,18 @@ export const ERROR_CODE_MESSAGES = Object.freeze({
   source_original_unread: '这种格式的文件只保存了原件：现在还读不出里面的文字，所以搜不到它的内容。原件可以照常打开和下载。',
   source_original_engine_failed: '这份文件只保存了原件：这一次没能读出里面的文字，所以暂时搜不到它的内容。原件可以照常打开和下载，稍后可以重新读取。',
   source_original_no_text: '这份文件里没有读到文字，只保存了原件。原件可以照常打开和下载；若是扫描件，请上传带文字层的版本（先做文字识别的 PDF 或 Word），或把需要的内容粘贴进对话。',
-  source_parser_payload_too_large: '文件超过文档解析服务 100 MB 的上限，拆分后再上传即可。',
+  source_parser_payload_too_large: '文件超过文字识别 100 MB 的上限，拆分后再上传即可。',
   source_parser_input_too_large: '文件超过可解析的大小上限，拆分后再上传即可。',
-  source_parser_checksum_failed: '文件在传给解析服务的途中发生了变化，校验没有通过；重新分析一次即可。',
-  source_parser_auth_failed: '文档解析服务没有接受本平台的密钥，需要管理员配置解析服务密钥；纯文本类资料不受影响。',
-  source_parser_scope_denied: '文档解析服务的密钥没有解析权限，需要管理员换一把有权限的密钥；PDF 和 Office 文件在服务恢复前由平台自行读出文字。',
-  source_parser_route_missing: '文档解析服务的接口地址已经变了，需要管理员更新配置；PDF 和 Office 文件在服务恢复前由平台自行读出文字。',
-  source_parser_document_unreadable: '解析服务读不出这份文件里的文字：文件可能已加密、已损坏，或者文字层无法使用（扫描件请上传清晰的图片版）。',
-  source_parser_quota_exhausted: '文档解析服务的可用额度已经用完，需要管理员补充额度后再重新分析。',
-  source_parser_rate_limited: '文档解析服务这会儿请求太多，稍后再重新分析。',
-  source_parser_unavailable: '文档解析服务暂时连不上，稍后再重新分析。',
+  source_parser_auth_failed: '文字识别服务没有接受本平台的密钥，需要管理员检查；纯文本和 Office 文件不受影响，PDF 由平台自行读出文字层。',
+  source_parser_document_unreadable: '读不出这份文件里的文字：文件可能已加密、已损坏，或者文字层无法使用（扫描件请上传清晰的图片版）。',
+  source_parser_quota_exhausted: '文字识别服务的可用额度已经用完，需要管理员补充额度后再重新分析。',
+  source_parser_rate_limited: '文字识别这会儿请求太多，稍后再重新分析。',
+  source_parser_unavailable: '文档解析暂时连不上，稍后再重新分析。',
   source_parser_timeout: '文档解析超时了。文件很大时可以拆分后再上传。',
-  source_parser_internal_error: '文档解析服务这次内部出错，稍后再重新分析。',
-  source_parser_upstream_error: '文档解析服务依赖的识别服务这次没有给出结果，稍后再重新分析。',
-  source_parser_unconfigured: '这个部署还没有配置文档解析服务，目前只能解析纯文本类资料。',
+  source_parser_upstream_error: '文字识别这次没有给出结果，稍后再重新分析。',
+  source_parser_unconfigured: '这个部署还没有配置文字识别：PDF 只能读出文字层，图片和扫描件暂时读不出文字。',
+  source_parser_budget_exceeded: '这个账户的用量已到上限，这份文件这次没有做文字识别；额度恢复后重新分析即可。',
+  source_parser_spend_unrecordable: '用量这会儿记不了账，这份文件这次没有做文字识别，稍后再重新分析。',
   source_parser_rejected: '文档解析服务拒绝了这份文件；请确认文件完整、扩展名与内容一致后重新上传。',
   source_parser_response_invalid: '文档解析服务返回的结果无法使用，稍后再重新分析。',
   source_parser_response_too_large: '这份文件解析出的正文超过了可保存的上限，拆分后再上传即可。',

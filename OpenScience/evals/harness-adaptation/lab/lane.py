@@ -441,7 +441,7 @@ class Lane:
             stack.verify_runtime_keyless(failures)
             self.keyless = {"ok": not failures, "failures": failures}
 
-    # -- the facts `stack.py verify` recorded at bring-up (the context engine, the document parser), with the counters of what
+    # -- the facts `stack.py verify` recorded at bring-up (the context engine, the document reader's readiness), with the counters of what
     #    memory and learning did with the runs so far: every run of the lab is `automated` on a throwaway account, so those stay at zero.
     def stack_facts(self):
         sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))

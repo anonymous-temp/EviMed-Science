@@ -1,0 +1,1 @@
+{"id":"ocr-f8044421-0bfc-4f8e-bb65-c28386a8fd1c","object":"ocr.result","created":1797042052,"purpose":"text_recognition","page_count":1,"pages":[{"index":0,"text":"## 研究设计与主要结果\n\n• 随机、双盲、安慰剂对照\n\n• MACE HR 0.82 (95% CI 0.71-0.95)\n\n• 不良事件：胃肠道反应 18.2% vs 7.4%","finish_reason":"stop"}],"usage":{"input_tokens":320,"output_tokens":58,"total_tokens":378}}

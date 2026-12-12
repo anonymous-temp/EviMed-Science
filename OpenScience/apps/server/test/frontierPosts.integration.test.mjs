@@ -505,7 +505,7 @@ test("F1: a revision that brings a picture the post did not have makes a post wh
 });
 
 test("F2: a picture that always fails is that picture's failure — the other pictures' words are kept, the post counts as tried, and nothing is parsed twice", options, async () => {
-  for (const code of ["source_parser_internal_error", "source_parser_upstream_error", "source_parser_timeout", "source_parser_canceled"]) {
+  for (const code of ["source_parser_upstream_error", "source_parser_timeout", "source_parser_canceled"]) {
     await database.query("DELETE FROM evimed_frontier.items");
     await database.query("DELETE FROM evimed_frontier.entries");
     const texts = new Map();
@@ -722,7 +722,7 @@ const MINUTE = 60_000;
 const attemptsOf = async (/** @type {{ id: string }} */ item) => (await database.query("SELECT picture_attempts, picture_retry_at, picture_tried_at FROM evimed_frontier.item_texts WHERE item_id = $1", [item.id])).rows[0];
 
 test("R1: every picture of a post fails with a code that may be the service's — the post is put off, not tried, not withdrawn, not failed, and the round stops at the first", options, async () => {
-  for (const code of ["source_parser_timeout", "source_parser_canceled", "source_parser_upstream_error", "source_parser_internal_error", "frontier_processing_failed"]) {
+  for (const code of ["source_parser_timeout", "source_parser_canceled", "source_parser_upstream_error", "frontier_processing_failed"]) {
     await database.query("DELETE FROM evimed_frontier.items");
     await database.query("DELETE FROM evimed_frontier.entries");
     await markSwept();
@@ -780,7 +780,7 @@ test("R1: a post that is put off four times is decided the fifth by what its pic
   const poison = await storedPost(DOUYIN_TWICE, { media: [pictureRef(PICTURE_ID)] });
   const other = await storedPost({ ...XHS_TAGS, title: "排在后面的另一条笔记", text: "排在后面的另一条笔记 #新药[话题]#" }, { media: [pictureRef(PICTURE_ID_2)], visibleAt: "2026-10-30T01:00:00Z" });
   // The poison picture's parse always fails; the other post's picture reads. The poison post is newer, so it is first in the queue.
-  const parser = parserWith(async (input) => { if (input.filename[0] === "a") throw refused("source_parser_internal_error"); return { text: WORDS_A }; });
+  const parser = parserWith(async (input) => { if (input.filename[0] === "a") throw refused("source_parser_upstream_error"); return { text: WORDS_A }; });
   const editor = editorWith({ lead: () => ({ lead_zh: "" }) });
   const media = mediaFor();
   const waits = [15, 30, 45, 60];

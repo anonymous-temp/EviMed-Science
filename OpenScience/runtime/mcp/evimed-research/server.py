@@ -467,17 +467,11 @@ TOOL_DEFINITIONS = [
     },
     {
         "name": "web_search",
-        "description": "Search the open web through the platform's search gateway. Use it for current information and anything public: official sites, documentation and release pages, policy and regulatory notices, companies and markets, news, and what bibliographic indexes do not carry. Results are search hits, not the pages themselves: read one with web_read before relying on it, and give the reader the page's own address. A hit may carry its date, its site and authority (0-4, the engine's rating of the site).",
+        "description": "Search the open web through the platform's search gateway. Use it for current information and anything public: official sites, documentation and release pages, policy and regulatory notices, companies and markets, news, and what bibliographic indexes do not carry. Results are search hits, not the pages themselves: read one with web_read before relying on it, and give the reader the page's own address. A hit may carry its date, its site and authority (0-4, the engine's rating of the site). The query may use site:, after: and before: (a date).",
         "inputSchema": object_schema(
             {
-                "query": {"type": "string", "minLength": 1, "maxLength": 512},
+                "query": {"type": "string", "minLength": 1, "maxLength": 128},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 25},
-                "categories": {
-                    "type": "array",
-                    "minItems": 1,
-                    "maxItems": 5,
-                    "items": {"type": "string", "enum": ["general", "science", "news", "it", "files"]},
-                },
                 "language": {"type": "string", "minLength": 2, "maxLength": 5},
                 "timeRange": {"type": "string", "enum": ["day", "week", "month", "year"]},
             },

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { createWebApiApp } from "../../src/server.mjs";
+import { testDocumentMetadata, testDocumentOcr } from "./deepseekOcrFake.mjs";
 
 export const databaseUrl = process.env.OPEN_SCIENCE_TEST_POSTGRES_URL ?? "";
 if (databaseUrl) {
@@ -64,21 +65,18 @@ export const titleOf = (name) => fixture.documents.find((/** @type {any} */ entr
 /** @param {Record<string, any>} [overrides] */
 export async function signedIn(overrides = {}) {
   const dataDir = await mkdtemp(path.join("/tmp", "evimed-kb-app-"));
-  const documentParserFetch = async (/** @type {any} */ _url, /** @type {any} */ init) => {
-    const name = init.body.get("filename");
-    const document = fixture.documents.find((/** @type {any} */ entry) => entry.name === name);
-    // As engine A answers: the pages inline under `[Page N]` lines, the title in `metadata`.
-    const content = document.pages.map((/** @type {string} */ page, /** @type {number} */ index) => `[Page ${index + 1}]\n${page}`).join("\n");
-    return new Response(JSON.stringify({ code: 200, message: "success", uuid: "U", timestamp: 1, elapsed_ms: 1,
-      data: { content, format: "pdf", media_type: "application/pdf", metadata: { title: document.title },
-        parse_info: { parser: "native-pdf", parser_version: "13", page_count: document.pages.length, ocr_pages: [], warnings: [] } } }), { status: 200 });
-  };
+  // As DeepSeek's OCR answers: the document's pages, one by one; its title is the metadata call's, found by its first page.
+  const { ocr: documentOcr } = testDocumentOcr(({ name }) => fixture.documents.find((/** @type {any} */ entry) => entry.name === name).pages);
+  const documentMetadata = testDocumentMetadata((excerpt) => {
+    const document = fixture.documents.find((/** @type {any} */ entry) => excerpt.includes(JSON.stringify(entry.pages[0]).slice(1, 40)));
+    return document ? { title: document.title } : null;
+  });
   const app = createWebApiApp({ dataDir, port: 0, runtimeMode: "mock", devAuth: false, authMode: "local",
     bootstrapUser: "", bootstrapPassword: "", stateStore: "postgres", requireSharedStateStore: true, databaseUrl,
     // Search fixtures do not test lease expiry. Use the production lease so a
     // real database reached over a tunnel cannot expire work before renewal.
     sourceIngestionEnabled: true, sourceIngestionPollMs: 100, evolutionEnabled: false,
-    documentParserUrl: "http://parser.test", documentParserToken: "sk-test-only", documentParserFetch,
+    documentOcr, documentMetadata,
     sourceMetadataFetch: async () => new Response("{}", { status: 404 }),
     kbEmbedder: fakeEmbedder, kbSmallLibraryTokens: 1, ...overrides });
   const username = `kb${randomUUID().slice(0, 8)}`;
